@@ -1061,8 +1061,7 @@ export class CompanionDog {
     }
 
     // Restore State-Entry Emoji Bubbles: show a contextual emote on entry.
-    // Skip while in camera pose so an active camera emote is never clobbered.
-    if (this.state !== prevState && this.pose !== 'camera') {
+    if (this.state !== prevState) {
       if (this.state === DogState.SNIFFING_TRAIL || this.state === DogState.IDLE_SNIFF) {
         this.setEmote('👃', 2.0);
       } else if (this.state === DogState.ZOOMIES) {

@@ -34,7 +34,7 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} jacketColor
  * @property {string} coatName
  * @property {string} dogName
- * @property {boolean} hasDog
+ * @property {boolean} [hasDog]
  * @property {string} [hairStyle]
  * @property {string} [hairColor]
  * @property {string} [pantsColor]
@@ -58,7 +58,19 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {number} y
  * @property {number} [vx]
  * @property {number} [vy]
- * @property {number} [angle]
+ * @property {number} angle
+ */
+
+/**
+ * @typedef {Record<string, unknown>} PeerJsInstance
+ */
+
+/**
+ * @typedef {Record<string, unknown>} PeerJsConnection
+ */
+
+/**
+ * @typedef {Window & { Peer?: new (...args: unknown[]) => PeerJsInstance }} PeerWindow
  */
 
 /**
@@ -152,6 +164,15 @@ import { PacketType, Protocol } from './protocol.js';
  * @callback GetLocalStateFn
  * @returns {{ owner: Object, dog: Object }|null}
  */
+
+/**
+ * @typedef {ZeroMeshNetworkManager | (PeerNetworkManager & {
+ *   switchRoom?: (roomId: string) => Promise<void>;
+ *   connect?: (...args: unknown[]) => unknown;
+ *   joinRoom?: (roomId: string) => unknown;
+ *   isPartyKit?: boolean;
+ * })} NetworkAdapter
+ */
 export const WSStatus = {
   DISCONNECTED: 'DISCONNECTED',
   CONNECTING: 'CONNECTING',
@@ -217,10 +238,10 @@ export class EntityInterpolator {
     this.current.vy = this.target.vy;
 
     // Angle shortest path interpolation
-    let dAngle = (this.target.angle ?? 0) - (this.current.angle ?? 0);
+    let dAngle = this.target.angle - this.current.angle;
     while (dAngle > Math.PI) dAngle -= Math.PI * 2;
     while (dAngle < -Math.PI) dAngle += Math.PI * 2;
-    this.current.angle = (this.current.angle ?? 0) + dAngle * rate;
+    this.current.angle += dAngle * rate;
 
     return this.current;
   }
@@ -336,14 +357,14 @@ export class PeerNetworkManager {
    * @returns {Promise<*>}
    */
   async ensurePeerJS() {
-    if (/** @type {any} */ (window).Peer) return /** @type {any} */ (window).Peer;
+    if (/** @type {PeerWindow} */ (window).Peer) return /** @type {PeerWindow} */ (window).Peer;
 
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
       script.async = true;
       script.addEventListener('load', () => {
-        if (/** @type {any} */ (window).Peer) resolve(/** @type {any} */ (window).Peer);
+        if (/** @type {PeerWindow} */ (window).Peer) resolve(/** @type {PeerWindow} */ (window).Peer);
         else reject(new Error('PeerJS failed to load'));
       });
       script.addEventListener('error', () => reject(new Error('Network error loading PeerJS CDN')));
@@ -428,7 +449,7 @@ export class PeerNetworkManager {
       this.roomId = customRoomId || this.generateRoomId();
       this.isHost = true;
 
-      this.peer = new (/** @type {any} */ (window).Peer)(this.roomId, { debug: 1 });
+      this.peer = new (/** @type {PeerWindow} */ (window).Peer)(this.roomId, { debug: 1 });
 
       this.peer.on('open', (id) => {
         this.peerId = id;
@@ -465,7 +486,7 @@ export class PeerNetworkManager {
       this.roomId = roomId;
       this.isHost = false;
 
-      this.peer = new (/** @type {any} */ (window).Peer)({ debug: 1 });
+      this.peer = new (/** @type {PeerWindow} */ (window).Peer)({ debug: 1 });
 
       this.peer.on('open', (id) => {
         this.peerId = id;
@@ -510,7 +531,7 @@ export class PeerNetworkManager {
   }
 
   /**
-   * @param {*} conn
+   * @param {PeerJsConnection} conn
    * @returns {void}
    */
   handleIncomingConnection(conn) {
@@ -534,7 +555,7 @@ export class PeerNetworkManager {
 
   /**
    * @param {PeerId} senderId
-   * @param {*} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   handlePacket(senderId, packet) {
@@ -602,7 +623,7 @@ export class PeerNetworkManager {
           personality: null
         };
         this.ensureRemotePeer(hostId, hostMeta);
-        if (this.onPeerJoin) this.onPeerJoin(hostId, /** @type {any} */ (hostMeta));
+        if (this.onPeerJoin) this.onPeerJoin(hostId, hostMeta);
 
         if (Array.isArray(packet.peers)) {
           for (const p of packet.peers) {
@@ -732,7 +753,7 @@ export class PeerNetworkManager {
 
   /**
    * @param {PeerId} excludePeerId
-   * @param {*} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   relayToOthers(excludePeerId, packet) {
@@ -745,7 +766,7 @@ export class PeerNetworkManager {
   }
 
   /**
-   * @param {*} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   broadcast(packet) {
@@ -813,7 +834,7 @@ export class NetworkManager {
                         window.location.port === '1999' ||
                         Boolean(partyParam);
 
-    /** @type {any} */
+    /** @type {NetworkAdapter} */
     this.adapter;
 
     if (isPagesHost || zeroMeshParam === '1') {
@@ -832,7 +853,7 @@ export class NetworkManager {
       this.adapter = new ZeroMeshNetworkManager();
       this.isDedicatedServer = true;
       this.isPartyKit = true;
-      /** @type {any} */ (this.adapter).isPartyKit = true;
+      /** @type {PeerNetworkManager & { isPartyKit?: boolean }} */ (this.adapter).isPartyKit = true;
     } else if (!isP2P && serverParam) {
       // 3. Local/Dedicated Python Microserver Mode
       let clean = serverParam.trim();
@@ -879,11 +900,11 @@ export class NetworkManager {
     const targetRoom = urlParams.get('room') || (this.isZeroMesh ? 'clifton-commons' : 'the-commons');
 
     if (this.isZeroMesh) {
-      /** @type {any} */ (this.adapter).connect(targetRoom);
+      /** @type {PeerNetworkManager & { connect?: (...args: unknown[]) => unknown }} */ (this.adapter).connect(targetRoom);
     } else if (this.isDedicatedServer && this.wsEndpoint) {
-      /** @type {any} */ (this.adapter).connect(this.wsEndpoint, targetRoom);
+      /** @type {PeerNetworkManager & { connect?: (...args: unknown[]) => unknown }} */ (this.adapter).connect(this.wsEndpoint, targetRoom);
     } else if (urlParams.get('room')) {
-      /** @type {any} */ (this.adapter).joinRoom(targetRoom);
+      /** @type {PeerNetworkManager & { joinRoom?: (roomId: string) => unknown }} */ (this.adapter).joinRoom(targetRoom);
     }
   }
 
@@ -962,7 +983,7 @@ export class NetworkManager {
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
-    const adapter = /** @type {any} */ (this.adapter);
+    const adapter = this.adapter;
     if (adapter && typeof adapter.switchRoom === 'function') {
       return await this.adapter.switchRoom(newRoomId);
     }

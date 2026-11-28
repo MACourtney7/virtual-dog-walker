@@ -833,9 +833,6 @@ export class NetworkManager {
                         window.location.port === '1999' ||
                         Boolean(partyParam);
 
-    /** @type {NetworkAdapter} */
-    this.adapter;
-
     if (isPagesHost || zeroMeshParam === '1') {
       // 1. ZeroMesh P2P + Dead-Drop Matchmaking Mode (Cloudflare Pages default)
       this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager({

@@ -9,11 +9,6 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 
 /**
  * @typedef {import('../types/network').PeerId} PeerId
- * @typedef {import('../types/network').ChatPayload} ChatPayload
- * @typedef {import('../types/network').PresenceState} PresenceState
- * @typedef {import('../types/network').ZeroMeshFrame} ZeroMeshFrame
- * @typedef {import('../types/network').NetworkMessage} NetworkMessage
- * @typedef {import('../types/network').ProtocolEnvelope} ProtocolEnvelope
  * @typedef {import('../wasm/zero_mesh').WasmCryptoSession} WasmCryptoSession
  * @typedef {import('../wasm/zero_mesh').WasmMeshTopology} WasmMeshTopology
  * @typedef {import('../wasm/zero_mesh').WasmWebRtcEngine} WasmWebRtcEngine
@@ -40,7 +35,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {string} [accessory]
  * @property {string} [skinTone]
  * @property {string} [collarColor]
- * @property {Object|null} [personality]
+ * @property {Record<string, unknown>|null} [personality]
  */
 
 /**
@@ -57,7 +52,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {string} [skinTone]
  * @property {string} [collarColor]
  * @property {string} [dogCoat]
- * @property {Object|null} personality
+ * @property {Record<string, unknown>|null} personality
  */
 
 /**
@@ -143,13 +138,13 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 
 /**
  * @callback BallThrownCallback
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
 /**
  * @callback BallSyncCallback
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
@@ -193,7 +188,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 
 /**
  * @callback NpcSpawnCallback
- * @param {Object} npc
+ * @param {Record<string, unknown>} npc
  * @returns {void}
  */
 
@@ -205,7 +200,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 
 /**
  * @callback NpcSnapshotCallback
- * @param {Array<Object>} npcs
+ * @param {Array<Record<string, unknown>>} npcs
  * @param {number} serverTime
  * @returns {void}
  */
@@ -229,7 +224,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 
 /**
  * @callback GetLocalStateFn
- * @returns {{ owner: Object, dog: Object }|null}
+ * @returns {{ owner: Record<string, unknown>, dog: Record<string, unknown> }|null}
  */
 
 /**
@@ -237,7 +232,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {'host'|'joiner'|'waiting'|'empty'} role
  * @property {PeerId} assignedPeerId
  * @property {string|null} roomSecret
- * @property {Object|null} invite
+ * @property {Record<string, unknown>|null} invite
  */
 
 /**
@@ -299,11 +294,11 @@ const WALKER_SPEED = 22; // px/s
 const JOGGER_SPEED = 48; // px/s
 const TARGET_NPC_COUNT = 5;
 
-/** @type {Promise<*>|null} */
+/** @type {Promise<typeof import('../wasm/zero_mesh')>|null} */
 let wasmModulePromise = null;
 
 /**
- * @returns {Promise<*>}
+ * @returns {Promise<typeof import('../wasm/zero_mesh')>}
  */
 async function loadWasmModule() {
   if (wasmModulePromise) return wasmModulePromise;
@@ -331,7 +326,7 @@ export class ZeroMeshNetworkManager {
   constructor(options = {}) {
     /** @type {string} */
     this.status = NetStatus.OFFLINE;
-    /** @type {any} */
+    /** @type {PeerId | null} */
     this.peerId = null;
     /** @type {string} */
     this.roomId = options.roomId || 'clifton-commons';
@@ -749,7 +744,7 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @returns {Promise<Array<*>>}
+   * @returns {Promise<Array<RTCIceServer>>}
    */
   async fetchIceServers() {
     const now = Date.now();
@@ -911,10 +906,10 @@ export class ZeroMeshNetworkManager {
 
       let body = null;
       try {
-        const fetchOpts = { headers: { 'X-Peer-Id': this.peerId } };
+        const fetchOpts = { headers: { 'X-Peer-Id': this.peerId || '' } };
         if (signal) fetchOpts.signal = signal;
         const matchUrl = new URL(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`);
-        matchUrl.searchParams.set('peer_id', this.peerId);
+        matchUrl.searchParams.set('peer_id', this.peerId || '');
         const resp = await fetch(matchUrl.toString(), fetchOpts);
         if (resp.status === 404 || resp.status === 401) {
           // Terminal: the room/endpoint does not exist or we are unauthorized.
@@ -1344,7 +1339,7 @@ export class ZeroMeshNetworkManager {
   /**
    * @param {WasmWebRtcEngine} wasmEngine
    * @param {boolean} isOfferer
-   * @param {Array<*>|null} iceServers
+   * @param {Array<RTCIceServer>|null} iceServers
    * @returns {WebRtcBridge}
    */
   _attachBrowserWebRtc(wasmEngine, isOfferer, iceServers) {
@@ -1548,7 +1543,7 @@ export class ZeroMeshNetworkManager {
       const bridge = this._attachBrowserWebRtc(pendingEngine, true, this.iceServers);
       this.pendingBridge = bridge;
       const sdpOffer = await bridge.createOfferSdp();
-      const inviteUuid = `inv-${this.peerId}-${Date.now().toString(36)}`;
+      const inviteUuid = `inv-${this.peerId || ''}-${Date.now().toString(36)}`;
 
       const secretBytes = this.hexToBytes(this.hostSecret || '');
       if (!secretBytes) {
@@ -1563,7 +1558,7 @@ export class ZeroMeshNetworkManager {
         sdp_offer: { sdp: sdpOffer },
         host_public_key: Array.from(cryptoSession.x25519_public_key_bytes()),
         guest_private_key: null,
-        host_peer_id: this.peerId,
+        host_peer_id: this.peerId || '',
         assigned_peer_id: 'peer-' + Math.random().toString(36).substring(2, 8),
         host_signing_key: Array.from(cryptoSession.ed25519_public_key_bytes())
       };
@@ -1679,7 +1674,7 @@ export class ZeroMeshNetworkManager {
     mesh.set_on_peer_joined((peerId) => {
       this.meshPeerIds.add(peerId);
       this.broadcast(Protocol.createHello(
-        this.peerId,
+        this.peerId || '',
         this.localMeta.name,
         this.localMeta.jacketColor,
         this.localMeta.coatName,
@@ -1725,7 +1720,7 @@ export class ZeroMeshNetworkManager {
   isNpcCoordinator() {
     if (!this.meshPeerIds.size) return this.isHost;
     const all = Array.from(this.meshPeerIds);
-    all.push(this.peerId);
+    all.push(this.peerId || '');
     all.sort();
     return all[0] === this.peerId;
   }
@@ -1892,7 +1887,7 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   broadcast(packet) {
@@ -1914,7 +1909,7 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {PeerId} targetPeerId
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   sendTo(targetPeerId, packet) {
@@ -1947,7 +1942,7 @@ export class ZeroMeshNetworkManager {
       const state = getLocalStateFn();
       if (!state || !state.owner || !state.dog) return;
 
-      const packet = Protocol.createSyncState(this.peerId, state.owner, state.dog);
+      const packet = Protocol.createSyncState(this.peerId || '', state.owner, state.dog);
       this.broadcast(packet);
     }, 1000 / this.syncHz);
   }
@@ -1998,7 +1993,7 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {PeerId} senderId
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   handlePacket(senderId, packet) {
@@ -2044,7 +2039,7 @@ export class ZeroMeshNetworkManager {
           }));
 
         this.sendTo(senderId, Protocol.createWelcome(
-          this.peerId,
+          this.peerId || '',
           this.localMeta,
           peersList
         ));
@@ -2262,7 +2257,7 @@ export class ZeroMeshNetworkManager {
 
     // For joining peers: send proximity offer if deterministic initiator (localId < remoteId)
     for (const remoteId of joined) {
-      if (this.peerId < remoteId) {
+      if ((this.peerId || '') < remoteId) {
         if (this.wasmMod && this.proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
           try {
             const engine = new this.wasmMod.WasmWebRtcEngine();
@@ -2272,7 +2267,7 @@ export class ZeroMeshNetworkManager {
             }
             const sdpOffer = await bridge.createOfferSdp();
             const inviteBytes = new TextEncoder().encode(JSON.stringify({
-              initiator: this.peerId,
+              initiator: this.peerId || '',
               sdpOffer,
               pubKey: Array.from(this.proximityMesh.local_public_key()),
               timestamp: Date.now()
@@ -2285,7 +2280,7 @@ export class ZeroMeshNetworkManager {
           }
         } else {
           const inviteBytes = new TextEncoder().encode(JSON.stringify({
-            initiator: this.peerId,
+            initiator: this.peerId || '',
             timestamp: Date.now()
           }));
           if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -2342,7 +2337,7 @@ export class ZeroMeshNetworkManager {
           this.activeBridges.set(originPeerId, bridge);
         }
         const dropBytes = new TextEncoder().encode(JSON.stringify({
-          responder: this.peerId,
+          responder: this.peerId || '',
           sdpAnswer: answerSdp,
           pubKey: Array.from(this.proximityMesh.local_public_key()),
           timestamp: Date.now()
@@ -2357,7 +2352,7 @@ export class ZeroMeshNetworkManager {
     }
 
     const dropBytes = new TextEncoder().encode(JSON.stringify({
-      responder: this.peerId,
+      responder: this.peerId || '',
       timestamp: Date.now()
     }));
     if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -2382,7 +2377,7 @@ export class ZeroMeshNetworkManager {
     if (payload.sdpAnswer && this.pendingProximityEngines && this.pendingProximityEngines.has(originPeerId)) {
       try {
         const pending = this.pendingProximityEngines.get(originPeerId);
-        /** @type {any} */
+        /** @type {{ apply_answer?: (sdp: string) => Promise<void> } | null | undefined} */
         const engine = pending && pending.engine ? pending.engine : pending;
         const bridge = pending && pending.bridge ? pending.bridge : null;
         if (bridge) {
@@ -2424,7 +2419,7 @@ export class ZeroMeshNetworkManager {
 
     if (!_sentLive) {
       if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function' && Array.isArray(peers) && peers.length > 0) {
-        const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers);
+        const chatPacket = Protocol.createProximityChat(this.peerId || '', this.localMeta.name, text, 0, 0, peers);
         const bytes = new TextEncoder().encode(JSON.stringify(chatPacket));
         for (const peerId of peers) {
           try {

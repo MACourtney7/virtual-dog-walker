@@ -1417,17 +1417,21 @@ export class ZeroMeshNetworkManager {
       }
     } catch {}
 
+    /**
+     * @param {RTCDataChannel} channel
+     * @returns {void}
+     */
     const wireDataChannel = (channel) => {
       dc = channel;
-      try { dc.binaryType = 'arraybuffer'; } catch {}
+      try { channel.binaryType = 'arraybuffer'; } catch {}
 
       let opened = false;
-      dc.addEventListener('open', () => {
+      channel.addEventListener('open', () => {
         // Flush buffered outbound messages in FIFO order first.
         while (pending.length > 0) {
           const msg = pending.shift();
           try {
-            dc.send(msg);
+            channel.send(msg);
           } catch (e) {
             const kind = typeof msg === 'string' ? 'text' : 'binary';
             const size = typeof msg === 'string'
@@ -1444,14 +1448,14 @@ export class ZeroMeshNetworkManager {
           try { wasmEngine.mark_open(); } catch {}
         }
       });
-      dc.addEventListener('close', () => {
+      channel.addEventListener('close', () => {
         pending.length = 0;
         try { wasmEngine.mark_closed(); } catch {}
       });
-      dc.addEventListener('error', () => {
+      channel.addEventListener('error', () => {
         pending.length = 0;
       });
-      dc.addEventListener('message', (ev) => {
+      channel.addEventListener('message', (ev) => {
         if (typeof ev.data === 'string') {
           try { wasmEngine.inject_incoming_text(ev.data); } catch {}
         } else if (ev.data instanceof ArrayBuffer) {

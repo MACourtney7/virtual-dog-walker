@@ -304,7 +304,7 @@ export class WeatherClient {
       this.windSpeed = typeof cw.windspeed === 'number' ? cw.windspeed : this.windSpeed;
       this.isLive = true;
       this.lastUpdated = Date.now();
-    } catch (err) {
+    } catch {
       if (timeoutId) clearTimeout(timeoutId);
       // Fallback to diurnal simulation
       this.applySimulation();

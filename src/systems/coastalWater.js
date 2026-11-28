@@ -172,7 +172,7 @@ export function applyCoastalShallowWaterInteraction(
             result.usedFallback = true;
           }
         }
-      } catch (_err) {
+      } catch {
         // Swallow particle errors; gameplay must continue.
       }
     }
@@ -183,7 +183,7 @@ export function applyCoastalShallowWaterInteraction(
       dog.zoomiesLevel = Math.min(ZOOMIES_MAX, dog.zoomiesLevel + ZOOMIES_RATE * safeDt);
       result.zoomiesIncremented = true;
     }
-  } catch (_err) {
+  } catch {
     // Swallow any unexpected error (throwing getters, proxies, etc.).
   }
 

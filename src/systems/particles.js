@@ -321,7 +321,7 @@ export class ParticleSystem {
       try {
         const n = Number(value);
         return Number.isFinite(n) ? n : fallback;
-      } catch (_err) {
+      } catch {
         return fallback;
       }
     };
@@ -347,7 +347,7 @@ export class ParticleSystem {
       color = typeof config.color === 'string' && config.color
         ? config.color
         : '#ffffff';
-    } catch (_err) {
+    } catch {
       return null;
     }
 
@@ -375,7 +375,7 @@ export class ParticleSystem {
       }
       try {
         return Number(value);
-      } catch (_err) {
+      } catch {
         return NaN;
       }
     };

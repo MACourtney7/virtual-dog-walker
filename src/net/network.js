@@ -5,11 +5,6 @@ import { PacketType, Protocol } from './protocol.js';
 
 /**
  * @typedef {import('../types/network').PeerId} PeerId
- * @typedef {import('../types/network').ChatPayload} ChatPayload
- * @typedef {import('../types/network').PresenceState} PresenceState
- * @typedef {import('../types/network').ZeroMeshFrame} ZeroMeshFrame
- * @typedef {import('../types/network').NetworkMessage} NetworkMessage
- * @typedef {import('../types/network').ProtocolEnvelope} ProtocolEnvelope
  */
 
 /**
@@ -25,7 +20,7 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} [accessory]
  * @property {string} [skinTone]
  * @property {string} [collarColor]
- * @property {Object|null} [personality]
+ * @property {Record<string, unknown>|null} [personality]
  */
 
 /**
@@ -42,7 +37,7 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} [skinTone]
  * @property {string} [collarColor]
  * @property {string} [dogCoat]
- * @property {Object|null} personality
+ * @property {Record<string, unknown>|null} personality
  */
 
 /**
@@ -62,11 +57,11 @@ import { PacketType, Protocol } from './protocol.js';
  */
 
 /**
- * @typedef {{ id?: string; open?: boolean; destroyed?: boolean; disconnected?: boolean; on: (event: string, cb: (...args: any[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
+ * @typedef {{ id?: string; open?: boolean; destroyed?: boolean; disconnected?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
  */
 
 /**
- * @typedef {{ peer: string; open?: boolean; on: (event: string, cb: (...args: any[]) => void) => void; send: (data: unknown) => void; close: () => void }} PeerJsConnection
+ * @typedef {{ peer: string; open?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; send: (data: unknown) => void; close: () => void }} PeerJsConnection
  */
 
 /**
@@ -88,20 +83,20 @@ import { PacketType, Protocol } from './protocol.js';
 
 /**
  * @callback BallThrownCallback
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
 /**
  * @callback BallSyncCallback
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
 /**
  * @callback BarkCallback
  * @param {PeerId} senderId
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
@@ -114,7 +109,7 @@ import { PacketType, Protocol } from './protocol.js';
 /**
  * @callback WhistleCallback
  * @param {PeerId} senderId
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
@@ -141,32 +136,52 @@ import { PacketType, Protocol } from './protocol.js';
 
 /**
  * @callback NpcSpawnCallback
- * @param {Object} npc
+ * @param {Record<string, unknown>} npc
  * @returns {void}
  */
 
 /**
  * @callback NpcDespawnCallback
  * @param {string} id
- * @param {Object} [packet]
+ * @param {Record<string, unknown>} [packet]
  * @returns {void}
  */
 
 /**
  * @callback NpcSnapshotCallback
- * @param {Array<Object>} npcs
+ * @param {Array<Record<string, unknown>>} npcs
  * @param {number} serverTime
- * @param {Object} [packet]
+ * @param {Record<string, unknown>} [packet]
  * @returns {void}
  */
 
 /**
  * @callback GetLocalStateFn
- * @returns {{ owner: Object, dog: Object }|null}
+ * @returns {{ owner: Record<string, unknown>, dog: Record<string, unknown> }|null}
  */
 
 /**
- * @typedef {(ZeroMeshNetworkManager & { joinRoom?: (roomId: string) => unknown; isPartyKit?: boolean; connect?: (...args: unknown[]) => unknown }) | (PeerNetworkManager & { switchRoom?: (roomId: string) => Promise<void>; connect?: (...args: unknown[]) => unknown; joinRoom?: (roomId: string) => unknown; isPartyKit?: boolean })} NetworkAdapter
+ * @typedef {Object} NetworkAdapter
+ * @property {string} [status]
+ * @property {PeerId|null} [peerId]
+ * @property {string|null} [roomId]
+ * @property {boolean} [isHost]
+ * @property {boolean} [isDedicatedServer]
+ * @property {boolean} [isPartyKit]
+ * @property {number} [serverClockOffset]
+ * @property {LocalMeta} [localMeta]
+ * @property {NpcSpawnCallback|null} [onNpcSpawn]
+ * @property {NpcDespawnCallback|null} [onNpcDespawn]
+ * @property {NpcSnapshotCallback|null} [onNpcSnapshot]
+ * @property {(endpoint?: string, roomId?: string) => unknown} [connect]
+ * @property {(roomId: string) => unknown} [joinRoom]
+ * @property {(roomId: string) => Promise<void>} [switchRoom]
+ * @property {() => void} [disconnect]
+ * @property {() => void} [stop]
+ * @property {(packet: Record<string, unknown>) => void} [broadcast]
+ * @property {(peerId: PeerId, packet: Record<string, unknown>) => void} [sendTo]
+ * @property {(serverTime: number) => void} [updateServerClock]
+ * @property {() => number} [getServerTime]
  */
 export const WSStatus = {
   DISCONNECTED: 'DISCONNECTED',
@@ -554,7 +569,7 @@ export class PeerNetworkManager {
 
   /**
    * @param {PeerId} senderId
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   handlePacket(senderId, packet) {
@@ -752,7 +767,7 @@ export class PeerNetworkManager {
 
   /**
    * @param {PeerId} excludePeerId
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   relayToOthers(excludePeerId, packet) {
@@ -765,7 +780,7 @@ export class PeerNetworkManager {
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   broadcast(packet) {
@@ -849,7 +864,7 @@ export class NetworkManager {
       this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager());
       this.isDedicatedServer = true;
       this.isPartyKit = true;
-      /** @type {PeerNetworkManager & { isPartyKit?: boolean }} */ (this.adapter).isPartyKit = true;
+      this.adapter.isPartyKit = true;
     } else if (!isP2P && serverParam) {
       // 3. Local/Dedicated Python Microserver Mode
       let clean = serverParam.trim();
@@ -989,8 +1004,8 @@ export class NetworkManager {
     if (this.adapter && typeof this.adapter.switchRoom === 'function') {
       return await this.adapter.switchRoom(newRoomId);
     }
-    if (typeof (/** @type {any} */ (this)).disconnect === 'function') {
-      (/** @type {any} */ (this)).disconnect();
+    if (adapter && typeof adapter.disconnect === 'function') {
+      adapter.disconnect();
     } else if (adapter && typeof adapter.stop === 'function') {
       adapter.stop();
     }

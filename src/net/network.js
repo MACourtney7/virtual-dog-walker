@@ -990,7 +990,7 @@ export class NetworkManager {
     this.roomId = newRoomId;
     const adapter = this.adapter;
     if (adapter && typeof adapter.switchRoom === 'function') {
-      await adapter.switchRoom(newRoomId);
+      await this.adapter.switchRoom(newRoomId);
       return;
     }
     if (typeof (/** @type {any} */ (this)).disconnect === 'function') {

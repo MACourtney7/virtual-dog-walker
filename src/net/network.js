@@ -166,12 +166,7 @@ import { PacketType, Protocol } from './protocol.js';
  */
 
 /**
- * @typedef {ZeroMeshNetworkManager | (PeerNetworkManager & {
- *   switchRoom?: (roomId: string) => Promise<void>;
- *   connect?: (...args: any[]) => any;
- *   joinRoom?: (roomId: string) => any;
- *   isPartyKit?: boolean;
- * })} NetworkAdapter
+ * @typedef {(ZeroMeshNetworkManager & { joinRoom?: (roomId: string) => any; isPartyKit?: boolean; connect?: (...args: any[]) => any }) | (PeerNetworkManager & { switchRoom?: (roomId: string) => Promise<void>; connect?: (...args: any[]) => any; joinRoom?: (roomId: string) => any; isPartyKit?: boolean })} NetworkAdapter
  */
 export const WSStatus = {
   DISCONNECTED: 'DISCONNECTED',
@@ -449,7 +444,8 @@ export class PeerNetworkManager {
       this.roomId = customRoomId || this.generateRoomId();
       this.isHost = true;
 
-      const peer = new (/** @type {PeerWindow} */ (window).Peer)(this.roomId, { debug: 1 });
+      const PeerCtor = /** @type {NonNullable<PeerWindow['Peer']>} */ (/** @type {PeerWindow} */ (window).Peer);
+      const peer = new PeerCtor(this.roomId, { debug: 1 });
       this.peer = peer;
 
       peer.on('open', (id) => {
@@ -487,7 +483,8 @@ export class PeerNetworkManager {
       this.roomId = roomId;
       this.isHost = false;
 
-      const peer = new (/** @type {PeerWindow} */ (window).Peer)({ debug: 1 });
+      const PeerCtor = /** @type {NonNullable<PeerWindow['Peer']>} */ (/** @type {PeerWindow} */ (window).Peer);
+      const peer = new PeerCtor({ debug: 1 });
       this.peer = peer;
 
       peer.on('open', (id) => {
@@ -836,8 +833,8 @@ export class NetworkManager {
                         window.location.port === '1999' ||
                         Boolean(partyParam);
 
-    /** @type {NetworkAdapter | null} */
-    this.adapter = null;
+    /** @type {NetworkAdapter} */
+    this.adapter;
 
     if (isPagesHost || zeroMeshParam === '1') {
       // 1. ZeroMesh P2P + Dead-Drop Matchmaking Mode (Cloudflare Pages default)
@@ -879,6 +876,7 @@ export class NetworkManager {
     return new Proxy(this, {
       get: (target, prop) => {
         if (prop in target) return target[prop];
+        if (!target.adapter) return undefined;
         const val = target.adapter[prop];
         if (typeof val === 'function') return val.bind(target.adapter);
         return val;
@@ -888,7 +886,9 @@ export class NetworkManager {
           target[prop] = value;
           return true;
         }
-        target.adapter[prop] = value;
+        if (target.adapter) {
+          target.adapter[prop] = value;
+        }
         return true;
       }
     });
@@ -989,9 +989,8 @@ export class NetworkManager {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
     const adapter = this.adapter;
-    if (adapter && typeof adapter.switchRoom === 'function') {
-      await this.adapter.switchRoom(newRoomId);
-      return;
+    if (this.adapter && typeof this.adapter.switchRoom === 'function') {
+      return await this.adapter.switchRoom(newRoomId);
     }
     if (typeof (/** @type {any} */ (this)).disconnect === 'function') {
       (/** @type {any} */ (this)).disconnect();

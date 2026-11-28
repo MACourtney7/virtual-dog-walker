@@ -1,15 +1,62 @@
+// @ts-check
 // Coastal shallow-water interaction helper.
 // Pure, testable, and guaranteed not to throw from the game loop.
+
+/**
+ * @typedef {Object} ShallowEntity
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [zoomiesLevel]
+ */
+
+/**
+ * @typedef {Object} WaterSplashParticleSystem
+ * @property {(x: number, y: number) => number} [emitWaterSplash]
+ * @property {(particle: WaterSplashParticle) => unknown} [emit]
+ */
+
+/**
+ * @typedef {Object} WaterSplashParticle
+ * @property {number} x
+ * @property {number} y
+ * @property {string} color
+ * @property {number} size
+ * @property {number} life
+ */
+
+/**
+ * @typedef {Object} CoastalShallowWaterOptions
+ * @property {ShallowEntity} [owner]
+ * @property {ShallowEntity} [dog]
+ * @property {WaterSplashParticleSystem} [particleSystem]
+ * @property {number} [dt]
+ * @property {number} [randomValue]
+ */
+
+/**
+ * @typedef {Object} CoastalShallowWaterResult
+ * @property {boolean} emitted
+ * @property {boolean} usedFallback
+ * @property {boolean} zoomiesIncremented
+ */
 
 const SHALLOW_WATER_Y = 1820;
 const SPLASH_PROBABILITY = 0.25;
 const ZOOMIES_RATE = 12;
 const ZOOMIES_MAX = 100;
 
+/**
+ * @param {ShallowEntity | null | undefined} entity
+ * @returns {boolean}
+ */
 function isShallow(entity) {
-  return Boolean(entity) && Number.isFinite(entity?.y) && entity.y > SHALLOW_WATER_Y;
+  return Boolean(entity) && Number.isFinite(entity?.y) && /** @type {number} */ (entity.y) > SHALLOW_WATER_Y;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -21,12 +68,12 @@ function isPlainObject(value) {
  *   applyCoastalShallowWaterInteraction({ owner, dog, particleSystem, dt, randomValue })
  *   applyCoastalShallowWaterInteraction(owner, dog, particleSystem, dt, randomValue)
  *
- * @param {Object|Object} [optionsOrOwner]
- * @param {Object} [dogArg]
- * @param {Object} [particleSystemArg]
+ * @param {CoastalShallowWaterOptions | ShallowEntity} [optionsOrOwner]
+ * @param {ShallowEntity} [dogArg]
+ * @param {WaterSplashParticleSystem} [particleSystemArg]
  * @param {number} [dtArg]
  * @param {number} [randomValueArg]
- * @returns {{ emitted: boolean, usedFallback: boolean, zoomiesIncremented: boolean }}
+ * @returns {CoastalShallowWaterResult}
  */
 export function applyCoastalShallowWaterInteraction(
   optionsOrOwner,
@@ -35,6 +82,7 @@ export function applyCoastalShallowWaterInteraction(
   dtArg,
   randomValueArg,
 ) {
+  /** @type {CoastalShallowWaterResult} */
   const result = {
     emitted: false,
     usedFallback: false,
@@ -44,10 +92,15 @@ export function applyCoastalShallowWaterInteraction(
   // Top-level guard: throwing getters/proxies must never escape the helper.
   try {
     // Resolve arguments: options object vs positional.
+    /** @type {WaterSplashParticleSystem | undefined} */
     let particleSystem;
+    /** @type {ShallowEntity | undefined} */
     let owner;
+    /** @type {ShallowEntity | undefined} */
     let dog;
+    /** @type {number | undefined} */
     let dt;
+    /** @type {number | undefined} */
     let randomValue;
 
     if (isPlainObject(optionsOrOwner) && (
@@ -57,9 +110,14 @@ export function applyCoastalShallowWaterInteraction(
       'dt' in optionsOrOwner ||
       'randomValue' in optionsOrOwner
     )) {
-      ({ particleSystem, owner, dog, dt, randomValue } = optionsOrOwner);
+      const opts = /** @type {CoastalShallowWaterOptions} */ (optionsOrOwner);
+      particleSystem = opts.particleSystem;
+      owner = opts.owner;
+      dog = opts.dog;
+      dt = opts.dt;
+      randomValue = opts.randomValue;
     } else {
-      owner = optionsOrOwner;
+      owner = /** @type {ShallowEntity | undefined} */ (optionsOrOwner);
       dog = dogArg;
       particleSystem = particleSystemArg;
       dt = dtArg;
@@ -78,14 +136,18 @@ export function applyCoastalShallowWaterInteraction(
     }
 
     // Choose splash coordinates: prefer dog when shallow.
+    /** @type {number} */
     let px;
+    /** @type {number} */
     let py;
-    if (dogShallow) {
-      px = dog.x;
-      py = dog.y;
+    if (dogShallow && dog) {
+      px = /** @type {number} */ (dog.x);
+      py = /** @type {number} */ (dog.y);
+    } else if (owner) {
+      px = /** @type {number} */ (owner.x);
+      py = /** @type {number} */ (owner.y);
     } else {
-      px = owner.x;
-      py = owner.y;
+      return result;
     }
 
     // Attempt splash emission (never propagate errors).
@@ -115,8 +177,8 @@ export function applyCoastalShallowWaterInteraction(
     }
 
     // Independently update zoomies when dog is shallow.
-    if (dogShallow && typeof dog?.zoomiesLevel === 'number' && Number.isFinite(dog.zoomiesLevel)) {
-      const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+    if (dogShallow && dog && typeof dog.zoomiesLevel === 'number' && Number.isFinite(dog.zoomiesLevel)) {
+      const safeDt = Number.isFinite(dt) ? Math.max(0, /** @type {number} */ (dt)) : 0;
       dog.zoomiesLevel = Math.min(ZOOMIES_MAX, dog.zoomiesLevel + ZOOMIES_RATE * safeDt);
       result.zoomiesIncremented = true;
     }

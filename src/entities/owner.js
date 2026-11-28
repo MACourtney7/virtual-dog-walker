@@ -366,10 +366,6 @@ export class Owner {
     this.leashArmTension = 0;
     this.leashDistance = 0;
 
-    // Dog reference (set externally by the game loop / leash system).
-    /** @type {any} */
-    this.dog = null;
-
     // Wander mode (KeyW autopilot stroll) state
     this.wanderMode = false;
     this.wanderPhase = 0;
@@ -521,7 +517,7 @@ export class Owner {
     // Leash arm pose state.
     this.leashArmTension = buf[OWNER_SLOT_LEASH_TENSION];
     /** @type {any} */
-    const dogRef = this.dog;
+    const dogRef = /** @type {any} */ (this).dog;
     this.leashDistance = dogRef ? Math.hypot(dogRef.x - this.x, dogRef.y - this.y) : 0;
 
     // Motion flags.
@@ -595,7 +591,7 @@ export class Owner {
    */
   getLeashTension() {
     /** @type {any} */
-    const dog = this.dog || null;
+    const dog = /** @type {any} */ (this).dog || null;
     let dist = this.leashDistance;
     if ((!dist || !isFinite(dist)) && dog) {
       dist = Math.hypot(dog.x - this.x, dog.y - this.y);
@@ -636,7 +632,7 @@ export class Owner {
     const swing = Math.sin(this.walkPhase) * swingAngle * LEASH_ARM_SWING_SCALE * sideSign;
 
     /** @type {any} */
-    const dog = this.dog;
+    const dog = /** @type {any} */ (this).dog;
     const hasDog = Boolean(
       dog && typeof dog.x === 'number' && typeof dog.y === 'number'
     );
@@ -1457,7 +1453,7 @@ export class Owner {
     //    walk inside the MAX_LEASH_LENGTH radius. The owner is only stopped
     //    once the leash goes taut at the limit (handled after integration).
     /** @type {any} */
-    const leashDog = this.dog || null;
+    const leashDog = /** @type {any} */ (this).dog || null;
     const leashActive = Boolean(leashDog && leashDog.isOnLeash);
 
     // 1. Gait persists autonomously until changed via setGait / stepGait.
@@ -1587,7 +1583,7 @@ export class Owner {
     // Update leash arm pose state (tension + extension) each frame.
     if (this.isLeashed) {
       /** @type {any} */
-      const dog = this.dog || null;
+      const dog = /** @type {any} */ (this).dog || null;
       this.leashDistance = dog ? Math.hypot(dog.x - this.x, dog.y - this.y) : 0;
       this.leashArmTension = this.getLeashTension();
       this.leashArmExtensionPx = lerpNum(

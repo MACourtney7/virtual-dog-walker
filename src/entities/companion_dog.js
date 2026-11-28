@@ -732,21 +732,6 @@ export class CompanionDog {
       fetchBall: false
     };
 
-    // Wasm-side owner clamp/freeze hydration flags (set by the sim bridge).
-    /** @type {boolean} */
-    this.ownerWasClamped = false;
-    /** @type {number} */
-    this.ownerClampedX = 0;
-    /** @type {number} */
-    this.ownerClampedY = 0;
-    /** @type {boolean} */
-    this.ownerFrozen = false;
-
-    // Optional render scale fields (read by drawEmote for plain-object entities).
-    /** @type {number|undefined} */
-    this.emoteScale = undefined;
-    /** @type {number|undefined} */
-    this.scale = undefined;
   }
 
   // --- Read-only need/state getters ---
@@ -1087,22 +1072,12 @@ export class CompanionDog {
   }
 
   /**
-   * Delegate to the existing emote/cue system for the hungry reaction.
-   * Guarded so it is a no-op when animation dependencies are unavailable.
    * @param {number} [durationMs]
    * @returns {boolean}
    */
-  playHungryAnimation(durationMs = 2000) {
-    try {
-      this.setEmote('🍖', durationMs / 1000);
-      this.wagSpeed = Math.max(this.wagSpeed || 0, 8);
-      if (this.audio && typeof this.audio.playWhine === 'function') {
-        this.audio.playWhine();
-      }
-      return true;
-    } catch {
-      return false;
-    }
+  playHungryAnimation(durationMs = 3000) {
+    this.setEmote('🍖', durationMs / 1000);
+    return true;
   }
 
   /**
@@ -1498,11 +1473,12 @@ export class CompanionDog {
     }
 
     // Hydrate owner from Wasm-side clamp/freeze flags.
-    if (this.owner && this.ownerWasClamped) {
-      this.owner.x = this.ownerClampedX;
-      this.owner.y = this.ownerClampedY;
+    const self = /** @type {any} */ (this);
+    if (this.owner && self.ownerWasClamped) {
+      this.owner.x = self.ownerClampedX;
+      this.owner.y = self.ownerClampedY;
     }
-    if (this.owner && this.ownerFrozen) {
+    if (this.owner && self.ownerFrozen) {
       if (typeof this.owner.setGait === 'function') {
         this.owner.setGait('STAND');
       } else {
@@ -2478,11 +2454,12 @@ export class CompanionDog {
    */
   drawEmote(ctx, emote) {
     if (!ctx || !emote) return;
+    const self = /** @type {any} */ (this);
     const x = typeof this.x === 'number' ? this.x : 0;
     const y = typeof this.y === 'number' ? this.y : 0;
-    const scale = (typeof this.emoteScale === 'number' && this.emoteScale > 0)
-      ? this.emoteScale
-      : ((typeof this.scale === 'number' && this.scale > 0) ? this.scale : 1);
+    const scale = (typeof self.emoteScale === 'number' && self.emoteScale > 0)
+      ? self.emoteScale
+      : ((typeof self.scale === 'number' && self.scale > 0) ? self.scale : 1);
     const text = String(emote);
 
     ctx.save();

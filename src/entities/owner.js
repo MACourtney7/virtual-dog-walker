@@ -506,7 +506,7 @@ export class Owner {
     const nextGait = idToGait(buf[OWNER_SLOT_GAIT]);
     if (nextGait !== this.gait) {
       const prevGait = this.gait;
-      this.gait = nextGait;
+      this.gait = /** @type {any} */ (nextGait);
       if (typeof this.onGaitChange === 'function') {
         this.onGaitChange(prevGait, nextGait);
       }
@@ -791,7 +791,7 @@ export class Owner {
   setGait(nextGait, options = {}) {
     // WANDER is a valid autopilot gait even though it is not part of the
     // manual GAIT_ORDER cycle.
-    if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(nextGait)) return;
+    if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(/** @type {any} */ (nextGait))) return;
     if (nextGait === this.gait) return;
 
     // When the Wasm owner buffer is active, route the gait change through the
@@ -864,7 +864,7 @@ export class Owner {
   stepGait(delta) {
     const dir = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
     if (dir === 0) return;
-    const idx = GAIT_ORDER.indexOf(this.gait);
+    const idx = GAIT_ORDER.indexOf(/** @type {any} */ (this.gait));
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
     this.setGait(/** @type {string} */ (GAIT_ORDER[nextIdx]));

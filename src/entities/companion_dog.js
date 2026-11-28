@@ -885,7 +885,7 @@ export class CompanionDog {
     this.idleRestTimer = 0;
 
     // Resolve the zoomies path type (explicit override or random selection).
-    const validPath = ZOOMIE_PATH_TYPES.includes(pathType) ? pathType : null;
+    const validPath = (pathType !== null && ZOOMIE_PATH_TYPES.includes(pathType)) ? pathType : null;
     this.zoomiesPath = validPath ||
       ZOOMIE_PATH_TYPES[Math.floor(Math.random() * ZOOMIE_PATH_TYPES.length)];
 
@@ -1289,7 +1289,8 @@ export class CompanionDog {
     }
 
     if (wasLost && typeof this.onStrayResolved === 'function') {
-      this.onStrayResolved(this);
+      const onStrayResolved = this.onStrayResolved;
+      onStrayResolved(this);
     }
   }
 
@@ -2437,7 +2438,7 @@ export class CompanionDog {
     // The jitter is applied strictly along the leash line's normal so the
     // lead never appears to stretch or shorten. `this.leashVibrationPx` is
     // the amplitude (owned by update()); it must NOT be overwritten here.
-    const isMoving = Boolean(ownerRef) && ownerRef.gait !== 'STAND';
+    const isMoving = Boolean(ownerRef && ownerRef.gait !== 'STAND');
     const jitter = isMoving ? Math.sin(Date.now() * 0.05) * this.leashVibrationPx : 0;
 
     const leashDx = collarX - handX;

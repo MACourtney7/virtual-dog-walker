@@ -118,7 +118,7 @@ class SoundSynthesizer {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    oscA.connect(bp); oscB.connect(bp); bp.connect(gain); gain.connect(this.ctx.destination);
+    oscA.connect(bp); oscB.connect(bp); bp.connect(gain); gain.connect(ctx.destination);
     oscA.start(t); oscB.start(t);
     oscA.stop(t + 0.18); oscB.stop(t + 0.18);
   }
@@ -143,7 +143,7 @@ class SoundSynthesizer {
       g.gain.setValueAtTime(0.0001, start);
       g.gain.exponentialRampToValueAtTime(0.18, start + 0.005);
       g.gain.exponentialRampToValueAtTime(0.0001, start + 0.035);
-      src.connect(lp); lp.connect(g); g.connect(this.ctx.destination);
+      src.connect(lp); lp.connect(g); g.connect(ctx.destination);
       src.start(start); src.stop(start + 0.04);
     }
   }
@@ -171,7 +171,7 @@ class SoundSynthesizer {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.connect(gain); gain.connect(ctx.destination);
     osc.start(t); lfo.start(t);
     osc.stop(t + 0.5); lfo.stop(t + 0.5);
   }
@@ -198,7 +198,7 @@ class SoundSynthesizer {
     osc.frequency.setValueAtTime(2800, t);
     gain.gain.setValueAtTime(0.22, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.connect(gain); gain.connect(ctx.destination);
     osc.start(t); osc.stop(t + 0.035);
   }
 
@@ -223,7 +223,7 @@ class SoundSynthesizer {
     lfoGain.gain.value = 0.03;
     amp.gain.setValueAtTime(0.04, t);
     lfo.connect(lfoGain); lfoGain.connect(amp.gain);
-    src.connect(lp); lp.connect(amp); amp.connect(this.ctx.destination);
+    src.connect(lp); lp.connect(amp); amp.connect(ctx.destination);
     src.start(t); lfo.start(t);
     src.stop(t + 0.6); lfo.stop(t + 0.6);
   }

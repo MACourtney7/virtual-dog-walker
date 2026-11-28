@@ -217,10 +217,10 @@ export class EntityInterpolator {
     this.current.vy = this.target.vy;
 
     // Angle shortest path interpolation
-    let dAngle = this.target.angle - this.current.angle;
+    let dAngle = (this.target.angle ?? 0) - (this.current.angle ?? 0);
     while (dAngle > Math.PI) dAngle -= Math.PI * 2;
     while (dAngle < -Math.PI) dAngle += Math.PI * 2;
-    this.current.angle += dAngle * rate;
+    this.current.angle = (this.current.angle ?? 0) + dAngle * rate;
 
     return this.current;
   }
@@ -602,7 +602,7 @@ export class PeerNetworkManager {
           personality: null
         };
         this.ensureRemotePeer(hostId, hostMeta);
-        if (this.onPeerJoin) this.onPeerJoin(hostId, hostMeta);
+        if (this.onPeerJoin) this.onPeerJoin(hostId, /** @type {any} */ (hostMeta));
 
         if (Array.isArray(packet.peers)) {
           for (const p of packet.peers) {
@@ -960,7 +960,7 @@ export class NetworkManager {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
     const adapter = /** @type {any} */ (this.adapter);
-    if (adapter && typeof this.adapter.switchRoom === 'function') {
+    if (adapter && typeof adapter.switchRoom === 'function') {
       return await adapter.switchRoom(newRoomId);
     }
     if (typeof (/** @type {any} */ (this)).disconnect === 'function') {

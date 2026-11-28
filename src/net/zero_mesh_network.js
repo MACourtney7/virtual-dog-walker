@@ -1125,9 +1125,8 @@ export class ZeroMeshNetworkManager {
         }
       });
       this.pendingProximityEngines = new Map();
-      const wasmMod = this.wasmMod;
-      if (!wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded.');
-      this.proximityCrypto = new wasmMod.WasmCryptoSession();
+      if (!this.wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded.');
+      this.proximityCrypto = new this.wasmMod.WasmCryptoSession();
 
       if (this.gameMesh) {
         this._wireMeshCallbacks(this.gameMesh);
@@ -1348,12 +1347,11 @@ export class ZeroMeshNetworkManager {
     );
 
     const myPeerId = this.peerId || '';
-    const inviteUuid = typeof invite.invite_uuid === 'string' ? invite.invite_uuid : '';
     const inviteToken = typeof invite.token === 'string'
       ? invite.token
       : (typeof invite.hmac_token === 'string' ? invite.hmac_token : '');
     const dropPayload = {
-      invite_uuid: inviteUuid,
+      invite_uuid: invite.invite_uuid,
       token: inviteToken,
       sdp_answer: { sdp: 'SEALED' },
       joiner_public_key: Array.from(cryptoSession.x25519_public_key_bytes()),
@@ -1363,7 +1361,7 @@ export class ZeroMeshNetworkManager {
       signature: null
     };
 
-    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(inviteUuid)}`;
+    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid || '')}`;
     await fetch(dropUrl, {
       method: 'POST',
       headers: {
@@ -2110,9 +2108,8 @@ export class ZeroMeshNetworkManager {
             coatName: p.meta.coatName
           }));
 
-        const myPeerId = this.peerId || '';
         this.sendTo(senderId, Protocol.createWelcome(
-          myPeerId,
+          this.peerId,
           this.localMeta,
           peersList
         ));

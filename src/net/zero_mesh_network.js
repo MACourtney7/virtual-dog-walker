@@ -1104,7 +1104,7 @@ export class ZeroMeshNetworkManager {
         }
       });
       this.pendingProximityEngines = new Map();
-      this.proximityCrypto = new this.wasmMod.WasmCryptoSession();
+      this.proximityCrypto = new wasmMod.WasmCryptoSession();
 
       if (this.gameMesh) {
         this._wireMeshCallbacks(this.gameMesh);

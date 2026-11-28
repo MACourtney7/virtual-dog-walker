@@ -47,7 +47,8 @@ class SoundSynthesizer {
    */
   ensureContext() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      // Fallback chain: window.AudioContext || window.webkitAudioContext
+      const AudioCtx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -99,6 +100,7 @@ class SoundSynthesizer {
     if (!this._ready() || this.isMuted) return;
 
     const ctx = this.ctx;
+    if (!ctx) return;
     const oscA = ctx.createOscillator();
     const oscB = ctx.createOscillator();
     const bp = ctx.createBiquadFilter();
@@ -129,6 +131,7 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const now = ctx.currentTime;
     for (let i = 0; i < 3; i++) {
       const start = now + i * 0.04;
@@ -153,6 +156,7 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const lfo = ctx.createOscillator();
@@ -186,6 +190,7 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -205,6 +210,7 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this._noiseBuffer();
@@ -230,26 +236,27 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
 
     // Carrier Oscillator (Sine wave sweeping ~2400 Hz to ~2850 Hz)
-    const carrier = this.ctx.createOscillator();
+    const carrier = ctx.createOscillator();
     carrier.type = 'sine';
     carrier.frequency.setValueAtTime(2400, t);
     carrier.frequency.exponentialRampToValueAtTime(2850, t + 0.18);
 
     // Overtone Oscillator (Sine wave at ~3600 Hz with lower gain)
-    const overtone = this.ctx.createOscillator();
+    const overtone = ctx.createOscillator();
     overtone.type = 'sine';
     overtone.frequency.setValueAtTime(3600, t);
     overtone.frequency.exponentialRampToValueAtTime(4250, t + 0.18);
 
-    const overtoneGain = this.ctx.createGain();
+    const overtoneGain = ctx.createGain();
     overtoneGain.gain.setValueAtTime(0.22, t);
 
     // Vibrato LFO at 17 Hz for characteristic whistle warble
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
     lfo.type = 'sine';
     lfo.frequency.setValueAtTime(17, t);
     lfoGain.gain.setValueAtTime(45, t); // 45 Hz frequency modulation depth
@@ -258,7 +265,7 @@ class SoundSynthesizer {
     lfoGain.connect(carrier.frequency);
 
     // Master whistle gain envelope: fast attack (~0.02s), sustained pip (~0.18s), quick decay (~0.06s)
-    const masterGain = this.ctx.createGain();
+    const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0, t);
     masterGain.gain.linearRampToValueAtTime(0.28, t + 0.02);
     masterGain.gain.setValueAtTime(0.28, t + 0.20);
@@ -269,7 +276,7 @@ class SoundSynthesizer {
     carrier.connect(masterGain);
     overtone.connect(overtoneGain);
     overtoneGain.connect(masterGain);
-    masterGain.connect(this.ctx.destination);
+    masterGain.connect(ctx.destination);
 
     // Start & stop nodes
     lfo.start(t);
@@ -289,9 +296,10 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
 
     osc.type = 'sine';
     osc.frequency.setValueAtTime(320, t);
@@ -301,7 +309,7 @@ class SoundSynthesizer {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
 
     osc.start(t);
     osc.stop(t + 0.09);
@@ -315,11 +323,12 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
     notes.forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, t + idx * 0.05);
@@ -328,7 +337,7 @@ class SoundSynthesizer {
       gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.05 + 0.25);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(ctx.destination);
 
       osc.start(t + idx * 0.05);
       osc.stop(t + idx * 0.05 + 0.26);
@@ -343,29 +352,30 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
-    const bufferSize = this.ctx.sampleRate * 0.04;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const bufferSize = ctx.sampleRate * 0.04;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
       data[i] = (Math.random() * 2 - 1) * 0.3;
     }
 
-    const noise = this.ctx.createBufferSource();
+    const noise = ctx.createBufferSource();
     noise.buffer = buffer;
 
-    const filter = this.ctx.createBiquadFilter();
+    const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(900 + Math.random() * 200, t);
     filter.Q.setValueAtTime(2.0, t);
 
-    const gain = this.ctx.createGain();
+    const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.06, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
 
     noise.start(t);
   }
@@ -379,7 +389,8 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     // 2 to 3 note motif
     const noteCount = Math.random() < 0.5 ? 2 : 3;
     const motifNotes = [
@@ -392,8 +403,8 @@ class SoundSynthesizer {
     for (let i = 0; i < noteCount; i++) {
       const note = motifNotes[i];
       const startT = t + noteOffset;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note.startFreq, startT);
@@ -406,7 +417,7 @@ class SoundSynthesizer {
       gain.gain.setValueAtTime(0, startT + note.dur + 0.01);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(ctx.destination);
 
       osc.start(startT);
       osc.stop(startT + note.dur + 0.02);
@@ -423,18 +434,19 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     const trillDuration = 0.24 + Math.random() * 0.08;
     const baseFreq = 3400 + Math.random() * 500; // 3400 - 3900 Hz
 
-    const osc = this.ctx.createOscillator();
+    const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(baseFreq, t);
     osc.frequency.linearRampToValueAtTime(Math.min(4200, baseFreq + 300), t + trillDuration);
 
     // Fast vibrato modulation (~28-35 Hz)
-    const vibrato = this.ctx.createOscillator();
-    const vibratoGain = this.ctx.createGain();
+    const vibrato = ctx.createOscillator();
+    const vibratoGain = ctx.createGain();
     vibrato.type = 'sine';
     vibrato.frequency.setValueAtTime(32, t);
     vibratoGain.gain.setValueAtTime(120, t); // modulation depth in Hz
@@ -442,14 +454,14 @@ class SoundSynthesizer {
     vibrato.connect(vibratoGain);
     vibratoGain.connect(osc.frequency);
 
-    const gain = this.ctx.createGain();
+    const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.035, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, t + trillDuration);
     gain.gain.setValueAtTime(0, t + trillDuration + 0.01);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
 
     vibrato.start(t);
     osc.start(t);
@@ -466,7 +478,8 @@ class SoundSynthesizer {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     const pulses = [
       { start: 0, dur: 0.22, freq: 390 },
       { start: 0.28, dur: 0.32, freq: 410 }
@@ -474,8 +487,8 @@ class SoundSynthesizer {
 
     pulses.forEach(p => {
       const pulseT = t + p.start;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(p.freq, pulseT);
@@ -488,7 +501,7 @@ class SoundSynthesizer {
       gain.gain.setValueAtTime(0, pulseT + p.dur + 0.01);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(ctx.destination);
 
       osc.start(pulseT);
       osc.stop(pulseT + p.dur + 0.02);

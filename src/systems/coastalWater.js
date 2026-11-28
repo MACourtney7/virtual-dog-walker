@@ -50,7 +50,8 @@ const ZOOMIES_MAX = 100;
  * @returns {boolean}
  */
 function isShallow(entity) {
-  return Boolean(entity) && Number.isFinite(entity?.y) && /** @type {number} */ (entity.y) > SHALLOW_WATER_Y;
+  if (!entity) return false;
+  return Number.isFinite(entity.y) && /** @type {number} */ (entity.y) > SHALLOW_WATER_Y;
 }
 
 /**

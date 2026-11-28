@@ -62,7 +62,7 @@ import { PacketType, Protocol } from './protocol.js';
  */
 
 /**
- * @typedef {{ id?: string; on: (event: string, cb: (...args: any[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
+ * @typedef {{ id?: string; open?: boolean; destroyed?: boolean; disconnected?: boolean; on: (event: string, cb: (...args: any[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
  */
 
 /**
@@ -247,7 +247,7 @@ export class PeerNetworkManager {
   constructor() {
     /** @type {string} */
     this.status = NetStatus.OFFLINE;
-    /** @type {*} */
+    /** @type {PeerJsInstance | null} */
     this.peer = null;
     /** @type {PeerId|null} */
     this.peerId = null;
@@ -264,9 +264,9 @@ export class PeerNetworkManager {
       dogName: 'Ziggy'
     };
 
-    /** @type {Map<PeerId, *>} */
+    /** @type {Map<PeerId, PeerJsConnection>} */
     this.connections = new Map();
-    /** @type {*|null} */
+    /** @type {PeerJsConnection | null} */
     this.hostConnection = null;
     /** @type {Map<PeerId, RemotePeerData>} */
     this.remotePeers = new Map();

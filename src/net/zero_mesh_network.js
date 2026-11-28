@@ -1328,18 +1328,17 @@ export class ZeroMeshNetworkManager {
       ? (typeof invite.sdp_offer.sdp === 'string' ? invite.sdp_offer.sdp : '')
       : (typeof invite.sdp_offer === 'string' ? invite.sdp_offer : '');
 
-    const engine = new wasmMod.WasmWebRtcEngine();
+    const engine = new this.wasmMod.WasmWebRtcEngine();
     const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
     const hostPubX = new Uint8Array(Array.isArray(invite.host_public_key) ? invite.host_public_key : []);
     const hostPubEd = Array.isArray(invite.host_signing_key) ? new Uint8Array(invite.host_signing_key) : null;
-    const cryptoSession = this.cryptoSession;
-    if (!cryptoSession) {
+    if (!this.cryptoSession) {
       throw new Error('[ZeroMesh] Missing crypto session for joiner');
     }
     const hostPeerId = typeof invite.host_peer_id === 'string' ? invite.host_peer_id : 'host';
-    const sealedSdpJson = cryptoSession.seal_drop_sdp(
+    const sealedSdpJson = this.cryptoSession.seal_drop_sdp(
       hostPeerId,
       hostPubX,
       hostPubEd,
@@ -1352,11 +1351,11 @@ export class ZeroMeshNetworkManager {
       : (typeof invite.hmac_token === 'string' ? invite.hmac_token : '');
     const dropPayload = {
       invite_uuid: invite.invite_uuid,
-      token: inviteToken,
+      token: invite.token,
       sdp_answer: { sdp: 'SEALED' },
-      joiner_public_key: Array.from(cryptoSession.x25519_public_key_bytes()),
+      joiner_public_key: Array.from(this.cryptoSession.x25519_public_key_bytes()),
       joiner_peer_id: myPeerId,
-      joiner_signing_key: Array.from(cryptoSession.ed25519_public_key_bytes()),
+      joiner_signing_key: Array.from(this.cryptoSession.ed25519_public_key_bytes()),
       sealed_sdp_answer: JSON.parse(sealedSdpJson),
       signature: null
     };

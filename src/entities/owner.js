@@ -94,6 +94,20 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 /**
  * @typedef {Object} CollisionField
  * @property {(x: number, y: number, radius: number, heading: number) => (CollisionResult|null)} [resolveCollisionWithResult]
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {() => Array<Record<string, any>>} [getWorldObstacles]
+ * @property {() => Array<Record<string, any>>} [getColliders]
+ * @property {Array<Record<string, any>>} [colliders]
+ * @property {Array<Record<string, any>>} [trees]
+ * @property {Array<Record<string, any>>} [benches]
+ * @property {Array<Record<string, any>>} [bins]
+ * @property {Record<string, any>} [waterTower]
+ * @property {Array<Record<string, any>>} [rockOutcrops]
+ * @property {Array<Record<string, any>>} [landmarks]
+ * @property {Array<Record<string, any>>} [obstacles]
+ * @property {Array<Record<string, any>>} [warpGates]
+ * @property {Record<string, any>} [zoneConfig]
  */
 
 // --- Wasm OwnerSimBuffer contract (mirror crates/dog_walker_core/src/owner_sim.rs) -----------
@@ -338,6 +352,7 @@ export class Owner {
     };
 
     // Gait & heading state
+    /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */
     this.gait = Gait.STAND;
     this.targetHeading = this.angle;
     this.jogTimer = 0;
@@ -349,6 +364,10 @@ export class Owner {
     this.leashArmExtensionPx = LEASH_ARM_BASE_REACH_PX;
     this.leashArmTension = 0;
     this.leashDistance = 0;
+
+    // Dog reference (set externally by the game loop / leash system).
+    /** @type {any} */
+    this.dog = null;
 
     // Wander mode (KeyW autopilot stroll) state
     this.wanderMode = false;
@@ -500,7 +519,9 @@ export class Owner {
 
     // Leash arm pose state.
     this.leashArmTension = buf[OWNER_SLOT_LEASH_TENSION];
-    this.leashDistance = this.dog ? Math.hypot(this.dog.x - this.x, this.dog.y - this.y) : 0;
+    /** @type {any} */
+    const dogRef = this.dog;
+    this.leashDistance = dogRef ? Math.hypot(dogRef.x - this.x, dogRef.y - this.y) : 0;
 
     // Motion flags.
     this.isMoving = this.gait !== Gait.STAND;
@@ -572,6 +593,7 @@ export class Owner {
    * @returns {number}
    */
   getLeashTension() {
+    /** @type {any} */
     const dog = this.dog || null;
     let dist = this.leashDistance;
     if ((!dist || !isFinite(dist)) && dog) {
@@ -612,6 +634,7 @@ export class Owner {
     const swingAngle = this.isMoving ? 0.35 : 0;
     const swing = Math.sin(this.walkPhase) * swingAngle * LEASH_ARM_SWING_SCALE * sideSign;
 
+    /** @type {any} */
     const dog = this.dog;
     const hasDog = Boolean(
       dog && typeof dog.x === 'number' && typeof dog.y === 'number'
@@ -804,7 +827,7 @@ export class Owner {
       this.stepOffTimer = STEP_OFF_MAX_DURATION;
     }
 
-    this.gait = nextGait;
+    this.gait = /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */ (nextGait);
 
     // Keep the legacy `speed` field in sync with the active gait speed.
     if (nextGait === Gait.WANDER) {
@@ -919,14 +942,14 @@ export class Owner {
 
   /**
    * Resolve the list of warp gates available in the current world.
-   * @param {WanderWorld|null} world
+   * @param {WanderWorld|CollisionField|null} world
    * @returns {Array<WarpGate>}
    */
   _getWarpGates(world) {
     if (!world) return [];
-    if (Array.isArray(world.warpGates)) return world.warpGates;
+    if (Array.isArray(world.warpGates)) return /** @type {Array<WarpGate>} */ (world.warpGates);
     if (world.zoneConfig && Array.isArray(world.zoneConfig.warpGates)) {
-      return world.zoneConfig.warpGates;
+      return /** @type {Array<WarpGate>} */ (world.zoneConfig.warpGates);
     }
     return [];
   }
@@ -935,7 +958,7 @@ export class Owner {
    * Pick the next warp gate to journey toward. Prefers gates whose
    * targetZoneId differs from the zone we most recently arrived from so the
    * owner journeys through all locations one after another.
-   * @param {WanderWorld|null} world
+   * @param {WanderWorld|CollisionField|null} world
    * @returns {WarpGate|null}
    */
   _pickWanderWarpGate(world) {
@@ -1159,16 +1182,19 @@ export class Owner {
       return;
     }
 
+    /** @type {WanderWorld|CollisionField|null} */
+    const wanderWorld = world;
+
     // Advance drift phase
     this.wanderPhase += WANDER_DRIFT_FREQUENCY * Math.PI * 2 * dt;
 
     const probeDist = WANDER_LOOKAHEAD_PX;
 
     // Warp-journey steering: bias the base heading toward the next warp gate.
-    const gate = this._pickWanderWarpGate(world);
+    const gate = this._pickWanderWarpGate(wanderWorld);
     if (gate) {
       const gateAngle = Math.atan2(gate.y - this.y, gate.x - this.x);
-      if (!this._isWanderRayBlocked(gateAngle, probeDist, world)) {
+      if (!this._isWanderRayBlocked(gateAngle, probeDist, wanderWorld)) {
         // Direct corridor to the gate is clear: smoothly rotate toward it.
         const gateDelta = angleDelta(this.wanderBaseHeading, gateAngle);
         const gateTurn = Math.min(Math.abs(gateDelta), 1.8 * dt);
@@ -1184,7 +1210,7 @@ export class Owner {
     // Multi-sample corridor check: if the base heading is blocked, search a
     // fan of candidate offsets and pick the unblocked one closest to the
     // owner's current heading (prevents left/right oscillation).
-    if (this._isWanderRayBlocked(targetHeading, probeDist, world)) {
+    if (this._isWanderRayBlocked(targetHeading, probeDist, wanderWorld)) {
       const offsets = [
         Math.PI / 12, -Math.PI / 12,
         Math.PI / 6, -Math.PI / 6,
@@ -1197,7 +1223,7 @@ export class Owner {
       let bestAngularDist = Infinity;
       for (const off of offsets) {
         const testHeading = targetHeading + off;
-        if (!this._isWanderRayBlocked(testHeading, probeDist, world)) {
+        if (!this._isWanderRayBlocked(testHeading, probeDist, wanderWorld)) {
           const angDist = Math.abs(angleDelta(this.angle, testHeading));
           if (angDist < bestAngularDist) {
             bestAngularDist = angDist;
@@ -1371,7 +1397,7 @@ export class Owner {
 
   /**
    * @param {number} dt
-   * @param {CollisionField|null} field
+   * @param {CollisionField|WanderWorld|null} field
    * @returns {void}
    */
   update(dt, field) {
@@ -1386,7 +1412,7 @@ export class Owner {
     // When the Wasm owner buffer is available, delegate locomotion/gait/wander/leash
     // stepping to step_owner_buffer() and hydrate the JS state from the result.
     if (this._getOwnerBuffer()) {
-      const events = this._stepOwnerWasm(dt, field);
+      const events = this._stepOwnerWasm(dt, /** @type {CollisionField|WanderWorld|null} */ (field));
       if (events !== null) {
         // Advance the leash arm pose state from the hydrated values.
         if (this.isLeashed) {
@@ -1426,6 +1452,7 @@ export class Owner {
     // 0. Leash state: while the dog is pooping on-leash the owner may still
     //    walk inside the MAX_LEASH_LENGTH radius. The owner is only stopped
     //    once the leash goes taut at the limit (handled after integration).
+    /** @type {any} */
     const leashDog = this.dog || null;
     const leashActive = Boolean(leashDog && leashDog.isOnLeash);
 
@@ -1455,7 +1482,7 @@ export class Owner {
 
     // 3. Wander mode overrides normal heading integration.
     if (this.wanderMode) {
-      this.updateWander(dt, field);
+      this.updateWander(dt, /** @type {WanderWorld|CollisionField|null} */ (field));
     } else {
       this._updateHeading(dt);
     }
@@ -1509,7 +1536,7 @@ export class Owner {
         }
       }
     } else if (field) {
-      resolveFieldCollision(this, this.radius, field);
+      resolveFieldCollision(this, this.radius, /** @type {any} */ (field));
     }
 
     // Re-sync motion flags after collision resolution so a boundary stop
@@ -1522,7 +1549,7 @@ export class Owner {
 
     // Leash tether: clamp the owner within MAX_LEASH_LENGTH of the dog while
     // on-leash. Off-leash movement bypasses the clamp entirely.
-    if (leashActive) {
+    if (leashActive && leashDog) {
       const dist = Math.hypot(this.x - leashDog.x, this.y - leashDog.y);
       const clamped = clampOwnerToLeash(
         { x: this.x, y: this.y },
@@ -1555,6 +1582,7 @@ export class Owner {
 
     // Update leash arm pose state (tension + extension) each frame.
     if (this.isLeashed) {
+      /** @type {any} */
       const dog = this.dog || null;
       this.leashDistance = dog ? Math.hypot(dog.x - this.x, dog.y - this.y) : 0;
       this.leashArmTension = this.getLeashTension();

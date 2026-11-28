@@ -1104,6 +1104,7 @@ export class ZeroMeshNetworkManager {
         }
       });
       this.pendingProximityEngines = new Map();
+      if (!this.wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded.');
       this.proximityCrypto = new this.wasmMod.WasmCryptoSession();
 
       if (this.gameMesh) {

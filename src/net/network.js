@@ -801,7 +801,7 @@ export class PeerNetworkManager {
    */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
-    if (this.peer) this.peer.destroy();
+    if (this.peer && this.peer.destroy) this.peer.destroy();
     this.connections.clear();
     this.remotePeers.clear();
     this.setStatus(NetStatus.OFFLINE);

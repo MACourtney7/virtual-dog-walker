@@ -304,6 +304,7 @@ export const PacketType = {
   NPC_SNAPSHOT: 'NPC_SNAPSHOT'
 };
 
+// oxlint-disable-next-line typescript/no-extraneous-class
 export class Protocol {
   /**
    * @param {PeerId} peerId

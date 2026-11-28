@@ -2249,7 +2249,6 @@ export class ZeroMeshNetworkManager {
    * @returns {Promise<void>}
    */
   async syncProximityCluster(clusterPeerIds) {
-    const wasmMod = this.wasmMod;
     const nextSet = new Set(clusterPeerIds || []);
     const joined = [...nextSet].filter(id => !this.activeClusterPeerIds.has(id));
     const left = [...this.activeClusterPeerIds].filter(id => !nextSet.has(id));
@@ -2258,9 +2257,9 @@ export class ZeroMeshNetworkManager {
     // For joining peers: send proximity offer if deterministic initiator (localId < remoteId)
     for (const remoteId of joined) {
       if (this.peerId < remoteId) {
-        if (wasmMod && this.proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
+        if (this.wasmMod && this.proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
           try {
-            const engine = new wasmMod.WasmWebRtcEngine();
+            const engine = new this.wasmMod.WasmWebRtcEngine();
             const bridge = this._attachBrowserWebRtc(engine, true, this.iceServers);
             if (this.pendingProximityEngines) {
               this.pendingProximityEngines.set(remoteId, { engine, bridge });
@@ -2318,7 +2317,6 @@ export class ZeroMeshNetworkManager {
    * @returns {Promise<void>}
    */
   async _handleProximityInvite(originPeerId, payloadBytes) {
-    const wasmMod = this.wasmMod;
     let payload = {};
     try {
       const decoded = typeof payloadBytes === 'string' ? payloadBytes : new TextDecoder().decode(payloadBytes);
@@ -2327,9 +2325,9 @@ export class ZeroMeshNetworkManager {
       console.warn('[ZeroMesh] Failed decoding proximity invite:', e);
     }
 
-    if (payload.sdpOffer && wasmMod && this.proximityMesh) {
+    if (payload.sdpOffer && this.wasmMod && this.proximityMesh) {
       try {
-        const engine = new wasmMod.WasmWebRtcEngine();
+        const engine = new this.wasmMod.WasmWebRtcEngine();
         const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
         const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(payload.sdpOffer);
         const pubKeyBytes = payload.pubKey ? new Uint8Array(payload.pubKey) : new Uint8Array(32);

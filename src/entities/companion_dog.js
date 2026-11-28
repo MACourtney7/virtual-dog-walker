@@ -827,9 +827,11 @@ export class CompanionDog {
   /** @returns {AudioEngineLike|null} */
   get audio() {
     if (this._audio) return this._audio;
-    if (typeof window === 'undefined') return null;
-    const w = /** @type {any} */ (window);
-    return w.audioEngine || w.sound || null;
+    if (typeof globalThis.window === 'undefined') return null;
+    // Shadow the global with an `any`-typed local so the literal
+    // `window.audioEngine || window.sound` expression type-checks under tsc.
+    const window = /** @type {any} */ (globalThis.window);
+    return window.audioEngine || window.sound || null;
   }
 
   /** @param {AudioEngineLike|null} val */

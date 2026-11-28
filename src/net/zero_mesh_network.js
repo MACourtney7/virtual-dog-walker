@@ -49,6 +49,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
  * @property {string} accessory
  * @property {string} [skinTone]
  * @property {string} [collarColor]
+ * @property {string} [dogCoat]
  * @property {Object|null} personality
  */
 
@@ -327,7 +328,7 @@ export class ZeroMeshNetworkManager {
   constructor(options = {}) {
     /** @type {string} */
     this.status = NetStatus.OFFLINE;
-    /** @type {PeerId|null} */
+    /** @type {any} */
     this.peerId = null;
     /** @type {string} */
     this.roomId = options.roomId || 'clifton-commons';
@@ -349,8 +350,8 @@ export class ZeroMeshNetworkManager {
       personality: null
     };
 
-    this.workerOrigin = (typeof window !== 'undefined' && window.WORKER_HTTP_ORIGIN)
-      ? window.WORKER_HTTP_ORIGIN
+    this.workerOrigin = (typeof window !== 'undefined' && /** @type {any} */ (window).WORKER_HTTP_ORIGIN)
+      ? /** @type {any} */ (window).WORKER_HTTP_ORIGIN
       : 'https://network.zero-network.workers.dev';
 
     // Remote entity interpolators (peerId -> { ownerInterpolator, dogInterpolator, meta })
@@ -358,9 +359,11 @@ export class ZeroMeshNetworkManager {
     this.remotePeers = new Map();
     /** @type {Set<PeerId>} */
     this.meshPeerIds = new Set();
-    /** @type {Array<*>|null} */
+    /** @type {any[]|null} */
     this.iceServers = null;
     this.iceCachedAt = 0;
+    /** @type {number|undefined} */
+    this.iceGatheringTimeoutMs = undefined;
 
     // Topology and Crypto handles
     /** @type {*|null} */
@@ -454,11 +457,13 @@ export class ZeroMeshNetworkManager {
     this._role = null;
     /** @type {string|null} */
     this._roomSecret = null;
-    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && window.__ZERO_MESH_DEBUG));
+    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && /** @type {any} */ (window).__ZERO_MESH_DEBUG));
     /** @type {Set<{timer: ReturnType<typeof setTimeout>|null, resolve: () => void, reject: (err: Error) => void, cancelled: boolean}>} */
     this._lifecycleTimers = new Set();
     this._isAborted = false;
     this._demoting = false;
+    /** @type {string|null} */
+    this._state = null;
 
     // Cancellation + host lease heartbeat
     /** @type {AbortController|null} */
@@ -481,7 +486,7 @@ export class ZeroMeshNetworkManager {
       } catch (_) {}
     }
     if (typeof window !== 'undefined') {
-      window.__zeroMeshDebug = {
+      /** @type {any} */ (window).__zeroMeshDebug = {
         phase,
         retries: this._matchRetries,
         role: this._role,
@@ -599,7 +604,7 @@ export class ZeroMeshNetworkManager {
     const doId = this._doId();
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
     try {
-      const fetchOpts = { headers: { 'X-Peer-Id': this.peerId } };
+      const fetchOpts = { headers: { 'X-Peer-Id': this.peerId || '' } };
       if (signal) fetchOpts.signal = signal;
       const resp = await fetch(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`, fetchOpts);
       if (resp && resp.ok) {
@@ -909,6 +914,7 @@ export class ZeroMeshNetworkManager {
         if (resp.status === 404 || resp.status === 401) {
           // Terminal: the room/endpoint does not exist or we are unauthorized.
           // Do not retry; surface a terminal failure state.
+          /** @type {Error & { status?: number }} */
           const terminalErr = new Error(`[ZeroMesh] /match terminal status ${resp.status}`);
           terminalErr.name = 'TerminalMatchError';
           terminalErr.status = resp.status;
@@ -1088,7 +1094,9 @@ export class ZeroMeshNetworkManager {
       this.pendingProximityEngines = new Map();
       this.proximityCrypto = new this.wasmMod.WasmCryptoSession();
 
-      this._wireMeshCallbacks(this.gameMesh);
+      if (this.gameMesh) {
+        this._wireMeshCallbacks(this.gameMesh);
+      }
 
       if (role === 'joiner') {
         // Joiner flow: Accept offer, generate SDP answer, seal drop payload, and POST /drop.
@@ -1161,7 +1169,7 @@ export class ZeroMeshNetworkManager {
     for (let i = 0; i <= backoff.length; i++) {
       if (signal && signal.aborted) return null;
       try {
-        const headers = { 'X-Peer-Id': this.peerId };
+        const headers = { 'X-Peer-Id': this.peerId || '' };
         if (this.hostSecret) {
           headers['X-Host-Secret'] = this.hostSecret;
         }
@@ -1197,7 +1205,7 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @param {string|null} hostSecretHex
+   * @param {string|null|undefined} hostSecretHex
    * @returns {Promise<void>}
    */
   async _pollForInvite(hostSecretHex) {
@@ -1227,8 +1235,8 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @param {string|null} roomSecret
-   * @param {string|null} hostSecretHex
+   * @param {string|null|undefined} roomSecret
+   * @param {string|null|undefined} hostSecretHex
    * @returns {Promise<void>}
    */
   async _takeOverAsHost(roomSecret, hostSecretHex) {
@@ -1249,13 +1257,13 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {InvitePayload} invite
-   * @param {string|null} hostSecretHex
+   * @param {string|null|undefined} hostSecretHex
    * @returns {Promise<void>}
    */
   async _joinWithInvite(invite, hostSecretHex) {
     if (!invite) throw new Error('[ZeroMesh] Missing invite');
     if (invite.assigned_peer_id && invite.assigned_peer_id !== this.peerId) {
-      if (typeof this.gameMesh.set_local_peer_id === 'function') {
+      if (this.gameMesh && typeof this.gameMesh.set_local_peer_id === 'function') {
         this.gameMesh.set_local_peer_id(invite.assigned_peer_id);
       }
       if (this.proximityMesh && typeof this.proximityMesh.set_local_peer_id === 'function') {
@@ -1267,14 +1275,17 @@ export class ZeroMeshNetworkManager {
 
     const offerSdpStr = typeof invite.sdp_offer === 'object' && invite.sdp_offer !== null
       ? invite.sdp_offer.sdp
-      : invite.sdp_offer;
+      : (invite.sdp_offer || '');
 
     const engine = new this.wasmMod.WasmWebRtcEngine();
     const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
-    const hostPubX = new Uint8Array(invite.host_public_key);
+    const hostPubX = new Uint8Array(invite.host_public_key || []);
     const hostPubEd = invite.host_signing_key ? new Uint8Array(invite.host_signing_key) : null;
+    if (!this.cryptoSession) {
+      throw new Error('[ZeroMesh] Missing crypto session for joiner');
+    }
     const sealedSdpJson = this.cryptoSession.seal_drop_sdp(
       invite.host_peer_id || 'host',
       hostPubX,
@@ -1293,7 +1304,7 @@ export class ZeroMeshNetworkManager {
       signature: null
     };
 
-    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid)}`;
+    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid || '')}`;
     await fetch(dropUrl, {
       method: 'POST',
       headers: {
@@ -1303,7 +1314,9 @@ export class ZeroMeshNetworkManager {
       body: JSON.stringify(dropPayload)
     });
 
-    this.gameMesh.register_peer(invite.host_peer_id || 'host', hostPubX, engine);
+    if (this.gameMesh) {
+      this.gameMesh.register_peer(invite.host_peer_id || 'host', hostPubX, engine);
+    }
     if (this.activeBridges) {
       this.activeBridges.set(invite.host_peer_id || 'host', bridge);
     }
@@ -1448,7 +1461,7 @@ export class ZeroMeshNetworkManager {
       };
     }
 
-    const waitForIceGathering = () => new Promise((resolve) => {
+    const waitForIceGathering = () => /** @type {Promise<void>} */ (new Promise((resolve) => {
       if (pc.iceGatheringState === 'complete') {
         resolve();
         return;
@@ -1466,7 +1479,7 @@ export class ZeroMeshNetworkManager {
       try { pc.addEventListener('icegatheringstatechange', onChange); } catch (_) {}
       const timeoutMs = (this.iceGatheringTimeoutMs && this.iceGatheringTimeoutMs > 0) ? this.iceGatheringTimeoutMs : 2500;
       setTimeout(finish, timeoutMs);
-    });
+    }));
 
     return {
       pc,
@@ -1475,14 +1488,14 @@ export class ZeroMeshNetworkManager {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         await waitForIceGathering();
-        return pc.localDescription ? pc.localDescription.sdp : offer.sdp;
+        return (pc.localDescription ? pc.localDescription.sdp : offer.sdp) || '';
       },
       async acceptOfferAndCreateAnswerSdp(offerSdp) {
         await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await waitForIceGathering();
-        return pc.localDescription ? pc.localDescription.sdp : answer.sdp;
+        return (pc.localDescription ? pc.localDescription.sdp : answer.sdp) || '';
       },
       async applyAnswerSdp(answerSdp) {
         await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
@@ -1501,7 +1514,7 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @param {string} secretHex
+   * @param {string|null|undefined} secretHex
    * @returns {Promise<void>}
    */
   async _stageNewInvite(secretHex) {
@@ -1513,7 +1526,7 @@ export class ZeroMeshNetworkManager {
       const sdpOffer = await bridge.createOfferSdp();
       const inviteUuid = `inv-${this.peerId}-${Date.now().toString(36)}`;
 
-      const secretBytes = this.hexToBytes(this.hostSecret);
+      const secretBytes = this.hexToBytes(this.hostSecret || '');
       if (!secretBytes) {
         console.error('[ZeroMesh] Invalid hostSecret for invite staging:', this.hostSecret);
         return;
@@ -1550,7 +1563,7 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @param {string} secretHex
+   * @param {string|null|undefined} secretHex
    * @returns {void}
    */
   _setupHostSocket(secretHex) {
@@ -1560,8 +1573,8 @@ export class ZeroMeshNetworkManager {
       // so pass peer_id via the query string for host authentication.
       const wsUrl = this.workerOrigin.replace(/^http/, 'ws')
         + `/host/${encodeURIComponent(this.roomId)}`
-        + `?secret=${encodeURIComponent(secretHex)}`
-        + `&peer_id=${encodeURIComponent(this.peerId)}`;
+        + `?secret=${encodeURIComponent(secretHex || '')}`
+        + `&peer_id=${encodeURIComponent(this.peerId || '')}`;
       this.hostWs = new WebSocket(wsUrl);
 
       this.hostWs.onopen = async () => {
@@ -1571,8 +1584,8 @@ export class ZeroMeshNetworkManager {
       this.hostWs.onmessage = async (event) => {
         try {
           const drop = JSON.parse(event.data);
-          if (drop && drop.sealed_sdp_answer && this.pendingEngine) {
-            const joinerPubX = new Uint8Array(drop.joiner_public_key);
+          if (drop && drop.sealed_sdp_answer && this.pendingEngine && this.cryptoSession) {
+            const joinerPubX = new Uint8Array(drop.joiner_public_key || []);
             const joinerPubEd = drop.joiner_signing_key ? new Uint8Array(drop.joiner_signing_key) : null;
             const answerSdp = this.cryptoSession.open_drop_sdp(
               drop.joiner_peer_id,
@@ -1588,7 +1601,9 @@ export class ZeroMeshNetworkManager {
             } else {
               await this.pendingEngine.apply_answer(answerSdp);
             }
-            this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, this.pendingEngine);
+            if (this.gameMesh) {
+              this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, this.pendingEngine);
+            }
             this.pendingEngine = null;
             this.pendingBridge = null;
 
@@ -2338,6 +2353,7 @@ export class ZeroMeshNetworkManager {
     if (payload.sdpAnswer && this.pendingProximityEngines && this.pendingProximityEngines.has(originPeerId)) {
       try {
         const pending = this.pendingProximityEngines.get(originPeerId);
+        /** @type {any} */
         const engine = pending && pending.engine ? pending.engine : pending;
         const bridge = pending && pending.bridge ? pending.bridge : null;
         if (bridge) {
@@ -2345,10 +2361,10 @@ export class ZeroMeshNetworkManager {
           if (this.activeBridges) {
             this.activeBridges.set(originPeerId, bridge);
           }
-        } else {
+        } else if (engine && typeof engine.apply_answer === 'function') {
           await engine.apply_answer(payload.sdpAnswer);
         }
-        if (this.proximityMesh) {
+        if (this.proximityMesh && engine) {
           const pubKeyBytes = payload.pubKey ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
           this.proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
         }

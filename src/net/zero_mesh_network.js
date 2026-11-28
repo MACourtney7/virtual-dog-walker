@@ -6,7 +6,6 @@
 import { PacketType, Protocol } from './protocol.js';
 import { EntityInterpolator, NetStatus } from './network.js';
 import { NPC_PATHS } from '../world/npc_paths.js';
-import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 
 /**
  * @typedef {import('../types/network').PeerId} PeerId
@@ -291,10 +290,6 @@ const MANIFEST = (Array.isArray(NPC_PATHS) && NPC_PATHS.length > 0)
 const WALKER_SPEED = 22; // px/s
 const JOGGER_SPEED = 48; // px/s
 const TARGET_NPC_COUNT = 5;
-
-// Reference the Rust-derived NPC simulation buffer length so the contract
-// stays in sync with the generated WASM constants.
-const _NPC_SIM_BUFFER_LEN = WASM_CONSTANTS.world.NPC_SIM_BUFFER_LEN;
 
 /** @type {Promise<*>|null} */
 let wasmModulePromise = null;
@@ -2289,7 +2284,9 @@ export class ZeroMeshNetworkManager {
       }
       if (this.activeBridges && this.activeBridges.has(remoteId)) {
         const activeBridge = this.activeBridges.get(remoteId);
-        if (activeBridge) activeBridge.close();
+        if (activeBridge) {
+          try { activeBridge.close(); } catch {}
+        }
         this.activeBridges.delete(remoteId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.remove_peer === 'function') {

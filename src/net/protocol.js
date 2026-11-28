@@ -89,11 +89,15 @@
  */
 
 /**
+ * @typedef {HelloMeta & { dogCoatName?: string; coatName?: string }} WelcomeHostMeta
+ */
+
+/**
  * @typedef {Object} WelcomePacket
  * @property {string} type
  * @property {PeerId} senderId
  * @property {PeerId} hostId
- * @property {HelloMeta | Record<string, unknown>} hostMeta
+ * @property {WelcomeHostMeta | Record<string, unknown>} hostMeta
  * @property {Array<Object>} peers
  * @property {BallSnapshot|null} ball
  * @property {number} timestamp
@@ -355,7 +359,7 @@ export class Protocol {
 
   /**
    * @param {PeerId} hostId
-   * @param {HelloMeta | Record<string, unknown>} hostMeta
+   * @param {WelcomeHostMeta | Record<string, unknown>} hostMeta
    * @param {Array<Object>} [peersList]
    * @param {BallSnapshot|null} [ballState]
    * @returns {WelcomePacket}
@@ -632,7 +636,7 @@ export class Protocol {
   }
 
   /**
-   * @param {Record<string, unknown>} packet
+   * @param {Record<string, any>} packet
    * @returns {boolean}
    */
   static validateNpcSpawn(packet) {
@@ -648,7 +652,7 @@ export class Protocol {
   }
 
   /**
-   * @param {Record<string, unknown>} packet
+   * @param {Record<string, any>} packet
    * @returns {boolean}
    */
   static validateNpcDespawn(packet) {
@@ -658,7 +662,7 @@ export class Protocol {
   }
 
   /**
-   * @param {Record<string, unknown>} packet
+   * @param {Record<string, any>} packet
    * @returns {boolean}
    */
   static validateNpcSnapshot(packet) {

@@ -38,8 +38,9 @@ export class ChatTombstone {
   }
 
   /**
-   * @param {CanvasRenderingContext2D} _ctx
+   * @param {CanvasRenderingContext2D} ctx
    * @returns {void}
    */
-  draw(_ctx) {}
+  // eslint-disable-next-line no-unused-vars
+  draw(ctx) {}
 }

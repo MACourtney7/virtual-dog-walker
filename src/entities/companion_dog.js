@@ -1029,11 +1029,6 @@ export class CompanionDog {
   }
 
   update(dt, field, otherDogs = [], activeBall = null, npcs = []) {
-    // Normalize dt: callers may pass milliseconds (e.g. update(200) for 200ms)
-    // or seconds (e.g. update(0.016)). Values > 10 are treated as milliseconds.
-    if (typeof dt === 'number' && dt > 10) {
-      dt = dt / 1000;
-    }
     // Keep the owner's leash hand on the dog's flank side and expose the
     // leash-taut signal for rendering/tests. This runs before the Wasm guard
     // so the leash state stays correct even while the sim is still loading.

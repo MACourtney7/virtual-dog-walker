@@ -1015,23 +1015,28 @@ export class ZeroMeshNetworkManager {
       if (existing) this.hostSecret = existing;
     }
 
+    const wasmMod = this.wasmMod;
+    if (!wasmMod) {
+      throw new Error('[ZeroMesh] Wasm module not loaded.');
+    }
+
     const privKey = this.generateSecret();
     // Fail-fast: never silently fall back to a fresh session, which would
     // produce a scalar mismatch between the crypto session and the mesh.
-    if (typeof this.wasmMod.WasmCryptoSession.from_private_key !== 'function') {
+    if (typeof wasmMod.WasmCryptoSession.from_private_key !== 'function') {
       throw new Error('[ZeroMesh] WasmCryptoSession.from_private_key is unavailable; cannot construct crypto session.');
     }
     try {
-      this.cryptoSession = this.wasmMod.WasmCryptoSession.from_private_key(privKey);
+      this.cryptoSession = wasmMod.WasmCryptoSession.from_private_key(privKey);
     } catch (err) {
       throw new Error(`[ZeroMesh] Failed to construct crypto session from private key: ${err && err.message ? err.message : err}`);
     }
     if (!this.cryptoSession) {
       throw new Error('[ZeroMesh] Crypto session construction returned null/undefined.');
     }
-    const gameMesh = new this.wasmMod.WasmMeshTopology(assignedPeerId, privKey);
+    const gameMesh = new wasmMod.WasmMeshTopology(assignedPeerId, privKey);
     this.gameMesh = gameMesh;
-    const proximityMesh = new this.wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
+    const proximityMesh = new wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
     this.proximityMesh = proximityMesh;
 
     // Pre-handshake invariant: mesh identity must agree with this.peerId.
@@ -1099,7 +1104,7 @@ export class ZeroMeshNetworkManager {
         }
       });
       this.pendingProximityEngines = new Map();
-      this.proximityCrypto = new this.wasmMod.WasmCryptoSession();
+      this.proximityCrypto = new wasmMod.WasmCryptoSession();
 
       if (this.gameMesh) {
         this._wireMeshCallbacks(this.gameMesh);

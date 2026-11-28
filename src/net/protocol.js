@@ -93,7 +93,7 @@
  * @property {string} type
  * @property {PeerId} senderId
  * @property {PeerId} hostId
- * @property {Object} hostMeta
+ * @property {HelloMeta | Record<string, unknown>} hostMeta
  * @property {Array<Object>} peers
  * @property {BallSnapshot|null} ball
  * @property {number} timestamp
@@ -355,7 +355,7 @@ export class Protocol {
 
   /**
    * @param {PeerId} hostId
-   * @param {Object} hostMeta
+   * @param {HelloMeta | Record<string, unknown>} hostMeta
    * @param {Array<Object>} [peersList]
    * @param {BallSnapshot|null} [ballState]
    * @returns {WelcomePacket}
@@ -632,7 +632,7 @@ export class Protocol {
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {boolean}
    */
   static validateNpcSpawn(packet) {
@@ -648,7 +648,7 @@ export class Protocol {
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {boolean}
    */
   static validateNpcDespawn(packet) {
@@ -658,7 +658,7 @@ export class Protocol {
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {Record<string, unknown>} packet
    * @returns {boolean}
    */
   static validateNpcSnapshot(packet) {

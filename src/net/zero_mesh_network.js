@@ -294,7 +294,7 @@ const TARGET_NPC_COUNT = 5;
 
 // Reference the Rust-derived NPC simulation buffer length so the contract
 // stays in sync with the generated WASM constants.
-const NPC_SIM_BUFFER_LEN = WASM_CONSTANTS.world.NPC_SIM_BUFFER_LEN;
+const _NPC_SIM_BUFFER_LEN = WASM_CONSTANTS.world.NPC_SIM_BUFFER_LEN;
 
 /** @type {Promise<*>|null} */
 let wasmModulePromise = null;
@@ -483,7 +483,7 @@ export class ZeroMeshNetworkManager {
     if (this._debug) {
       try {
         console.debug(`[ZeroMesh] phase=${phase}`, extra || '');
-      } catch (_) {}
+      } catch {}
     }
     if (typeof window !== 'undefined') {
       /** @type {any} */ (window).__zeroMeshDebug = {
@@ -514,7 +514,7 @@ export class ZeroMeshNetworkManager {
       const cleanup = () => {
         this._lifecycleTimers.delete(entry);
         if (signal && typeof signal.removeEventListener === 'function') {
-          try { signal.removeEventListener('abort', onAbort); } catch (_) {}
+          try { signal.removeEventListener('abort', onAbort); } catch {}
         }
       };
       const onAbort = () => {
@@ -533,7 +533,7 @@ export class ZeroMeshNetworkManager {
         return;
       }
       if (signal && typeof signal.addEventListener === 'function') {
-        try { signal.addEventListener('abort', onAbort); } catch (_) {}
+        try { signal.addEventListener('abort', onAbort); } catch {}
       }
       entry.timer = setTimeout(() => {
         if (entry.cancelled) return;
@@ -558,7 +558,7 @@ export class ZeroMeshNetworkManager {
           entry.cancelled = true;
           entry.resolve();
         }
-      } catch (_) {}
+      } catch {}
     }
     this._lifecycleTimers.clear();
   }
@@ -569,7 +569,7 @@ export class ZeroMeshNetworkManager {
   _abortLifecycle() {
     this._isAborted = true;
     if (this._lifecycleAbortController) {
-      try { this._lifecycleAbortController.abort(); } catch (_) {}
+      try { this._lifecycleAbortController.abort(); } catch {}
       this._lifecycleAbortController = null;
     }
     this._clearLifecycleTimers();
@@ -591,7 +591,7 @@ export class ZeroMeshNetworkManager {
    */
   _stopHostHeartbeat() {
     if (this._hostHeartbeatInterval !== null && this._hostHeartbeatInterval !== undefined) {
-      try { clearInterval(this._hostHeartbeatInterval); } catch (_) {}
+      try { clearInterval(this._hostHeartbeatInterval); } catch {}
       this._hostHeartbeatInterval = null;
     }
   }
@@ -619,12 +619,12 @@ export class ZeroMeshNetworkManager {
             this.isHost = false;
             this._stopHostHeartbeat();
             if (this.hostWs) {
-              try { this.hostWs.close(); } catch (_) {}
+              try { this.hostWs.close(); } catch {}
               this.hostWs = null;
             }
             this._demoteToJoiner();
           }
-        } catch (_) {}
+        } catch {}
       }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -837,7 +837,7 @@ export class ZeroMeshNetworkManager {
       try {
         const enc = new TextEncoder().encode(trimmed);
         return this.bytesToHex(enc);
-      } catch (_) {
+      } catch {
         return null;
       }
     }
@@ -850,7 +850,7 @@ export class ZeroMeshNetworkManager {
     if (typeof secret === 'object' && typeof secret.length === 'number') {
       try {
         return this.bytesToHex(Uint8Array.from(secret));
-      } catch (_) {
+      } catch {
         return null;
       }
     }
@@ -1261,17 +1261,17 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {InvitePayload} invite
-   * @param {string|null|undefined} hostSecretHex
+   * @param {string|null|undefined} _hostSecretHex
    * @returns {Promise<void>}
    */
-  async _joinWithInvite(invite, hostSecretHex) {
+  async _joinWithInvite(invite, _hostSecretHex) {
     if (!invite) throw new Error('[ZeroMesh] Missing invite');
     if (invite.assigned_peer_id && invite.assigned_peer_id !== this.peerId) {
       if (this.gameMesh && typeof this.gameMesh.set_local_peer_id === 'function') {
         this.gameMesh.set_local_peer_id(invite.assigned_peer_id);
       }
       if (this.proximityMesh && typeof this.proximityMesh.set_local_peer_id === 'function') {
-        try { this.proximityMesh.set_local_peer_id(`prox-${invite.assigned_peer_id}`); } catch (_) {}
+        try { this.proximityMesh.set_local_peer_id(`prox-${invite.assigned_peer_id}`); } catch {}
       }
       this.peerId = invite.assigned_peer_id;
     }
@@ -1352,7 +1352,7 @@ export class ZeroMeshNetworkManager {
           return wasmEngine.apply_answer(answerSdp);
         },
         close() {
-          try { wasmEngine.close(); } catch (_) {}
+          try { wasmEngine.close(); } catch {}
         }
       };
     }
@@ -1364,7 +1364,7 @@ export class ZeroMeshNetworkManager {
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
       if (state === 'failed' || state === 'closed') {
-        try { wasmEngine.mark_closed(); } catch (_) {}
+        try { wasmEngine.mark_closed(); } catch {}
       }
     };
 
@@ -1404,21 +1404,21 @@ export class ZeroMeshNetworkManager {
       wasmEngine.set_outbound_tx((text) => {
         sendOrQueue(text);
       });
-    } catch (_) {}
+    } catch {}
     try {
       if (typeof wasmEngine.set_outbound_binary_tx === 'function') {
         wasmEngine.set_outbound_binary_tx((bytes) => {
           sendOrQueue(bytes);
         });
       }
-    } catch (_) {}
+    } catch {}
 
     const wireDataChannel = (channel) => {
       dc = channel;
-      try { dc.binaryType = 'arraybuffer'; } catch (_) {}
+      try { dc.binaryType = 'arraybuffer'; } catch {}
 
       let opened = false;
-      dc.onopen = () => {
+      dc.addEventListener('open', () => {
         // Flush buffered outbound messages in FIFO order first.
         while (pending.length > 0) {
           const msg = pending.shift();
@@ -1437,23 +1437,23 @@ export class ZeroMeshNetworkManager {
         }
         if (!opened) {
           opened = true;
-          try { wasmEngine.mark_open(); } catch (_) {}
+          try { wasmEngine.mark_open(); } catch {}
         }
-      };
-      dc.onclose = () => {
+      });
+      dc.addEventListener('close', () => {
         pending.length = 0;
-        try { wasmEngine.mark_closed(); } catch (_) {}
-      };
-      dc.onerror = () => {
+        try { wasmEngine.mark_closed(); } catch {}
+      });
+      dc.addEventListener('error', () => {
         pending.length = 0;
-      };
-      dc.onmessage = (ev) => {
+      });
+      dc.addEventListener('message', (ev) => {
         if (typeof ev.data === 'string') {
-          try { wasmEngine.inject_incoming_text(ev.data); } catch (_) {}
+          try { wasmEngine.inject_incoming_text(ev.data); } catch {}
         } else if (ev.data instanceof ArrayBuffer) {
-          try { wasmEngine.inject_incoming_binary(new Uint8Array(ev.data)); } catch (_) {}
+          try { wasmEngine.inject_incoming_binary(new Uint8Array(ev.data)); } catch {}
         }
-      };
+      });
     };
 
     if (isOfferer === true) {
@@ -1474,13 +1474,13 @@ export class ZeroMeshNetworkManager {
       const finish = () => {
         if (settled) return;
         settled = true;
-        try { pc.removeEventListener('icegatheringstatechange', onChange); } catch (_) {}
+        try { pc.removeEventListener('icegatheringstatechange', onChange); } catch {}
         resolve();
       };
       const onChange = () => {
         if (pc.iceGatheringState === 'complete') finish();
       };
-      try { pc.addEventListener('icegatheringstatechange', onChange); } catch (_) {}
+      try { pc.addEventListener('icegatheringstatechange', onChange); } catch {}
       const timeoutMs = (this.iceGatheringTimeoutMs && this.iceGatheringTimeoutMs > 0) ? this.iceGatheringTimeoutMs : 2500;
       setTimeout(finish, timeoutMs);
     }));
@@ -1510,9 +1510,9 @@ export class ZeroMeshNetworkManager {
         }
       },
       close() {
-        try { if (dc) dc.close(); } catch (_) {}
-        try { pc.close(); } catch (_) {}
-        try { wasmEngine.mark_closed(); } catch (_) {}
+        try { if (dc) dc.close(); } catch {}
+        try { pc.close(); } catch {}
+        try { wasmEngine.mark_closed(); } catch {}
       }
     };
   }
@@ -1584,11 +1584,11 @@ export class ZeroMeshNetworkManager {
         + `&peer_id=${encodeURIComponent(this.peerId || '')}`;
       this.hostWs = new WebSocket(wsUrl);
 
-      this.hostWs.onopen = async () => {
+      this.hostWs.addEventListener('open', async () => {
         await this._stageNewInvite(secretHex);
-      };
+      });
 
-      this.hostWs.onmessage = async (event) => {
+      this.hostWs.addEventListener('message', async (event) => {
         try {
           const drop = JSON.parse(event.data);
           const pendingEngine = this.pendingEngine;
@@ -1630,7 +1630,7 @@ export class ZeroMeshNetworkManager {
         } catch (err) {
           console.warn('[ZeroMesh] Error processing incoming drop on host WS:', err);
         }
-      };
+      });
     } catch (e) {
       console.warn('[ZeroMesh] Host socket connection warning:', e);
     }
@@ -1945,23 +1945,23 @@ export class ZeroMeshNetworkManager {
     this._stopHostHeartbeat();
     this.stopNpcSpawner();
     if (this.hostWs) {
-      try { this.hostWs.close(); } catch (e) {}
+      try { this.hostWs.close(); } catch {}
       this.hostWs = null;
     }
     if (this.activeBridges) {
-      for (const [id, bridge] of this.activeBridges.entries()) {
-        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch (_) {}
+      for (const [_id, bridge] of this.activeBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-      try { this.pendingBridge.close(); } catch (_) {}
+      try { this.pendingBridge.close(); } catch {}
       this.pendingBridge = null;
     }
     if (this.pendingProximityEngines) {
-      for (const [id, pending] of this.pendingProximityEngines.entries()) {
+      for (const [_id, pending] of this.pendingProximityEngines.entries()) {
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
       }
       this.pendingProximityEngines.clear();
@@ -2283,7 +2283,7 @@ export class ZeroMeshNetworkManager {
       if (this.pendingProximityEngines && this.pendingProximityEngines.has(remoteId)) {
         const pending = this.pendingProximityEngines.get(remoteId);
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
         this.pendingProximityEngines.delete(remoteId);
       }
@@ -2293,7 +2293,7 @@ export class ZeroMeshNetworkManager {
         this.activeBridges.delete(remoteId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.remove_peer === 'function') {
-        try { this.proximityMesh.remove_peer(remoteId); } catch (e) {}
+        try { this.proximityMesh.remove_peer(remoteId); } catch {}
       }
     }
   }
@@ -2393,17 +2393,17 @@ export class ZeroMeshNetworkManager {
    */
   sendProximityChat(text, peers) {
     if (!text) return;
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         this.proximityMesh.broadcast_chat(text);
-        sentLive = true;
+        _sentLive = true;
       } catch (e) {
         console.warn('[ZeroMesh] Proximity broadcast_chat failed:', e);
       }
     }
 
-    if (!sentLive) {
+    if (!_sentLive) {
       if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function' && Array.isArray(peers) && peers.length > 0) {
         const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers);
         const bytes = new TextEncoder().encode(JSON.stringify(chatPacket));
@@ -2437,12 +2437,12 @@ export class ZeroMeshNetworkManager {
     const jsonStr = JSON.stringify(packet);
     const bytes = new TextEncoder().encode(jsonStr);
 
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         if (typeof this.proximityMesh.broadcast_chat === 'function') {
           this.proximityMesh.broadcast_chat(jsonStr);
-          sentLive = true;
+          _sentLive = true;
         }
       } catch (e) {
         console.warn('[ZeroMesh] Proximity burn message broadcast failed:', e);
@@ -2474,12 +2474,12 @@ export class ZeroMeshNetworkManager {
     const jsonStr = JSON.stringify(packet);
     const bytes = new TextEncoder().encode(jsonStr);
 
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         if (typeof this.proximityMesh.broadcast_chat === 'function') {
           this.proximityMesh.broadcast_chat(jsonStr);
-          sentLive = true;
+          _sentLive = true;
         }
       } catch (e) {
         console.warn('[ZeroMesh] Proximity burn session broadcast failed:', e);
@@ -2522,7 +2522,7 @@ export class ZeroMeshNetworkManager {
     // 1. Broadcast peer departure to current room peers
     try {
       this.broadcastLeave();
-    } catch (_) {}
+    } catch {}
 
     // 2. Tear down current room network channels & bridges
     if (this.syncInterval) {
@@ -2534,23 +2534,23 @@ export class ZeroMeshNetworkManager {
     this.stopNpcSpawner();
 
     if (this.hostWs) {
-      try { this.hostWs.close(); } catch (_) {}
+      try { this.hostWs.close(); } catch {}
       this.hostWs = null;
     }
     if (this.activeBridges) {
-      for (const [id, bridge] of this.activeBridges.entries()) {
-        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch (_) {}
+      for (const [_id, bridge] of this.activeBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-      try { this.pendingBridge.close(); } catch (_) {}
+      try { this.pendingBridge.close(); } catch {}
       this.pendingBridge = null;
     }
     if (this.pendingProximityEngines) {
-      for (const [id, pending] of this.pendingProximityEngines.entries()) {
+      for (const [_id, pending] of this.pendingProximityEngines.entries()) {
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
       }
       this.pendingProximityEngines.clear();

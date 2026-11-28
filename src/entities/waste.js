@@ -10,7 +10,7 @@
 
 export class PoopPile {
   /**
-   * @param {string | null} [id]
+   * @param {string | null} id
    * @param {number} x
    * @param {number} y
    */

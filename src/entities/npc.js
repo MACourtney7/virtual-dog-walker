@@ -219,21 +219,6 @@ export class ParkNPC {
     } else {
       opts = {};
     }
-    let opts = {};
-    let isLegacy = false;
-    let legacyX = 0;
-    let legacyY = 0;
-
-    if (typeof x === 'object' && x !== null) {
-      opts = x;
-    } else if (typeof x === 'number') {
-      isLegacy = true;
-      legacyX = x;
-      legacyY = typeof y === 'number' ? y : 0;
-      opts = (typeof options === 'object' && options !== null) ? options : {};
-    } else {
-      opts = {};
-    }
 
     /** @type {string} */
     this.id = opts.id !== undefined && opts.id !== null ? String(opts.id) : ('npc-' + Math.floor(Math.random() * 1000000));

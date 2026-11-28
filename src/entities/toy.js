@@ -407,7 +407,7 @@ export class TennisBall {
 
     // 2.5D Ballistic motion (gravity, bounce, rolling friction, world-edge bounce):
     // exact JS fallback lives in the bridge.
-    stepToyBall(this, dt, field);
+    stepToyBall(this, dt, field || null);
 
     // Depth sorting base Y is the ground position
     this.depthY = this.y;

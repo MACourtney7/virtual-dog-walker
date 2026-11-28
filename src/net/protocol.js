@@ -360,7 +360,7 @@ export class Protocol {
   /**
    * @param {PeerId} hostId
    * @param {WelcomeHostMeta | Record<string, unknown>} hostMeta
-   * @param {Array<Object>} [peersList]
+   * @param {Array<Record<string, unknown>>} [peersList]
    * @param {BallSnapshot|null} [ballState]
    * @returns {WelcomePacket}
    */
@@ -636,39 +636,48 @@ export class Protocol {
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {unknown} packet
    * @returns {boolean}
    */
   static validateNpcSpawn(packet) {
-    if (!packet || packet.type !== PacketType.NPC_SPAWN) return false;
-    if (typeof packet.id !== 'string') return false;
-    if (typeof packet.pathId !== 'string') return false;
-    const typeValid = (packet.npcType === 'walker' || packet.npcType === 'jogger' ||
-      (packet.npc && (packet.npc.type === 'walker' || packet.npc.type === 'jogger')));
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_SPAWN) return false;
+    if (typeof obj.id !== 'string') return false;
+    if (typeof obj.pathId !== 'string') return false;
+    const npc = (obj.npc && typeof obj.npc === 'object')
+      ? /** @type {Record<string, unknown>} */ (obj.npc)
+      : null;
+    const typeValid = (obj.npcType === 'walker' || obj.npcType === 'jogger' ||
+      (npc !== null && (npc.type === 'walker' || npc.type === 'jogger')));
     if (!typeValid) return false;
-    if (typeof packet.seed !== 'number') return false;
-    if (typeof packet.spawnTime !== 'number') return false;
+    if (typeof obj.seed !== 'number') return false;
+    if (typeof obj.spawnTime !== 'number') return false;
     return true;
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {unknown} packet
    * @returns {boolean}
    */
   static validateNpcDespawn(packet) {
-    if (!packet || packet.type !== PacketType.NPC_DESPAWN) return false;
-    if (typeof packet.id !== 'string' || packet.id.length === 0) return false;
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_DESPAWN) return false;
+    if (typeof obj.id !== 'string' || obj.id.length === 0) return false;
     return true;
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {unknown} packet
    * @returns {boolean}
    */
   static validateNpcSnapshot(packet) {
-    if (!packet || packet.type !== PacketType.NPC_SNAPSHOT) return false;
-    if (!Array.isArray(packet.npcs)) return false;
-    if (typeof packet.serverTime !== 'number') return false;
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_SNAPSHOT) return false;
+    if (!Array.isArray(obj.npcs)) return false;
+    if (typeof obj.serverTime !== 'number') return false;
     return true;
   }
 }

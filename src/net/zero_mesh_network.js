@@ -115,9 +115,9 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 /**
  * @typedef {Object} SimulationHub
  * @property {(roomId: string) => Array<PeerId>} getPeers
- * @property {(roomId: string, peerId: PeerId, manager: *) => void} register
- * @property {(roomId: string, senderId: PeerId, packet: *) => void} broadcast
- * @property {(roomId: string, targetPeerId: PeerId, senderId: PeerId, packet: *) => void} sendTo
+ * @property {(roomId: string, peerId: PeerId, manager: ZeroMeshNetworkManager) => void} register
+ * @property {(roomId: string, senderId: PeerId, packet: Record<string, unknown>) => void} broadcast
+ * @property {(roomId: string, targetPeerId: PeerId, senderId: PeerId, packet: Record<string, unknown>) => void} sendTo
  * @property {(roomId: string, senderId: PeerId, name: string, text: string, peers: Array<PeerId>) => void} broadcastProximityChat
  */
 
@@ -369,7 +369,7 @@ export class ZeroMeshNetworkManager {
     this.iceGatheringTimeoutMs = null;
 
     // Topology and Crypto handles
-    /** @type {*|null} */
+    /** @type {typeof import('../wasm/zero_mesh') | null} */
     this.wasmMod = null;
     /** @type {WasmCryptoSession|null} */
     this.cryptoSession = null;

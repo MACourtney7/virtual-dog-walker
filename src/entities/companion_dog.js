@@ -104,6 +104,8 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
  * @property {Record<string, any>} [field]
  * @property {Record<string, any>} [camera]
  * @property {CompanionDog} [dog]
+ * @property {(gait: string) => void} [setGait]
+ * @property {(side?: string) => { x: number; y: number } | null} [getLeashHandAnchor]
  */
 
 /**
@@ -729,6 +731,22 @@ export class CompanionDog {
       triggerZoomies: false,
       fetchBall: false
     };
+
+    // Wasm-side owner clamp/freeze hydration flags (set by the sim bridge).
+    /** @type {boolean} */
+    this.ownerWasClamped = false;
+    /** @type {number} */
+    this.ownerClampedX = 0;
+    /** @type {number} */
+    this.ownerClampedY = 0;
+    /** @type {boolean} */
+    this.ownerFrozen = false;
+
+    // Optional render scale fields (read by drawEmote for plain-object entities).
+    /** @type {number|undefined} */
+    this.emoteScale = undefined;
+    /** @type {number|undefined} */
+    this.scale = undefined;
   }
 
   // --- Read-only need/state getters ---
@@ -808,7 +826,10 @@ export class CompanionDog {
   // Lazy audio getter: resolves dynamically from window.audioEngine / window.sound
   /** @returns {AudioEngineLike|null} */
   get audio() {
-    return this._audio || (typeof window !== 'undefined' ? (window.audioEngine || window.sound) : null);
+    if (this._audio) return this._audio;
+    if (typeof window === 'undefined') return null;
+    const w = /** @type {any} */ (window);
+    return w.audioEngine || w.sound || null;
   }
 
   /** @param {AudioEngineLike|null} val */
@@ -1065,11 +1086,12 @@ export class CompanionDog {
   /**
    * Delegate to the existing emote/cue system for the hungry reaction.
    * Guarded so it is a no-op when animation dependencies are unavailable.
+   * @param {number} [durationMs]
    * @returns {boolean}
    */
-  playHungryAnimation() {
+  playHungryAnimation(durationMs = 2000) {
     try {
-      this.setEmote('🍖', 2.0);
+      this.setEmote('🍖', durationMs / 1000);
       this.wagSpeed = Math.max(this.wagSpeed || 0, 8);
       if (this.audio && typeof this.audio.playWhine === 'function') {
         this.audio.playWhine();
@@ -1185,14 +1207,6 @@ export class CompanionDog {
     return true;
   }
 
-  /**
-   * @param {number} [durationMs]
-   * @returns {boolean}
-   */
-  playHungryAnimation(durationMs = 3000) {
-    this.setEmote('🍖', durationMs / 1000);
-    return true;
-  }
 
   /**
    * @param {CompanionDog|null} [sourceDog]
@@ -1399,7 +1413,7 @@ export class CompanionDog {
     // simulation step. The bridge returns an event bitmask describing the
     // discrete side-effects the JS layer must execute this frame.
     const prevState = this.state;
-    const bitmask = stepCompanionDogWasm(this, dt, field, otherDogs, activeBall, npcs);
+    const bitmask = stepCompanionDogWasm(/** @type {any} */ (this), dt, field, otherDogs, activeBall, npcs);
     this.executeDogEventBitmask(bitmask, field, activeBall);
 
     // Restore Sniff Animation: drive the nose twitch while sniffing.
@@ -1859,8 +1873,9 @@ export class CompanionDog {
    */
   _getGaitTuning() {
     const gait = (this.owner && this.owner.gait) ? this.owner.gait : 'STAND';
-    const speeds = (typeof window !== 'undefined' && window.Owner && window.Owner.GAIT_SPEEDS)
-      ? window.Owner.GAIT_SPEEDS
+    const w = typeof window !== 'undefined' ? /** @type {any} */ (window) : null;
+    const speeds = (w && w.Owner && w.Owner.GAIT_SPEEDS)
+      ? w.Owner.GAIT_SPEEDS
       : null;
     const speedFor = (g, fallback) => (speeds && speeds[g] !== undefined) ? speeds[g] : fallback;
 
@@ -1909,7 +1924,7 @@ export class CompanionDog {
     // delegated to the Wasm simulation step via update().
     if (!this.owner) return;
     if (!isWasmSimReady()) return;
-    const bitmask = stepCompanionDogWasm(this, dt, field, otherDogs, null, []);
+    const bitmask = stepCompanionDogWasm(/** @type {any} */ (this), dt, field, otherDogs, null, []);
     this.executeDogEventBitmask(bitmask, field, null);
   }
 
@@ -2304,11 +2319,12 @@ export class CompanionDog {
     }
 
     // 6. Emote Bubble (only when truthy; safe for plain-object `this`)
-    if (this.emoteBubble) {
+    const emoteText = this.emoteBubble;
+    if (emoteText) {
       const drawEmoteFn = typeof this.drawEmote === 'function'
         ? this.drawEmote
         : CompanionDog.prototype.drawEmote;
-      drawEmoteFn.call(this, ctx, this.emoteBubble);
+      if (drawEmoteFn) drawEmoteFn.call(this, ctx, emoteText);
     }
 
     // 7. Floating Dog Name Tag (world coordinates, below the dog)
@@ -2364,13 +2380,20 @@ export class CompanionDog {
     let handSide = sideSign * HAND_SIDE;
     let handX;
     let handY;
-    if (this.owner && typeof this.owner.getLeashHandAnchor === 'function') {
-      const anchor = this.owner.getLeashHandAnchor(this.preferredSide);
+    const owner = this.owner;
+    const anchor = (owner && typeof owner.getLeashHandAnchor === 'function')
+      ? owner.getLeashHandAnchor(this.preferredSide)
+      : null;
+    if (owner && anchor) {
       handX = anchor.x;
       handY = anchor.y;
+    } else if (owner) {
+      const ownerAngle = typeof owner.angle === 'number' ? owner.angle : 0;
+      handX = owner.x + Math.cos(ownerAngle + handSide) * HAND_RADIUS;
+      handY = owner.y + Math.sin(ownerAngle + handSide) * HAND_RADIUS;
     } else {
-      handX = this.owner.x + Math.cos(this.owner.angle + handSide) * HAND_RADIUS;
-      handY = this.owner.y + Math.sin(this.owner.angle + handSide) * HAND_RADIUS;
+      handX = 0;
+      handY = 0;
     }
 
     // Collar anchor point on dog
@@ -2381,20 +2404,21 @@ export class CompanionDog {
     // Guard: if the leash midpoint would clip the owner torso, widen the hand
     // offset further so the sag point clears the body radius. When the owner
     // exposes a real grip anchor we keep it fixed (never detach from the hand).
-    const hasAnchor = Boolean(this.owner && typeof this.owner.getLeashHandAnchor === 'function');
+    const hasAnchor = Boolean(owner && typeof owner.getLeashHandAnchor === 'function');
     const midX0 = (handX + collarX) / 2;
     const midY0 = (handY + collarY) / 2;
-    if (!hasAnchor && Math.hypot(midX0 - this.owner.x, midY0 - this.owner.y) <= PLAYER_HIT_RADIUS) {
+    if (owner && !hasAnchor && Math.hypot(midX0 - owner.x, midY0 - owner.y) <= PLAYER_HIT_RADIUS) {
+      const ownerAngle = typeof owner.angle === 'number' ? owner.angle : 0;
       handSide = sideSign * (HAND_SIDE + (10 * Math.PI) / 180);
-      handX = this.owner.x + Math.cos(this.owner.angle + handSide) * HAND_RADIUS;
-      handY = this.owner.y + Math.sin(this.owner.angle + handSide) * HAND_RADIUS;
+      handX = owner.x + Math.cos(ownerAngle + handSide) * HAND_RADIUS;
+      handY = owner.y + Math.sin(ownerAngle + handSide) * HAND_RADIUS;
     }
 
     // Perpendicular vibration while the owner is moving (0 while STAND).
     // The jitter is applied strictly along the leash line's normal so the
     // lead never appears to stretch or shorten. `this.leashVibrationPx` is
     // the amplitude (owned by update()); it must NOT be overwritten here.
-    const isMoving = Boolean(this.owner) && this.owner.gait !== 'STAND';
+    const isMoving = Boolean(owner) && owner.gait !== 'STAND';
     const jitter = isMoving ? Math.sin(Date.now() * 0.05) * this.leashVibrationPx : 0;
 
     const leashDx = collarX - handX;
@@ -2498,10 +2522,11 @@ CompanionDog.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
 
 // Browser global exposure so the Home Sanctuary can reuse the authentic model.
 if (typeof window !== 'undefined') {
-  window.CompanionDog = CompanionDog;
-  window.CoatPreset = CoatPreset;
-  window.DogState = DogState;
-  window.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
-  window.DogEventBit = DogEventBit;
-  window.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
+  const w = /** @type {any} */ (window);
+  w.CompanionDog = CompanionDog;
+  w.CoatPreset = CoatPreset;
+  w.DogState = DogState;
+  w.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
+  w.DogEventBit = DogEventBit;
+  w.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
 }

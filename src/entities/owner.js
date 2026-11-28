@@ -902,7 +902,7 @@ export class Owner {
    * calls step_owner_buffer(), hydrates outputs, and returns the event bitmask.
    * Returns null when the Wasm buffer is unavailable (caller uses JS fallback).
    * @param {number} dt
-   * @param {CollisionField|null} field
+   * @param {CollisionField|WanderWorld|null} field
    * @returns {number|null}
    */
   _stepOwnerWasm(dt, field) {
@@ -991,7 +991,7 @@ export class Owner {
    * Returns true when the probe point is blocked.
    * @param {number} px
    * @param {number} py
-   * @param {WanderWorld|null} world
+   * @param {WanderWorld|CollisionField|null} world
    * @returns {boolean}
    */
   _isWanderProbeBlocked(px, py, world) {
@@ -1139,14 +1139,16 @@ export class Owner {
    * owner's current position in the given heading. Returns true if any sample
    * is blocked.
    * @param {number} heading
-   * @param {number|WanderWorld} [maxDist]
-   * @param {WanderWorld|number|null} [world]
+   * @param {number|WanderWorld|CollisionField|null} [maxDist]
+   * @param {WanderWorld|CollisionField|number|null} [world]
    * @param {number} [sampleCount]
    * @returns {boolean}
    */
   _isWanderRayBlocked(heading, maxDist = WANDER_LOOKAHEAD_PX, world = null, sampleCount = 4) {
-    let resolvedWorld = world;
-    let resolvedDist = maxDist;
+    /** @type {WanderWorld|CollisionField|null} */
+    let resolvedWorld = /** @type {WanderWorld|CollisionField|null} */ (world);
+    /** @type {number} */
+    let resolvedDist = /** @type {number} */ (maxDist);
     if (typeof maxDist === 'object' && maxDist !== null) {
       resolvedWorld = maxDist;
       resolvedDist = (typeof world === 'number') ? world : WANDER_LOOKAHEAD_PX;
@@ -1168,7 +1170,7 @@ export class Owner {
    * Per-frame autopilot stepper. Advances a smooth meandering heading at
    * Gait.STROLL speed, steering away from obstacles and world boundaries.
    * @param {number} dt
-   * @param {WanderWorld|null} world
+   * @param {WanderWorld|CollisionField|null} world
    * @returns {void}
    */
   updateWander(dt, world) {

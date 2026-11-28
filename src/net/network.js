@@ -1029,18 +1029,17 @@ export class NetworkManager {
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
-    const adapter = this.adapter;
-    if (adapter && typeof adapter.switchRoom === 'function') {
-      return await adapter.switchRoom(newRoomId);
+    if (this.adapter && typeof this.adapter.switchRoom === 'function') {
+      return await this.adapter.switchRoom(newRoomId);
     }
-    if (adapter && typeof adapter.disconnect === 'function') {
-      adapter.disconnect();
-    } else if (adapter && typeof adapter.stop === 'function') {
-      adapter.stop();
+    if (this.adapter && typeof this.adapter.disconnect === 'function') {
+      this.adapter.disconnect();
+    } else if (this.adapter && typeof this.adapter.stop === 'function') {
+      this.adapter.stop();
     }
     this.roomId = newRoomId;
-    if (adapter && typeof adapter.connect === 'function') {
-      await adapter.connect(newRoomId);
+    if (this.adapter && typeof this.adapter.connect === 'function') {
+      await this.adapter.connect(newRoomId);
     }
   }
 

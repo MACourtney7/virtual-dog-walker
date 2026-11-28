@@ -342,11 +342,11 @@ export class PeerNetworkManager {
       const script = document.createElement('script');
       script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
       script.async = true;
-      script.onload = () => {
+      script.addEventListener('load', () => {
         if (/** @type {any} */ (window).Peer) resolve(/** @type {any} */ (window).Peer);
         else reject(new Error('PeerJS failed to load'));
-      };
-      script.onerror = () => reject(new Error('Network error loading PeerJS CDN'));
+      });
+      script.addEventListener('error', () => reject(new Error('Network error loading PeerJS CDN')));
       document.head.appendChild(script);
     });
   }

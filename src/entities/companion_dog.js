@@ -987,9 +987,10 @@ export class CompanionDog {
    */
   setDogStateStore(store) {
     // Tear down any previous subscription before replacing the store.
-    if (typeof this._dogStateUnsubscribe === 'function') {
+    const prevUnsub = this._dogStateUnsubscribe;
+    if (typeof prevUnsub === 'function') {
       try {
-        this._dogStateUnsubscribe();
+        prevUnsub();
       } catch (_err) {
         // Ignore cleanup errors from a stale store.
       }
@@ -1415,7 +1416,14 @@ export class CompanionDog {
     // simulation step. The bridge returns an event bitmask describing the
     // discrete side-effects the JS layer must execute this frame.
     const prevState = this.state;
-    const bitmask = stepCompanionDogWasm(/** @type {any} */ (this), dt, field, otherDogs, activeBall, npcs);
+    const bitmask = stepCompanionDogWasm(
+      /** @type {any} */ (this),
+      dt,
+      field,
+      /** @type {any} */ (otherDogs),
+      activeBall,
+      npcs
+    );
     this.executeDogEventBitmask(bitmask, field, activeBall);
 
     // Restore Sniff Animation: drive the nose twitch while sniffing.
@@ -1926,7 +1934,14 @@ export class CompanionDog {
     // delegated to the Wasm simulation step via update().
     if (!this.owner) return;
     if (!isWasmSimReady()) return;
-    const bitmask = stepCompanionDogWasm(/** @type {any} */ (this), dt, field, otherDogs, null, []);
+    const bitmask = stepCompanionDogWasm(
+      /** @type {any} */ (this),
+      dt,
+      field,
+      /** @type {any} */ (otherDogs),
+      null,
+      []
+    );
     this.executeDogEventBitmask(bitmask, field, null);
   }
 
@@ -2326,7 +2341,7 @@ export class CompanionDog {
       const drawEmoteFn = typeof this.drawEmote === 'function'
         ? this.drawEmote
         : CompanionDog.prototype.drawEmote;
-      if (drawEmoteFn) drawEmoteFn.call(this, ctx, emoteText);
+      if (drawEmoteFn) drawEmoteFn.call(this, ctx, String(emoteText));
     }
 
     // 7. Floating Dog Name Tag (world coordinates, below the dog)
@@ -2415,12 +2430,14 @@ export class CompanionDog {
       handX = owner.x + Math.cos(ownerAngle + handSide) * HAND_RADIUS;
       handY = owner.y + Math.sin(ownerAngle + handSide) * HAND_RADIUS;
     }
+    // Narrow `owner` for the downstream dereference below.
+    const ownerRef = owner;
 
     // Perpendicular vibration while the owner is moving (0 while STAND).
     // The jitter is applied strictly along the leash line's normal so the
     // lead never appears to stretch or shorten. `this.leashVibrationPx` is
     // the amplitude (owned by update()); it must NOT be overwritten here.
-    const isMoving = Boolean(owner) && owner.gait !== 'STAND';
+    const isMoving = Boolean(ownerRef) && ownerRef.gait !== 'STAND';
     const jitter = isMoving ? Math.sin(Date.now() * 0.05) * this.leashVibrationPx : 0;
 
     const leashDx = collarX - handX;

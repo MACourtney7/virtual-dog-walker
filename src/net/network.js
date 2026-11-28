@@ -166,7 +166,7 @@ import { PacketType, Protocol } from './protocol.js';
  */
 
 /**
- * @typedef {(ZeroMeshNetworkManager & { joinRoom?: (roomId: string) => any; isPartyKit?: boolean; connect?: (...args: any[]) => any }) | (PeerNetworkManager & { switchRoom?: (roomId: string) => Promise<void>; connect?: (...args: any[]) => any; joinRoom?: (roomId: string) => any; isPartyKit?: boolean })} NetworkAdapter
+ * @typedef {(ZeroMeshNetworkManager & { joinRoom?: (roomId: string) => unknown; isPartyKit?: boolean; connect?: (...args: unknown[]) => unknown }) | (PeerNetworkManager & { switchRoom?: (roomId: string) => Promise<void>; connect?: (...args: unknown[]) => unknown; joinRoom?: (roomId: string) => unknown; isPartyKit?: boolean })} NetworkAdapter
  */
 export const WSStatus = {
   DISCONNECTED: 'DISCONNECTED',

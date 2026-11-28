@@ -2448,8 +2448,9 @@ export class CompanionDog {
     const uy = leashDy / leashLen;
     const perpX = -uy;
     const perpY = ux;
-    const _jitterX = perpX * jitter;
-    const _jitterY = perpY * jitter;
+    const jitterX = perpX * jitter;
+    const jitterY = perpY * jitter;
+    void jitterX; void jitterY;
 
     // Minimal sag (<= 2px and <= 3% of leash length) so the lead reads as taut.
     // Under high tension / pulling the lead must stay taut: never increase sag.

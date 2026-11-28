@@ -1400,8 +1400,8 @@ class TestLeashTension(unittest.TestCase):
         """Vibration must be applied along the leash line's normal."""
         self.assertIn("const perpX = -uy;", self.src)
         self.assertIn("const perpY = ux;", self.src)
-        self.assertIn("const _jitterX = perpX * jitter;", self.src)
-        self.assertIn("const _jitterY = perpY * jitter;", self.src)
+        self.assertIn("const jitterX = perpX * jitter;", self.src)
+        self.assertIn("const jitterY = perpY * jitter;", self.src)
         self.assertIn("Math.sin(Date.now() * 0.05) * this.leashVibrationPx", self.src)
 
     def test_draw_leash_does_not_overwrite_vibration(self):
@@ -2107,7 +2107,7 @@ class TestGaitChangeHook(unittest.TestCase):
         self.assertIn("this.onGaitChange = null;", self.owner_src)
 
     def test_set_gait_fires_hook(self):
-        idx = self.owner_src.index("setGait(nextGait, _options = {})")
+        idx = self.owner_src.index("setGait(nextGait, options = {})")
         end = self.owner_src.index("stepGait(delta)", idx)
         block = self.owner_src[idx:end]
         self.assertIn("const prevGait = this.gait;", block)

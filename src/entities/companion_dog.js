@@ -1,7 +1,183 @@
+// @ts-check
 // Companion Dog Entity - Canine Steering AI, Floppy Ear Springs, Leash Mechanics & Ball Fetching
 import { PoopPile } from './waste.js';
-import { stepCompanionDogWasm, getWasmSim, isWasmSimReady, stepLeashConstraint } from '../engine/wasm_sim_bridge.js';
+import { stepCompanionDogWasm, isWasmSimReady, stepLeashConstraint } from '../engine/wasm_sim_bridge.js';
 import { MAX_LEASH_LENGTH } from '../world/leash.js';
+import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
+
+/**
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * @typedef {Object} EarSpring
+ * @property {number} angle
+ * @property {number} vel
+ */
+
+/**
+ * @typedef {Object} HeartParticle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vy
+ * @property {number} alpha
+ * @property {number} size
+ */
+
+/**
+ * @typedef {Object} DogPersonality
+ * @property {number} curiosity
+ * @property {number} energy
+ * @property {number} stubbornness
+ * @property {number} loyalty
+ */
+
+/**
+ * @typedef {Object} PendingCommands
+ * @property {boolean} whistleRecall
+ * @property {boolean} pet
+ * @property {boolean} praise
+ * @property {boolean} bark
+ * @property {boolean} triggerZoomies
+ * @property {boolean} fetchBall
+ */
+
+/**
+ * @typedef {Object} HungerInfo
+ * @property {number} [lastFedAt]
+ * @property {number} [durationMs]
+ * @property {number} [elapsedMs]
+ * @property {number} [remainingMs]
+ * @property {boolean} [isHungry]
+ */
+
+/**
+ * @typedef {Object} ScreenPerimeter
+ * @property {number} left
+ * @property {number} top
+ * @property {number} right
+ * @property {number} bottom
+ * @property {number} width
+ * @property {number} height
+ * @property {number} centerX
+ * @property {number} centerY
+ */
+
+/**
+ * @typedef {Object} FieldObstacle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} r
+ * @property {string} [kind]
+ * @property {number} [hw]
+ * @property {number} [hh]
+ */
+
+/**
+ * @typedef {Object} GaitTuning
+ * @property {number} followDistance
+ * @property {number} speedScale
+ * @property {number} sniffChance
+ * @property {boolean} roamSuppressed
+ */
+
+/**
+ * @typedef {Object} LeashSlot
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * @typedef {Object} OwnerLike
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [angle]
+ * @property {number} [heading]
+ * @property {number} [radius]
+ * @property {number} [halfWidth]
+ * @property {number} [hipHalfWidth]
+ * @property {boolean} [isLeashed]
+ * @property {string} [leashHandSide]
+ * @property {string} [gait]
+ * @property {Record<string, any>} [field]
+ * @property {Record<string, any>} [camera]
+ * @property {CompanionDog} [dog]
+ * @property {(gait: string) => void} [setGait]
+ * @property {(side?: string) => { x: number; y: number } | null} [getLeashHandAnchor]
+ */
+
+/**
+ * @typedef {Object} DogStateStoreLike
+ * @property {() => any} [getSnapshot]
+ * @property {() => any} [getHunger]
+ * @property {(cb: (snapshot: any) => void) => (() => void)} [subscribe]
+ * @property {() => boolean} [isHungry]
+ * @property {() => boolean} [needsGrooming]
+ * @property {() => boolean} [isTired]
+ */
+
+/**
+ * @typedef {Object} AudioEngineLike
+ * @property {() => void} [playBark]
+ * @property {() => void} [playWhine]
+ * @property {() => void} [playPant]
+ * @property {() => void} [playSniff]
+ */
+
+/**
+ * @typedef {Object} BallLike
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [z]
+ * @property {boolean} [inOwnerPossession]
+ * @property {boolean} [isCarried]
+ * @property {(dog: CompanionDog) => void} [attachToDog]
+ * @property {() => void} [retrieveByOwner]
+ * @property {(x: number, y: number) => void} [drop]
+ */
+
+/**
+ * @typedef {Object} StickLike
+ * @property {number} x
+ * @property {number} y
+ * @property {boolean} [isCarried]
+ * @property {CompanionDog|null} [carrier]
+ */
+
+/**
+ * @typedef {Object} FieldLike
+ * @property {Record<string, any>} [zoneConfig]
+ * @property {Record<string, any>} [camera]
+ * @property {Array<Record<string, any>>} [trees]
+ * @property {Array<Record<string, any>>} [benches]
+ * @property {Array<Record<string, any>>} [bins]
+ * @property {Record<string, any>} [waterTower]
+ * @property {Array<Record<string, any>>} [rockOutcrops]
+ * @property {Array<Record<string, any>>} [landmarks]
+ * @property {Array<Record<string, any>>} [obstacles]
+ * @property {Array<Record<string, any>>} [colliders]
+ * @property {Array<StickLike>} [sticks]
+ * @property {() => Array<Record<string, any>>} [getWorldObstacles]
+ * @property {() => Array<Record<string, any>>} [getColliders]
+ * @property {(pile: PoopPile) => void} [addPoopPile]
+ * @property {(x: number, y: number, kind: string, dog: CompanionDog) => void} [addScent]
+ * @property {Record<string, any>} [particleSystem]
+ */
+
+/**
+ * @callback StrayCallback
+ * @param {CompanionDog} dog
+ * @returns {void}
+ */
+
+/**
+ * @callback PoopDroppedCallback
+ * @param {CompanionDog} dog
+ * @param {PoopPile} pile
+ * @returns {void}
+ */
 
 export const DogState = {
   FOLLOWING: 'FOLLOWING',
@@ -22,7 +198,7 @@ export const DogState = {
   PACK_PLAY: 'PACK_PLAY'
 };
 
-function lerpAngle(a, b, t) {
+function _lerpAngle(a, b, t) {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + d * Math.min(1, Math.max(0, t));
 }
@@ -67,20 +243,22 @@ export const NEED_SPEED_MULTIPLIER = 0.15;
 
 // Event bitmask flags emitted by the Wasm companion-dog simulation step.
 // Each bit corresponds to a discrete side-effect the JS layer must execute.
+// Sourced from the generated WASM_CONSTANTS module so the JS contract can
+// never drift from the Rust definition.
 export const DogEventBit = {
-  POOP_DROPPED: 1 << 0,
-  BARK_TRIGGERED: 1 << 1,
-  GALLOP_PUFF: 1 << 2,
-  SCENT_DEPOSITED: 1 << 3,
-  WHINE_AUDIO: 1 << 4,
-  PANT_AUDIO: 1 << 5,
-  SNIFF_AUDIO: 1 << 6,
-  BALL_GRABBED: 1 << 7,
-  BALL_HANDOFF: 1 << 8,
-  STICK_PICKED_UP: 1 << 9,
-  STRAY_TRIGGERED: 1 << 10,
-  STRAY_RESOLVED: 1 << 11,
-  HEARTS_SPAWNED: 1 << 12
+  POOP_DROPPED: WASM_CONSTANTS.dog.DOG_EVENT_POOP_DROPPED,
+  BARK_TRIGGERED: WASM_CONSTANTS.dog.DOG_EVENT_BARK_TRIGGERED,
+  GALLOP_PUFF: WASM_CONSTANTS.dog.DOG_EVENT_GALLOP_PUFF,
+  SCENT_DEPOSITED: WASM_CONSTANTS.dog.DOG_EVENT_SCENT_DEPOSITED,
+  WHINE_AUDIO: WASM_CONSTANTS.dog.DOG_EVENT_WHINE_AUDIO,
+  PANT_AUDIO: WASM_CONSTANTS.dog.DOG_EVENT_PANT_AUDIO,
+  SNIFF_AUDIO: WASM_CONSTANTS.dog.DOG_EVENT_SNIFF_AUDIO,
+  BALL_GRABBED: WASM_CONSTANTS.dog.DOG_EVENT_BALL_GRABBED,
+  BALL_HANDOFF: WASM_CONSTANTS.dog.DOG_EVENT_BALL_HANDOFF,
+  STICK_PICKED_UP: WASM_CONSTANTS.dog.DOG_EVENT_STICK_PICKED_UP,
+  STRAY_TRIGGERED: WASM_CONSTANTS.dog.DOG_EVENT_STRAY_TRIGGERED,
+  STRAY_RESOLVED: WASM_CONSTANTS.dog.DOG_EVENT_STRAY_RESOLVED,
+  HEARTS_SPAWNED: WASM_CONSTANTS.dog.DOG_EVENT_HEARTS_SPAWNED
 };
 
 // Compatibility constant for care/rejection animation timing.
@@ -110,8 +288,12 @@ export const RoamSubMode = {
   FREE_EXPLORE: 'FREE_EXPLORE'
 };
 
-// Resolve the owner's heading in radians. Prefers `owner.heading`, then
-// `owner.angle`, then a sane default (facing South).
+/**
+ * Resolve the owner's heading in radians. Prefers `owner.heading`, then
+ * `owner.angle`, then a sane default (facing South).
+ * @param {OwnerLike|null} owner
+ * @returns {number}
+ */
 function resolveOwnerHeading(owner) {
   if (!owner) return Math.PI / 2;
   if (typeof owner.heading === 'number' && isFinite(owner.heading)) return owner.heading;
@@ -119,7 +301,11 @@ function resolveOwnerHeading(owner) {
   return Math.PI / 2;
 }
 
-// Resolve the owner's hip/half-width used as the flank clearance baseline.
+/**
+ * Resolve the owner's hip/half-width used as the flank clearance baseline.
+ * @param {OwnerLike|null} owner
+ * @returns {number}
+ */
 function resolveOwnerHalfWidth(owner) {
   if (!owner) return 10.5;
   if (typeof owner.halfWidth === 'number' && isFinite(owner.halfWidth)) return owner.halfWidth;
@@ -128,20 +314,32 @@ function resolveOwnerHalfWidth(owner) {
   return 10.5;
 }
 
-// Resolve the owner's world position.
+/**
+ * Resolve the owner's world position.
+ * @param {OwnerLike|null} owner
+ * @returns {Vec2}
+ */
 function resolveOwnerPos(owner) {
   if (!owner) return { x: 0, y: 0 };
   return { x: owner.x || 0, y: owner.y || 0 };
 }
 
-// Resolve the owner's velocity.
+/**
+ * Resolve the owner's velocity.
+ * @param {OwnerLike|null} owner
+ * @returns {Vec2}
+ */
 function resolveOwnerVelocity(owner) {
   if (!owner) return { x: 0, y: 0 };
   return { x: owner.vx || 0, y: owner.vy || 0 };
 }
 
-// Compute the leash target slot in world space for the given owner.
-// The slot sits on the owner's leash-hand flank, forward of the shoulder line.
+/**
+ * Compute the leash target slot in world space for the given owner.
+ * The slot sits on the owner's leash-hand flank, forward of the shoulder line.
+ * @param {OwnerLike|null} owner
+ * @returns {LeashSlot}
+ */
 export function getLeashSlot(owner) {
   const heading = resolveOwnerHeading(owner);
   const pos = resolveOwnerPos(owner);
@@ -195,8 +393,12 @@ export function getLeashSlot(owner) {
   return { x: slotX, y: slotY };
 }
 
-// Resolve a CoatPreset from a coat name string, accepting both the current
-// preset labels and legacy labels (e.g. 'Chocolate & Tan (Ziggy)').
+/**
+ * Resolve a CoatPreset from a coat name string, accepting both the current
+ * preset labels and legacy labels (e.g. 'Chocolate & Tan (Ziggy)').
+ * @param {string|null|undefined} coatName
+ * @returns {Record<string, any>}
+ */
 export function resolveCoatPresetByName(coatName) {
   if (!coatName) return CoatPreset.CHOCOLATE_TAN;
   const cn = String(coatName).toLowerCase();
@@ -285,6 +487,15 @@ export const CoatPreset = {
 };
 
 export class CompanionDog {
+  /**
+   * @param {number} [x]
+   * @param {number} [y]
+   * @param {OwnerLike|null} [owner]
+   * @param {Record<string, any>} [coat]
+   * @param {string} [collarColor]
+   * @param {Partial<DogPersonality>|null} [personality]
+   * @param {string} [name]
+   */
   constructor(x = 1240, y = 920, owner = null, coat = CoatPreset.CHOCOLATE_TAN, collarColor = '#0d9488', personality = null, name = 'Ziggy') {
     this.x = x;
     this.y = y;
@@ -308,12 +519,13 @@ export class CompanionDog {
 
     // Canine Personality Model (1-5 scale).
     // Canonical traits: curiosity, energy, stubbornness, loyalty.
+    /** @type {DogPersonality} */
     this.personality = {
       curiosity: 3,
       energy: 3,
       stubbornness: 2,
       loyalty: 4,
-      ...(personality || {})
+      ...personality
     };
     this.setPersonality(this.personality);
 
@@ -336,7 +548,9 @@ export class CompanionDog {
     this.flankAngle = FLANK_LEFT.mid; // smoothed flank bearing relative to owner.angle
 
     // Ear spring physics (secondary damper system)
+    /** @type {EarSpring} */
     this.leftEar = { angle: 0, vel: 0 };
+    /** @type {EarSpring} */
     this.rightEar = { angle: 0, vel: 0 };
     this.springK = 180;
     this.springDamp = 14;
@@ -359,6 +573,7 @@ export class CompanionDog {
 
     // Happiness / Heart particles
     this.happiness = 100;
+    /** @type {HeartParticle[]} */
     this.hearts = [];
 
     // Bounded Off-Leash Roaming state
@@ -429,6 +644,7 @@ export class CompanionDog {
     this.gallopPuffTimer = 0;
 
     // Audio engine hook (resolved lazily via getter below)
+    /** @type {AudioEngineLike|null} */
     this._audio = null;
 
     // Catch-up / return-trot state
@@ -452,6 +668,7 @@ export class CompanionDog {
     this.currentZone = null;
 
     // Resolved leash target slot (world space), updated each frame while leashed.
+    /** @type {LeashSlot|null} */
     this.targetSlot = null;
 
     // Audio cooldowns
@@ -459,11 +676,15 @@ export class CompanionDog {
     this._pantCooldown = 0;
 
     // Event callbacks
+    /** @type {StrayCallback|null} */
     this.onStrayTriggered = null;
+    /** @type {StrayCallback|null} */
     this.onStrayResolved = null;
+    /** @type {PoopDroppedCallback|null} */
     this.onPoopDropped = null;
 
     // Camera reference (for screen-space perimeter steering)
+    /** @type {Record<string, any>|null} */
     this.camera = null;
 
     // Baseline-first roaming interlacing state
@@ -487,9 +708,12 @@ export class CompanionDog {
     this.socialGazeAngle = 0;
 
     // Hunger state (driven by an external DogStateStore via setDogStateStore).
+    /** @type {HungerInfo|null} */
     this.hunger = null;
     this._isHungry = false;
+    /** @type {DogStateStoreLike|null} */
     this.dogStateStore = null;
+    /** @type {(() => void)|null} */
     this._dogStateUnsubscribe = null;
 
     // Grooming / tiredness / poop / leash state backing fields.
@@ -498,6 +722,7 @@ export class CompanionDog {
     this._isPooping = false;
 
     // Pending command flags consumed by the Wasm simulation step.
+    /** @type {PendingCommands} */
     this.pendingCommands = {
       whistleRecall: false,
       pet: false,
@@ -506,12 +731,14 @@ export class CompanionDog {
       triggerZoomies: false,
       fetchBall: false
     };
+
   }
 
   // --- Read-only need/state getters ---
   // These expose derived need signals without allowing external mutation of
   // the backing fields. Use the corresponding setters to change them.
 
+  /** @returns {boolean} */
   get isHungry() {
     // When a store exposes the signal it is authoritative: the backing field
     // is only consulted as a fallback for stores that lack the method.
@@ -521,6 +748,7 @@ export class CompanionDog {
     return Boolean(this._isHungry);
   }
 
+  /** @returns {boolean} */
   get needsGrooming() {
     if (this.dogStateStore && typeof this.dogStateStore.needsGrooming === 'function') {
       return Boolean(this.dogStateStore.needsGrooming());
@@ -528,6 +756,7 @@ export class CompanionDog {
     return Boolean(this._needsGrooming);
   }
 
+  /** @returns {boolean} */
   get isTired() {
     if (this.dogStateStore && typeof this.dogStateStore.isTired === 'function') {
       return Boolean(this.dogStateStore.isTired());
@@ -535,26 +764,33 @@ export class CompanionDog {
     return Boolean(this._isTired);
   }
 
+  /** @returns {boolean} */
   get isPooping() {
     return this.state === DogState.POOPING || Boolean(this._isPooping);
   }
 
+  /** @returns {boolean} */
   get isOnLeash() {
     return Boolean(this.owner && this.owner.isLeashed);
   }
 
   // Base (unmodified) movement speed. Proxies `this.speed` so both names stay
   // in sync regardless of which one callers read or write.
+  /** @returns {number} */
   get baseSpeed() {
     return this.speed;
   }
 
+  /** @param {number} v */
   set baseSpeed(v) {
     this.speed = v;
   }
 
-  // Effective movement speed: base speed reduced by a single flat multiplier
-  // when ANY need is active. Needs never stack multiplicatively.
+  /**
+   * Effective movement speed: base speed reduced by a single flat multiplier
+   * when ANY need is active. Needs never stack multiplicatively.
+   * @returns {number}
+   */
   getEffectiveSpeed() {
     const baseSpeed = this.baseSpeed;
     const hasActiveNeed = this.isHungry || this.needsGrooming || this.isTired;
@@ -562,24 +798,37 @@ export class CompanionDog {
   }
 
   // packPlayTimer is an alias of packPlayRoleTimer (kept in sync via accessor).
+  /** @returns {number} */
   get packPlayTimer() {
     return this.packPlayRoleTimer;
   }
 
+  /** @param {number} v */
   set packPlayTimer(v) {
     this.packPlayRoleTimer = v;
   }
 
   // Lazy audio getter: resolves dynamically from window.audioEngine / window.sound
+  /** @returns {AudioEngineLike|null} */
   get audio() {
-    return this._audio || (typeof window !== 'undefined' ? (window.audioEngine || window.sound) : null);
+    if (this._audio) return this._audio;
+    if (typeof globalThis.window === 'undefined') return null;
+    // Shadow the global with an `any`-typed local so the literal
+    // `window.audioEngine || window.sound` expression type-checks under tsc.
+    const window = /** @type {any} */ (globalThis.window);
+    return window.audioEngine || window.sound || null;
   }
 
+  /** @param {AudioEngineLike|null} val */
   set audio(val) {
     this._audio = val;
   }
 
-  // State-entry gated transition (rolling chance evaluated only on entry)
+  /**
+   * State-entry gated transition (rolling chance evaluated only on entry).
+   * @param {string} newState
+   * @returns {void}
+   */
   transitionTo(newState) {
     if (this.state === newState) return;
     this.state = newState;
@@ -605,6 +854,10 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {string|null} [pathType]
+   * @returns {boolean}
+   */
   triggerZoomies(pathType = null) {
     // Thin wrapper: reject locally when the Wasm authority would reject, then
     // hand the command to the Wasm step via the pending-command flag. All
@@ -617,7 +870,7 @@ export class CompanionDog {
     this.idleRestTimer = 0;
 
     // Resolve the zoomies path type (explicit override or random selection).
-    const validPath = ZOOMIE_PATH_TYPES.includes(pathType) ? pathType : null;
+    const validPath = (pathType !== null && ZOOMIE_PATH_TYPES.includes(pathType)) ? pathType : null;
     this.zoomiesPath = validPath ||
       ZOOMIE_PATH_TYPES[Math.floor(Math.random() * ZOOMIE_PATH_TYPES.length)];
 
@@ -629,6 +882,10 @@ export class CompanionDog {
   }
 
 
+  /**
+   * @param {StickLike|null} stick
+   * @returns {boolean}
+   */
   pickupStick(stick) {
     if (!stick || this.hasBall || this.hasStick) return false;
     this.hasStick = true;
@@ -641,6 +898,9 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @returns {void}
+   */
   dropStick() {
     if (this.carriedStick) {
       this.carriedStick.x = this.x;
@@ -652,6 +912,10 @@ export class CompanionDog {
     this.hasStick = false;
   }
 
+  /**
+   * @param {Partial<DogPersonality>|null|undefined} p
+   * @returns {void}
+   */
   setPersonality(p) {
     if (!p || typeof p !== 'object') return;
     const clampTrait = (val, def) => {
@@ -677,28 +941,42 @@ export class CompanionDog {
     this.sprintSpeed = 260 + this.personality.energy * 15;
   }
 
+  /**
+   * @param {string} text
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setChat(text, duration = 3.5) {
     this.emoteBubble = text;
     this.emoteTimer = duration;
   }
 
-  // Store the hunger snapshot and derive the boolean hungry flag.
-  // Idempotent and safe when passed undefined/null.
+  /**
+   * Store the hunger snapshot and derive the boolean hungry flag.
+   * Idempotent and safe when passed undefined/null.
+   * @param {HungerInfo|null|undefined} hungerInfo
+   * @returns {boolean}
+   */
   setHunger(hungerInfo) {
     this.hunger = hungerInfo === undefined ? null : hungerInfo;
     this._isHungry = Boolean(hungerInfo && hungerInfo.isHungry);
     return this._isHungry;
   }
 
-  // Attach an external DogStateStore. Subscribes (if supported), syncs
-  // immediately from the current snapshot, and stores an unsubscribe handle.
-  // Never throws when the store is null or lacks expected methods.
+  /**
+   * Attach an external DogStateStore. Subscribes (if supported), syncs
+   * immediately from the current snapshot, and stores an unsubscribe handle.
+   * Never throws when the store is null or lacks expected methods.
+   * @param {DogStateStoreLike|null} store
+   * @returns {(() => void)|null}
+   */
   setDogStateStore(store) {
     // Tear down any previous subscription before replacing the store.
-    if (typeof this._dogStateUnsubscribe === 'function') {
+    const prevUnsub = this._dogStateUnsubscribe;
+    if (typeof prevUnsub === 'function') {
       try {
-        this._dogStateUnsubscribe();
-      } catch (_err) {
+        prevUnsub();
+      } catch {
         // Ignore cleanup errors from a stale store.
       }
     }
@@ -718,7 +996,7 @@ export class CompanionDog {
         if (typeof unsub === 'function') {
           this._dogStateUnsubscribe = unsub;
         }
-      } catch (_err) {
+      } catch {
         // A misbehaving store must never break the dog entity.
       }
     }
@@ -731,7 +1009,7 @@ export class CompanionDog {
       } else if (typeof store.getHunger === 'function') {
         snapshot = store.getHunger();
       }
-    } catch (_err) {
+    } catch {
       snapshot = null;
     }
     this._applyHungerSnapshot(snapshot);
@@ -739,13 +1017,18 @@ export class CompanionDog {
     return this._dogStateUnsubscribe;
   }
 
-  // Internal: normalise a store snapshot into a hunger info object.
-  // Accepts all persisted shapes:
-  //   - Full state: { version, needs: { hunger: { lastFedAt, durationMs } } }
-  //   - Wrapper:    { hunger: { ... } }
-  //   - Bare:       { lastFedAt, durationMs, isHungry? }
-  // When `isHungry` is not an explicit boolean it is derived from
-  // `nowMs - lastFedAt >= durationMs`.
+  /**
+   * Internal: normalise a store snapshot into a hunger info object.
+   * Accepts all persisted shapes:
+   *   - Full state: { version, needs: { hunger: { lastFedAt, durationMs } } }
+   *   - Wrapper:    { hunger: { ... } }
+   *   - Bare:       { lastFedAt, durationMs, isHungry? }
+   * When `isHungry` is not an explicit boolean it is derived from
+   * `nowMs - lastFedAt >= durationMs`.
+   * @param {any} snapshot
+   * @param {number} [nowMs]
+   * @returns {void}
+   */
   _applyHungerSnapshot(snapshot, nowMs = Date.now()) {
     if (snapshot === undefined || snapshot === null) {
       this.setHunger(undefined);
@@ -788,23 +1071,20 @@ export class CompanionDog {
     this.setHunger(hungerInfo);
   }
 
-  // Delegate to the existing emote/cue system for the hungry reaction.
-  // Guarded so it is a no-op when animation dependencies are unavailable.
-  playHungryAnimation() {
-    try {
-      this.setEmote('🍖', 2.0);
-      this.wagSpeed = Math.max(this.wagSpeed || 0, 8);
-      if (this.audio && typeof this.audio.playWhine === 'function') {
-        this.audio.playWhine();
-      }
-      return true;
-    } catch (_err) {
-      return false;
-    }
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
+  playHungryAnimation(durationMs = 3000) {
+    this.setEmote('🍖', durationMs / 1000);
+    return true;
   }
 
-  // Delegate to the existing emote/cue system for the feed reaction.
-  // Guarded so it is a no-op when animation dependencies are unavailable.
+  /**
+   * Delegate to the existing emote/cue system for the feed reaction.
+   * Guarded so it is a no-op when animation dependencies are unavailable.
+   * @returns {boolean}
+   */
   playFeedReaction() {
     try {
       this.setEmote('❤️', 2.2);
@@ -813,11 +1093,16 @@ export class CompanionDog {
         this.audio.playPant();
       }
       return true;
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
 
+  /**
+   * @param {string} emote
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setEmote(emote, duration = 2.5) {
     this.emoteBubble = emote;
     this.emoteTimer = duration;
@@ -827,18 +1112,30 @@ export class CompanionDog {
   // These are intentionally plain-field setters so they resolve on the
   // prototype and work for Object.create(CompanionDog.prototype) entities.
 
+  /**
+   * @param {boolean} state
+   * @returns {boolean}
+   */
   setGroomingState(state) {
     this.grooming = Boolean(state);
     this._needsGrooming = Boolean(state);
     return this.grooming;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playNeedGroomingAnimation(durationMs = 3000) {
     this.emoteBubble = '🫧';
     this.emoteTimer = durationMs / 1000;
     return true;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playGroomingAnimation(durationMs = 3000) {
     this.beingGroomed = true;
     this.emoteBubble = '🫧';
@@ -847,18 +1144,30 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @param {boolean} state
+   * @returns {boolean}
+   */
   setTirednessState(state) {
     this.tired = Boolean(state);
     this._isTired = Boolean(state);
     return this.tired;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playNeedRestAnimation(durationMs = 3000) {
     this.emoteBubble = '💤';
     this.emoteTimer = durationMs / 1000;
     return true;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playSleepingAnimation(durationMs = 5000) {
     this.sleeping = true;
     this.pose = 'sleeping';
@@ -866,24 +1175,32 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playNeedMetReaction(durationMs = 2000) {
     this.emoteBubble = '❤️';
     this.emoteTimer = durationMs / 1000;
     return true;
   }
 
-  playHungryAnimation(durationMs = 3000) {
-    this.setEmote('🍖', durationMs / 1000);
-    return true;
-  }
 
-  onRemoteBark(sourceDog = null) {
+  /**
+   * @param {CompanionDog|null} [_sourceDog]
+   * @returns {void}
+   */
+  onRemoteBark(_sourceDog = null) {
     const respondChance = 0.18 * this.personality.energy;
     if (Math.random() < respondChance && !this.isBarking && this.state !== DogState.FETCHING) {
       this.bark();
     }
   }
 
+  /**
+   * @param {AudioEngineLike|null} [audioEngine]
+   * @returns {void}
+   */
   bark(audioEngine = null) {
     // Thin wrapper: queue the bark command for the Wasm step. The BARKING
     // state, bark-wave animation and audio are driven by the returned
@@ -903,6 +1220,9 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   whistleRecall() {
     // Thin wrapper: queue the recall command for the Wasm step. The RECALLED
     // state, heel timer and stray resolution are driven by the Wasm
@@ -939,25 +1259,33 @@ export class CompanionDog {
     this.dropStick();
     if (this.hasBall && this.targetBall) {
       this.hasBall = false;
-      this.targetBall.drop(this.x, this.y);
+      if (this.targetBall.drop) this.targetBall.drop(this.x, this.y);
       this.targetBall = null;
     }
 
     if (wasLost && typeof this.onStrayResolved === 'function') {
-      this.onStrayResolved(this);
+      const onStrayResolved = this.onStrayResolved;
+      onStrayResolved(this);
     }
   }
 
+  /**
+   * @param {number} [duration]
+   * @returns {void}
+   */
   triggerPet(duration = 0.45) {
     this.pet();
     this.emoteBubble = '❤️';
     this.emoteTimer = duration;
   }
 
-  // Owner praise: boosts happiness, wags tail, spawns hearts and shows the
-  // '❤️' emote WITHOUT interrupting locomotion. Unlike pet(), this never
-  // resets idleRestTimer-driven state or triggers zoomies, so a leashed dog
-  // keeps following smoothly while being praised.
+  /**
+   * Owner praise: boosts happiness, wags tail, spawns hearts and shows the
+   * '❤️' emote WITHOUT interrupting locomotion. Unlike pet(), this never
+   * resets idleRestTimer-driven state or triggers zoomies, so a leashed dog
+   * keeps following smoothly while being praised.
+   * @returns {boolean}
+   */
   praise() {
     if (this.pendingCommands) this.pendingCommands.praise = true;
     this.happiness = Math.min(100, this.happiness + 20);
@@ -979,6 +1307,9 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @returns {void}
+   */
   pet() {
     // Thin wrapper: queue the pet command for the Wasm step. Happiness,
     // resting and zoomies are owned by the Wasm DogSimBuffer; the JS layer
@@ -1011,6 +1342,10 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {BallLike|null} ball
+   * @returns {void}
+   */
   fetchBall(ball) {
     // Thin wrapper: reject locally when the Wasm authority would reject, then
     // queue the fetch command. FETCHING state and ball chasing are owned by
@@ -1028,6 +1363,14 @@ export class CompanionDog {
     this.wagSpeed = 15;
   }
 
+  /**
+   * @param {number} dt
+   * @param {FieldLike|null} field
+   * @param {CompanionDog[]} [otherDogs]
+   * @param {BallLike|null} [activeBall]
+   * @param {Array<Record<string, any>>} [npcs]
+   * @returns {void}
+   */
   update(dt, field, otherDogs = [], activeBall = null, npcs = []) {
     // Keep the owner's leash hand on the dog's flank side and expose the
     // leash-taut signal for rendering/tests. This runs before the Wasm guard
@@ -1049,7 +1392,14 @@ export class CompanionDog {
     // simulation step. The bridge returns an event bitmask describing the
     // discrete side-effects the JS layer must execute this frame.
     const prevState = this.state;
-    const bitmask = stepCompanionDogWasm(this, dt, field, otherDogs, activeBall, npcs);
+    const bitmask = stepCompanionDogWasm(
+      /** @type {any} */ (this),
+      dt,
+      field,
+      /** @type {any} */ (otherDogs),
+      activeBall,
+      npcs
+    );
     this.executeDogEventBitmask(bitmask, field, activeBall);
 
     // Restore Sniff Animation: drive the nose twitch while sniffing.
@@ -1123,11 +1473,12 @@ export class CompanionDog {
     }
 
     // Hydrate owner from Wasm-side clamp/freeze flags.
-    if (this.owner && this.ownerWasClamped) {
-      this.owner.x = this.ownerClampedX;
-      this.owner.y = this.ownerClampedY;
+    const self = /** @type {any} */ (this);
+    if (this.owner && self.ownerWasClamped) {
+      this.owner.x = self.ownerClampedX;
+      this.owner.y = self.ownerClampedY;
     }
-    if (this.owner && this.ownerFrozen) {
+    if (this.owner && self.ownerFrozen) {
       if (typeof this.owner.setGait === 'function') {
         this.owner.setGait('STAND');
       } else {
@@ -1174,9 +1525,15 @@ export class CompanionDog {
     }
   }
 
-  // Execute the discrete side-effects described by the Wasm event bitmask.
-  // Each handler is isolated so one exception never stops the remaining
-  // events or the simulation.
+  /**
+   * Execute the discrete side-effects described by the Wasm event bitmask.
+   * Each handler is isolated so one exception never stops the remaining
+   * events or the simulation.
+   * @param {number} bitmask
+   * @param {FieldLike|null} [field]
+   * @param {BallLike|null} [activeBall]
+   * @returns {void}
+   */
   executeDogEventBitmask(bitmask, field = null, activeBall = null) {
     if (!bitmask) return;
     const run = (fn) => {
@@ -1333,12 +1690,20 @@ export class CompanionDog {
 
   }
 
-  // Public helper: compute the leash target slot for the given owner.
+  /**
+   * Public helper: compute the leash target slot for the given owner.
+   * @param {OwnerLike|null} [owner]
+   * @returns {LeashSlot}
+   */
   getLeashSlot(owner = this.owner) {
     return getLeashSlot(owner);
   }
 
-  // Collect circular/bounding obstacles from the field for steering & zoomies.
+  /**
+   * Collect circular/bounding obstacles from the field for steering & zoomies.
+   * @param {FieldLike|null} field
+   * @returns {FieldObstacle[]}
+   */
   _getFieldObstacles(field) {
     const out = [];
     if (!field) return out;
@@ -1439,7 +1804,11 @@ export class CompanionDog {
     return out;
   }
 
-  // Resolve the visible screen-space perimeter (world coords) or null when headless.
+  /**
+   * Resolve the visible screen-space perimeter (world coords) or null when headless.
+   * @param {FieldLike|null} [field]
+   * @returns {ScreenPerimeter|null}
+   */
   _getScreenPerimeter(field = null) {
     const cam = this.camera || (this.owner && this.owner.camera) || (field && field.camera) || null;
     if (cam && typeof cam.x === 'number' && typeof cam.y === 'number' &&
@@ -1461,12 +1830,19 @@ export class CompanionDog {
     return null;
   }
 
-  // Resolve the current flank band based on preferred side.
+  /**
+   * Resolve the current flank band based on preferred side.
+   * @returns {{min: number, mid: number, max: number}}
+   */
   _getFlankBand() {
     return this.preferredSide === 'left' ? FLANK_LEFT : FLANK_RIGHT;
   }
 
-  // Resolve the smoothed flank bearing (relative to owner.angle), clamped to the band.
+  /**
+   * Resolve the smoothed flank bearing (relative to owner.angle), clamped to the band.
+   * @param {number} dt
+   * @returns {number}
+   */
   _resolveFlankAngle(dt) {
     const band = this._getFlankBand();
     const target = band.mid;
@@ -1477,12 +1853,16 @@ export class CompanionDog {
     return Math.max(band.min, Math.min(band.max, this.flankAngle));
   }
 
-  // Resolve owner gait into dog tuning parameters.
-  // Follow distance scales strictly with gait speed (STAND < STROLL < WALK < JOG).
+  /**
+   * Resolve owner gait into dog tuning parameters.
+   * Follow distance scales strictly with gait speed (STAND < STROLL < WALK < JOG).
+   * @returns {GaitTuning}
+   */
   _getGaitTuning() {
     const gait = (this.owner && this.owner.gait) ? this.owner.gait : 'STAND';
-    const speeds = (typeof window !== 'undefined' && window.Owner && window.Owner.GAIT_SPEEDS)
-      ? window.Owner.GAIT_SPEEDS
+    const w = typeof window !== 'undefined' ? /** @type {any} */ (window) : null;
+    const speeds = (w && w.Owner && w.Owner.GAIT_SPEEDS)
+      ? w.Owner.GAIT_SPEEDS
       : null;
     const speedFor = (g, fallback) => (speeds && speeds[g] !== undefined) ? speeds[g] : fallback;
 
@@ -1520,18 +1900,35 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {number} dt
+   * @param {CompanionDog[]} [otherDogs]
+   * @param {FieldLike|null} [field]
+   * @returns {void}
+   */
   updateFollowing(dt, otherDogs = [], field = null) {
     // Legacy entry point retained for compatibility. All steering is now
     // delegated to the Wasm simulation step via update().
     if (!this.owner) return;
     if (!isWasmSimReady()) return;
-    const bitmask = stepCompanionDogWasm(this, dt, field, otherDogs, null, []);
+    const bitmask = stepCompanionDogWasm(
+      /** @type {any} */ (this),
+      dt,
+      field,
+      /** @type {any} */ (otherDogs),
+      null,
+      []
+    );
     this.executeDogEventBitmask(bitmask, field, null);
   }
 
 
-  // Attempt to pair up with a partner dog for sustained pack play.
-  // Returns true when the pack-play bond was established.
+  /**
+   * Attempt to pair up with a partner dog for sustained pack play.
+   * Returns true when the pack-play bond was established.
+   * @param {CompanionDog|null} partner
+   * @returns {boolean}
+   */
   _tryStartPackPlay(partner) {
     if (!partner || partner === this) return false;
     // Mutual pairing guard: never hijack an existing pack-play bond.
@@ -1587,7 +1984,10 @@ export class CompanionDog {
     return true;
   }
 
-  // Break the pack-play bond cleanly (both sides).
+  /**
+   * Break the pack-play bond cleanly (both sides).
+   * @returns {void}
+   */
   _breakPackPlay() {
     const partner = this.packPlayPartner;
     this.packPlayPartner = null;
@@ -1609,6 +2009,10 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
 
@@ -1909,11 +2313,12 @@ export class CompanionDog {
     }
 
     // 6. Emote Bubble (only when truthy; safe for plain-object `this`)
-    if (this.emoteBubble) {
+    const emoteText = this.emoteBubble;
+    if (emoteText) {
       const drawEmoteFn = typeof this.drawEmote === 'function'
         ? this.drawEmote
         : CompanionDog.prototype.drawEmote;
-      drawEmoteFn.call(this, ctx, this.emoteBubble);
+      if (drawEmoteFn) drawEmoteFn.call(this, ctx, String(emoteText));
     }
 
     // 7. Floating Dog Name Tag (world coordinates, below the dog)
@@ -1944,10 +2349,17 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @returns {Vec2}
+   */
   getCollarAnchor() {
     return { x: this.x, y: this.y - 2 };
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   drawLeash(ctx) {
     ctx.save();
 
@@ -1962,13 +2374,20 @@ export class CompanionDog {
     let handSide = sideSign * HAND_SIDE;
     let handX;
     let handY;
-    if (this.owner && typeof this.owner.getLeashHandAnchor === 'function') {
-      const anchor = this.owner.getLeashHandAnchor(this.preferredSide);
+    const owner = this.owner;
+    const anchor = (owner && typeof owner.getLeashHandAnchor === 'function')
+      ? owner.getLeashHandAnchor(this.preferredSide)
+      : null;
+    if (owner && anchor) {
       handX = anchor.x;
       handY = anchor.y;
+    } else if (owner) {
+      const ownerAngle = typeof owner.angle === 'number' ? owner.angle : 0;
+      handX = owner.x + Math.cos(ownerAngle + handSide) * HAND_RADIUS;
+      handY = owner.y + Math.sin(ownerAngle + handSide) * HAND_RADIUS;
     } else {
-      handX = this.owner.x + Math.cos(this.owner.angle + handSide) * HAND_RADIUS;
-      handY = this.owner.y + Math.sin(this.owner.angle + handSide) * HAND_RADIUS;
+      handX = 0;
+      handY = 0;
     }
 
     // Collar anchor point on dog
@@ -1979,20 +2398,23 @@ export class CompanionDog {
     // Guard: if the leash midpoint would clip the owner torso, widen the hand
     // offset further so the sag point clears the body radius. When the owner
     // exposes a real grip anchor we keep it fixed (never detach from the hand).
-    const hasAnchor = Boolean(this.owner && typeof this.owner.getLeashHandAnchor === 'function');
+    const hasAnchor = Boolean(owner && typeof owner.getLeashHandAnchor === 'function');
     const midX0 = (handX + collarX) / 2;
     const midY0 = (handY + collarY) / 2;
-    if (!hasAnchor && Math.hypot(midX0 - this.owner.x, midY0 - this.owner.y) <= PLAYER_HIT_RADIUS) {
+    if (owner && !hasAnchor && Math.hypot(midX0 - owner.x, midY0 - owner.y) <= PLAYER_HIT_RADIUS) {
+      const ownerAngle = typeof owner.angle === 'number' ? owner.angle : 0;
       handSide = sideSign * (HAND_SIDE + (10 * Math.PI) / 180);
-      handX = this.owner.x + Math.cos(this.owner.angle + handSide) * HAND_RADIUS;
-      handY = this.owner.y + Math.sin(this.owner.angle + handSide) * HAND_RADIUS;
+      handX = owner.x + Math.cos(ownerAngle + handSide) * HAND_RADIUS;
+      handY = owner.y + Math.sin(ownerAngle + handSide) * HAND_RADIUS;
     }
+    // Narrow `owner` for the downstream dereference below.
+    const ownerRef = owner;
 
     // Perpendicular vibration while the owner is moving (0 while STAND).
     // The jitter is applied strictly along the leash line's normal so the
     // lead never appears to stretch or shorten. `this.leashVibrationPx` is
     // the amplitude (owned by update()); it must NOT be overwritten here.
-    const isMoving = Boolean(this.owner) && this.owner.gait !== 'STAND';
+    const isMoving = Boolean(ownerRef && ownerRef.gait !== 'STAND');
     const jitter = isMoving ? Math.sin(Date.now() * 0.05) * this.leashVibrationPx : 0;
 
     const leashDx = collarX - handX;
@@ -2004,12 +2426,13 @@ export class CompanionDog {
     const perpY = ux;
     const jitterX = perpX * jitter;
     const jitterY = perpY * jitter;
+    void jitterX; void jitterY;
 
     // Minimal sag (<= 2px and <= 3% of leash length) so the lead reads as taut.
     // Under high tension / pulling the lead must stay taut: never increase sag.
     // The shared MAX_LEASH_LENGTH constant bounds the rendered lead length.
     const sagCap = Math.min(2.0, leashLen * 0.03);
-    const sag = Math.min(sagCap, this.leashSagPx || 0);
+    const _sag = Math.min(sagCap, this.leashSagPx || 0);
     const clampedLeashLen = Math.min(leashLen, MAX_LEASH_LENGTH);
 
     ctx.strokeStyle = '#dc2626'; // Vivid crimson red nylon
@@ -2021,16 +2444,22 @@ export class CompanionDog {
     ctx.restore();
   }
 
-  // Instantiation-proof emote bubble renderer. Reads only plain fields
-  // (x, y, scale, emoteScale) so it is safe to invoke via
-  // CompanionDog.prototype.drawEmote.call(plainEntity, ctx, emote).
+  /**
+   * Instantiation-proof emote bubble renderer. Reads only plain fields
+   * (x, y, scale, emoteScale) so it is safe to invoke via
+   * CompanionDog.prototype.drawEmote.call(plainEntity, ctx, emote).
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} emote
+   * @returns {void}
+   */
   drawEmote(ctx, emote) {
     if (!ctx || !emote) return;
+    const self = /** @type {any} */ (this);
     const x = typeof this.x === 'number' ? this.x : 0;
     const y = typeof this.y === 'number' ? this.y : 0;
-    const scale = (typeof this.emoteScale === 'number' && this.emoteScale > 0)
-      ? this.emoteScale
-      : ((typeof this.scale === 'number' && this.scale > 0) ? this.scale : 1);
+    const scale = (typeof self.emoteScale === 'number' && self.emoteScale > 0)
+      ? self.emoteScale
+      : ((typeof self.scale === 'number' && self.scale > 0) ? self.scale : 1);
     const text = String(emote);
 
     ctx.save();
@@ -2085,16 +2514,17 @@ CompanionDog.ZoomiePath = ZoomiePath;
 CompanionDog.ZOOMIE_PATH_TYPES = ZOOMIE_PATH_TYPES;
 CompanionDog.RoamSubMode = RoamSubMode;
 CompanionDog.resolveCoatPresetByName = resolveCoatPresetByName;
-CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set([...ACTIVE_REST_BLOCKED_STATES]));
+CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set(ACTIVE_REST_BLOCKED_STATES));
 CompanionDog.DogEventBit = DogEventBit;
 CompanionDog.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
 
 // Browser global exposure so the Home Sanctuary can reuse the authentic model.
 if (typeof window !== 'undefined') {
-  window.CompanionDog = CompanionDog;
-  window.CoatPreset = CoatPreset;
-  window.DogState = DogState;
-  window.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
-  window.DogEventBit = DogEventBit;
-  window.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
+  const w = /** @type {any} */ (window);
+  w.CompanionDog = CompanionDog;
+  w.CoatPreset = CoatPreset;
+  w.DogState = DogState;
+  w.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
+  w.DogEventBit = DogEventBit;
+  w.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
 }

@@ -1,38 +1,148 @@
+// @ts-check
 // Human Owner Player Avatar - Cruise-and-Helm Player Locomotion, Continuous Heading Steering, Ground Halo & Directional 2.5D Silhouette
 import { resolveFieldCollision, getWasmSim, getBufferView } from '../engine/wasm_sim_bridge.js';
 import { MAX_LEASH_LENGTH, clampOwnerToLeash } from '../world/leash.js';
+import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
+
+/**
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * @typedef {Object} LeashHandLocal
+ * @property {number} x Local forward offset (px).
+ * @property {number} y Local right offset (px).
+ * @property {number} shoulderX Shoulder local x.
+ * @property {number} shoulderY Shoulder local y.
+ * @property {number} armAngle Arm angle in radians.
+ * @property {number} reach Arm reach in px.
+ * @property {number} tension Normalised leash tension in [0, 1].
+ * @property {'forward_heel'|'straight_behind'} pose Resolved arm pose.
+ * @property {boolean} hasElbowBend Whether an elbow bend offset applies.
+ * @property {number} elbowBendScreenX Screen-space elbow bend x offset.
+ * @property {number} elbowBendScreenY Screen-space elbow bend y offset.
+ * @property {number} elbowLocalX Local elbow x.
+ * @property {number} elbowLocalY Local elbow y.
+ */
+
+/**
+ * @typedef {Object} LeashHandAnchor
+ * @property {number} x World-space anchor x.
+ * @property {number} y World-space anchor y.
+ */
+
+/**
+ * @typedef {Object} BrakeLightFeedback
+ * @property {boolean} active Whether the brake pulse is currently active.
+ * @property {number} startedAt Timestamp (ms) the pulse started.
+ * @property {number} durationMs Pulse duration in ms.
+ * @property {number} peakFillAlpha Peak fill alpha.
+ * @property {number} peakStrokeAlpha Peak stroke alpha.
+ * @property {string} color Pulse colour.
+ */
+
+/**
+ * @typedef {Object} OwnerKeys
+ * @property {boolean} up
+ * @property {boolean} down
+ * @property {boolean} left
+ * @property {boolean} right
+ */
+
+/**
+ * @callback GaitChangeCallback
+ * @param {string} prevGait
+ * @param {string} nextGait
+ * @returns {void}
+ */
+
+/**
+ * @typedef {Object} WarpGate
+ * @property {number} x
+ * @property {number} y
+ * @property {string} [targetZoneId]
+ * @property {number} [targetX]
+ * @property {number} [targetY]
+ */
+
+/**
+ * @typedef {Object} WanderWorld
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {Array<Record<string, any>>} [warpGates]
+ * @property {Record<string, any>} [zoneConfig]
+ * @property {() => Array<Record<string, any>>} [getWorldObstacles]
+ * @property {() => Array<Record<string, any>>} [getColliders]
+ * @property {Array<Record<string, any>>} [colliders]
+ * @property {Array<Record<string, any>>} [trees]
+ * @property {Array<Record<string, any>>} [benches]
+ * @property {Array<Record<string, any>>} [bins]
+ * @property {Record<string, any>} [waterTower]
+ * @property {Array<Record<string, any>>} [rockOutcrops]
+ * @property {Array<Record<string, any>>} [landmarks]
+ * @property {Array<Record<string, any>>} [obstacles]
+ * @property {(x: number, y: number, radius: number, heading: number) => (CollisionResult|null)} [resolveCollisionWithResult]
+ */
+
+/**
+ * @typedef {Object} CollisionResult
+ * @property {number} x
+ * @property {number} y
+ * @property {string} [kind]
+ * @property {number} [deflectedHeading]
+ */
+
+/**
+ * @typedef {Object} CollisionField
+ * @property {(x: number, y: number, radius: number, heading: number) => (CollisionResult|null)} [resolveCollisionWithResult]
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {() => Array<Record<string, any>>} [getWorldObstacles]
+ * @property {() => Array<Record<string, any>>} [getColliders]
+ * @property {Array<Record<string, any>>} [colliders]
+ * @property {Array<Record<string, any>>} [trees]
+ * @property {Array<Record<string, any>>} [benches]
+ * @property {Array<Record<string, any>>} [bins]
+ * @property {Record<string, any>} [waterTower]
+ * @property {Array<Record<string, any>>} [rockOutcrops]
+ * @property {Array<Record<string, any>>} [landmarks]
+ * @property {Array<Record<string, any>>} [obstacles]
+ * @property {Array<Record<string, any>>} [warpGates]
+ * @property {Record<string, any>} [zoneConfig]
+ */
 
 // --- Wasm OwnerSimBuffer contract (mirror crates/dog_walker_core/src/owner_sim.rs) -----------
-// Slot indices within the 64-float owner buffer.
-const OWNER_SLOT_X = 0;
-const OWNER_SLOT_Y = 1;
-const OWNER_SLOT_VX = 2;
-const OWNER_SLOT_VY = 3;
-const OWNER_SLOT_ANGLE = 4;
-const OWNER_SLOT_SPEED = 5;
-const OWNER_SLOT_GAIT = 6;
-const OWNER_SLOT_WALK_PHASE = 7;
-const OWNER_SLOT_INPUT_X = 8;
-const OWNER_SLOT_INPUT_Y = 9;
-const OWNER_SLOT_CMD_FLAGS = 10;
-const OWNER_SLOT_EVENT_BITMASK = 11;
-const OWNER_SLOT_STEP_OFF_TIMER = 12;
-const OWNER_SLOT_JOG_TIMER = 13;
-const OWNER_SLOT_JOG_COOLDOWN = 14;
-const OWNER_SLOT_WANDER_HEADING = 15;
-const OWNER_SLOT_WANDER_TIMER = 16;
-const OWNER_SLOT_LEASH_TENSION = 21;
-const OWNER_SLOT_LEASH_TAUT = 22;
-const OWNER_SLOT_HAND_LOCAL_X = 23;
-const OWNER_SLOT_HAND_LOCAL_Y = 24;
-const OWNER_SLOT_WARP_GATE_ID = 25;
-const OWNER_SLOT_WANDER_BLOCKED = 31;
-const OWNER_SLOT_DESIRED_GAIT = 34;
-const OWNER_SLOT_SPEED_MULTIPLIER = 35;
+// Slot indices within the 64-float owner buffer. Sourced from the generated
+// WASM_CONSTANTS module so the JS contract can never drift from Rust.
+const OWNER_SLOT_X = WASM_CONSTANTS.owner.OWNER_SLOT_X;
+const OWNER_SLOT_Y = WASM_CONSTANTS.owner.OWNER_SLOT_Y;
+const OWNER_SLOT_VX = WASM_CONSTANTS.owner.OWNER_SLOT_VX;
+const OWNER_SLOT_VY = WASM_CONSTANTS.owner.OWNER_SLOT_VY;
+const OWNER_SLOT_ANGLE = WASM_CONSTANTS.owner.OWNER_SLOT_ANGLE;
+const OWNER_SLOT_SPEED = WASM_CONSTANTS.owner.OWNER_SLOT_SPEED;
+const OWNER_SLOT_GAIT = WASM_CONSTANTS.owner.OWNER_SLOT_GAIT;
+const OWNER_SLOT_WALK_PHASE = WASM_CONSTANTS.owner.OWNER_SLOT_WALK_PHASE;
+const OWNER_SLOT_INPUT_X = WASM_CONSTANTS.owner.OWNER_SLOT_INPUT_X;
+const OWNER_SLOT_INPUT_Y = WASM_CONSTANTS.owner.OWNER_SLOT_INPUT_Y;
+const OWNER_SLOT_CMD_FLAGS = WASM_CONSTANTS.owner.OWNER_SLOT_CMD_FLAGS;
+const _OWNER_SLOT_EVENT_BITMASK = WASM_CONSTANTS.owner.OWNER_SLOT_EVENT_BITMASK;
+const OWNER_SLOT_STEP_OFF_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_STEP_OFF_TIMER;
+const OWNER_SLOT_JOG_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_JOG_TIMER;
+const OWNER_SLOT_JOG_COOLDOWN = WASM_CONSTANTS.owner.OWNER_SLOT_JOG_COOLDOWN;
+const OWNER_SLOT_WANDER_HEADING = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_HEADING;
+const _OWNER_SLOT_WANDER_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_TIMER;
+const OWNER_SLOT_LEASH_TENSION = WASM_CONSTANTS.owner.OWNER_SLOT_LEASH_TENSION;
+const _OWNER_SLOT_LEASH_TAUT = WASM_CONSTANTS.owner.OWNER_SLOT_LEASH_TAUT;
+const _OWNER_SLOT_HAND_LOCAL_X = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_X;
+const _OWNER_SLOT_HAND_LOCAL_Y = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_Y;
+const _OWNER_SLOT_WARP_GATE_ID = WASM_CONSTANTS.owner.OWNER_SLOT_WARP_GATE_ID;
+const _OWNER_SLOT_WANDER_BLOCKED = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_BLOCKED;
+const _OWNER_SLOT_DESIRED_GAIT = WASM_CONSTANTS.owner.OWNER_SLOT_DESIRED_GAIT;
+const OWNER_SLOT_SPEED_MULTIPLIER = WASM_CONSTANTS.owner.OWNER_SLOT_SPEED_MULTIPLIER;
 // Last known safe (non-colliding) position, used by the Wasm sim to recover
 // from teleports/warps that would otherwise leave the owner stuck in geometry.
-const OWNER_SLOT_LAST_SAFE_X = 36;
-const OWNER_SLOT_LAST_SAFE_Y = 37;
+const OWNER_SLOT_LAST_SAFE_X = WASM_CONSTANTS.owner.OWNER_SLOT_LAST_SAFE_X;
+const OWNER_SLOT_LAST_SAFE_Y = WASM_CONSTANTS.owner.OWNER_SLOT_LAST_SAFE_Y;
 
 // Gait ids.
 const OWNER_GAIT_STAND = 0;
@@ -41,26 +151,26 @@ const OWNER_GAIT_WALK = 2;
 const OWNER_GAIT_JOG = 3;
 const OWNER_GAIT_WANDER = 4;
 
-// Command flags.
-const OWNER_CMD_RESET = 1 << 0;
-const OWNER_CMD_STOP = 1 << 1;
-const OWNER_CMD_JOG = 1 << 2;
-const OWNER_CMD_WALK = 1 << 3;
-const OWNER_CMD_STROLL = 1 << 4;
-const OWNER_CMD_WANDER = 1 << 5;
-const OWNER_CMD_CLEAR_WANDER = 1 << 6;
-const OWNER_CMD_FACE_DOG = 1 << 7;
+// Command flags. Sourced from the generated WASM_CONSTANTS module.
+const OWNER_CMD_RESET = WASM_CONSTANTS.owner.OWNER_CMD_RESET;
+const OWNER_CMD_STOP = WASM_CONSTANTS.owner.OWNER_CMD_STOP;
+const OWNER_CMD_JOG = WASM_CONSTANTS.owner.OWNER_CMD_JOG;
+const OWNER_CMD_WALK = WASM_CONSTANTS.owner.OWNER_CMD_WALK;
+const OWNER_CMD_STROLL = WASM_CONSTANTS.owner.OWNER_CMD_STROLL;
+const OWNER_CMD_WANDER = WASM_CONSTANTS.owner.OWNER_CMD_WANDER;
+const OWNER_CMD_CLEAR_WANDER = WASM_CONSTANTS.owner.OWNER_CMD_CLEAR_WANDER;
+const OWNER_CMD_FACE_DOG = WASM_CONSTANTS.owner.OWNER_CMD_FACE_DOG;
 
-// Event bits.
-const OWNER_EVENT_GAIT_CHANGED = 1 << 1;
-const OWNER_EVENT_STEP_OFF_STARTED = 1 << 3;
-const OWNER_EVENT_STEP_OFF_FINISHED = 1 << 4;
-const OWNER_EVENT_WANDER_STARTED = 1 << 5;
-const OWNER_EVENT_WANDER_BLOCKED = 1 << 6;
-const OWNER_EVENT_BOUNDARY_BLOCKED = 1 << 7;
-const OWNER_EVENT_OBSTACLE_DEFLECTED = 1 << 8;
-const OWNER_EVENT_LEASH_FORCED_STAND = 1 << 12;
-const OWNER_EVENT_JOG_STARTED = 1 << 15;
+// Event bits. Sourced from the generated WASM_CONSTANTS module.
+const OWNER_EVENT_GAIT_CHANGED = WASM_CONSTANTS.owner.OWNER_EVENT_GAIT_CHANGED;
+const OWNER_EVENT_STEP_OFF_STARTED = WASM_CONSTANTS.owner.OWNER_EVENT_STEP_OFF_STARTED;
+const OWNER_EVENT_STEP_OFF_FINISHED = WASM_CONSTANTS.owner.OWNER_EVENT_STEP_OFF_FINISHED;
+const OWNER_EVENT_WANDER_STARTED = WASM_CONSTANTS.owner.OWNER_EVENT_WANDER_STARTED;
+const OWNER_EVENT_WANDER_BLOCKED = WASM_CONSTANTS.owner.OWNER_EVENT_WANDER_BLOCKED;
+const OWNER_EVENT_BOUNDARY_BLOCKED = WASM_CONSTANTS.owner.OWNER_EVENT_BOUNDARY_BLOCKED;
+const OWNER_EVENT_OBSTACLE_DEFLECTED = WASM_CONSTANTS.owner.OWNER_EVENT_OBSTACLE_DEFLECTED;
+const OWNER_EVENT_LEASH_FORCED_STAND = WASM_CONSTANTS.owner.OWNER_EVENT_LEASH_FORCED_STAND;
+const OWNER_EVENT_JOG_STARTED = WASM_CONSTANTS.owner.OWNER_EVENT_JOG_STARTED;
 
 // Number of Float32 slots in the owner buffer contract.
 const OWNER_BUFFER_SLOTS = 64;
@@ -91,11 +201,19 @@ const ID_TO_GAIT = Object.freeze({
   [OWNER_GAIT_WANDER]: Gait.WANDER
 });
 
+/**
+ * @param {string} gait
+ * @returns {number}
+ */
 function gaitToId(gait) {
   const id = GAIT_TO_ID[gait];
   return typeof id === 'number' ? id : OWNER_GAIT_STAND;
 }
 
+/**
+ * @param {number} id
+ * @returns {string}
+ */
 function idToGait(id) {
   const gait = ID_TO_GAIT[id | 0];
   return gait || Gait.STAND;
@@ -149,16 +267,31 @@ export const LEASH_ARM_HAND_RADIUS_PX = 3.5;
 export const LEASH_ARM_SIDE_EXTEND_PX = 6.5; // horizontal offset from shoulder (keeps hand outside torso)
 export const LEASH_ARM_DROP_PX = 9.5;        // vertical drop below shoulder (matches 12px normal arm length)
 
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 function clamp01(v) {
   if (!isFinite(v)) return 0;
   return v < 0 ? 0 : (v > 1 ? 1 : v);
 }
 
+/**
+ * @param {number} a
+ * @param {number} b
+ * @param {number} t
+ * @returns {number}
+ */
 function lerpNum(a, b, t) {
   return a + (b - a) * t;
 }
 
-// Wrapped shortest-arc delta from a to b
+/**
+ * Wrapped shortest-arc delta from a to b.
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
 function angleDelta(a, b) {
   let delta = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (delta < -Math.PI) delta += Math.PI * 2;
@@ -166,6 +299,12 @@ function angleDelta(a, b) {
 }
 
 export class Owner {
+  /**
+   * @param {number} [x]
+   * @param {number} [y]
+   * @param {string} [name]
+   * @param {boolean} [isLocal]
+   */
   constructor(x = 1200, y = 900, name = 'Walker', isLocal = true) {
     this.x = x;
     this.y = y;
@@ -214,6 +353,7 @@ export class Owner {
     };
 
     // Gait & heading state
+    /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */
     this.gait = Gait.STAND;
     this.targetHeading = this.angle;
     this.jogTimer = 0;
@@ -245,36 +385,43 @@ export class Owner {
       color: '#ef4444'
     };
 
-    // Gait-change event hook (wired by main.js to spawn speed badges).
-    // Signature: (prevGait, nextGait) => void
+    /** @type {GaitChangeCallback|null} */
     this.onGaitChange = null;
 
     // --- Wasm OwnerSimBuffer state -----------------------------------------------------------
     // Cached Float32Array view over the Wasm owner buffer (64 slots). Resolved lazily on the
     // first step; null when Wasm is unavailable (JS fallback path is used instead).
+    /** @type {Float32Array|null} */
     this._ownerBuffer = null;
     // Pointer the cached view was created from (0 = not yet resolved).
+    /** @type {number} */
     this._ownerBufferPtr = 0;
     // True once the persistent buffer has been seeded from the JS state.
+    /** @type {boolean} */
     this._ownerBufferSeeded = false;
     // Pending command flags to OR into the buffer on the next step.
+    /** @type {number} */
     this._pendingCmdFlags = 0;
     // Pending input steering vector (world-space direction).
+    /** @type {number} */
     this._inputX = 0;
+    /** @type {number} */
     this._inputY = 0;
     // Wander heading mirrored from the Wasm buffer for external readers.
+    /** @type {number} */
     this.wanderHeading = this.angle;
   }
 
   /**
    * Resolves (and caches) the Float32Array view over the Wasm owner buffer. Returns null when
    * the Wasm sim is unavailable so callers fall back to the JS implementation.
+   * @returns {Float32Array|null}
    */
   _getOwnerBuffer() {
     let sim = null;
     try {
       sim = getWasmSim();
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!sim || typeof sim.owner_buffer_ptr !== 'function' || typeof sim.step_owner_buffer !== 'function') {
@@ -283,7 +430,7 @@ export class Owner {
     let ptr = 0;
     try {
       ptr = sim.owner_buffer_ptr();
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!ptr) return null;
@@ -310,7 +457,7 @@ export class Owner {
       this._ownerBuffer = view;
       this._ownerBufferPtr = ptr;
       return view;
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -318,6 +465,8 @@ export class Owner {
   /**
    * Seeds the persistent Wasm owner buffer from the current JS state (once). Subsequent steps
    * continue from the Wasm-authoritative state.
+   * @param {Float32Array} buf
+   * @returns {void}
    */
   _seedOwnerBuffer(buf) {
     if (this._ownerBufferSeeded) return;
@@ -336,6 +485,9 @@ export class Owner {
 
   /**
    * Hydrates the JS-visible owner state from the Wasm owner buffer after a step.
+   * @param {Float32Array} buf
+   * @param {number} events
+   * @returns {void}
    */
   _hydrateFromOwnerBuffer(buf, events) {
     this.x = buf[OWNER_SLOT_X];
@@ -350,7 +502,7 @@ export class Owner {
     const nextGait = idToGait(buf[OWNER_SLOT_GAIT]);
     if (nextGait !== this.gait) {
       const prevGait = this.gait;
-      this.gait = nextGait;
+      this.gait = /** @type {any} */ (nextGait);
       if (typeof this.onGaitChange === 'function') {
         this.onGaitChange(prevGait, nextGait);
       }
@@ -364,7 +516,9 @@ export class Owner {
 
     // Leash arm pose state.
     this.leashArmTension = buf[OWNER_SLOT_LEASH_TENSION];
-    this.leashDistance = this.dog ? Math.hypot(this.dog.x - this.x, this.dog.y - this.y) : 0;
+    /** @type {any} */
+    const dogRef = /** @type {any} */ (this).dog;
+    this.leashDistance = dogRef ? Math.hypot(dogRef.x - this.x, dogRef.y - this.y) : 0;
 
     // Motion flags.
     this.isMoving = this.gait !== Gait.STAND;
@@ -393,6 +547,9 @@ export class Owner {
    * Teleports the owner to (x, y) and mirrors the new position into the Wasm
    * owner buffer so the authoritative sim does not snap the owner back to its
    * pre-warp coordinates on the next step. Used by zone warps.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
    */
   syncPositionToWasm(x, y) {
     const nx = Number.isFinite(x) ? x : this.x;
@@ -418,15 +575,23 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {number} [now]
+   * @returns {void}
+   */
   triggerBrakeLight(now = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
     this.brakeLightFeedback.active = true;
     this.brakeLightFeedback.startedAt = now;
   }
 
-  // Normalized leash tension in [0, 1]. Derived from leash distance and the
-  // dog's pulling state. Falls back gracefully when no dog reference exists.
+  /**
+   * Normalized leash tension in [0, 1]. Derived from leash distance and the
+   * dog's pulling state. Falls back gracefully when no dog reference exists.
+   * @returns {number}
+   */
   getLeashTension() {
-    const dog = this.dog || null;
+    /** @type {any} */
+    const dog = /** @type {any} */ (this).dog || null;
     let dist = this.leashDistance;
     if ((!dist || !isFinite(dist)) && dog) {
       dist = Math.hypot(dog.x - this.x, dog.y - this.y);
@@ -439,9 +604,12 @@ export class Owner {
     return tension;
   }
 
-  // Compute the leash hand position in owner-local space.
-  // Local frame: +x = forward (heading), +y = screen-right of heading.
-  // This is the SINGLE SOURCE OF TRUTH for both rendering and the anchor.
+  /**
+   * Compute the leash hand position in owner-local space.
+   * Local frame: +x = forward (heading), +y = screen-right of heading.
+   * This is the SINGLE SOURCE OF TRUTH for both rendering and the anchor.
+   * @returns {LeashHandLocal}
+   */
   computeLeashHandLocal() {
     const sideSign = this.leashHandSide === 'left' ? -1 : 1;
     const tension = this.getLeashTension();
@@ -463,7 +631,8 @@ export class Owner {
     const swingAngle = this.isMoving ? 0.35 : 0;
     const swing = Math.sin(this.walkPhase) * swingAngle * LEASH_ARM_SWING_SCALE * sideSign;
 
-    const dog = this.dog;
+    /** @type {any} */
+    const dog = /** @type {any} */ (this).dog;
     const hasDog = Boolean(
       dog && typeof dog.x === 'number' && typeof dog.y === 'number'
     );
@@ -554,6 +723,10 @@ export class Owner {
     };
   }
 
+  /**
+   * @param {string} [preferredSide]
+   * @returns {LeashHandAnchor}
+   */
   getLeashHandAnchor(preferredSide = this.leashHandSide || 'left') {
     const side = preferredSide === 'left' ? 'left' : 'right';
     this.leashHandSide = side;
@@ -573,10 +746,17 @@ export class Owner {
 
   // --- Gait API ---
 
+  /**
+   * @returns {number}
+   */
   getCurrentSpeed() {
     return GAIT_SPEEDS[this.gait] || 0;
   }
 
+  /**
+   * @param {number} radians
+   * @returns {void}
+   */
   setTargetHeading(radians) {
     if (typeof radians !== 'number' || !isFinite(radians)) return;
     // Heading-only update. Gait transitions are the caller's responsibility
@@ -599,10 +779,16 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {string} nextGait
+   * @param {Record<string, any>} [options]
+   * @returns {void}
+   */
   setGait(nextGait, options = {}) {
+    void options;
     // WANDER is a valid autopilot gait even though it is not part of the
     // manual GAIT_ORDER cycle.
-    if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(nextGait)) return;
+    if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(/** @type {any} */ (nextGait))) return;
     if (nextGait === this.gait) return;
 
     // When the Wasm owner buffer is active, route the gait change through the
@@ -639,7 +825,7 @@ export class Owner {
       this.stepOffTimer = STEP_OFF_MAX_DURATION;
     }
 
-    this.gait = nextGait;
+    this.gait = /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */ (nextGait);
 
     // Keep the legacy `speed` field in sync with the active gait speed.
     if (nextGait === Gait.WANDER) {
@@ -668,18 +854,24 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {number} delta
+   * @returns {void}
+   */
   stepGait(delta) {
     const dir = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
     if (dir === 0) return;
-    const idx = GAIT_ORDER.indexOf(this.gait);
+    const idx = GAIT_ORDER.indexOf(/** @type {any} */ (this.gait));
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
-    this.setGait(GAIT_ORDER[nextIdx]);
+    this.setGait(/** @type {string} */ (GAIT_ORDER[nextIdx]));
   }
 
   /**
    * Queues a gait command flag for the next Wasm owner step. Mirrors the
    * command priority in owner_sim.rs (STOP > JOG > WALK > STROLL > WANDER).
+   * @param {string} nextGait
+   * @returns {void}
    */
   _queueGaitCommand(nextGait) {
     switch (nextGait) {
@@ -707,8 +899,11 @@ export class Owner {
    * Steps the owner through the Wasm OwnerSimBuffer authority. Writes inputs,
    * calls step_owner_buffer(), hydrates outputs, and returns the event bitmask.
    * Returns null when the Wasm buffer is unavailable (caller uses JS fallback).
+   * @param {number} dt
+   * @param {CollisionField|WanderWorld|null} _field
+   * @returns {number|null}
    */
-  _stepOwnerWasm(dt, field) {
+  _stepOwnerWasm(dt, _field) {
     const buf = this._getOwnerBuffer();
     if (!buf) return null;
     this._seedOwnerBuffer(buf);
@@ -723,7 +918,7 @@ export class Owner {
     let events = 0;
     try {
       events = getWasmSim().step_owner_buffer(dt) >>> 0;
-    } catch (e) {
+    } catch {
       return null;
     }
 
@@ -736,23 +931,34 @@ export class Owner {
 
   // --- Wander mode (autopilot stroll) ---
 
+  /**
+   * @returns {number}
+   */
   getWanderSpeed() {
     return GAIT_SPEEDS[WANDER_SPEED] || 0;
   }
 
-  // Resolve the list of warp gates available in the current world.
+  /**
+   * Resolve the list of warp gates available in the current world.
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {Array<WarpGate>}
+   */
   _getWarpGates(world) {
     if (!world) return [];
-    if (Array.isArray(world.warpGates)) return world.warpGates;
+    if (Array.isArray(world.warpGates)) return /** @type {Array<WarpGate>} */ (world.warpGates);
     if (world.zoneConfig && Array.isArray(world.zoneConfig.warpGates)) {
-      return world.zoneConfig.warpGates;
+      return /** @type {Array<WarpGate>} */ (world.zoneConfig.warpGates);
     }
     return [];
   }
 
-  // Pick the next warp gate to journey toward. Prefers gates whose
-  // targetZoneId differs from the zone we most recently arrived from so the
-  // owner journeys through all locations one after another.
+  /**
+   * Pick the next warp gate to journey toward. Prefers gates whose
+   * targetZoneId differs from the zone we most recently arrived from so the
+   * owner journeys through all locations one after another.
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {WarpGate|null}
+   */
   _pickWanderWarpGate(world) {
     const gates = this._getWarpGates(world);
     if (!gates.length) return null;
@@ -778,8 +984,14 @@ export class Owner {
     return best;
   }
 
-  // Probe a point ahead of the owner for world-boundary or obstacle blockage.
-  // Returns true when the probe point is blocked.
+  /**
+   * Probe a point ahead of the owner for world-boundary or obstacle blockage.
+   * Returns true when the probe point is blocked.
+   * @param {number} px
+   * @param {number} py
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {boolean}
+   */
   _isWanderProbeBlocked(px, py, world) {
     if (!world) return false;
 
@@ -920,12 +1132,21 @@ export class Owner {
     return false;
   }
 
-  // Multi-sample corridor check: probes several points along a ray from the
-  // owner's current position in the given heading. Returns true if any sample
-  // is blocked.
+  /**
+   * Multi-sample corridor check: probes several points along a ray from the
+   * owner's current position in the given heading. Returns true if any sample
+   * is blocked.
+   * @param {number} heading
+   * @param {number|WanderWorld|CollisionField|null} [maxDist]
+   * @param {WanderWorld|CollisionField|number|null} [world]
+   * @param {number} [sampleCount]
+   * @returns {boolean}
+   */
   _isWanderRayBlocked(heading, maxDist = WANDER_LOOKAHEAD_PX, world = null, sampleCount = 4) {
-    let resolvedWorld = world;
-    let resolvedDist = maxDist;
+    /** @type {WanderWorld|CollisionField|null} */
+    let resolvedWorld = /** @type {WanderWorld|CollisionField|null} */ (world);
+    /** @type {number} */
+    let resolvedDist = /** @type {number} */ (maxDist);
     if (typeof maxDist === 'object' && maxDist !== null) {
       resolvedWorld = maxDist;
       resolvedDist = (typeof world === 'number') ? world : WANDER_LOOKAHEAD_PX;
@@ -943,8 +1164,13 @@ export class Owner {
     return false;
   }
 
-  // Per-frame autopilot stepper. Advances a smooth meandering heading at
-  // Gait.STROLL speed, steering away from obstacles and world boundaries.
+  /**
+   * Per-frame autopilot stepper. Advances a smooth meandering heading at
+   * Gait.STROLL speed, steering away from obstacles and world boundaries.
+   * @param {number} dt
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {void}
+   */
   updateWander(dt, world) {
     if (!this.wanderMode) return;
 
@@ -956,16 +1182,19 @@ export class Owner {
       return;
     }
 
+    /** @type {WanderWorld|CollisionField|null} */
+    const wanderWorld = world;
+
     // Advance drift phase
     this.wanderPhase += WANDER_DRIFT_FREQUENCY * Math.PI * 2 * dt;
 
     const probeDist = WANDER_LOOKAHEAD_PX;
 
     // Warp-journey steering: bias the base heading toward the next warp gate.
-    const gate = this._pickWanderWarpGate(world);
+    const gate = this._pickWanderWarpGate(wanderWorld);
     if (gate) {
       const gateAngle = Math.atan2(gate.y - this.y, gate.x - this.x);
-      if (!this._isWanderRayBlocked(gateAngle, probeDist, world)) {
+      if (!this._isWanderRayBlocked(gateAngle, probeDist, wanderWorld)) {
         // Direct corridor to the gate is clear: smoothly rotate toward it.
         const gateDelta = angleDelta(this.wanderBaseHeading, gateAngle);
         const gateTurn = Math.min(Math.abs(gateDelta), 1.8 * dt);
@@ -981,7 +1210,7 @@ export class Owner {
     // Multi-sample corridor check: if the base heading is blocked, search a
     // fan of candidate offsets and pick the unblocked one closest to the
     // owner's current heading (prevents left/right oscillation).
-    if (this._isWanderRayBlocked(targetHeading, probeDist, world)) {
+    if (this._isWanderRayBlocked(targetHeading, probeDist, wanderWorld)) {
       const offsets = [
         Math.PI / 12, -Math.PI / 12,
         Math.PI / 6, -Math.PI / 6,
@@ -994,7 +1223,7 @@ export class Owner {
       let bestAngularDist = Infinity;
       for (const off of offsets) {
         const testHeading = targetHeading + off;
-        if (!this._isWanderRayBlocked(testHeading, probeDist, world)) {
+        if (!this._isWanderRayBlocked(testHeading, probeDist, wanderWorld)) {
           const angDist = Math.abs(angleDelta(this.angle, testHeading));
           if (angDist < bestAngularDist) {
             bestAngularDist = angDist;
@@ -1044,6 +1273,10 @@ export class Owner {
 
   // --- Heading integration ---
 
+  /**
+   * @param {number} dt
+   * @returns {void}
+   */
   _updateHeading(dt) {
     if (this.gait === Gait.STAND) {
       this.angle = this.targetHeading;
@@ -1083,6 +1316,11 @@ export class Owner {
 
   // --- Rear brake arc helper ---
 
+  /**
+   * @param {number} worldX
+   * @param {number} worldY
+   * @returns {boolean}
+   */
   isPointOnRearBrakeArc(worldX, worldY) {
     if (this.gait === Gait.STAND) return false;
 
@@ -1108,32 +1346,60 @@ export class Owner {
     return delta <= halfSpan;
   }
 
+  /**
+   * @param {number} worldX
+   * @param {number} worldY
+   * @returns {boolean}
+   */
   isPointOnPlayer(worldX, worldY) {
     const dx = worldX - this.x;
     const dy = worldY - this.y;
     return (dx * dx + dy * dy) < (PLAYER_HIT_RADIUS * PLAYER_HIT_RADIUS);
   }
 
+  /**
+   * @param {string} text
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setChat(text, duration = 4.0) {
     this.chatText = text;
     this.chatTimer = duration;
   }
 
+  /**
+   * @param {string} emote
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setEmote(emote, duration = 3.0) {
     this.emote = emote;
     this.emoteTimer = duration;
   }
 
+  /**
+   * @param {number} [duration]
+   * @returns {void}
+   */
   triggerPet(duration = 0.8) {
     this.isPetting = true;
     this.petTimer = duration;
   }
 
+  /**
+   * @param {number} [duration]
+   * @returns {void}
+   */
   triggerPickup(duration = 0.8) {
     this.isBending = true;
     this.bendTimer = duration;
   }
 
+  /**
+   * @param {number} dt
+   * @param {CollisionField|WanderWorld|null} field
+   * @returns {void}
+   */
   update(dt, field) {
     // Remote peers are driven authoritatively by the network interpolator.
     // Only the local owner integrates movement, gait, turning and collisions.
@@ -1146,7 +1412,7 @@ export class Owner {
     // When the Wasm owner buffer is available, delegate locomotion/gait/wander/leash
     // stepping to step_owner_buffer() and hydrate the JS state from the result.
     if (this._getOwnerBuffer()) {
-      const events = this._stepOwnerWasm(dt, field);
+      const events = this._stepOwnerWasm(dt, /** @type {CollisionField|WanderWorld|null} */ (field));
       if (events !== null) {
         // Advance the leash arm pose state from the hydrated values.
         if (this.isLeashed) {
@@ -1186,7 +1452,8 @@ export class Owner {
     // 0. Leash state: while the dog is pooping on-leash the owner may still
     //    walk inside the MAX_LEASH_LENGTH radius. The owner is only stopped
     //    once the leash goes taut at the limit (handled after integration).
-    const leashDog = this.dog || null;
+    /** @type {any} */
+    const leashDog = /** @type {any} */ (this).dog || null;
     const leashActive = Boolean(leashDog && leashDog.isOnLeash);
 
     // 1. Gait persists autonomously until changed via setGait / stepGait.
@@ -1215,7 +1482,7 @@ export class Owner {
 
     // 3. Wander mode overrides normal heading integration.
     if (this.wanderMode) {
-      this.updateWander(dt, field);
+      this.updateWander(dt, /** @type {WanderWorld|CollisionField|null} */ (field));
     } else {
       this._updateHeading(dt);
     }
@@ -1269,7 +1536,7 @@ export class Owner {
         }
       }
     } else if (field) {
-      resolveFieldCollision(this, this.radius, field);
+      resolveFieldCollision(this, this.radius, /** @type {any} */ (field));
     }
 
     // Re-sync motion flags after collision resolution so a boundary stop
@@ -1282,7 +1549,7 @@ export class Owner {
 
     // Leash tether: clamp the owner within MAX_LEASH_LENGTH of the dog while
     // on-leash. Off-leash movement bypasses the clamp entirely.
-    if (leashActive) {
+    if (leashActive && leashDog) {
       const dist = Math.hypot(this.x - leashDog.x, this.y - leashDog.y);
       const clamped = clampOwnerToLeash(
         { x: this.x, y: this.y },
@@ -1315,7 +1582,8 @@ export class Owner {
 
     // Update leash arm pose state (tension + extension) each frame.
     if (this.isLeashed) {
-      const dog = this.dog || null;
+      /** @type {any} */
+      const dog = /** @type {any} */ (this).dog || null;
       this.leashDistance = dog ? Math.hypot(dog.x - this.x, dog.y - this.y) : 0;
       this.leashArmTension = this.getLeashTension();
       this.leashArmExtensionPx = lerpNum(
@@ -1352,6 +1620,11 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {string} color
+   * @param {number} percent
+   * @returns {string}
+   */
   getShadedColor(color, percent) {
     if (!color || typeof color !== 'string' || !color.startsWith('#')) return color;
     const num = parseInt(color.replace('#', ''), 16);
@@ -1362,6 +1635,10 @@ export class Owner {
     return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
 
@@ -1379,7 +1656,7 @@ export class Owner {
       : 0;
     const kneelDrop = kneelProgress * 7;
     const kneelLeanX = cosA * kneelProgress * 6;
-    const kneelLeanY = sinA * kneelProgress * 4;
+    const _kneelLeanY = sinA * kneelProgress * 4;
 
     // 1. Soft ground drop shadow (directionally oriented and widens when kneeling)
     ctx.fillStyle = 'rgba(20, 35, 15, 0.32)';
@@ -1717,6 +1994,11 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} angle
+   * @returns {void}
+   */
   drawGroundHalo(ctx, angle) {
     ctx.save();
 
@@ -1821,7 +2103,15 @@ export class Owner {
     ctx.restore();
   }
 
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} angle
+   * @param {boolean} _isFront
+   * @returns {void}
+   */
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -1859,6 +2149,12 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @returns {void}
+   */
   drawBackpackStraps(ctx, torsoX, torsoY) {
     ctx.save();
     ctx.strokeStyle = '#1e293b';
@@ -1887,7 +2183,14 @@ export class Owner {
     ctx.restore();
   }
 
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} _angle
+   * @returns {void}
+   */
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c'; // Warm crimson red
     ctx.beginPath();
@@ -1915,7 +2218,14 @@ export class Owner {
     ctx.restore();
   }
 
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} _angle
+   * @returns {void}
+   */
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -1934,6 +2244,16 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} angle
+   * @param {number} cosA
+   * @param {number} sinA
+   * @param {number} kneelDrop
+   * @returns {void}
+   */
   drawHeadAndFace(ctx, torsoX, torsoY, angle, cosA, sinA, kneelDrop) {
     const headX = this.x + (torsoX - this.x) * 0.8;
     const headY = this.y - 20 + kneelDrop;
@@ -2013,7 +2333,17 @@ export class Owner {
     this.drawHair(ctx, style, headX, headY, angle, sinA, cosA);
   }
 
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} style
+   * @param {number} [headX]
+   * @param {number} [headY]
+   * @param {number} [angle]
+   * @param {number} [sinA]
+   * @param {number} [_cosA]
+   * @returns {void}
+   */
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {
@@ -2152,6 +2482,11 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} text
+   * @returns {void}
+   */
   drawSpeechBubble(ctx, text) {
     ctx.save();
     ctx.font = '500 12px Outfit, sans-serif';
@@ -2187,6 +2522,11 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} emote
+   * @returns {void}
+   */
   drawEmoteBubble(ctx, emote) {
     ctx.save();
     const bx = this.x - 16;

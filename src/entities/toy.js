@@ -1,3 +1,4 @@
+// @ts-check
 // Tennis Ball Toy - Ballistic 2.5D Trajectory, Bouncing & Canine Fetching Mechanics
 //
 // Thin command/event/hydration wrapper over the Wasm `BallSimBuffer` (32 floats).
@@ -6,8 +7,34 @@
 // unavailable (headless tests, load failure).
 import { stepToyBall, getWasmSim, getBufferView } from '../engine/wasm_sim_bridge.js';
 
+/**
+ * Minimal structural view of the dog entity that can carry the ball.
+ * @typedef {object} BallCarrier
+ * @property {number} x
+ * @property {number} y
+ * @property {number} angle
+ */
+
+/**
+ * Minimal structural view of the field used for ball bounds.
+ * @typedef {object} BallField
+ * @property {number} width
+ * @property {number} height
+ */
+
+/**
+ * One-time ball physics configuration applied to the Rust-owned buffer.
+ * @typedef {object} BallConfig
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} gravity
+ * @property {number} restitution
+ * @property {number} friction
+ */
+
 // --- BallSimBuffer slot layout (mirrors crates/dog_walker_core/src/ball_physics.rs) ----------
-const BALL_SLOT_STATE_ID = 0;
+const _BALL_SLOT_STATE_ID = 0;
 const BALL_SLOT_POS_X = 1;
 const BALL_SLOT_POS_Y = 2;
 const BALL_SLOT_POS_Z = 3;
@@ -15,11 +42,11 @@ const BALL_SLOT_VEL_X = 4;
 const BALL_SLOT_VEL_Y = 5;
 const BALL_SLOT_VEL_Z = 6;
 const BALL_SLOT_SPIN = 7;
-const BALL_SLOT_AGE_S = 8;
-const BALL_SLOT_BOUNCE_COUNT = 9;
+const _BALL_SLOT_AGE_S = 8;
+const _BALL_SLOT_BOUNCE_COUNT = 9;
 const BALL_SLOT_IS_THROWN = 10;
 const BALL_SLOT_IS_CARRIED = 11;
-const BALL_SLOT_ATTACHED_TO_DOG = 12;
+const _BALL_SLOT_ATTACHED_TO_DOG = 12;
 const BALL_SLOT_IN_OWNER_POSSESSION = 13;
 const BALL_SLOT_RADIUS = 14;
 const BALL_SLOT_GRAVITY = 15;
@@ -34,24 +61,24 @@ const BALL_SLOT_CEILING_Z = 23;
 const BALL_SLOT_COMMAND_FLAGS = 24;
 const BALL_SLOT_MAX_BOUNCES = 25;
 const BALL_SLOT_SETTLE_EPS = 26;
-const BALL_SLOT_IS_AIRBORNE = 27;
-const BALL_SLOT_LAST_EVENT_MASK = 28;
+const _BALL_SLOT_IS_AIRBORNE = 27;
+const _BALL_SLOT_LAST_EVENT_MASK = 28;
 const BALL_SLOT_CONFIG_FLAGS = 29;
 
 const BALL_BUFFER_SLOTS = 32;
 
-const BALL_STATE_IDLE = 0;
-const BALL_STATE_THROWN = 1;
-const BALL_STATE_CARRIED = 2;
-const BALL_STATE_DOG_POSSESSION = 3;
-const BALL_STATE_OWNER_POSSESSION = 4;
+const _BALL_STATE_IDLE = 0;
+const _BALL_STATE_THROWN = 1;
+const _BALL_STATE_CARRIED = 2;
+const _BALL_STATE_DOG_POSSESSION = 3;
+const _BALL_STATE_OWNER_POSSESSION = 4;
 
-const BALL_CMD_RESET = 1 << 0;
+const _BALL_CMD_RESET = 1 << 0;
 const BALL_CMD_THROW = 1 << 1;
 const BALL_CMD_DROP = 1 << 2;
 const BALL_CMD_ATTACH_TO_DOG = 1 << 3;
 const BALL_CMD_RETRIEVE_BY_OWNER = 1 << 4;
-const BALL_CMD_SET_POSITION = 1 << 5;
+const _BALL_CMD_SET_POSITION = 1 << 5;
 
 const BALL_EVENT_BOUNCED = 1 << 8;
 const BALL_EVENT_LANDED = 1 << 6;
@@ -59,6 +86,10 @@ const BALL_EVENT_LANDED = 1 << 6;
 const BALL_CONFIG_FLAGS_INITIALIZED = 1.0;
 
 export class TennisBall {
+  /**
+   * @param {number} [x]
+   * @param {number} [y]
+   */
   constructor(x = 0, y = 0) {
     this.x = x;
     this.y = y;
@@ -75,17 +106,21 @@ export class TennisBall {
 
     this.isThrown = false;
     this.isCarried = false;
-    this.carrier = null; // Dog currently holding the ball
+    /** @type {BallCarrier | null} Dog currently holding the ball */
+    this.carrier = null;
     this.inOwnerPossession = true;
     this.depthY = this.y;
 
     // Rust-owned Wasm ball buffer view (32 floats), resolved lazily from the sim's
     // `ball_buffer_ptr()`. Re-resolved whenever Wasm memory grows (buffer identity changes).
+    /** @type {Float32Array | null} */
     this._ballBuffer = null;
     this._ballBufferPtr = 0;
+    /** @type {ArrayBuffer | null} */
     this._ballBufferMemory = null;
     // Pending config to apply once the Rust-owned view is available.
     this._ballConfigPending = true;
+    /** @type {BallConfig} */
     this._ballConfig = {
       x,
       y,
@@ -96,11 +131,14 @@ export class TennisBall {
     };
   }
 
-  /** Returns the Wasm sim instance, or null when Wasm is unavailable. */
+  /**
+   * Returns the Wasm sim instance, or null when Wasm is unavailable.
+   * @returns {any}
+   */
   _wasm() {
     try {
       return getWasmSim();
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -110,13 +148,15 @@ export class TennisBall {
    * `getBufferView(sim.ball_buffer_ptr(), 32)`. Re-resolves when the pointer or the
    * underlying Wasm memory buffer changes (memory.grow detaches old views).
    * Returns null when Wasm is unavailable or the pointer is not yet valid.
+   * @param {any} sim
+   * @returns {Float32Array | null}
    */
   _getBallBufferView(sim) {
     if (!sim || typeof sim.ball_buffer_ptr !== 'function') return null;
     let ptr = 0;
     try {
       ptr = sim.ball_buffer_ptr() >>> 0;
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!ptr) return null;
@@ -126,14 +166,14 @@ export class TennisBall {
         if (this._ballBuffer.buffer && this._ballBuffer.buffer.byteLength > 0) {
           return this._ballBuffer;
         }
-      } catch (e) {
+      } catch {
         // Detached buffer (memory grew) — fall through and re-resolve.
       }
     }
     let view = null;
     try {
       view = getBufferView(ptr, BALL_BUFFER_SLOTS);
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!view || view.length !== BALL_BUFFER_SLOTS) return null;
@@ -143,7 +183,11 @@ export class TennisBall {
     return view;
   }
 
-  /** Applies the one-time config slots to the Rust-owned buffer. */
+  /**
+   * Applies the one-time config slots to the Rust-owned buffer.
+   * @param {Float32Array} buf
+   * @returns {void}
+   */
   _applyConfigIfNeeded(buf) {
     if (!this._ballConfigPending) return;
     const cfg = this._ballConfig;
@@ -159,13 +203,22 @@ export class TennisBall {
     this._ballConfigPending = false;
   }
 
-  /** ORs a command bit into the buffer's command-flag slot. */
+  /**
+   * ORs a command bit into the buffer's command-flag slot.
+   * @param {Float32Array | null} buf
+   * @param {number} bit
+   * @returns {void}
+   */
   _queueCommand(buf, bit) {
     if (!buf) return;
     buf[BALL_SLOT_COMMAND_FLAGS] = (buf[BALL_SLOT_COMMAND_FLAGS] >>> 0 | (bit >>> 0)) >>> 0;
   }
 
-  /** Writes the current JS kinematic state into the Rust-owned buffer (before a command). */
+  /**
+   * Writes the current JS kinematic state into the Rust-owned buffer (before a command).
+   * @param {Float32Array | null} buf
+   * @returns {void}
+   */
   _seedBufferFromJs(buf) {
     if (!buf) return;
     buf[BALL_SLOT_POS_X] = Number.isFinite(this.x) ? this.x : 0;
@@ -176,7 +229,11 @@ export class TennisBall {
     buf[BALL_SLOT_VEL_Z] = Number.isFinite(this.vz) ? this.vz : 0;
   }
 
-  /** Hydrates the public JS fields from the Rust-owned ball buffer after a step. */
+  /**
+   * Hydrates the public JS fields from the Rust-owned ball buffer after a step.
+   * @param {Float32Array | null} buf
+   * @returns {void}
+   */
   _hydrateFromBuffer(buf) {
     if (!buf) return;
     this.x = buf[BALL_SLOT_POS_X];
@@ -194,6 +251,8 @@ export class TennisBall {
   /**
    * Seeds the Rust-owned buffer from JS state and queues a command bit. No-op when Wasm
    * is unavailable (the JS fallback path handles the command via public fields).
+   * @param {number} bit
+   * @returns {void}
    */
   _seedAndQueue(bit) {
     const sim = this._wasm();
@@ -205,6 +264,16 @@ export class TennisBall {
     this._queueCommand(buf, bit);
   }
 
+  /**
+   * Launches the ball from a position along a direction.
+   * @param {number} fromX
+   * @param {number} fromY
+   * @param {number} dirX
+   * @param {number} dirY
+   * @param {number} [speed]
+   * @param {number} [launchZ]
+   * @returns {void}
+   */
   throw(fromX, fromY, dirX, dirY, speed = 360, launchZ = 180) {
     this.x = fromX;
     this.y = fromY;
@@ -224,6 +293,11 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_THROW);
   }
 
+  /**
+   * Attaches the ball to a dog's mouth.
+   * @param {BallCarrier} dog
+   * @returns {void}
+   */
   attachToDog(dog) {
     this.isCarried = true;
     this.isThrown = false;
@@ -237,6 +311,12 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_ATTACH_TO_DOG);
   }
 
+  /**
+   * Drops the ball at a world position.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
+   */
   drop(x, y) {
     this.isCarried = false;
     this.carrier = null;
@@ -251,6 +331,10 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_DROP);
   }
 
+  /**
+   * Returns the ball to the owner's possession.
+   * @returns {void}
+   */
   retrieveByOwner() {
     this.inOwnerPossession = true;
     this.isThrown = false;
@@ -264,6 +348,12 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_RETRIEVE_BY_OWNER);
   }
 
+  /**
+   * Advances the ball simulation by one tick.
+   * @param {number} dt
+   * @param {BallField | null} [field]
+   * @returns {void}
+   */
   update(dt, field) {
     if (this.inOwnerPossession) {
       return;
@@ -303,7 +393,7 @@ export class TennisBall {
         let events = 0;
         try {
           events = sim.step_ball_buffer(dt) >>> 0;
-        } catch (e) {
+        } catch {
           events = 0;
         }
         // Re-resolve the view in case memory.grow detached the previous buffer.
@@ -317,7 +407,7 @@ export class TennisBall {
 
     // 2.5D Ballistic motion (gravity, bounce, rolling friction, world-edge bounce):
     // exact JS fallback lives in the bridge.
-    stepToyBall(this, dt, field);
+    stepToyBall(this, dt, field || null);
 
     // Depth sorting base Y is the ground position
     this.depthY = this.y;
@@ -326,6 +416,8 @@ export class TennisBall {
   /**
    * Applies event-bitmask side effects returned from `step_ball_buffer(dt)`.
    * Keeps the public JS flags consistent with the Rust authority.
+   * @param {number} events
+   * @returns {void}
    */
   _handleEvents(events) {
     if (!events) return;
@@ -337,6 +429,11 @@ export class TennisBall {
     }
   }
 
+  /**
+   * Renders the ball (and its ground shadow) to the canvas.
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     if (this.inOwnerPossession) {
       return;

@@ -89,7 +89,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 /**
  * @typedef {Object} WebRtcBridge
  * @property {RTCPeerConnection} [pc]
- * @property {RTCDataChannel} [dc]
+ * @property {RTCDataChannel | null} [dc]
  * @property {() => Promise<string>} createOfferSdp
  * @property {(offerSdp: string) => Promise<string>} acceptOfferAndCreateAnswerSdp
  * @property {(answerSdp: string) => Promise<void>} applyAnswerSdp

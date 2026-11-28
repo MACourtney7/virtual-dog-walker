@@ -1,6 +1,157 @@
 // Universal Multiplayer Network Engine (Supporting Dedicated WebSocket Server & In-Browser PeerJS)
+// @ts-check
 
 import { PacketType, Protocol } from './protocol.js';
+
+/**
+ * @typedef {import('../types/network').PeerId} PeerId
+ * @typedef {import('../types/network').ChatPayload} ChatPayload
+ * @typedef {import('../types/network').PresenceState} PresenceState
+ * @typedef {import('../types/network').ZeroMeshFrame} ZeroMeshFrame
+ * @typedef {import('../types/network').NetworkMessage} NetworkMessage
+ * @typedef {import('../types/network').ProtocolEnvelope} ProtocolEnvelope
+ */
+
+/**
+ * @typedef {Object} LocalMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} [hasDog]
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} [accessory]
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {Object|null} [personality]
+ */
+
+/**
+ * @typedef {Object} RemotePeerMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} hasDog
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} accessory
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {Object|null} personality
+ */
+
+/**
+ * @typedef {Object} RemotePeerData
+ * @property {EntityInterpolator} ownerInterpolator
+ * @property {EntityInterpolator} dogInterpolator
+ * @property {RemotePeerMeta} meta
+ */
+
+/**
+ * @typedef {Object} InterpolatorSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [angle]
+ * @property {*} [key: string]
+ */
+
+/**
+ * @callback PeerJoinCallback
+ * @param {PeerId} peerId
+ * @param {RemotePeerMeta} meta
+ * @returns {void}
+ */
+
+/**
+ * @callback PeerLeaveCallback
+ * @param {PeerId} peerId
+ * @returns {void}
+ */
+
+/**
+ * @callback BallThrownCallback
+ * @param {Object} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BallSyncCallback
+ * @param {Object} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BarkCallback
+ * @param {PeerId} senderId
+ * @param {Object} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback PetCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback WhistleCallback
+ * @param {PeerId} senderId
+ * @param {Object} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback ChatMessageCallback
+ * @param {PeerId} senderId
+ * @param {string} text
+ * @returns {void}
+ */
+
+/**
+ * @callback EmoteCallback
+ * @param {PeerId} senderId
+ * @param {string} emote
+ * @returns {void}
+ */
+
+/**
+ * @callback StatusChangeCallback
+ * @param {string} status
+ * @param {string} [msg]
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSpawnCallback
+ * @param {Object} npc
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcDespawnCallback
+ * @param {string} id
+ * @param {Object} [packet]
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSnapshotCallback
+ * @param {Array<Object>} npcs
+ * @param {number} serverTime
+ * @param {Object} [packet]
+ * @returns {void}
+ */
+
+/**
+ * @callback GetLocalStateFn
+ * @returns {{ owner: Object, dog: Object }|null}
+ */
 export const WSStatus = {
   DISCONNECTED: 'DISCONNECTED',
   CONNECTING: 'CONNECTING',
@@ -23,11 +174,17 @@ export const NetStatus = {
 
 export class EntityInterpolator {
   constructor() {
+    /** @type {InterpolatorSnapshot|null} */
     this.target = null;
+    /** @type {InterpolatorSnapshot|null} */
     this.current = null;
     this.lerpRate = 0.22;
   }
 
+  /**
+   * @param {InterpolatorSnapshot} snapshot
+   * @returns {void}
+   */
   setTarget(snapshot) {
     if (!this.current) {
       this.current = { ...snapshot };
@@ -40,6 +197,10 @@ export class EntityInterpolator {
     this.target = { ...snapshot };
   }
 
+  /**
+   * @param {number} dt
+   * @returns {InterpolatorSnapshot|null}
+   */
   update(dt) {
     if (!this.target || !this.current) return this.current;
 
@@ -68,13 +229,18 @@ export class EntityInterpolator {
 // PeerJS-based P2P Network Implementation
 export class PeerNetworkManager {
   constructor() {
+    /** @type {string} */
     this.status = NetStatus.OFFLINE;
+    /** @type {*} */
     this.peer = null;
+    /** @type {PeerId|null} */
     this.peerId = null;
+    /** @type {string|null} */
     this.roomId = null;
     this.isHost = false;
     this.isDedicatedServer = false;
 
+    /** @type {LocalMeta} */
     this.localMeta = {
       name: 'Park Walker',
       jacketColor: '#1e3a8a',
@@ -82,30 +248,51 @@ export class PeerNetworkManager {
       dogName: 'Ziggy'
     };
 
+    /** @type {Map<PeerId, *>} */
     this.connections = new Map();
+    /** @type {*|null} */
     this.hostConnection = null;
+    /** @type {Map<PeerId, RemotePeerData>} */
     this.remotePeers = new Map();
 
+    /** @type {PeerJoinCallback|null} */
     this.onPeerJoin = null;
+    /** @type {PeerLeaveCallback|null} */
     this.onPeerLeave = null;
+    /** @type {BallThrownCallback|null} */
     this.onBallThrown = null;
+    /** @type {BallSyncCallback|null} */
     this.onBallSync = null;
+    /** @type {BarkCallback|null} */
     this.onBark = null;
+    /** @type {PetCallback|null} */
     this.onPet = null;
+    /** @type {WhistleCallback|null} */
     this.onWhistle = null;
+    /** @type {ChatMessageCallback|null} */
     this.onChatMessage = null;
+    /** @type {EmoteCallback|null} */
     this.onEmote = null;
+    /** @type {StatusChangeCallback|null} */
     this.onStatusChange = null;
+    /** @type {NpcSpawnCallback|null} */
     this.onNpcSpawn = null;
+    /** @type {NpcDespawnCallback|null} */
     this.onNpcDespawn = null;
+    /** @type {NpcSnapshotCallback|null} */
     this.onNpcSnapshot = null;
 
     this.serverClockOffset = 0;
 
+    /** @type {ReturnType<typeof setInterval>|null} */
     this.syncInterval = null;
     this.syncHz = 16;
   }
 
+  /**
+   * @param {Partial<LocalMeta>} [meta]
+   * @returns {void}
+   */
   setLocalMeta(meta = {}) {
     this.localMeta = { ...this.localMeta, ...meta };
     if (typeof meta.hasDog === 'boolean') {
@@ -116,16 +303,28 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {number} serverTime
+   * @returns {void}
+   */
   updateServerClock(serverTime) {
     if (typeof serverTime === 'number' && !isNaN(serverTime)) {
       this.serverClockOffset = serverTime - Date.now();
     }
   }
 
+  /**
+   * @returns {number}
+   */
   getServerTime() {
     return Date.now() + (this.serverClockOffset || 0);
   }
 
+  /**
+   * @param {string} newStatus
+   * @param {string} [msg]
+   * @returns {void}
+   */
   setStatus(newStatus, msg = '') {
     this.status = newStatus;
     if (this.onStatusChange) {
@@ -133,6 +332,9 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @returns {Promise<*>}
+   */
   async ensurePeerJS() {
     if (window.Peer) return window.Peer;
 
@@ -149,11 +351,17 @@ export class PeerNetworkManager {
     });
   }
 
+  /**
+   * @returns {string}
+   */
   generateRoomId() {
     const num = Math.floor(1000 + Math.random() * 9000);
     return `clifton-${num}`;
   }
 
+  /**
+   * @returns {string}
+   */
   getShareUrl() {
     if (!this.roomId) return window.location.href;
     const url = new URL(window.location.href);
@@ -162,6 +370,11 @@ export class PeerNetworkManager {
     return url.toString();
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {Partial<RemotePeerMeta>} [meta]
+   * @returns {RemotePeerData}
+   */
   ensureRemotePeer(peerId, meta = {}) {
     let peerData = this.remotePeers.get(peerId);
     if (!peerData) {
@@ -203,6 +416,10 @@ export class PeerNetworkManager {
     return peerData;
   }
 
+  /**
+   * @param {string|null} [customRoomId]
+   * @returns {Promise<void>}
+   */
   async hostRoom(customRoomId = null) {
     try {
       this.setStatus(NetStatus.CONNECTING, 'Initializing PeerJS host...');
@@ -236,6 +453,10 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {string} roomId
+   * @returns {Promise<void>}
+   */
   async joinRoom(roomId) {
     try {
       this.setStatus(NetStatus.CONNECTING, `Connecting to field: ${roomId}...`);
@@ -288,6 +509,10 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {*} conn
+   * @returns {void}
+   */
   handleIncomingConnection(conn) {
     conn.on('open', () => {
       this.connections.set(conn.peer, conn);
@@ -307,6 +532,11 @@ export class PeerNetworkManager {
     });
   }
 
+  /**
+   * @param {PeerId} senderId
+   * @param {*} packet
+   * @returns {void}
+   */
   handlePacket(senderId, packet) {
     if (!packet || !packet.type) return;
 
@@ -500,6 +730,11 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {PeerId} excludePeerId
+   * @param {*} packet
+   * @returns {void}
+   */
   relayToOthers(excludePeerId, packet) {
     if (!this.isHost) return;
     for (const [id, c] of this.connections) {
@@ -509,6 +744,10 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {*} packet
+   * @returns {void}
+   */
   broadcast(packet) {
     if (this.isHost) {
       for (const conn of this.connections.values()) {
@@ -519,6 +758,10 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {GetLocalStateFn} getLocalStateFn
+   * @returns {void}
+   */
   startSyncLoop(getLocalStateFn) {
     if (this.syncInterval) clearInterval(this.syncInterval);
 
@@ -533,6 +776,9 @@ export class PeerNetworkManager {
     }, 1000 / this.syncHz);
   }
 
+  /**
+   * @returns {void}
+   */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
     if (this.peer) this.peer.destroy();
@@ -546,8 +792,11 @@ export class PeerNetworkManager {
 export class NetworkManager {
   constructor() {
     this._serverClockOffset = 0;
+    /** @type {NpcSpawnCallback|null} */
     this._onNpcSpawn = null;
+    /** @type {NpcDespawnCallback|null} */
     this._onNpcDespawn = null;
+    /** @type {NpcSnapshotCallback|null} */
     this._onNpcSnapshot = null;
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -619,6 +868,9 @@ export class NetworkManager {
     });
   }
 
+  /**
+   * @returns {void}
+   */
   autoConnect() {
     const urlParams = new URLSearchParams(window.location.search);
     const targetRoom = urlParams.get('room') || (this.isZeroMesh ? 'clifton-commons' : 'the-commons');
@@ -632,10 +884,16 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {number}
+   */
   get serverClockOffset() {
     return this.adapter ? this.adapter.serverClockOffset : (this._serverClockOffset || 0);
   }
 
+  /**
+   * @param {number} val
+   */
   set serverClockOffset(val) {
     this._serverClockOffset = val;
     if (this.adapter) {
@@ -643,10 +901,16 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {NpcSpawnCallback|null}
+   */
   get onNpcSpawn() {
     return this.adapter ? this.adapter.onNpcSpawn : this._onNpcSpawn;
   }
 
+  /**
+   * @param {NpcSpawnCallback|null} val
+   */
   set onNpcSpawn(val) {
     this._onNpcSpawn = val;
     if (this.adapter) {
@@ -654,10 +918,16 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {NpcDespawnCallback|null}
+   */
   get onNpcDespawn() {
     return this.adapter ? this.adapter.onNpcDespawn : this._onNpcDespawn;
   }
 
+  /**
+   * @param {NpcDespawnCallback|null} val
+   */
   set onNpcDespawn(val) {
     this._onNpcDespawn = val;
     if (this.adapter) {
@@ -665,10 +935,16 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {NpcSnapshotCallback|null}
+   */
   get onNpcSnapshot() {
     return this.adapter ? this.adapter.onNpcSnapshot : this._onNpcSnapshot;
   }
 
+  /**
+   * @param {NpcSnapshotCallback|null} val
+   */
   set onNpcSnapshot(val) {
     this._onNpcSnapshot = val;
     if (this.adapter) {
@@ -676,6 +952,10 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @param {string} newRoomId
+   * @returns {Promise<void>}
+   */
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
@@ -693,6 +973,10 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @param {number} serverTime
+   * @returns {void}
+   */
   updateServerClock(serverTime) {
     if (this.adapter && typeof this.adapter.updateServerClock === 'function') {
       return this.adapter.updateServerClock(serverTime);
@@ -702,6 +986,9 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {number}
+   */
   getServerTime() {
     if (this.adapter && typeof this.adapter.getServerTime === 'function') {
       return this.adapter.getServerTime();

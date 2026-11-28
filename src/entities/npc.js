@@ -12,7 +12,7 @@ import {
   COMMON_PHRASES,
   ODD_PHRASES
 } from './npc_content.js';
-import { getNpcPath, NPC_PATHS } from '../world/npc_paths.js';
+import { getNpcPath } from '../world/npc_paths.js';
 import {
   getBufferView,
   getWasmSim,
@@ -31,7 +31,6 @@ import {
   NPC_SLOT_SEED,
   NPC_SLOT_RNG_STATE,
   NPC_SLOT_NEXT_SPEECH_DELAY_S,
-  NPC_SLOT_FADE_COMPLETED,
   NPC_CMD_RESET,
   NPC_CMD_PAUSE,
   NPC_CMD_RESUME,
@@ -73,7 +72,7 @@ const NPC_KNOWN_EVENT_BITS =
   NPC_EVENT_CMD_REJECTED;
 // Refcount tracking so each live NPC owns a distinct Rust-side slot while
 // allowing multiple NPCs to share a slot when the pool is over-subscribed.
-const _npcSlotRefCounts = new Array(NPC_SLOT_COUNT).fill(0);
+const _npcSlotRefCounts = Array.from({ length: NPC_SLOT_COUNT }, () => 0);
 function allocateNpcSlot() {
   // Prefer the first free slot (refcount 0) so we never steal a live NPC's slot.
   for (let i = 0; i < NPC_SLOT_COUNT; i++) {
@@ -432,7 +431,7 @@ export class ParkNPC {
           view = getBufferView(ptr, len > 0 ? len : NPC_BUFFER_SLOTS);
         }
       }
-    } catch (e) {
+    } catch {
       view = null;
     }
     this.npcBuffer = view;
@@ -448,7 +447,7 @@ export class ParkNPC {
         const phrases = (this.seed % 2 === 0) ? COMMON_PHRASES : ODD_PHRASES;
         const phraseCount = (phrases && phrases.length > 0) ? phrases.length : 0;
         sim.set_npc_path(this.npcSlot, flatXY, phraseCount);
-      } catch (e) {
+      } catch {
         // Non-fatal: Rust will fall back to its default path handling.
       }
     }
@@ -490,7 +489,7 @@ export class ParkNPC {
     let sim = null;
     try {
       sim = getWasmSim();
-    } catch (e) {
+    } catch {
       sim = null;
     }
     if (!sim || typeof sim.npc_buffer_ptr !== 'function') {
@@ -507,7 +506,7 @@ export class ParkNPC {
         ? (sim.npc_buffer_len() | 0)
         : NPC_BUFFER_SLOTS;
       this.npcBuffer = getBufferView(ptr, len > 0 ? len : NPC_BUFFER_SLOTS);
-    } catch (e) {
+    } catch {
       this.npcBuffer = null;
     }
     return this.npcBuffer;
@@ -609,7 +608,7 @@ export class ParkNPC {
     let sim = null;
     try {
       sim = getWasmSim();
-    } catch (e) {
+    } catch {
       sim = null;
     }
     if (!sim || typeof sim.step_npc_buffer !== 'function') return;
@@ -626,7 +625,7 @@ export class ParkNPC {
       const events = sim.step_npc_buffer(this.npcSlot, dt);
       this._pendingEvents = (events >>> 0);
       this._processNpcEvents(this._pendingEvents);
-    } catch (e) {
+    } catch {
       // Leave state untouched on Wasm-side failure; JS fallback is not authoritative here.
       this._pendingEvents = 0;
     }
@@ -673,10 +672,10 @@ export class ParkNPC {
    * Advances the NPC by `dt` seconds (or to wall-clock `now`) and updates the walk phase.
    * @param {number} dt
    * @param {number} [now]
-   * @param {unknown[]} [avoidanceEntities]
+   * @param {unknown[]} [_avoidanceEntities]
    * @returns {void}
    */
-  update(dt, now, avoidanceEntities = []) {
+  update(dt, now, _avoidanceEntities = []) {
     // avoidanceEntities, minSep legacy references
     // isBench, isOverlook, pauseTimer legacy references
     this.depthY = this.y + 12;
@@ -1126,10 +1125,10 @@ export class ParkNPC {
    * @param {number} torsoX
    * @param {number} torsoY
    * @param {number} angle
-   * @param {boolean} isFront
+   * @param {boolean} _isFront
    * @returns {void}
    */
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -1200,10 +1199,10 @@ export class ParkNPC {
    * @param {NpcDrawContext} ctx
    * @param {number} torsoX
    * @param {number} torsoY
-   * @param {number} angle
+   * @param {number} _angle
    * @returns {void}
    */
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
@@ -1235,10 +1234,10 @@ export class ParkNPC {
    * @param {NpcDrawContext} ctx
    * @param {number} torsoX
    * @param {number} torsoY
-   * @param {number} angle
+   * @param {number} _angle
    * @returns {void}
    */
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -1396,10 +1395,10 @@ export class ParkNPC {
    * @param {number} [headY]
    * @param {number} [angle]
    * @param {number} [sinA]
-   * @param {number} [cosA]
+   * @param {number} [_cosA]
    * @returns {void}
    */
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {

@@ -1371,6 +1371,7 @@ export class ZeroMeshNetworkManager {
       }
     };
 
+    /** @type {RTCDataChannel | null} */
     let dc = null;
     // Per-DataChannel outbound FIFO queue. Messages produced while the channel
     // is still 'connecting' are buffered here and flushed on 'open' so that
@@ -1878,7 +1879,7 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @param {Record<string, unknown>} packet
+   * @param {Record<string, any>} packet
    * @returns {void}
    */
   broadcast(packet) {
@@ -1900,7 +1901,7 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {PeerId} targetPeerId
-   * @param {Record<string, unknown>} packet
+   * @param {Record<string, any>} packet
    * @returns {void}
    */
   sendTo(targetPeerId, packet) {
@@ -1984,7 +1985,7 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {PeerId} senderId
-   * @param {Record<string, unknown>} packet
+   * @param {Record<string, any>} packet
    * @returns {void}
    */
   handlePacket(senderId, packet) {

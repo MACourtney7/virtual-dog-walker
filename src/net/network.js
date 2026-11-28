@@ -959,17 +959,18 @@ export class NetworkManager {
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
-    if (this.adapter && typeof (/** @type {any} */ (this.adapter)).switchRoom === 'function') {
-      return await (/** @type {any} */ (this.adapter)).switchRoom(newRoomId);
+    const adapter = /** @type {any} */ (this.adapter);
+    if (adapter && typeof this.adapter.switchRoom === 'function') {
+      return await adapter.switchRoom(newRoomId);
     }
     if (typeof (/** @type {any} */ (this)).disconnect === 'function') {
       (/** @type {any} */ (this)).disconnect();
-    } else if (this.adapter && typeof (/** @type {any} */ (this.adapter)).stop === 'function') {
-      (/** @type {any} */ (this.adapter)).stop();
+    } else if (adapter && typeof adapter.stop === 'function') {
+      adapter.stop();
     }
     this.roomId = newRoomId;
-    if (this.adapter && typeof (/** @type {any} */ (this.adapter)).connect === 'function') {
-      return await (/** @type {any} */ (this.adapter)).connect(newRoomId);
+    if (adapter && typeof adapter.connect === 'function') {
+      return await adapter.connect(newRoomId);
     }
   }
 

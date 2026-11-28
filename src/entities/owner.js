@@ -794,9 +794,6 @@ export class Owner {
     if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(nextGait)) return;
     if (nextGait === this.gait) return;
 
-    /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */
-    let resolvedGait = /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */ (nextGait);
-
     // When the Wasm owner buffer is active, route the gait change through the
     // command flags so the authoritative sim applies it on the next step.
     if (this._ownerBuffer) {
@@ -807,39 +804,39 @@ export class Owner {
     const prevGait = this.gait;
 
     // Clamp upward transitions into JOG while cooldown is active
-    if (resolvedGait === Gait.JOG && this.jogCooldown > 0) {
-      resolvedGait = Gait.WALK;
+    if (nextGait === Gait.JOG && this.jogCooldown > 0) {
+      nextGait = Gait.WALK;
     }
 
     // If the clamp collapsed the transition back to the current gait, bail.
-    if (resolvedGait === this.gait) return;
+    if (nextGait === this.gait) return;
 
     // Leaving JOG starts cooldown
-    if (this.gait === Gait.JOG && resolvedGait !== Gait.JOG) {
+    if (this.gait === Gait.JOG && nextGait !== Gait.JOG) {
       this.jogCooldown = JOG_COOLDOWN;
       this.jogTimer = 0;
     }
 
     // Entering JOG starts timer
-    if (resolvedGait === Gait.JOG) {
+    if (nextGait === Gait.JOG) {
       this.jogTimer = JOG_DURATION;
     }
 
     // Leaving STAND begins step-off alignment window
-    if (this.gait === Gait.STAND && resolvedGait !== Gait.STAND) {
+    if (this.gait === Gait.STAND && nextGait !== Gait.STAND) {
       this.stepOffActive = true;
       this.stepOffTimer = STEP_OFF_MAX_DURATION;
     }
 
-    this.gait = resolvedGait;
+    this.gait = /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */ (nextGait);
 
     // Keep the legacy `speed` field in sync with the active gait speed.
-    if (resolvedGait === Gait.WANDER) {
+    if (nextGait === Gait.WANDER) {
       this.speed = GAIT_SPEEDS[Gait.WANDER];
     }
 
     // Keep targetHeading synced to current angle when stopping
-    if (resolvedGait === Gait.STAND) {
+    if (nextGait === Gait.STAND) {
       this.targetHeading = this.angle;
       this.stepOffActive = false;
       this.stepOffTimer = 0;

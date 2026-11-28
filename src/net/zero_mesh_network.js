@@ -1269,6 +1269,8 @@ export class ZeroMeshNetworkManager {
    */
   async _joinWithInvite(invite, _hostSecretHex) {
     if (!invite) throw new Error('[ZeroMesh] Missing invite');
+    const wasmMod = this.wasmMod;
+    if (!wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded');
     if (invite.assigned_peer_id && invite.assigned_peer_id !== this.peerId) {
       if (this.gameMesh && typeof this.gameMesh.set_local_peer_id === 'function') {
         this.gameMesh.set_local_peer_id(invite.assigned_peer_id);
@@ -1284,7 +1286,7 @@ export class ZeroMeshNetworkManager {
       ? invite.sdp_offer.sdp
       : (invite.sdp_offer || '');
 
-    const engine = new this.wasmMod.WasmWebRtcEngine();
+    const engine = new wasmMod.WasmWebRtcEngine();
     const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
@@ -1530,11 +1532,12 @@ export class ZeroMeshNetworkManager {
    * @returns {Promise<void>}
    */
   async _stageNewInvite(secretHex) {
-    if (!this.wasmMod || !this.hostSecret) return;
+    const wasmMod = this.wasmMod;
+    if (!wasmMod || !this.hostSecret) return;
     const cryptoSession = this.cryptoSession;
     if (!cryptoSession) return;
     try {
-      const pendingEngine = new this.wasmMod.WasmWebRtcEngine();
+      const pendingEngine = new wasmMod.WasmWebRtcEngine();
       this.pendingEngine = pendingEngine;
       const bridge = this._attachBrowserWebRtc(pendingEngine, true, this.iceServers);
       this.pendingBridge = bridge;
@@ -1546,7 +1549,7 @@ export class ZeroMeshNetworkManager {
         console.error('[ZeroMesh] Invalid hostSecret for invite staging:', this.hostSecret);
         return;
       }
-      const token = this.wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
+      const token = wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
       const invite = {
         do_id: this.roomId,
         invite_uuid: inviteUuid,

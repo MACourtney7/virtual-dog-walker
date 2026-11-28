@@ -81,6 +81,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
  * @property {Array<Record<string, any>>} [rockOutcrops]
  * @property {Array<Record<string, any>>} [landmarks]
  * @property {Array<Record<string, any>>} [obstacles]
+ * @property {(x: number, y: number, radius: number, heading: number) => (CollisionResult|null)} [resolveCollisionWithResult]
  */
 
 /**
@@ -866,7 +867,7 @@ export class Owner {
     const idx = GAIT_ORDER.indexOf(this.gait);
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
-    this.setGait(GAIT_ORDER[nextIdx]);
+    this.setGait(/** @type {string} */ (GAIT_ORDER[nextIdx]));
   }
 
   /**

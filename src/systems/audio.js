@@ -47,7 +47,7 @@ class SoundSynthesizer {
    */
   ensureContext() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }

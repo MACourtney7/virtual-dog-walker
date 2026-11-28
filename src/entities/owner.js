@@ -785,10 +785,10 @@ export class Owner {
 
   /**
    * @param {string} nextGait
-   * @param {Record<string, any>} [options]
+   * @param {Record<string, any>} [_options]
    * @returns {void}
    */
-  setGait(nextGait, options = {}) {
+  setGait(nextGait, _options = {}) {
     // WANDER is a valid autopilot gait even though it is not part of the
     // manual GAIT_ORDER cycle.
     if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(/** @type {any} */ (nextGait))) return;

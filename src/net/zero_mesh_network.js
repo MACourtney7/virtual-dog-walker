@@ -20,6 +20,14 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  */
 
 /**
+ * @typedef {Window & {
+ *   WORKER_HTTP_ORIGIN?: string;
+ *   __ZERO_MESH_DEBUG?: boolean;
+ *   __zeroMeshDebug?: Record<string, unknown>;
+ * }} ZeroMeshWindow
+ */
+
+/**
  * @typedef {Object} LocalMeta
  * @property {string} name
  * @property {string} jacketColor
@@ -80,8 +88,8 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 
 /**
  * @typedef {Object} WebRtcBridge
- * @property {*} [pc]
- * @property {*} [dc]
+ * @property {RTCPeerConnection} [pc]
+ * @property {RTCDataChannel} [dc]
  * @property {() => Promise<string>} createOfferSdp
  * @property {(offerSdp: string) => Promise<string>} acceptOfferAndCreateAnswerSdp
  * @property {(answerSdp: string) => Promise<void>} applyAnswerSdp
@@ -345,8 +353,8 @@ export class ZeroMeshNetworkManager {
       personality: null
     };
 
-    this.workerOrigin = (typeof window !== 'undefined' && /** @type {any} */ (window).WORKER_HTTP_ORIGIN)
-      ? /** @type {any} */ (window).WORKER_HTTP_ORIGIN
+    this.workerOrigin = (typeof window !== 'undefined' && /** @type {ZeroMeshWindow} */ (window).WORKER_HTTP_ORIGIN)
+      ? /** @type {ZeroMeshWindow} */ (window).WORKER_HTTP_ORIGIN
       : 'https://network.zero-network.workers.dev';
 
     // Remote entity interpolators (peerId -> { ownerInterpolator, dogInterpolator, meta })
@@ -354,7 +362,7 @@ export class ZeroMeshNetworkManager {
     this.remotePeers = new Map();
     /** @type {Set<PeerId>} */
     this.meshPeerIds = new Set();
-    /** @type {any[]|null} */
+    /** @type {RTCIceServer[]|null} */
     this.iceServers = null;
     this.iceCachedAt = 0;
     /** @type {number | null} */
@@ -452,7 +460,7 @@ export class ZeroMeshNetworkManager {
     this._role = null;
     /** @type {string|null} */
     this._roomSecret = null;
-    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && /** @type {any} */ (window).__ZERO_MESH_DEBUG));
+    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && /** @type {ZeroMeshWindow} */ (window).__ZERO_MESH_DEBUG));
     /** @type {Set<{timer: ReturnType<typeof setTimeout>|null, resolve: () => void, reject: (err: Error) => void, cancelled: boolean}>} */
     this._lifecycleTimers = new Set();
     this._isAborted = false;
@@ -470,7 +478,7 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {string} phase
-   * @param {*} [extra]
+   * @param {unknown} [extra]
    * @returns {void}
    */
   _logPhase(phase, extra) {
@@ -481,7 +489,7 @@ export class ZeroMeshNetworkManager {
       } catch {}
     }
     if (typeof window !== 'undefined') {
-      /** @type {any} */ (window).__zeroMeshDebug = {
+      /** @type {ZeroMeshWindow} */ (window).__zeroMeshDebug = {
         phase,
         retries: this._matchRetries,
         role: this._role,
@@ -505,7 +513,7 @@ export class ZeroMeshNetworkManager {
    */
   _sleep(ms, signal) {
     return new Promise((resolve, reject) => {
-      const entry = { timer: /** @type {any} */ (null), resolve, reject, cancelled: false };
+      const entry = { timer: /** @type {ReturnType<typeof setTimeout>|null} */ (null), resolve, reject, cancelled: false };
       const cleanup = () => {
         this._lifecycleTimers.delete(entry);
         if (signal && typeof signal.removeEventListener === 'function') {
@@ -1870,7 +1878,7 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
-   * @param {*} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   broadcast(packet) {
@@ -1892,7 +1900,7 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {PeerId} targetPeerId
-   * @param {*} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   sendTo(targetPeerId, packet) {
@@ -1976,7 +1984,7 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {PeerId} senderId
-   * @param {*} packet
+   * @param {Record<string, unknown>} packet
    * @returns {void}
    */
   handlePacket(senderId, packet) {

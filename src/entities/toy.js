@@ -34,7 +34,7 @@ import { stepToyBall, getWasmSim, getBufferView } from '../engine/wasm_sim_bridg
  */
 
 // --- BallSimBuffer slot layout (mirrors crates/dog_walker_core/src/ball_physics.rs) ----------
-const BALL_SLOT_STATE_ID = 0;
+const _BALL_SLOT_STATE_ID = 0;
 const BALL_SLOT_POS_X = 1;
 const BALL_SLOT_POS_Y = 2;
 const BALL_SLOT_POS_Z = 3;
@@ -42,11 +42,11 @@ const BALL_SLOT_VEL_X = 4;
 const BALL_SLOT_VEL_Y = 5;
 const BALL_SLOT_VEL_Z = 6;
 const BALL_SLOT_SPIN = 7;
-const BALL_SLOT_AGE_S = 8;
-const BALL_SLOT_BOUNCE_COUNT = 9;
+const _BALL_SLOT_AGE_S = 8;
+const _BALL_SLOT_BOUNCE_COUNT = 9;
 const BALL_SLOT_IS_THROWN = 10;
 const BALL_SLOT_IS_CARRIED = 11;
-const BALL_SLOT_ATTACHED_TO_DOG = 12;
+const _BALL_SLOT_ATTACHED_TO_DOG = 12;
 const BALL_SLOT_IN_OWNER_POSSESSION = 13;
 const BALL_SLOT_RADIUS = 14;
 const BALL_SLOT_GRAVITY = 15;
@@ -61,24 +61,24 @@ const BALL_SLOT_CEILING_Z = 23;
 const BALL_SLOT_COMMAND_FLAGS = 24;
 const BALL_SLOT_MAX_BOUNCES = 25;
 const BALL_SLOT_SETTLE_EPS = 26;
-const BALL_SLOT_IS_AIRBORNE = 27;
-const BALL_SLOT_LAST_EVENT_MASK = 28;
+const _BALL_SLOT_IS_AIRBORNE = 27;
+const _BALL_SLOT_LAST_EVENT_MASK = 28;
 const BALL_SLOT_CONFIG_FLAGS = 29;
 
 const BALL_BUFFER_SLOTS = 32;
 
-const BALL_STATE_IDLE = 0;
-const BALL_STATE_THROWN = 1;
-const BALL_STATE_CARRIED = 2;
-const BALL_STATE_DOG_POSSESSION = 3;
-const BALL_STATE_OWNER_POSSESSION = 4;
+const _BALL_STATE_IDLE = 0;
+const _BALL_STATE_THROWN = 1;
+const _BALL_STATE_CARRIED = 2;
+const _BALL_STATE_DOG_POSSESSION = 3;
+const _BALL_STATE_OWNER_POSSESSION = 4;
 
-const BALL_CMD_RESET = 1 << 0;
+const _BALL_CMD_RESET = 1 << 0;
 const BALL_CMD_THROW = 1 << 1;
 const BALL_CMD_DROP = 1 << 2;
 const BALL_CMD_ATTACH_TO_DOG = 1 << 3;
 const BALL_CMD_RETRIEVE_BY_OWNER = 1 << 4;
-const BALL_CMD_SET_POSITION = 1 << 5;
+const _BALL_CMD_SET_POSITION = 1 << 5;
 
 const BALL_EVENT_BOUNCED = 1 << 8;
 const BALL_EVENT_LANDED = 1 << 6;
@@ -138,7 +138,7 @@ export class TennisBall {
   _wasm() {
     try {
       return getWasmSim();
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -156,7 +156,7 @@ export class TennisBall {
     let ptr = 0;
     try {
       ptr = sim.ball_buffer_ptr() >>> 0;
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!ptr) return null;
@@ -166,14 +166,14 @@ export class TennisBall {
         if (this._ballBuffer.buffer && this._ballBuffer.buffer.byteLength > 0) {
           return this._ballBuffer;
         }
-      } catch (e) {
+      } catch {
         // Detached buffer (memory grew) — fall through and re-resolve.
       }
     }
     let view = null;
     try {
       view = getBufferView(ptr, BALL_BUFFER_SLOTS);
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!view || view.length !== BALL_BUFFER_SLOTS) return null;
@@ -393,7 +393,7 @@ export class TennisBall {
         let events = 0;
         try {
           events = sim.step_ball_buffer(dt) >>> 0;
-        } catch (e) {
+        } catch {
           events = 0;
         }
         // Re-resolve the view in case memory.grow detached the previous buffer.

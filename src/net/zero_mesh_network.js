@@ -1082,7 +1082,7 @@ export class ZeroMeshNetworkManager {
             }
             return;
           }
-        } catch (e) {
+        } catch {
           // Plaintext chat
         }
         const peerObj = this.remotePeers.get(cleanSenderId);
@@ -1986,7 +1986,7 @@ export class ZeroMeshNetworkManager {
    */
   handlePacket(senderId, packet) {
     if (!packet || typeof packet !== 'object') {
-      try { packet = JSON.parse(packet); } catch (e) { return; }
+      try { packet = JSON.parse(packet); } catch { return; }
     }
     if (senderId === this.peerId) return;
 

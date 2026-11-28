@@ -125,19 +125,19 @@ const OWNER_SLOT_WALK_PHASE = WASM_CONSTANTS.owner.OWNER_SLOT_WALK_PHASE;
 const OWNER_SLOT_INPUT_X = WASM_CONSTANTS.owner.OWNER_SLOT_INPUT_X;
 const OWNER_SLOT_INPUT_Y = WASM_CONSTANTS.owner.OWNER_SLOT_INPUT_Y;
 const OWNER_SLOT_CMD_FLAGS = WASM_CONSTANTS.owner.OWNER_SLOT_CMD_FLAGS;
-const OWNER_SLOT_EVENT_BITMASK = WASM_CONSTANTS.owner.OWNER_SLOT_EVENT_BITMASK;
+const _OWNER_SLOT_EVENT_BITMASK = WASM_CONSTANTS.owner.OWNER_SLOT_EVENT_BITMASK;
 const OWNER_SLOT_STEP_OFF_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_STEP_OFF_TIMER;
 const OWNER_SLOT_JOG_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_JOG_TIMER;
 const OWNER_SLOT_JOG_COOLDOWN = WASM_CONSTANTS.owner.OWNER_SLOT_JOG_COOLDOWN;
 const OWNER_SLOT_WANDER_HEADING = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_HEADING;
-const OWNER_SLOT_WANDER_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_TIMER;
+const _OWNER_SLOT_WANDER_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_TIMER;
 const OWNER_SLOT_LEASH_TENSION = WASM_CONSTANTS.owner.OWNER_SLOT_LEASH_TENSION;
-const OWNER_SLOT_LEASH_TAUT = WASM_CONSTANTS.owner.OWNER_SLOT_LEASH_TAUT;
-const OWNER_SLOT_HAND_LOCAL_X = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_X;
-const OWNER_SLOT_HAND_LOCAL_Y = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_Y;
-const OWNER_SLOT_WARP_GATE_ID = WASM_CONSTANTS.owner.OWNER_SLOT_WARP_GATE_ID;
-const OWNER_SLOT_WANDER_BLOCKED = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_BLOCKED;
-const OWNER_SLOT_DESIRED_GAIT = WASM_CONSTANTS.owner.OWNER_SLOT_DESIRED_GAIT;
+const _OWNER_SLOT_LEASH_TAUT = WASM_CONSTANTS.owner.OWNER_SLOT_LEASH_TAUT;
+const _OWNER_SLOT_HAND_LOCAL_X = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_X;
+const _OWNER_SLOT_HAND_LOCAL_Y = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_Y;
+const _OWNER_SLOT_WARP_GATE_ID = WASM_CONSTANTS.owner.OWNER_SLOT_WARP_GATE_ID;
+const _OWNER_SLOT_WANDER_BLOCKED = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_BLOCKED;
+const _OWNER_SLOT_DESIRED_GAIT = WASM_CONSTANTS.owner.OWNER_SLOT_DESIRED_GAIT;
 const OWNER_SLOT_SPEED_MULTIPLIER = WASM_CONSTANTS.owner.OWNER_SLOT_SPEED_MULTIPLIER;
 // Last known safe (non-colliding) position, used by the Wasm sim to recover
 // from teleports/warps that would otherwise leave the owner stuck in geometry.
@@ -425,7 +425,7 @@ export class Owner {
     let sim = null;
     try {
       sim = getWasmSim();
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!sim || typeof sim.owner_buffer_ptr !== 'function' || typeof sim.step_owner_buffer !== 'function') {
@@ -434,7 +434,7 @@ export class Owner {
     let ptr = 0;
     try {
       ptr = sim.owner_buffer_ptr();
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!ptr) return null;
@@ -461,7 +461,7 @@ export class Owner {
       this._ownerBuffer = view;
       this._ownerBufferPtr = ptr;
       return view;
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -903,10 +903,10 @@ export class Owner {
    * calls step_owner_buffer(), hydrates outputs, and returns the event bitmask.
    * Returns null when the Wasm buffer is unavailable (caller uses JS fallback).
    * @param {number} dt
-   * @param {CollisionField|WanderWorld|null} field
+   * @param {CollisionField|WanderWorld|null} _field
    * @returns {number|null}
    */
-  _stepOwnerWasm(dt, field) {
+  _stepOwnerWasm(dt, _field) {
     const buf = this._getOwnerBuffer();
     if (!buf) return null;
     this._seedOwnerBuffer(buf);
@@ -921,7 +921,7 @@ export class Owner {
     let events = 0;
     try {
       events = getWasmSim().step_owner_buffer(dt) >>> 0;
-    } catch (e) {
+    } catch {
       return null;
     }
 
@@ -1659,7 +1659,7 @@ export class Owner {
       : 0;
     const kneelDrop = kneelProgress * 7;
     const kneelLeanX = cosA * kneelProgress * 6;
-    const kneelLeanY = sinA * kneelProgress * 4;
+    const _kneelLeanY = sinA * kneelProgress * 4;
 
     // 1. Soft ground drop shadow (directionally oriented and widens when kneeling)
     ctx.fillStyle = 'rgba(20, 35, 15, 0.32)';
@@ -2111,10 +2111,10 @@ export class Owner {
    * @param {number} torsoX
    * @param {number} torsoY
    * @param {number} angle
-   * @param {boolean} isFront
+   * @param {boolean} _isFront
    * @returns {void}
    */
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -2190,10 +2190,10 @@ export class Owner {
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} torsoX
    * @param {number} torsoY
-   * @param {number} angle
+   * @param {number} _angle
    * @returns {void}
    */
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c'; // Warm crimson red
     ctx.beginPath();
@@ -2225,10 +2225,10 @@ export class Owner {
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} torsoX
    * @param {number} torsoY
-   * @param {number} angle
+   * @param {number} _angle
    * @returns {void}
    */
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -2343,10 +2343,10 @@ export class Owner {
    * @param {number} [headY]
    * @param {number} [angle]
    * @param {number} [sinA]
-   * @param {number} [cosA]
+   * @param {number} [_cosA]
    * @returns {void}
    */
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {

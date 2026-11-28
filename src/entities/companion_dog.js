@@ -1,7 +1,7 @@
 // @ts-check
 // Companion Dog Entity - Canine Steering AI, Floppy Ear Springs, Leash Mechanics & Ball Fetching
 import { PoopPile } from './waste.js';
-import { stepCompanionDogWasm, getWasmSim, isWasmSimReady, stepLeashConstraint } from '../engine/wasm_sim_bridge.js';
+import { stepCompanionDogWasm, isWasmSimReady, stepLeashConstraint } from '../engine/wasm_sim_bridge.js';
 import { MAX_LEASH_LENGTH } from '../world/leash.js';
 import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 
@@ -198,7 +198,7 @@ export const DogState = {
   PACK_PLAY: 'PACK_PLAY'
 };
 
-function lerpAngle(a, b, t) {
+function _lerpAngle(a, b, t) {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + d * Math.min(1, Math.max(0, t));
 }
@@ -525,7 +525,7 @@ export class CompanionDog {
       energy: 3,
       stubbornness: 2,
       loyalty: 4,
-      ...(personality || {})
+      ...personality
     };
     this.setPersonality(this.personality);
 
@@ -991,7 +991,7 @@ export class CompanionDog {
     if (typeof prevUnsub === 'function') {
       try {
         prevUnsub();
-      } catch (_err) {
+      } catch {
         // Ignore cleanup errors from a stale store.
       }
     }
@@ -1011,7 +1011,7 @@ export class CompanionDog {
         if (typeof unsub === 'function') {
           this._dogStateUnsubscribe = unsub;
         }
-      } catch (_err) {
+      } catch {
         // A misbehaving store must never break the dog entity.
       }
     }
@@ -1024,7 +1024,7 @@ export class CompanionDog {
       } else if (typeof store.getHunger === 'function') {
         snapshot = store.getHunger();
       }
-    } catch (_err) {
+    } catch {
       snapshot = null;
     }
     this._applyHungerSnapshot(snapshot);
@@ -1100,7 +1100,7 @@ export class CompanionDog {
         this.audio.playWhine();
       }
       return true;
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
@@ -1118,7 +1118,7 @@ export class CompanionDog {
         this.audio.playPant();
       }
       return true;
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
@@ -1212,10 +1212,10 @@ export class CompanionDog {
 
 
   /**
-   * @param {CompanionDog|null} [sourceDog]
+   * @param {CompanionDog|null} [_sourceDog]
    * @returns {void}
    */
-  onRemoteBark(sourceDog = null) {
+  onRemoteBark(_sourceDog = null) {
     const respondChance = 0.18 * this.personality.energy;
     if (Math.random() < respondChance && !this.isBarking && this.state !== DogState.FETCHING) {
       this.bark();
@@ -2455,7 +2455,7 @@ export class CompanionDog {
     // Under high tension / pulling the lead must stay taut: never increase sag.
     // The shared MAX_LEASH_LENGTH constant bounds the rendered lead length.
     const sagCap = Math.min(2.0, leashLen * 0.03);
-    const sag = Math.min(sagCap, this.leashSagPx || 0);
+    const _sag = Math.min(sagCap, this.leashSagPx || 0);
     const clampedLeashLen = Math.min(leashLen, MAX_LEASH_LENGTH);
 
     ctx.strokeStyle = '#dc2626'; // Vivid crimson red nylon
@@ -2536,7 +2536,7 @@ CompanionDog.ZoomiePath = ZoomiePath;
 CompanionDog.ZOOMIE_PATH_TYPES = ZOOMIE_PATH_TYPES;
 CompanionDog.RoamSubMode = RoamSubMode;
 CompanionDog.resolveCoatPresetByName = resolveCoatPresetByName;
-CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set([...ACTIVE_REST_BLOCKED_STATES]));
+CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set(ACTIVE_REST_BLOCKED_STATES));
 CompanionDog.DogEventBit = DogEventBit;
 CompanionDog.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
 

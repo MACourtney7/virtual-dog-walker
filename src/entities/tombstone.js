@@ -38,8 +38,8 @@ export class ChatTombstone {
   }
 
   /**
-   * @param {CanvasRenderingContext2D} ctx
+   * @param {CanvasRenderingContext2D} _ctx
    * @returns {void}
    */
-  draw(ctx) {}
+  draw(_ctx) {}
 }

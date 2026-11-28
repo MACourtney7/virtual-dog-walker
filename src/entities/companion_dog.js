@@ -1284,7 +1284,7 @@ export class CompanionDog {
     this.dropStick();
     if (this.hasBall && this.targetBall) {
       this.hasBall = false;
-      this.targetBall.drop(this.x, this.y);
+      if (this.targetBall.drop) this.targetBall.drop(this.x, this.y);
       this.targetBall = null;
     }
 

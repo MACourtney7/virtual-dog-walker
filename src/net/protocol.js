@@ -264,7 +264,7 @@ export function validatePersonality(personality) {
   }
   const keys = Object.keys(personality);
   for (const key of keys) {
-    if (!PERSONALITY_KEYS.includes(key)) {
+    if (!PERSONALITY_KEYS.includes(/** @type {keyof Personality} */ (key))) {
       throw new Error(`invalid personality: unexpected key "${key}"`);
     }
   }
@@ -631,7 +631,7 @@ export class Protocol {
   }
 
   /**
-   * @param {unknown} packet
+   * @param {Record<string, any>} packet
    * @returns {boolean}
    */
   static validateNpcSpawn(packet) {
@@ -647,7 +647,7 @@ export class Protocol {
   }
 
   /**
-   * @param {unknown} packet
+   * @param {Record<string, any>} packet
    * @returns {boolean}
    */
   static validateNpcDespawn(packet) {
@@ -657,7 +657,7 @@ export class Protocol {
   }
 
   /**
-   * @param {unknown} packet
+   * @param {Record<string, any>} packet
    * @returns {boolean}
    */
   static validateNpcSnapshot(packet) {

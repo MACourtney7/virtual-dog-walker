@@ -2341,7 +2341,7 @@ export class CompanionDog {
       const drawEmoteFn = typeof this.drawEmote === 'function'
         ? this.drawEmote
         : CompanionDog.prototype.drawEmote;
-      if (drawEmoteFn) drawEmoteFn.call(this, ctx, emoteText);
+      if (drawEmoteFn) drawEmoteFn.call(this, ctx, String(emoteText));
     }
 
     // 7. Floating Dog Name Tag (world coordinates, below the dog)

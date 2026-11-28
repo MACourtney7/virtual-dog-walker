@@ -116,7 +116,7 @@ export const NPC_TAG_STYLE = Object.freeze({
   text: '#fef08a',
   background: 'rgba(15, 23, 42, 0.85)',
   border: 'rgba(250, 204, 21, 0.4)',
-  font: 'italic 600 11px ' + 'Outfit, sans-serif'
+  font: 'italic 600 11px Outfit, sans-serif'
 });
 
 /** @type {ReadonlyArray<string>} */

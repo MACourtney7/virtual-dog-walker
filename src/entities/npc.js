@@ -353,8 +353,6 @@ export class ParkNPC {
     this._rustNpcInitialized = false;
     /** @type {boolean} */
     this._pendingJoggerState = false;
-    /** @type {boolean} */
-    this._warnedUnknownEventBits = false;
     this._initRustNpcBuffer();
 
     // Entity state
@@ -662,8 +660,9 @@ export class ParkNPC {
       this._speechPhrase = null;
     }
     const unknownBits = (events & ~NPC_KNOWN_EVENT_BITS) >>> 0;
-    if (unknownBits !== 0 && !this._warnedUnknownEventBits) {
-      this._warnedUnknownEventBits = true;
+    const self = /** @type {any} */ (this);
+    if (unknownBits !== 0 && !self._warnedUnknownEventBits) {
+      self._warnedUnknownEventBits = true;
       console.warn(`[ParkNPC] Unrecognized NPC event bits: 0x${unknownBits.toString(16)}`);
     }
   }

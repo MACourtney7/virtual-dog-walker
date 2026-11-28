@@ -338,10 +338,6 @@ export class Owner {
     this.isLeashed = true;
     this.leashHandSide = 'left';
 
-    // Back-reference to the companion dog (wired by CompanionDog's constructor).
-    /** @type {import('./companion_dog.js').CompanionDog | null} */
-    this.dog = null;
-
     // Chat / Emote bubble
     this.chatText = null;
     this.chatTimer = 0;

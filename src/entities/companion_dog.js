@@ -687,18 +687,6 @@ export class CompanionDog {
     /** @type {Record<string, any>|null} */
     this.camera = null;
 
-    // Owner clamp/freeze flags hydrated from the Wasm simulation step.
-    this.ownerWasClamped = false;
-    this.ownerClampedX = 0;
-    this.ownerClampedY = 0;
-    this.ownerFrozen = false;
-
-    // Optional render scale overrides (read by drawEmote for plain entities).
-    /** @type {number|undefined} */
-    this.emoteScale = undefined;
-    /** @type {number|undefined} */
-    this.scale = undefined;
-
     // Baseline-first roaming interlacing state
     this.roamBaselineTimer = 4.0;
     this.roamWaypoint = null;

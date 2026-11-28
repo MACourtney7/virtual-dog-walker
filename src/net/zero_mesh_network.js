@@ -510,7 +510,7 @@ export class ZeroMeshNetworkManager {
    */
   _sleep(ms, signal) {
     return new Promise((resolve, reject) => {
-      const entry = { timer: null, resolve, reject, cancelled: false };
+      const entry = { timer: /** @type {any} */ (null), resolve, reject, cancelled: false };
       const cleanup = () => {
         this._lifecycleTimers.delete(entry);
         if (signal && typeof signal.removeEventListener === 'function') {
@@ -758,9 +758,10 @@ export class ZeroMeshNetworkManager {
         const resp = await fetch(`${this.workerOrigin}/ice`);
         if (resp.ok) {
           const data = await resp.json();
-          this.iceServers = data.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }];
+          const servers = data.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }];
+          this.iceServers = servers;
           this.iceCachedAt = now;
-          return this.iceServers;
+          return servers;
         }
       }
     } catch (e) {
@@ -1025,12 +1026,14 @@ export class ZeroMeshNetworkManager {
     if (!this.cryptoSession) {
       throw new Error('[ZeroMesh] Crypto session construction returned null/undefined.');
     }
-    this.gameMesh = new this.wasmMod.WasmMeshTopology(assignedPeerId, privKey);
-    this.proximityMesh = new this.wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
+    const gameMesh = new this.wasmMod.WasmMeshTopology(assignedPeerId, privKey);
+    this.gameMesh = gameMesh;
+    const proximityMesh = new this.wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
+    this.proximityMesh = proximityMesh;
 
     // Pre-handshake invariant: mesh identity must agree with this.peerId.
-    if (typeof this.gameMesh.local_peer_id === 'function') {
-      const meshId = this.gameMesh.local_peer_id();
+    if (typeof gameMesh.local_peer_id === 'function') {
+      const meshId = gameMesh.local_peer_id();
       if (meshId !== this.peerId) {
         throw new Error(`[ZeroMesh] Identity invariant violated: gameMesh.local_peer_id()=${meshId} !== peerId=${this.peerId}`);
       }
@@ -1064,7 +1067,7 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
         try {
           const packet = typeof plaintext === 'string' && plaintext.trim().startsWith('{') ? JSON.parse(plaintext) : null;
@@ -1523,8 +1526,9 @@ export class ZeroMeshNetworkManager {
     const cryptoSession = this.cryptoSession;
     if (!cryptoSession) return;
     try {
-      this.pendingEngine = new this.wasmMod.WasmWebRtcEngine();
-      const bridge = this._attachBrowserWebRtc(this.pendingEngine, true, this.iceServers);
+      const pendingEngine = new this.wasmMod.WasmWebRtcEngine();
+      this.pendingEngine = pendingEngine;
+      const bridge = this._attachBrowserWebRtc(pendingEngine, true, this.iceServers);
       this.pendingBridge = bridge;
       const sdpOffer = await bridge.createOfferSdp();
       const inviteUuid = `inv-${this.peerId}-${Date.now().toString(36)}`;
@@ -2284,7 +2288,8 @@ export class ZeroMeshNetworkManager {
         this.pendingProximityEngines.delete(remoteId);
       }
       if (this.activeBridges && this.activeBridges.has(remoteId)) {
-        try { this.activeBridges.get(remoteId).close(); } catch (_) {}
+        const activeBridge = this.activeBridges.get(remoteId);
+        if (activeBridge) activeBridge.close();
         this.activeBridges.delete(remoteId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.remove_peer === 'function') {

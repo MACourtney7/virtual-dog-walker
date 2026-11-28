@@ -362,8 +362,8 @@ export class ZeroMeshNetworkManager {
     /** @type {any[]|null} */
     this.iceServers = null;
     this.iceCachedAt = 0;
-    /** @type {number|undefined} */
-    this.iceGatheringTimeoutMs = undefined;
+    /** @type {number | null} */
+    this.iceGatheringTimeoutMs = null;
 
     // Topology and Crypto handles
     /** @type {*|null} */
@@ -766,9 +766,10 @@ export class ZeroMeshNetworkManager {
     } catch (e) {
       console.warn('[ZeroMesh] Failed to fetch /ice config, using fallback STUN:', e);
     }
-    this.iceServers = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    const fallbackServers = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    this.iceServers = fallbackServers;
     this.iceCachedAt = now;
-    return this.iceServers;
+    return fallbackServers;
   }
 
   /**
@@ -1519,6 +1520,8 @@ export class ZeroMeshNetworkManager {
    */
   async _stageNewInvite(secretHex) {
     if (!this.wasmMod || !this.hostSecret) return;
+    const cryptoSession = this.cryptoSession;
+    if (!cryptoSession) return;
     try {
       this.pendingEngine = new this.wasmMod.WasmWebRtcEngine();
       const bridge = this._attachBrowserWebRtc(this.pendingEngine, true, this.iceServers);
@@ -1537,11 +1540,11 @@ export class ZeroMeshNetworkManager {
         invite_uuid: inviteUuid,
         token: token,
         sdp_offer: { sdp: sdpOffer },
-        host_public_key: Array.from(this.cryptoSession.x25519_public_key_bytes()),
+        host_public_key: Array.from(cryptoSession.x25519_public_key_bytes()),
         guest_private_key: null,
         host_peer_id: this.peerId,
         assigned_peer_id: 'peer-' + Math.random().toString(36).substring(2, 8),
-        host_signing_key: Array.from(this.cryptoSession.ed25519_public_key_bytes())
+        host_signing_key: Array.from(cryptoSession.ed25519_public_key_bytes())
       };
 
       if (this.hostWs && this.hostWs.readyState === WebSocket.OPEN) {
@@ -1584,10 +1587,12 @@ export class ZeroMeshNetworkManager {
       this.hostWs.onmessage = async (event) => {
         try {
           const drop = JSON.parse(event.data);
-          if (drop && drop.sealed_sdp_answer && this.pendingEngine && this.cryptoSession) {
+          const pendingEngine = this.pendingEngine;
+          const cryptoSession = this.cryptoSession;
+          if (drop && drop.sealed_sdp_answer && pendingEngine && cryptoSession) {
             const joinerPubX = new Uint8Array(drop.joiner_public_key || []);
             const joinerPubEd = drop.joiner_signing_key ? new Uint8Array(drop.joiner_signing_key) : null;
-            const answerSdp = this.cryptoSession.open_drop_sdp(
+            const answerSdp = cryptoSession.open_drop_sdp(
               drop.joiner_peer_id,
               joinerPubX,
               joinerPubEd,
@@ -1599,10 +1604,10 @@ export class ZeroMeshNetworkManager {
                 this.activeBridges.set(drop.joiner_peer_id, this.pendingBridge);
               }
             } else {
-              await this.pendingEngine.apply_answer(answerSdp);
+              await pendingEngine.apply_answer(answerSdp);
             }
             if (this.gameMesh) {
-              this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, this.pendingEngine);
+              this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, pendingEngine);
             }
             this.pendingEngine = null;
             this.pendingBridge = null;
@@ -1803,8 +1808,9 @@ export class ZeroMeshNetworkManager {
     const npc = this.activeNpcs.get(id);
     if (!npc) return;
 
-    if (this.npcDespawnTimers.has(id)) {
-      clearTimeout(this.npcDespawnTimers.get(id));
+    const despawnTimer = this.npcDespawnTimers.get(id);
+    if (despawnTimer !== undefined) {
+      clearTimeout(despawnTimer);
       this.npcDespawnTimers.delete(id);
     }
     this.activeNpcs.delete(id);

@@ -1,29 +1,53 @@
 // Procedural Web Audio API Sound Synthesizer & Clifton Down Ambient Nature Engine
+// @ts-check
+
+/**
+ * @typedef {'CLEAR' | 'OVERCAST' | 'FOG' | 'DRIZZLE' | 'RAIN' | string} WeatherType
+ */
+
+/**
+ * @typedef {'DAWN' | 'DAY' | 'GOLDEN_HOUR' | 'DUSK' | 'NIGHT' | string} TimeOfDay
+ */
 
 class SoundSynthesizer {
   constructor() {
+    /** @type {AudioContext | null} */
     this.ctx = null;
     this.isMuted = false;
     this.ambientStarted = false;
+    /** @type {GainNode | null} */
     this.breezeNode = null;
 
     // Weather & diurnal state
+    /** @type {WeatherType} */
     this.currentWeather = 'CLEAR';
+    /** @type {TimeOfDay} */
     this.currentTimeOfDay = 'DAY';
 
     // Rain synthesis nodes
+    /** @type {AudioBufferSourceNode | null} */
     this.rainSource = null;
+    /** @type {GainNode | null} */
     this.rainGainNode = null;
+    /** @type {BiquadFilterNode | null} */
     this.rainLowpassFilter = null;
+    /** @type {BiquadFilterNode | null} */
     this.rainBandpassFilter = null;
 
     // Periodic weather effect timers
+    /** @type {ReturnType<typeof setInterval> | null} */
     this.weatherTimer = null;
+
+    /** @type {AudioBuffer | undefined} */
+    this._cachedNoise = undefined;
   }
 
+  /**
+   * @returns {void}
+   */
   ensureContext() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const AudioCtx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -33,6 +57,9 @@ class SoundSynthesizer {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   unlockAudio() {
     if (!this.ctx) {
       this.ensureContext();
@@ -41,22 +68,32 @@ class SoundSynthesizer {
     }
   }
 
+  /**
+   * @returns {boolean}
+   */
   _ready() {
     return Boolean(this.ctx && this.ctx.state === 'running');
   }
 
+  /**
+   * @returns {AudioBuffer}
+   */
   _noiseBuffer() {
-    if (this._cachedNoise && this._cachedNoise.sampleRate === this.ctx.sampleRate) {
+    const ctx = /** @type {AudioContext} */ (this.ctx);
+    if (this._cachedNoise && this._cachedNoise.sampleRate === ctx.sampleRate) {
       return this._cachedNoise;
     }
-    const buf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+    const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this._cachedNoise = buf;
     return buf;
   }
 
-  // Realistic Cheerful Cocker Spaniel Bark
+  /**
+   * Realistic Cheerful Cocker Spaniel Bark.
+   * @returns {void}
+   */
   playBark() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
@@ -84,7 +121,10 @@ class SoundSynthesizer {
     oscA.stop(t + 0.18); oscB.stop(t + 0.18);
   }
 
-  // Rapid nasal sniffing (three short filtered noise bursts)
+  /**
+   * Rapid nasal sniffing (three short filtered noise bursts).
+   * @returns {void}
+   */
   playSniff() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
@@ -105,7 +145,10 @@ class SoundSynthesizer {
     }
   }
 
-  // Plaintive whine (descending sine with vibrato)
+  /**
+   * Plaintive whine (descending sine with vibrato).
+   * @returns {void}
+   */
   playWhine() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
@@ -129,10 +172,16 @@ class SoundSynthesizer {
     osc.stop(t + 0.5); lfo.stop(t + 0.5);
   }
 
-  // Alias for whine (legacy naming)
+  /**
+   * Alias for whine (legacy naming).
+   * @returns {void}
+   */
   playPine() { this.playWhine(); }
 
-  // Metallic leash clip snap
+  /**
+   * Metallic leash clip snap.
+   * @returns {void}
+   */
   playLeadClip() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
@@ -148,7 +197,10 @@ class SoundSynthesizer {
     osc.start(t); osc.stop(t + 0.035);
   }
 
-  // Panting breath (filtered noise with slow amplitude LFO)
+  /**
+   * Panting breath (filtered noise with slow amplitude LFO).
+   * @returns {void}
+   */
   playPant() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
@@ -170,7 +222,10 @@ class SoundSynthesizer {
     src.stop(t + 0.6); lfo.stop(t + 0.6);
   }
 
-  // Authentic Procedural Dog Training Whistle
+  /**
+   * Authentic Procedural Dog Training Whistle.
+   * @returns {void}
+   */
   playWhistle() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -226,7 +281,10 @@ class SoundSynthesizer {
     overtone.stop(t + 0.28);
   }
 
-  // Tennis ball bounce pop
+  /**
+   * Tennis ball bounce pop.
+   * @returns {void}
+   */
   playBallBounce() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -249,7 +307,10 @@ class SoundSynthesizer {
     osc.stop(t + 0.09);
   }
 
-  // Petting Chime
+  /**
+   * Petting Chime.
+   * @returns {void}
+   */
   playPet() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -274,7 +335,10 @@ class SoundSynthesizer {
     });
   }
 
-  // Soft grass footstep rustle
+  /**
+   * Soft grass footstep rustle.
+   * @returns {void}
+   */
   playFootstep() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -306,8 +370,11 @@ class SoundSynthesizer {
     noise.start(t);
   }
 
-  // Authentic British Birdsong Variety:
-  // Blackbird: Melodic flute-like whistles sweeping 1800 Hz to 2600 Hz in expressive 2-3 note motifs
+  /**
+   * Authentic British Birdsong Variety:
+   * Blackbird: Melodic flute-like whistles sweeping 1800 Hz to 2600 Hz in expressive 2-3 note motifs.
+   * @returns {void}
+   */
   playBlackbird() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -348,7 +415,10 @@ class SoundSynthesizer {
     }
   }
 
-  // European Robin: High-frequency crystalline trills (3200 Hz to 4200 Hz with fast vibrato modulation)
+  /**
+   * European Robin: High-frequency crystalline trills (3200 Hz to 4200 Hz with fast vibrato modulation).
+   * @returns {void}
+   */
   playRobin() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -388,7 +458,10 @@ class SoundSynthesizer {
     osc.stop(t + trillDuration + 0.02);
   }
 
-  // Woodpigeon: Gentle, low-frequency rhythmic cooing (two warm rounded pulses around 380-420 Hz)
+  /**
+   * Woodpigeon: Gentle, low-frequency rhythmic cooing (two warm rounded pulses around 380-420 Hz).
+   * @returns {void}
+   */
   playWoodpigeon() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -422,7 +495,10 @@ class SoundSynthesizer {
     });
   }
 
-  // Intermittent birdsong in the trees - randomly selects among authentic British species
+  /**
+   * Intermittent birdsong in the trees - randomly selects among authentic British species.
+   * @returns {void}
+   */
   playBirdChirp() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -437,8 +513,11 @@ class SoundSynthesizer {
     }
   }
 
-  // Background Breeze in the trees:
-  // Breathing canopy wind with dual-filter low-pass pink noise swept by slow sinusoidal LFO (period ~10s, 260 Hz to 440 Hz)
+  /**
+   * Background Breeze in the trees:
+   * Breathing canopy wind with dual-filter low-pass pink noise swept by slow sinusoidal LFO (period ~10s, 260 Hz to 440 Hz).
+   * @returns {void}
+   */
   startAmbientBreeze() {
     if (this.ambientStarted) return;
     this.ensureContext();
@@ -550,7 +629,10 @@ class SoundSynthesizer {
     }
   }
 
-  // Procedural Rain Synthesizer Graph
+  /**
+   * Procedural Rain Synthesizer Graph.
+   * @returns {void}
+   */
   _initRainSynthesizer() {
     if (!this.ctx || this.rainSource) return;
 
@@ -601,7 +683,10 @@ class SoundSynthesizer {
     }
   }
 
-  // Low-frequency thunder rumble for rain / heavy squalls (swept 60 Hz to 180 Hz)
+  /**
+   * Low-frequency thunder rumble for rain / heavy squalls (swept 60 Hz to 180 Hz).
+   * @returns {void}
+   */
   playThunderRumble() {
     this.ensureContext();
     if (!this.ctx || this.isMuted || this.ctx.state === 'suspended') return;
@@ -660,7 +745,10 @@ class SoundSynthesizer {
     }
   }
 
-  // Surging wind gusts during precipitation or squalls
+  /**
+   * Surging wind gusts during precipitation or squalls.
+   * @returns {void}
+   */
   playWindGust() {
     this.ensureContext();
     if (!this.ctx || this.isMuted || this.ctx.state === 'suspended') return;
@@ -706,10 +794,14 @@ class SoundSynthesizer {
     }
   }
 
-  // Weather soundscape modulation:
-  // - Updates internal currentWeather property
-  // - Adjusts rain synthesizer and breeze node volume
-  // - Controls birdsong suppression / attenuation
+  /**
+   * Weather soundscape modulation:
+   * - Updates internal currentWeather property
+   * - Adjusts rain synthesizer and breeze node volume
+   * - Controls birdsong suppression / attenuation
+   * @param {WeatherType} weatherType
+   * @returns {void}
+   */
   setWeather(weatherType) {
     const validWeather = (weatherType || '').toUpperCase();
     this.currentWeather = validWeather;
@@ -776,10 +868,14 @@ class SoundSynthesizer {
     }
   }
 
-  // Diurnal soundscape modulation:
-  // - timeState: 'DAWN', 'DAY', 'GOLDEN_HOUR', 'DUSK', 'NIGHT'
-  // - At NIGHT: birdsong is silent; ambient canopy breeze gain is lowered to a quiet, soothing night rustle (~0.015)
-  // - At DAWN / DAY: birdsong interval is active
+  /**
+   * Diurnal soundscape modulation:
+   * - timeState: 'DAWN', 'DAY', 'GOLDEN_HOUR', 'DUSK', 'NIGHT'
+   * - At NIGHT: birdsong is silent; ambient canopy breeze gain is lowered to a quiet, soothing night rustle (~0.015)
+   * - At DAWN / DAY: birdsong interval is active
+   * @param {TimeOfDay} timeState
+   * @returns {void}
+   */
   setTimeOfDay(timeState) {
     const validTime = (timeState || '').toUpperCase();
     this.currentTimeOfDay = validTime;
@@ -809,4 +905,5 @@ class SoundSynthesizer {
   }
 }
 
+/** @type {SoundSynthesizer} */
 export const sound = new SoundSynthesizer();

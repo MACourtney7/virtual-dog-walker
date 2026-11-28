@@ -1588,11 +1588,10 @@ export class ZeroMeshNetworkManager {
         try {
           const drop = JSON.parse(event.data);
           const pendingEngine = this.pendingEngine;
-          const cryptoSession = this.cryptoSession;
-          if (drop && drop.sealed_sdp_answer && pendingEngine && cryptoSession) {
+          if (drop && drop.sealed_sdp_answer && pendingEngine && this.cryptoSession) {
             const joinerPubX = new Uint8Array(drop.joiner_public_key || []);
             const joinerPubEd = drop.joiner_signing_key ? new Uint8Array(drop.joiner_signing_key) : null;
-            const answerSdp = cryptoSession.open_drop_sdp(
+            const answerSdp = this.cryptoSession.open_drop_sdp(
               drop.joiner_peer_id,
               joinerPubX,
               joinerPubEd,

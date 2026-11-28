@@ -81,6 +81,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
  * @property {Array<Record<string, any>>} [rockOutcrops]
  * @property {Array<Record<string, any>>} [landmarks]
  * @property {Array<Record<string, any>>} [obstacles]
+ * @property {(x: number, y: number, radius: number, heading: number) => (CollisionResult|null)} [resolveCollisionWithResult]
  */
 
 /**
@@ -793,6 +794,9 @@ export class Owner {
     if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(nextGait)) return;
     if (nextGait === this.gait) return;
 
+    /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */
+    let resolvedGait = /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */ (nextGait);
+
     // When the Wasm owner buffer is active, route the gait change through the
     // command flags so the authoritative sim applies it on the next step.
     if (this._ownerBuffer) {
@@ -803,39 +807,39 @@ export class Owner {
     const prevGait = this.gait;
 
     // Clamp upward transitions into JOG while cooldown is active
-    if (nextGait === Gait.JOG && this.jogCooldown > 0) {
-      nextGait = Gait.WALK;
+    if (resolvedGait === Gait.JOG && this.jogCooldown > 0) {
+      resolvedGait = Gait.WALK;
     }
 
     // If the clamp collapsed the transition back to the current gait, bail.
-    if (nextGait === this.gait) return;
+    if (resolvedGait === this.gait) return;
 
     // Leaving JOG starts cooldown
-    if (this.gait === Gait.JOG && nextGait !== Gait.JOG) {
+    if (this.gait === Gait.JOG && resolvedGait !== Gait.JOG) {
       this.jogCooldown = JOG_COOLDOWN;
       this.jogTimer = 0;
     }
 
     // Entering JOG starts timer
-    if (nextGait === Gait.JOG) {
+    if (resolvedGait === Gait.JOG) {
       this.jogTimer = JOG_DURATION;
     }
 
     // Leaving STAND begins step-off alignment window
-    if (this.gait === Gait.STAND && nextGait !== Gait.STAND) {
+    if (this.gait === Gait.STAND && resolvedGait !== Gait.STAND) {
       this.stepOffActive = true;
       this.stepOffTimer = STEP_OFF_MAX_DURATION;
     }
 
-    this.gait = /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */ (nextGait);
+    this.gait = resolvedGait;
 
     // Keep the legacy `speed` field in sync with the active gait speed.
-    if (nextGait === Gait.WANDER) {
+    if (resolvedGait === Gait.WANDER) {
       this.speed = GAIT_SPEEDS[Gait.WANDER];
     }
 
     // Keep targetHeading synced to current angle when stopping
-    if (nextGait === Gait.STAND) {
+    if (resolvedGait === Gait.STAND) {
       this.targetHeading = this.angle;
       this.stepOffActive = false;
       this.stepOffTimer = 0;
@@ -866,7 +870,7 @@ export class Owner {
     const idx = GAIT_ORDER.indexOf(this.gait);
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
-    this.setGait(GAIT_ORDER[nextIdx]);
+    this.setGait(/** @type {string} */ (GAIT_ORDER[nextIdx]));
   }
 
   /**

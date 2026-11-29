@@ -2346,12 +2346,10 @@
     // Subscribe to store updates so the dog reflects feed events.
     if (typeof store.subscribe === 'function') {
       try {
-        var storeRef = /** @type {DogStateStoreLike} */ (store);
-        var subscribeFn = /** @type {(cb: () => void) => (() => void)} */ (storeRef.subscribe);
-        hungerUnsubscribe = subscribeFn(function () {
+        var storeRef = /** @type {{ subscribe: (cb: () => void) => (() => void), getHunger: () => number }} */ (store);
+        hungerUnsubscribe = storeRef.subscribe(function () {
           try {
-            var getHungerFn = /** @type {() => number} */ (storeRef.getHunger);
-            applyHungerToDog(/** @type {any} */ (getHungerFn()));
+            applyHungerToDog(/** @type {any} */ (storeRef.getHunger()));
           } catch (e) {
             /* ignore */
           }
@@ -2389,14 +2387,12 @@
             }
           }
         }));
-        var animator = /** @type {HungerAnimatorLike} */ (hungerAnimator);
+        var animator = /** @type {{ start: () => void, tick: () => void, stop: () => void }} */ (hungerAnimator);
         if (typeof animator.start === 'function') {
-          var startFn = /** @type {() => void} */ (animator.start);
-          startFn();
+          animator.start();
         } else if (typeof animator.tick === 'function') {
-          var tickFn = /** @type {() => void} */ (animator.tick);
           hungerIntervalId = global.setInterval(function () {
-            try { tickFn(); } catch (e) { /* ignore */ }
+            try { animator.tick(); } catch (e) { /* ignore */ }
           }, 1000);
         }
       } catch (e) {

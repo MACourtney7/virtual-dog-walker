@@ -247,6 +247,21 @@ server/.bin/
 .bin/
 ```
 
+## FILE: .oxlintrc.json
+```json
+{
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "warn",
+    "style": "off",
+    "pedantic": "off",
+    "restriction": "off",
+    "nursery": "off"
+  }
+}
+```
+
 ## FILE: Cargo.toml
 ```toml
 [workspace]
@@ -1591,6 +1606,86 @@ mod tests {
         assert_eq!(buf.data[BALL_SLOT_STATE_ID], BALL_STATE_IDLE);
         assert_eq!(buf.data[BALL_SLOT_POS_X], 0.0);
         assert_eq!(buf.data[BALL_SLOT_COMMAND_FLAGS], 0.0);
+    }
+}
+```
+
+## FILE: crates/dog_walker_core/src/bin/export_wasm_constants.rs
+```rust
+//! CLI exporter for the canonical WASM constants registry.
+//!
+//! Usage:
+//!   cargo run --bin export_wasm_constants -- --format js
+//!   cargo run --bin export_wasm_constants -- --format json
+//!
+//! Only generated output is written to stdout. Diagnostics go to stderr and
+//! cause a non-zero exit code.
+
+use std::env;
+use std::process::ExitCode;
+
+use dog_walker_core::wasm_contract_export::{render_js, render_json};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OutputFormat {
+    Js,
+    Json,
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok((format, rendered)) => {
+            // `render_js()` already terminates with a newline, so `print!`
+            // avoids emitting an extra blank line at EOF. `render_json()`
+            // does not end with a newline, so it still uses `println!`.
+            match format {
+                OutputFormat::Js => print!("{}", rendered),
+                OutputFormat::Json => println!("{}", rendered),
+            }
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("error: {}", message);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(OutputFormat, String), String> {
+    let format = parse_format()?;
+    let rendered = match format {
+        OutputFormat::Js => render_js(),
+        OutputFormat::Json => render_json(),
+    };
+    Ok((format, rendered))
+}
+
+fn parse_format() -> Result<OutputFormat, String> {
+    let mut format: Option<String> = None;
+    let mut args = env::args().skip(1);
+
+    while let Some(arg) = args.next() {
+        if arg == "--format" {
+            if format.is_some() {
+                return Err("`--format` may only be specified once".to_owned());
+            }
+            let value = args
+                .next()
+                .ok_or_else(|| "`--format` requires a value (`js` or `json`)".to_owned())?;
+            format = Some(value);
+        } else {
+            return Err(format!("unexpected argument `{}`", arg));
+        }
+    }
+
+    match format.as_deref() {
+        Some("js") => Ok(OutputFormat::Js),
+        Some("json") => Ok(OutputFormat::Json),
+        Some(other) => Err(format!(
+            "unsupported format `{}`; expected `js` or `json`",
+            other
+        )),
+        None => Err("missing required `--format <js|json>`".to_owned()),
     }
 }
 ```
@@ -8868,6 +8963,7 @@ pub mod dog_utility_ai;
 pub mod math;
 pub mod npc_sim;
 pub mod owner_sim;
+pub mod wasm_contract_export;
 pub mod world_contract;
 
 use ball_physics::{step_ball_buffer, step_toy_ball, BallSim, BallStepContext};
@@ -12888,6 +12984,662 @@ mod tests {
 }
 ```
 
+## FILE: crates/dog_walker_core/src/wasm_contract_export.rs
+```rust
+//! Canonical, deterministic export of WASM-facing Rust constants.
+//!
+//! This module is the single source of truth for the generated JS/JSON
+//! constants consumed by the web client. Every registry entry references an
+//! existing `pub const` directly, so numeric literals are never duplicated.
+//!
+//! Namespace order is fixed and each namespace's keys are sorted
+//! lexicographically by constant name, making output deterministic across
+//! runs and platforms.
+
+/// Fixed namespace order for all generated output.
+pub const NAMESPACE_ORDER: [&str; 7] = [
+    "world",
+    "dog",
+    "owner",
+    "care",
+    "ball",
+    "npc",
+    "collision",
+];
+
+/// A single exported constant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WasmConstantEntry {
+    /// Namespace grouping for the constant.
+    pub namespace: &'static str,
+    /// Constant name as written in Rust.
+    pub name: &'static str,
+    /// Integer representation used at the export boundary.
+    pub value: u64,
+}
+
+macro_rules! module_entries {
+    ($namespace:expr, $module:ident, [$($name:ident),* $(,)?]) => {
+        vec![
+            $(WasmConstantEntry {
+                namespace: $namespace,
+                name: stringify!($name),
+                value: (crate::$module::$name) as u64,
+            }),*
+        ]
+    };
+}
+
+fn world_entries() -> Vec<WasmConstantEntry> {
+    module_entries!("world", world_contract, [
+        BALL_SIM_BUFFER_LEN,
+        CARE_SIM_BUFFER_LEN,
+        NPC_SIM_BUFFER_LEN,
+        OWNER_SIM_BUFFER_LEN,
+    ])
+}
+
+fn dog_entries() -> Vec<WasmConstantEntry> {
+    module_entries!("dog", dog_contract, [
+        DOG_BUF_ACTIVE_UTILITY_ID,
+        DOG_BUF_ACTIVE_UTILITY_SCORE,
+        DOG_BUF_BALL_ACTIVE,
+        DOG_BUF_BALL_IS_THROWN,
+        DOG_BUF_BALL_X,
+        DOG_BUF_BALL_Y,
+        DOG_BUF_BARK_TIMER,
+        DOG_BUF_CAM_ACTIVE,
+        DOG_BUF_CAM_BOTTOM,
+        DOG_BUF_CAM_LEFT,
+        DOG_BUF_CAM_RIGHT,
+        DOG_BUF_CAM_TOP,
+        DOG_BUF_CATCH_UP_TIMER,
+        DOG_BUF_CMD_BARK,
+        DOG_BUF_CMD_FETCH_BALL,
+        DOG_BUF_CMD_PET,
+        DOG_BUF_CMD_PRAISE,
+        DOG_BUF_CMD_TRIGGER_ZOOMIES,
+        DOG_BUF_CMD_WHISTLE_RECALL,
+        DOG_BUF_COMMAND_ACCEPT_COUNT,
+        DOG_BUF_COMMAND_FLAGS,
+        DOG_BUF_COMMAND_REJECT_COUNT,
+        DOG_BUF_CURIOSITY,
+        DOG_BUF_DOG_ANGLE,
+        DOG_BUF_DOG_STATE_ID,
+        DOG_BUF_DOG_VX,
+        DOG_BUF_DOG_VY,
+        DOG_BUF_DOG_X,
+        DOG_BUF_DOG_Y,
+        DOG_BUF_DT,
+        DOG_BUF_ENERGY,
+        DOG_BUF_EVENT_BITMASK,
+        DOG_BUF_EVENT_BITMASK_HI,
+        DOG_BUF_EVENT_BITMASK_HI2,
+        DOG_BUF_FETCH_TIMER,
+        DOG_BUF_GAIT_MODE_ID,
+        DOG_BUF_GAIT_PHASE,
+        DOG_BUF_IDLE_REST_TIMER,
+        DOG_BUF_IS_BALL_HELD,
+        DOG_BUF_IS_HUNGRY,
+        DOG_BUF_IS_ON_LEASH,
+        DOG_BUF_IS_TIRED,
+        DOG_BUF_LEASH_FLAGS,
+        DOG_BUF_LEASH_PULL_COOLDOWN,
+        DOG_BUF_LEASH_SAG_PX,
+        DOG_BUF_LEASH_TENSION,
+        DOG_BUF_LEASH_TUG_TIMER,
+        DOG_BUF_LEASH_VIBRATION_PX,
+        DOG_BUF_LEFT_EAR_ANGLE,
+        DOG_BUF_LEFT_EAR_VEL,
+        DOG_BUF_LOYALTY,
+        DOG_BUF_NEEDS_GROOMING,
+        DOG_BUF_NEXT_POOP_TIME,
+        DOG_BUF_NOSE_TWITCH,
+        DOG_BUF_NOW_SEC,
+        DOG_BUF_NPC0_X,
+        DOG_BUF_NPC0_Y,
+        DOG_BUF_NPC1_X,
+        DOG_BUF_NPC1_Y,
+        DOG_BUF_NPC2_X,
+        DOG_BUF_NPC2_Y,
+        DOG_BUF_NPC3_X,
+        DOG_BUF_NPC3_Y,
+        DOG_BUF_NPC_COUNT,
+        DOG_BUF_OWNER_CLAMPED_X,
+        DOG_BUF_OWNER_CLAMPED_Y,
+        DOG_BUF_OWNER_FLAGS,
+        DOG_BUF_OWNER_GAIT_ID,
+        DOG_BUF_OWNER_HALF_WIDTH,
+        DOG_BUF_OWNER_HEADING,
+        DOG_BUF_OWNER_IS_MOVING,
+        DOG_BUF_OWNER_STILL_TIMER,
+        DOG_BUF_OWNER_VX,
+        DOG_BUF_OWNER_VY,
+        DOG_BUF_OWNER_X,
+        DOG_BUF_OWNER_Y,
+        DOG_BUF_PACK_PLAY_PARTNER_ID,
+        DOG_BUF_PACK_PLAY_STATE,
+        DOG_BUF_PACK_PLAY_TIMER,
+        DOG_BUF_PEER0_X,
+        DOG_BUF_PEER0_Y,
+        DOG_BUF_PEER1_X,
+        DOG_BUF_PEER1_Y,
+        DOG_BUF_PEER2_X,
+        DOG_BUF_PEER2_Y,
+        DOG_BUF_PEER3_X,
+        DOG_BUF_PEER3_Y,
+        DOG_BUF_PEER_COUNT,
+        DOG_BUF_PET_TIMER,
+        DOG_BUF_POOP_SQUAT_DURATION,
+        DOG_BUF_POOP_TIMER,
+        DOG_BUF_PRAISE_TIMER,
+        DOG_BUF_PREFERRED_SIDE_SIGN,
+        DOG_BUF_RECALL_HEEL_TIMER,
+        DOG_BUF_RESERVED_INPUT_0,
+        DOG_BUF_RESERVED_INPUT_1,
+        DOG_BUF_RIGHT_EAR_ANGLE,
+        DOG_BUF_RIGHT_EAR_VEL,
+        DOG_BUF_RNG_SEED,
+        DOG_BUF_ROAM_BASELINE_TIMER,
+        DOG_BUF_ROAM_CURRENT_SPEED,
+        DOG_BUF_ROAM_LOOKBACK_TIMER,
+        DOG_BUF_ROAM_MICROPAUSE_TIMER,
+        DOG_BUF_ROAM_SUBMODE_ID,
+        DOG_BUF_ROAM_SUBMODE_TIMER,
+        DOG_BUF_ROAM_TARGET_SPEED,
+        DOG_BUF_ROAM_WAYPOINT_X,
+        DOG_BUF_ROAM_WAYPOINT_Y,
+        DOG_BUF_SCENT0_X,
+        DOG_BUF_SCENT0_Y,
+        DOG_BUF_SCENT1_X,
+        DOG_BUF_SCENT1_Y,
+        DOG_BUF_SCENT2_X,
+        DOG_BUF_SCENT2_Y,
+        DOG_BUF_SCENT3_X,
+        DOG_BUF_SCENT3_Y,
+        DOG_BUF_SCENT_COUNT,
+        DOG_BUF_SOCIAL_COOLDOWN,
+        DOG_BUF_STATE_FLAGS,
+        DOG_BUF_STATE_TIMER,
+        DOG_BUF_STRAY_CHECK_TIMER,
+        DOG_BUF_STUBBORNNESS,
+        DOG_BUF_SUNNY_ROLL_STATE,
+        DOG_BUF_SUNNY_ROLL_TIMER,
+        DOG_BUF_TAIL_ANGLE,
+        DOG_BUF_TARGET_SLOT_X,
+        DOG_BUF_TARGET_SLOT_Y,
+        DOG_BUF_TRANSITION_STATE,
+        DOG_BUF_WAG_SPEED,
+        DOG_BUF_WANDER_ANGLE,
+        DOG_BUF_WANDER_TIMER,
+        DOG_BUF_WHISTLE_COOLDOWN,
+        DOG_BUF_ZONE_IS_SUNNY,
+        DOG_BUF_ZOOMIES_CENTER_X,
+        DOG_BUF_ZOOMIES_CENTER_Y,
+        DOG_BUF_ZOOMIES_COOLDOWN,
+        DOG_BUF_ZOOMIES_ORBIT_ANGLE,
+        DOG_BUF_ZOOMIES_ORBIT_DIR,
+        DOG_BUF_ZOOMIES_ORBIT_RADIUS,
+        DOG_BUF_ZOOMIES_PHASE,
+        DOG_BUF_ZOOMIES_SHUTTLE_AX,
+        DOG_BUF_ZOOMIES_SHUTTLE_AY,
+        DOG_BUF_ZOOMIES_SHUTTLE_BX,
+        DOG_BUF_ZOOMIES_SHUTTLE_BY,
+        DOG_BUF_ZOOMIES_TIMER,
+        DOG_BUF_ZOOMIE_PATH_ID,
+        DOG_EVENT_BALL_GRABBED,
+        DOG_EVENT_BALL_HANDOFF,
+        DOG_EVENT_BARK,
+        DOG_EVENT_BARK_TRIGGERED,
+        DOG_EVENT_COMMAND_REJECTED,
+        DOG_EVENT_FETCH_COMPLETED,
+        DOG_EVENT_FETCH_STARTED,
+        DOG_EVENT_GALLOP_PUFF,
+        DOG_EVENT_HEARTS_SPAWNED,
+        DOG_EVENT_LEASH_SLACK,
+        DOG_EVENT_LEASH_TAUT,
+        DOG_EVENT_NEED_GROOMING,
+        DOG_EVENT_NEED_HUNGRY,
+        DOG_EVENT_NEED_TIRED,
+        DOG_EVENT_NONE,
+        DOG_EVENT_PACK_PLAY_BROKEN,
+        DOG_EVENT_PACK_PLAY_STARTED,
+        DOG_EVENT_PANT_AUDIO,
+        DOG_EVENT_PET_ACCEPTED,
+        DOG_EVENT_POOP_DROPPED,
+        DOG_EVENT_PRAISE_ACCEPTED,
+        DOG_EVENT_RECALL_ARRIVED,
+        DOG_EVENT_SCENT_DEPOSITED,
+        DOG_EVENT_SNIFF_AUDIO,
+        DOG_EVENT_SOCIAL_COOLDOWN_REJECT,
+        DOG_EVENT_STICK_PICKED_UP,
+        DOG_EVENT_STRAY_RESOLVED,
+        DOG_EVENT_STRAY_TRIGGERED,
+        DOG_EVENT_SUNNY_ROLL_FINISHED,
+        DOG_EVENT_SUNNY_ROLL_STARTED,
+        DOG_EVENT_SUNNY_ZONE_ENTERED,
+        DOG_EVENT_TRANSITION_STATE_CHANGED,
+        DOG_EVENT_WHINE_AUDIO,
+        DOG_EVENT_WHISTLE_RECALL_STARTED,
+        DOG_EVENT_ZOOMIES_STARTED,
+        DOG_SIM_BUFFER_LEN,
+    ])
+}
+
+fn owner_entries() -> Vec<WasmConstantEntry> {
+    module_entries!("owner", owner_sim, [
+        MAX_LEASH_LENGTH,
+        OWNER_CMD_CLEAR_FACE_DOG,
+        OWNER_CMD_CLEAR_WANDER,
+        OWNER_CMD_FACE_DOG,
+        OWNER_CMD_JOG,
+        OWNER_CMD_NONE,
+        OWNER_CMD_RESET,
+        OWNER_CMD_STOP,
+        OWNER_CMD_STROLL,
+        OWNER_CMD_WALK,
+        OWNER_CMD_WANDER,
+        OWNER_EVENT_BOUNDARY_BLOCKED,
+        OWNER_EVENT_COMMAND_REJECTED,
+        OWNER_EVENT_GAIT_CHANGED,
+        OWNER_EVENT_JOG_COOLDOWN_READY,
+        OWNER_EVENT_JOG_STARTED,
+        OWNER_EVENT_LEASH_FORCED_STAND,
+        OWNER_EVENT_LEASH_SLACK,
+        OWNER_EVENT_LEASH_TAUT,
+        OWNER_EVENT_OBSTACLE_DEFLECTED,
+        OWNER_EVENT_POOP_HOLD,
+        OWNER_EVENT_RESET,
+        OWNER_EVENT_STEP_OFF_FINISHED,
+        OWNER_EVENT_STEP_OFF_STARTED,
+        OWNER_EVENT_WALK_CYCLE,
+        OWNER_EVENT_WANDER_BLOCKED,
+        OWNER_EVENT_WANDER_STARTED,
+        OWNER_EVENT_WARP_GATE_ENTERED,
+        OWNER_EVENT_WARP_GATE_EXITED,
+        OWNER_SLOT_ANGLE,
+        OWNER_SLOT_CMD_FLAGS,
+        OWNER_SLOT_DESIRED_GAIT,
+        OWNER_SLOT_DIST_TRAVELED,
+        OWNER_SLOT_DOG_REL_X,
+        OWNER_SLOT_DOG_REL_Y,
+        OWNER_SLOT_DT,
+        OWNER_SLOT_EVENT_BITMASK,
+        OWNER_SLOT_FACE_DOG_LATCH,
+        OWNER_SLOT_GAIT,
+        OWNER_SLOT_HAND_LOCAL_X,
+        OWNER_SLOT_HAND_LOCAL_Y,
+        OWNER_SLOT_INPUT_X,
+        OWNER_SLOT_INPUT_Y,
+        OWNER_SLOT_JOG_COOLDOWN,
+        OWNER_SLOT_JOG_TIMER,
+        OWNER_SLOT_LAST_SAFE_X,
+        OWNER_SLOT_LAST_SAFE_Y,
+        OWNER_SLOT_LAST_STEP_DT,
+        OWNER_SLOT_LEASH_TAUT,
+        OWNER_SLOT_LEASH_TENSION,
+        OWNER_SLOT_POOP_HOLD_TIMER,
+        OWNER_SLOT_PREV_GAIT,
+        OWNER_SLOT_RNG_HI,
+        OWNER_SLOT_RNG_LO,
+        OWNER_SLOT_SPEED,
+        OWNER_SLOT_SPEED_MULTIPLIER,
+        OWNER_SLOT_STEP_COUNT,
+        OWNER_SLOT_STEP_OFF_TIMER,
+        OWNER_SLOT_VX,
+        OWNER_SLOT_VY,
+        OWNER_SLOT_WALK_CYCLE,
+        OWNER_SLOT_WALK_PHASE,
+        OWNER_SLOT_WANDER_BLOCKED,
+        OWNER_SLOT_WANDER_HEADING,
+        OWNER_SLOT_WANDER_TIMER,
+        OWNER_SLOT_WARP_COOLDOWN,
+        OWNER_SLOT_WARP_GATE_ID,
+        OWNER_SLOT_X,
+        OWNER_SLOT_Y,
+    ])
+}
+
+fn care_entries() -> Vec<WasmConstantEntry> {
+    module_entries!("care", care_sim, [
+        CARE_CMD_FEED,
+        CARE_CMD_GROOM,
+        CARE_CMD_RESET,
+        CARE_CMD_REST,
+        CARE_EVENT_ACTION_REJECTED,
+        CARE_EVENT_FEED_ACCEPTED,
+        CARE_EVENT_GROOMING_NEEDED,
+        CARE_EVENT_GROOMING_RESOLVED,
+        CARE_EVENT_GROOM_ACCEPTED,
+        CARE_EVENT_HUNGER_RESOLVED,
+        CARE_EVENT_HUNGER_STARTED,
+        CARE_EVENT_REJECTION_ANIM_FINISHED,
+        CARE_EVENT_RESET,
+        CARE_EVENT_REST_ACCEPTED,
+        CARE_EVENT_TIREDNESS_RESOLVED,
+        CARE_EVENT_TIREDNESS_STARTED,
+        CARE_EVENT_TOAST,
+        CARE_EVENT_UI_FLASH,
+        CARE_SLOT_ACTION_FLAGS,
+        CARE_SLOT_EVENT_BITMASK,
+        CARE_SLOT_FEED_COUNT,
+        CARE_SLOT_FEED_FLASH_TIMER_MS,
+        CARE_SLOT_GROOMING_DURATION_MS,
+        CARE_SLOT_GROOMING_ELAPSED_MS,
+        CARE_SLOT_GROOMING_LAST_GROOMED_MS,
+        CARE_SLOT_GROOMING_REMAINING_MS,
+        CARE_SLOT_GROOM_COUNT,
+        CARE_SLOT_GROOM_FLASH_TIMER_MS,
+        CARE_SLOT_HUNGER_DURATION_MS,
+        CARE_SLOT_HUNGER_ELAPSED_MS,
+        CARE_SLOT_HUNGER_LAST_FED_MS,
+        CARE_SLOT_HUNGER_REMAINING_MS,
+        CARE_SLOT_IS_HUNGRY,
+        CARE_SLOT_IS_TIRED,
+        CARE_SLOT_LAST_ACTION,
+        CARE_SLOT_LAST_ACTION_ELAPSED_MS,
+        CARE_SLOT_LAST_STEP_DT_MS,
+        CARE_SLOT_NEEDS_GROOMING,
+        CARE_SLOT_NOW_MS,
+        CARE_SLOT_REJECTION_ANIM_TIMER_MS,
+        CARE_SLOT_REJECTION_KIND,
+        CARE_SLOT_REST_COUNT,
+        CARE_SLOT_REST_FLASH_TIMER_MS,
+        CARE_SLOT_TIREDNESS_DURATION_MS,
+        CARE_SLOT_TIREDNESS_ELAPSED_MS,
+        CARE_SLOT_TIREDNESS_LAST_RESTED_MS,
+        CARE_SLOT_TIREDNESS_REMAINING_MS,
+        CARE_SLOT_UI_TOAST_KIND,
+    ])
+}
+
+fn ball_entries() -> Vec<WasmConstantEntry> {
+    module_entries!("ball", ball_physics, [
+        BALL_CMD_ATTACH_TO_DOG,
+        BALL_CMD_DROP,
+        BALL_CMD_RESET,
+        BALL_CMD_RETRIEVE_BY_OWNER,
+        BALL_CMD_SET_POSITION,
+        BALL_CMD_THROW,
+        BALL_EVENT_AIRBORNE,
+        BALL_EVENT_ATTACHED,
+        BALL_EVENT_ATTACHED_TO_DOG,
+        BALL_EVENT_BOUNCED,
+        BALL_EVENT_CEILING,
+        BALL_EVENT_CMD_REJECTED,
+        BALL_EVENT_DROPPED,
+        BALL_EVENT_LANDED,
+        BALL_EVENT_NONE,
+        BALL_EVENT_OUT_OF_BOUNDS,
+        BALL_EVENT_OWNER_RETRIEVED,
+        BALL_EVENT_RESET,
+        BALL_EVENT_RETRIEVED,
+        BALL_EVENT_RETRIEVED_BY_OWNER,
+        BALL_EVENT_SETTLED,
+        BALL_EVENT_THROWN,
+        BALL_SLOT_AGE_S,
+        BALL_SLOT_ATTACHED_TO_DOG,
+        BALL_SLOT_BOUNCE_COUNT,
+        BALL_SLOT_CEILING_Z,
+        BALL_SLOT_CMD_FLAGS,
+        BALL_SLOT_COMMANDS,
+        BALL_SLOT_COMMAND_FLAGS,
+        BALL_SLOT_CONFIG_FLAGS,
+        BALL_SLOT_DRAG_PER_S,
+        BALL_SLOT_FIELD_MAX_X,
+        BALL_SLOT_FIELD_MAX_Y,
+        BALL_SLOT_FIELD_MIN_X,
+        BALL_SLOT_FIELD_MIN_Y,
+        BALL_SLOT_GRAVITY,
+        BALL_SLOT_GROUND_Z,
+        BALL_SLOT_IN_OWNER_POSSESSION,
+        BALL_SLOT_IS_AIRBORNE,
+        BALL_SLOT_IS_CARRIED,
+        BALL_SLOT_IS_THROWN,
+        BALL_SLOT_LAST_EVENT_MASK,
+        BALL_SLOT_MAX_BOUNCES,
+        BALL_SLOT_POS_X,
+        BALL_SLOT_POS_Y,
+        BALL_SLOT_POS_Z,
+        BALL_SLOT_RADIUS,
+        BALL_SLOT_RESERVED_30,
+        BALL_SLOT_RESERVED_31,
+        BALL_SLOT_RESTITUTION,
+        BALL_SLOT_SETTLE_EPS,
+        BALL_SLOT_SPIN,
+        BALL_SLOT_STATE,
+        BALL_SLOT_STATE_ID,
+        BALL_SLOT_VEL_X,
+        BALL_SLOT_VEL_Y,
+        BALL_SLOT_VEL_Z,
+        BALL_SLOT_VX,
+        BALL_SLOT_VY,
+        BALL_SLOT_VZ,
+        BALL_SLOT_X,
+        BALL_SLOT_Y,
+        BALL_SLOT_Z,
+    ])
+}
+
+fn npc_entries() -> Vec<WasmConstantEntry> {
+    module_entries!("npc", npc_sim, [
+        NPC_CMD_FORCE_SPEECH,
+        NPC_CMD_PAUSE,
+        NPC_CMD_RESET,
+        NPC_CMD_RESUME,
+        NPC_CMD_SET_RUNNING,
+        NPC_CMD_SET_WALKING,
+        NPC_EVENT_CMD_REJECTED,
+        NPC_EVENT_FADE_COMPLETED,
+        NPC_EVENT_FADE_STARTED,
+        NPC_EVENT_PATH_FINISHED,
+        NPC_EVENT_PAUSED,
+        NPC_EVENT_RESET,
+        NPC_EVENT_RESUMED,
+        NPC_EVENT_SPEECH_HIDDEN,
+        NPC_EVENT_SPEECH_TRIGGERED,
+        NPC_EVENT_STATE_CHANGED,
+        NPC_SLOT_CMD_FLAGS,
+        NPC_SLOT_DONE,
+        NPC_SLOT_ELAPSED_S,
+        NPC_SLOT_FADE_COMPLETED,
+        NPC_SLOT_FADE_ELAPSED_S,
+        NPC_SLOT_FADE_START_S,
+        NPC_SLOT_FINISH_TIME_S,
+        NPC_SLOT_HEADING_RAD,
+        NPC_SLOT_IS_FINISHED_STATE,
+        NPC_SLOT_NEXT_SPEECH_DELAY_S,
+        NPC_SLOT_OPACITY,
+        NPC_SLOT_OPACITY_TARGET,
+        NPC_SLOT_PATH_HASH,
+        NPC_SLOT_PATH_POINT_COUNT,
+        NPC_SLOT_PATH_TOTAL_LENGTH_PX,
+        NPC_SLOT_PAUSE_REMAINING_S,
+        NPC_SLOT_PHRASE_TIMER_S,
+        NPC_SLOT_RNG_STATE,
+        NPC_SLOT_SEED,
+        NPC_SLOT_SEGMENT_INDEX,
+        NPC_SLOT_SEGMENT_T,
+        NPC_SLOT_SPEECH_PHRASE_ID,
+        NPC_SLOT_SPEECH_TIMER_S,
+        NPC_SLOT_SPEECH_VISIBLE,
+        NPC_SLOT_SPEECH_WINDOW_S,
+        NPC_SLOT_SPEED_SCALE,
+        NPC_SLOT_STATE,
+        NPC_SLOT_X,
+        NPC_SLOT_Y,
+    ])
+}
+
+fn collision_entries() -> Vec<WasmConstantEntry> {
+    // The collision module currently exposes no matching `pub const` symbols.
+    Vec::new()
+}
+
+fn entries_for(namespace: &str) -> Vec<WasmConstantEntry> {
+    let mut entries = match namespace {
+        "world" => world_entries(),
+        "dog" => dog_entries(),
+        "owner" => owner_entries(),
+        "care" => care_entries(),
+        "ball" => ball_entries(),
+        "npc" => npc_entries(),
+        "collision" => collision_entries(),
+        _ => Vec::new(),
+    };
+    entries.sort_by(|a, b| a.name.cmp(b.name));
+    entries
+}
+
+/// Flattened registry in canonical namespace and name order.
+pub fn registry() -> Vec<WasmConstantEntry> {
+    let mut entries = Vec::new();
+    for namespace in NAMESPACE_ORDER.iter().copied() {
+        entries.extend(entries_for(namespace));
+    }
+    entries
+}
+
+fn json_key(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len() + 2);
+    escaped.push('"');
+    for ch in value.chars() {
+        match ch {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            other => escaped.push(other),
+        }
+    }
+    escaped.push('"');
+    escaped
+}
+
+/// Render the registry as deterministic, parseable JSON.
+pub fn render_json() -> String {
+    let mut out = String::new();
+    out.push_str("{\n");
+
+    let namespaces = NAMESPACE_ORDER;
+    for (namespace_index, namespace) in namespaces.iter().copied().enumerate() {
+        let entries = entries_for(namespace);
+        out.push_str("  ");
+        out.push_str(&json_key(namespace));
+        out.push_str(": {");
+
+        if entries.is_empty() {
+            out.push('}');
+        } else {
+            out.push('\n');
+            for (entry_index, entry) in entries.iter().enumerate() {
+                out.push_str("    ");
+                out.push_str(&json_key(entry.name));
+                out.push_str(": ");
+                out.push_str(&entry.value.to_string());
+                if entry_index + 1 < entries.len() {
+                    out.push(',');
+                }
+                out.push('\n');
+            }
+            out.push_str("  }");
+        }
+
+        if namespace_index + 1 < namespaces.len() {
+            out.push(',');
+        }
+        out.push('\n');
+    }
+
+    out.push('}');
+    out
+}
+
+/// Render the registry as deterministic JS with JSDoc typing.
+pub fn render_js() -> String {
+    let mut out = String::new();
+    out.push_str(
+        "// GENERATED FILE - DO NOT EDIT. Source: dog_walker_core::wasm_contract_export.\n",
+    );
+    out.push_str("// @ts-check\n");
+    out.push_str("/**\n");
+    out.push_str(" * @typedef {import('../types/wasm_contracts').GeneratedWasmConstants} GeneratedWasmConstants\n");
+    out.push_str(" */\n\n");
+    out.push_str("/** @type {GeneratedWasmConstants} */\n");
+    out.push_str("export const WASM_CONSTANTS = Object.freeze({\n");
+
+    for namespace in NAMESPACE_ORDER.iter().copied() {
+        let entries = entries_for(namespace);
+        out.push_str("  ");
+        out.push_str(namespace);
+        out.push_str(": Object.freeze({");
+
+        if entries.is_empty() {
+            out.push('}');
+        } else {
+            out.push('\n');
+            for entry in &entries {
+                out.push_str("    ");
+                out.push_str(entry.name);
+                out.push_str(": ");
+                out.push_str(&entry.value.to_string());
+                out.push_str(",\n");
+            }
+            out.push_str("  }");
+        }
+
+        out.push_str("),\n");
+    }
+
+    out.push_str("});\n");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn render_js_starts_with_generated_header() {
+        let js = render_js();
+        assert!(
+            js.starts_with(
+                "// GENERATED FILE - DO NOT EDIT. Source: dog_walker_core::wasm_contract_export.\n// @ts-check\n"
+            ),
+            "rendered JS must start with the canonical generated header"
+        );
+    }
+
+    #[test]
+    fn render_js_has_no_double_closing_braces() {
+        let js = render_js();
+        assert!(
+            !js.contains("}}"),
+            "rendered JS must not contain double closing braces"
+        );
+    }
+
+    #[test]
+    fn render_js_closes_each_namespace_with_single_brace() {
+        let js = render_js();
+        assert!(
+            js.contains("  }),\n"),
+            "rendered JS must close each namespace with `  }},\\n`"
+        );
+    }
+
+    #[test]
+    fn render_js_ends_with_outer_object_close() {
+        let js = render_js();
+        assert!(
+            js.ends_with("});\n"),
+            "rendered JS must end with `}});\\n`"
+        );
+    }
+}
+```
+
 ## FILE: crates/dog_walker_core/src/world_contract.rs
 ```rust
 //! Per-entity simulation buffer contracts for the unified world sim.
@@ -16810,6 +17562,64 @@ Upgrading canine mechanics, human walker rendering, and park appearance entirely
 
 ```
 
+## FILE: openspec/changes/typing-005/reports/report-imp-005-remed-29.md
+```markdown
+# Report: typing-005 / brief-remed-29-typecheck-cleanup
+
+## Summary
+Eliminated all 25 `tsc --noEmit` errors in `src/net/network.js` and
+`src/net/zero_mesh_network.js` via JSDoc/type-annotation remediation only.
+No runtime behavior changes. No `@ts-ignore`/`@ts-expect-error`/`@ts-nocheck`
+added; no new `any`.
+
+## Changes
+
+### src/net/network.js
+- Added optional `dogCoatName` to `RemotePeerMeta` typedef (read at runtime in WELCOME handler).
+- Extended `InterpolatorSnapshot` with optional `isMoving`, `isLeashed`, `state`.
+- Cast `packet.owner` / `packet.dog` to `InterpolatorSnapshot` at `setTarget` call sites.
+- `serverClockOffset` getter: `?? 0` to normalize `undefined`.
+- `onNpcSpawn` / `onNpcDespawn` / `onNpcSnapshot` getters: `?? null` to normalize `undefined`.
+
+### src/net/zero_mesh_network.js
+- `wasmModulePromise` type widened to `Promise<... | null>`.
+- `LocalMeta.personality` widened to `Personality | null`.
+- `_sendHostHeartbeat`: `typeof body.room_secret === 'string'` guard.
+- `_joinWithInvite`: use local `wasmMod` instead of `this.wasmMod`.
+- DataChannel `send` calls narrowed per branch (string / ArrayBuffer / ArrayBufferView).
+- `createWelcome(this.peerId || '', ...)`.
+- `ownerSnap` / `dogSnap` cast to `InterpolatorSnapshot`.
+- BARK / PET / EMOTE / CHAT handlers: `typeof` guards for `dogId` / `emote` / `text`.
+
+## Verification
+
+### `npm run typecheck:net-systems`
+```
+$ npm run typecheck:net-systems
+
+> virtual_dog_walker@ typecheck:net-systems
+> tsc --noEmit -p tsconfig.net-systems.json
+
+(exit 0 — zero errors)
+```
+
+### `npx oxlint --config .oxlintrc.json src/net/network.js src/net/protocol.js src/net/zero_mesh_network.js src/systems/audio.js src/systems/coastalWater.js src/systems/particles.js src/systems/weather.js`
+```
+Found 0 warnings and 0 errors.
+Finished in <time> on 7 files with <rules> rules using <threads> threads.
+(exit 0 — 0 errors)
+```
+
+### `python3 test/run_tests.py`
+```
+✅ test_scaffold passed: All Clifton Down social sandbox modules present.
+✅ test_wasm_preflight passed: Wasm artifact present, fresh, and initialized.
+...
+🎉 All test suites passed successfully!
+(exit 0)
+```
+```
+
 ## FILE: openspec/config.yaml
 ```yaml
 schema: "spec-driven"
@@ -17560,9 +18370,19 @@ Players inhabit the meadow as an **Owner** and **Dog companion** walking togethe
     "deploy": "npm run build && wrangler pages deploy dist --project-name=virtual-dog-walker",
     "build:wasm": "bash scripts/build_wasm.sh",
     "build": "bash scripts/build_pages.sh",
-    "test": "python3 test/run_tests.py"
+    "test": "python3 test/run_tests.py",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:engine": "tsc -p tsconfig.engine.json --noEmit",
+    "typecheck:entities": "tsc -p tsconfig.entities.json --noEmit",
+    "typecheck:net-systems": "tsc -p tsconfig.net-systems.json --noEmit",
+    "typecheck:world": "tsc -p tsconfig.world.json --noEmit",
+    "typecheck:ui-entry": "tsc -p tsconfig.ui-entry.json --noEmit",
+    "typecheck:zero-chat-widget": "tsc -p tsconfig.zero-chat-widget.json --noEmit",
+    "lint": "oxlint --config .oxlintrc.json src ../zero_chat/zero_client/widget/zero_chat_widget.js"
   },
   "devDependencies": {
+    "oxlint": "0.15.15",
+    "typescript": "5.7.2",
     "wrangler": "^3.100.0"
   }
 }
@@ -17611,8 +18431,7 @@ cp "${PROJECT_ROOT}/index.html" "${DIST_DIR}/"
 cp -r "${PROJECT_ROOT}/src" "${DIST_DIR}/"
 
 # Prune non-runtime files that might exist inside src/
-find "${DIST_DIR}" -type f \( -name "*.py" -o -name "*.md" -o -name "*.rs" -o -name "Cargo.toml" -o -name "Cargo.lock" \) -delete
-find "${DIST_DIR}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+"${PROJECT_ROOT}/scripts/prune_dist.sh" "${DIST_DIR}"
 
 # Verify dist mirrors source for critical runtime files.
 if [[ -f "${PROJECT_ROOT}/src/net/zero_mesh_network.js" ]]; then
@@ -17635,6 +18454,15 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ZERO_PROTOCOL_DIR="${PROJECT_ROOT}/../zero_protocol"
 OUT_DIR_MESH="${PROJECT_ROOT}/src/wasm"
 OUT_DIR_CORE="${PROJECT_ROOT}/src/wasm_core"
+CONSTANTS_OUT="${PROJECT_ROOT}/src/engine/wasm_constants.js"
+CONSTANTS_TMP=""
+
+cleanup_constants_tmp() {
+    if [[ -n "${CONSTANTS_TMP}" && -f "${CONSTANTS_TMP}" ]]; then
+        rm -f "${CONSTANTS_TMP}"
+    fi
+}
+trap cleanup_constants_tmp EXIT
 
 echo "=== Building zero_mesh WebAssembly Package ==="
 if [[ ! -f "${ZERO_PROTOCOL_DIR}/crates/zero_mesh/Cargo.toml" ]]; then
@@ -17691,6 +18519,20 @@ if [[ ! -f "${OUT_DIR_CORE}/dog_walker_core.js" || ! -f "${OUT_DIR_CORE}/dog_wal
 fi
 echo "✅ dog_walker_core Wasm bundle built into ${OUT_DIR_CORE}"
 
+echo "=== Generating wasm_constants.js from dog_walker_core ==="
+mkdir -p "$(dirname "${CONSTANTS_OUT}")"
+CONSTANTS_TMP="$(mktemp "${CONSTANTS_OUT}.XXXXXX")"
+if ! cargo run --quiet --bin export_wasm_constants \
+    --manifest-path "${PROJECT_ROOT}/crates/dog_walker_core/Cargo.toml" -- --format js \
+    > "${CONSTANTS_TMP}"; then
+    echo "Error: failed to generate wasm constants; leaving ${CONSTANTS_OUT} untouched." >&2
+    exit 1
+fi
+chmod 644 "${CONSTANTS_TMP}"
+mv -f "${CONSTANTS_TMP}" "${CONSTANTS_OUT}"
+CONSTANTS_TMP=""
+echo "✅ wasm_constants.js generated at ${CONSTANTS_OUT}"
+
 echo "=== Syncing ZeroChatWidget from zero_chat ==="
 ZERO_CHAT_DIR="${PROJECT_ROOT}/../zero_chat"
 if [[ -f "${ZERO_CHAT_DIR}/zero_client/widget/zero_chat_widget.js" && -f "${ZERO_CHAT_DIR}/zero_client/widget/zero_chat_widget.css" ]]; then
@@ -17700,6 +18542,38 @@ if [[ -f "${ZERO_CHAT_DIR}/zero_client/widget/zero_chat_widget.js" && -f "${ZERO
     echo "✅ ZeroChatWidget synced to src/ui/"
 fi
 
+```
+
+## FILE: scripts/prune_dist.sh
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -lt 1 ]]; then
+    echo "Usage: $0 <dist-dir>" >&2
+    exit 1
+fi
+
+DIST_DIR="$1"
+
+if [[ ! -d "${DIST_DIR}" ]]; then
+    echo "Error: dist directory does not exist: ${DIST_DIR}" >&2
+    exit 1
+fi
+
+echo "Pruning non-runtime files from ${DIST_DIR}..."
+find "${DIST_DIR}" -type f \( \
+    -name "*.py" -o \
+    -name "*.md" -o \
+    -name "*.rs" -o \
+    -name "Cargo.toml" -o \
+    -name "Cargo.lock" -o \
+    -name "*.d.ts" \
+\) -delete
+
+find "${DIST_DIR}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+
+echo "✅ Prune complete"
 ```
 
 ## FILE: scripts/test_all.sh
@@ -17719,14 +18593,548 @@ fi
 exec python3 test/run_tests.py
 ```
 
+## FILE: src/engine/wasm_constants.js
+```javascript
+// GENERATED FILE - DO NOT EDIT. Source: dog_walker_core::wasm_contract_export.
+// @ts-check
+/**
+ * @typedef {import('../types/wasm_contracts').GeneratedWasmConstants} GeneratedWasmConstants
+ */
+
+/** @type {GeneratedWasmConstants} */
+export const WASM_CONSTANTS = Object.freeze({
+  world: Object.freeze({
+    BALL_SIM_BUFFER_LEN: 32,
+    CARE_SIM_BUFFER_LEN: 32,
+    NPC_SIM_BUFFER_LEN: 64,
+    OWNER_SIM_BUFFER_LEN: 64,
+  }),
+  dog: Object.freeze({
+    DOG_BUF_ACTIVE_UTILITY_ID: 125,
+    DOG_BUF_ACTIVE_UTILITY_SCORE: 126,
+    DOG_BUF_BALL_ACTIVE: 15,
+    DOG_BUF_BALL_IS_THROWN: 16,
+    DOG_BUF_BALL_X: 17,
+    DOG_BUF_BALL_Y: 18,
+    DOG_BUF_BARK_TIMER: 89,
+    DOG_BUF_CAM_ACTIVE: 19,
+    DOG_BUF_CAM_BOTTOM: 23,
+    DOG_BUF_CAM_LEFT: 20,
+    DOG_BUF_CAM_RIGHT: 22,
+    DOG_BUF_CAM_TOP: 21,
+    DOG_BUF_CATCH_UP_TIMER: 92,
+    DOG_BUF_CMD_BARK: 32,
+    DOG_BUF_CMD_FETCH_BALL: 34,
+    DOG_BUF_CMD_PET: 30,
+    DOG_BUF_CMD_PRAISE: 31,
+    DOG_BUF_CMD_TRIGGER_ZOOMIES: 33,
+    DOG_BUF_CMD_WHISTLE_RECALL: 29,
+    DOG_BUF_COMMAND_ACCEPT_COUNT: 105,
+    DOG_BUF_COMMAND_FLAGS: 62,
+    DOG_BUF_COMMAND_REJECT_COUNT: 106,
+    DOG_BUF_CURIOSITY: 25,
+    DOG_BUF_DOG_ANGLE: 68,
+    DOG_BUF_DOG_STATE_ID: 69,
+    DOG_BUF_DOG_VX: 66,
+    DOG_BUF_DOG_VY: 67,
+    DOG_BUF_DOG_X: 64,
+    DOG_BUF_DOG_Y: 65,
+    DOG_BUF_DT: 0,
+    DOG_BUF_ENERGY: 26,
+    DOG_BUF_EVENT_BITMASK: 127,
+    DOG_BUF_EVENT_BITMASK_HI: 104,
+    DOG_BUF_EVENT_BITMASK_HI2: 107,
+    DOG_BUF_FETCH_TIMER: 85,
+    DOG_BUF_GAIT_MODE_ID: 72,
+    DOG_BUF_GAIT_PHASE: 73,
+    DOG_BUF_IDLE_REST_TIMER: 85,
+    DOG_BUF_IS_BALL_HELD: 95,
+    DOG_BUF_IS_HUNGRY: 12,
+    DOG_BUF_IS_ON_LEASH: 10,
+    DOG_BUF_IS_TIRED: 14,
+    DOG_BUF_LEASH_FLAGS: 117,
+    DOG_BUF_LEASH_PULL_COOLDOWN: 82,
+    DOG_BUF_LEASH_SAG_PX: 119,
+    DOG_BUF_LEASH_TENSION: 118,
+    DOG_BUF_LEASH_TUG_TIMER: 83,
+    DOG_BUF_LEASH_VIBRATION_PX: 120,
+    DOG_BUF_LEFT_EAR_ANGLE: 108,
+    DOG_BUF_LEFT_EAR_VEL: 109,
+    DOG_BUF_LOYALTY: 28,
+    DOG_BUF_NEEDS_GROOMING: 13,
+    DOG_BUF_NEXT_POOP_TIME: 76,
+    DOG_BUF_NOSE_TWITCH: 114,
+    DOG_BUF_NOW_SEC: 1,
+    DOG_BUF_NPC0_X: 46,
+    DOG_BUF_NPC0_Y: 47,
+    DOG_BUF_NPC1_X: 48,
+    DOG_BUF_NPC1_Y: 49,
+    DOG_BUF_NPC2_X: 50,
+    DOG_BUF_NPC2_Y: 51,
+    DOG_BUF_NPC3_X: 52,
+    DOG_BUF_NPC3_Y: 53,
+    DOG_BUF_NPC_COUNT: 36,
+    DOG_BUF_OWNER_CLAMPED_X: 121,
+    DOG_BUF_OWNER_CLAMPED_Y: 122,
+    DOG_BUF_OWNER_FLAGS: 123,
+    DOG_BUF_OWNER_GAIT_ID: 8,
+    DOG_BUF_OWNER_HALF_WIDTH: 7,
+    DOG_BUF_OWNER_HEADING: 6,
+    DOG_BUF_OWNER_IS_MOVING: 9,
+    DOG_BUF_OWNER_STILL_TIMER: 86,
+    DOG_BUF_OWNER_VX: 4,
+    DOG_BUF_OWNER_VY: 5,
+    DOG_BUF_OWNER_X: 2,
+    DOG_BUF_OWNER_Y: 3,
+    DOG_BUF_PACK_PLAY_PARTNER_ID: 94,
+    DOG_BUF_PACK_PLAY_STATE: 92,
+    DOG_BUF_PACK_PLAY_TIMER: 93,
+    DOG_BUF_PEER0_X: 38,
+    DOG_BUF_PEER0_Y: 39,
+    DOG_BUF_PEER1_X: 40,
+    DOG_BUF_PEER1_Y: 41,
+    DOG_BUF_PEER2_X: 42,
+    DOG_BUF_PEER2_Y: 43,
+    DOG_BUF_PEER3_X: 44,
+    DOG_BUF_PEER3_Y: 45,
+    DOG_BUF_PEER_COUNT: 35,
+    DOG_BUF_PET_TIMER: 87,
+    DOG_BUF_POOP_SQUAT_DURATION: 77,
+    DOG_BUF_POOP_TIMER: 75,
+    DOG_BUF_PRAISE_TIMER: 88,
+    DOG_BUF_PREFERRED_SIDE_SIGN: 11,
+    DOG_BUF_RECALL_HEEL_TIMER: 84,
+    DOG_BUF_RESERVED_INPUT_0: 62,
+    DOG_BUF_RESERVED_INPUT_1: 63,
+    DOG_BUF_RIGHT_EAR_ANGLE: 110,
+    DOG_BUF_RIGHT_EAR_VEL: 111,
+    DOG_BUF_RNG_SEED: 124,
+    DOG_BUF_ROAM_BASELINE_TIMER: 88,
+    DOG_BUF_ROAM_CURRENT_SPEED: 94,
+    DOG_BUF_ROAM_LOOKBACK_TIMER: 90,
+    DOG_BUF_ROAM_MICROPAUSE_TIMER: 91,
+    DOG_BUF_ROAM_SUBMODE_ID: 70,
+    DOG_BUF_ROAM_SUBMODE_TIMER: 89,
+    DOG_BUF_ROAM_TARGET_SPEED: 93,
+    DOG_BUF_ROAM_WAYPOINT_X: 95,
+    DOG_BUF_ROAM_WAYPOINT_Y: 96,
+    DOG_BUF_SCENT0_X: 54,
+    DOG_BUF_SCENT0_Y: 55,
+    DOG_BUF_SCENT1_X: 56,
+    DOG_BUF_SCENT1_Y: 57,
+    DOG_BUF_SCENT2_X: 58,
+    DOG_BUF_SCENT2_Y: 59,
+    DOG_BUF_SCENT3_X: 60,
+    DOG_BUF_SCENT3_Y: 61,
+    DOG_BUF_SCENT_COUNT: 37,
+    DOG_BUF_SOCIAL_COOLDOWN: 81,
+    DOG_BUF_STATE_FLAGS: 63,
+    DOG_BUF_STATE_TIMER: 74,
+    DOG_BUF_STRAY_CHECK_TIMER: 87,
+    DOG_BUF_STUBBORNNESS: 27,
+    DOG_BUF_SUNNY_ROLL_STATE: 90,
+    DOG_BUF_SUNNY_ROLL_TIMER: 91,
+    DOG_BUF_TAIL_ANGLE: 113,
+    DOG_BUF_TARGET_SLOT_X: 115,
+    DOG_BUF_TARGET_SLOT_Y: 116,
+    DOG_BUF_TRANSITION_STATE: 84,
+    DOG_BUF_WAG_SPEED: 112,
+    DOG_BUF_WANDER_ANGLE: 97,
+    DOG_BUF_WANDER_TIMER: 98,
+    DOG_BUF_WHISTLE_COOLDOWN: 86,
+    DOG_BUF_ZONE_IS_SUNNY: 24,
+    DOG_BUF_ZOOMIES_CENTER_X: 99,
+    DOG_BUF_ZOOMIES_CENTER_Y: 100,
+    DOG_BUF_ZOOMIES_COOLDOWN: 80,
+    DOG_BUF_ZOOMIES_ORBIT_ANGLE: 101,
+    DOG_BUF_ZOOMIES_ORBIT_DIR: 103,
+    DOG_BUF_ZOOMIES_ORBIT_RADIUS: 102,
+    DOG_BUF_ZOOMIES_PHASE: 79,
+    DOG_BUF_ZOOMIES_SHUTTLE_AX: 104,
+    DOG_BUF_ZOOMIES_SHUTTLE_AY: 105,
+    DOG_BUF_ZOOMIES_SHUTTLE_BX: 106,
+    DOG_BUF_ZOOMIES_SHUTTLE_BY: 107,
+    DOG_BUF_ZOOMIES_TIMER: 78,
+    DOG_BUF_ZOOMIE_PATH_ID: 71,
+    DOG_EVENT_BALL_GRABBED: 128,
+    DOG_EVENT_BALL_HANDOFF: 256,
+    DOG_EVENT_BARK: 524288,
+    DOG_EVENT_BARK_TRIGGERED: 2,
+    DOG_EVENT_COMMAND_REJECTED: 1073741824,
+    DOG_EVENT_FETCH_COMPLETED: 8388608,
+    DOG_EVENT_FETCH_STARTED: 2097152,
+    DOG_EVENT_GALLOP_PUFF: 4,
+    DOG_EVENT_HEARTS_SPAWNED: 4096,
+    DOG_EVENT_LEASH_SLACK: 16384,
+    DOG_EVENT_LEASH_TAUT: 8192,
+    DOG_EVENT_NEED_GROOMING: 536870912,
+    DOG_EVENT_NEED_HUNGRY: 268435456,
+    DOG_EVENT_NEED_TIRED: 2147483648,
+    DOG_EVENT_NONE: 0,
+    DOG_EVENT_PACK_PLAY_BROKEN: 134217728,
+    DOG_EVENT_PACK_PLAY_STARTED: 67108864,
+    DOG_EVENT_PANT_AUDIO: 32,
+    DOG_EVENT_PET_ACCEPTED: 131072,
+    DOG_EVENT_POOP_DROPPED: 1,
+    DOG_EVENT_PRAISE_ACCEPTED: 262144,
+    DOG_EVENT_RECALL_ARRIVED: 4194304,
+    DOG_EVENT_SCENT_DEPOSITED: 8,
+    DOG_EVENT_SNIFF_AUDIO: 64,
+    DOG_EVENT_SOCIAL_COOLDOWN_REJECT: 4294967296,
+    DOG_EVENT_STICK_PICKED_UP: 512,
+    DOG_EVENT_STRAY_RESOLVED: 2048,
+    DOG_EVENT_STRAY_TRIGGERED: 1024,
+    DOG_EVENT_SUNNY_ROLL_FINISHED: 33554432,
+    DOG_EVENT_SUNNY_ROLL_STARTED: 16777216,
+    DOG_EVENT_SUNNY_ZONE_ENTERED: 8589934592,
+    DOG_EVENT_TRANSITION_STATE_CHANGED: 65536,
+    DOG_EVENT_WHINE_AUDIO: 16,
+    DOG_EVENT_WHISTLE_RECALL_STARTED: 32768,
+    DOG_EVENT_ZOOMIES_STARTED: 1048576,
+    DOG_SIM_BUFFER_LEN: 128,
+  }),
+  owner: Object.freeze({
+    MAX_LEASH_LENGTH: 52,
+    OWNER_CMD_CLEAR_FACE_DOG: 256,
+    OWNER_CMD_CLEAR_WANDER: 64,
+    OWNER_CMD_FACE_DOG: 128,
+    OWNER_CMD_JOG: 4,
+    OWNER_CMD_NONE: 0,
+    OWNER_CMD_RESET: 1,
+    OWNER_CMD_STOP: 2,
+    OWNER_CMD_STROLL: 16,
+    OWNER_CMD_WALK: 8,
+    OWNER_CMD_WANDER: 32,
+    OWNER_EVENT_BOUNDARY_BLOCKED: 128,
+    OWNER_EVENT_COMMAND_REJECTED: 4,
+    OWNER_EVENT_GAIT_CHANGED: 2,
+    OWNER_EVENT_JOG_COOLDOWN_READY: 16384,
+    OWNER_EVENT_JOG_STARTED: 32768,
+    OWNER_EVENT_LEASH_FORCED_STAND: 4096,
+    OWNER_EVENT_LEASH_SLACK: 131072,
+    OWNER_EVENT_LEASH_TAUT: 65536,
+    OWNER_EVENT_OBSTACLE_DEFLECTED: 256,
+    OWNER_EVENT_POOP_HOLD: 2048,
+    OWNER_EVENT_RESET: 1,
+    OWNER_EVENT_STEP_OFF_FINISHED: 16,
+    OWNER_EVENT_STEP_OFF_STARTED: 8,
+    OWNER_EVENT_WALK_CYCLE: 8192,
+    OWNER_EVENT_WANDER_BLOCKED: 64,
+    OWNER_EVENT_WANDER_STARTED: 32,
+    OWNER_EVENT_WARP_GATE_ENTERED: 512,
+    OWNER_EVENT_WARP_GATE_EXITED: 1024,
+    OWNER_SLOT_ANGLE: 4,
+    OWNER_SLOT_CMD_FLAGS: 10,
+    OWNER_SLOT_DESIRED_GAIT: 34,
+    OWNER_SLOT_DIST_TRAVELED: 29,
+    OWNER_SLOT_DOG_REL_X: 26,
+    OWNER_SLOT_DOG_REL_Y: 27,
+    OWNER_SLOT_DT: 30,
+    OWNER_SLOT_EVENT_BITMASK: 11,
+    OWNER_SLOT_FACE_DOG_LATCH: 39,
+    OWNER_SLOT_GAIT: 6,
+    OWNER_SLOT_HAND_LOCAL_X: 23,
+    OWNER_SLOT_HAND_LOCAL_Y: 24,
+    OWNER_SLOT_INPUT_X: 8,
+    OWNER_SLOT_INPUT_Y: 9,
+    OWNER_SLOT_JOG_COOLDOWN: 14,
+    OWNER_SLOT_JOG_TIMER: 13,
+    OWNER_SLOT_LAST_SAFE_X: 19,
+    OWNER_SLOT_LAST_SAFE_Y: 20,
+    OWNER_SLOT_LAST_STEP_DT: 33,
+    OWNER_SLOT_LEASH_TAUT: 22,
+    OWNER_SLOT_LEASH_TENSION: 21,
+    OWNER_SLOT_POOP_HOLD_TIMER: 37,
+    OWNER_SLOT_PREV_GAIT: 28,
+    OWNER_SLOT_RNG_HI: 17,
+    OWNER_SLOT_RNG_LO: 18,
+    OWNER_SLOT_SPEED: 5,
+    OWNER_SLOT_SPEED_MULTIPLIER: 35,
+    OWNER_SLOT_STEP_COUNT: 32,
+    OWNER_SLOT_STEP_OFF_TIMER: 12,
+    OWNER_SLOT_VX: 2,
+    OWNER_SLOT_VY: 3,
+    OWNER_SLOT_WALK_CYCLE: 38,
+    OWNER_SLOT_WALK_PHASE: 7,
+    OWNER_SLOT_WANDER_BLOCKED: 31,
+    OWNER_SLOT_WANDER_HEADING: 15,
+    OWNER_SLOT_WANDER_TIMER: 16,
+    OWNER_SLOT_WARP_COOLDOWN: 36,
+    OWNER_SLOT_WARP_GATE_ID: 25,
+    OWNER_SLOT_X: 0,
+    OWNER_SLOT_Y: 1,
+  }),
+  care: Object.freeze({
+    CARE_CMD_FEED: 1,
+    CARE_CMD_GROOM: 2,
+    CARE_CMD_RESET: 8,
+    CARE_CMD_REST: 4,
+    CARE_EVENT_ACTION_REJECTED: 1024,
+    CARE_EVENT_FEED_ACCEPTED: 16,
+    CARE_EVENT_GROOMING_NEEDED: 2,
+    CARE_EVENT_GROOMING_RESOLVED: 256,
+    CARE_EVENT_GROOM_ACCEPTED: 32,
+    CARE_EVENT_HUNGER_RESOLVED: 128,
+    CARE_EVENT_HUNGER_STARTED: 1,
+    CARE_EVENT_REJECTION_ANIM_FINISHED: 8,
+    CARE_EVENT_RESET: 8192,
+    CARE_EVENT_REST_ACCEPTED: 64,
+    CARE_EVENT_TIREDNESS_RESOLVED: 512,
+    CARE_EVENT_TIREDNESS_STARTED: 4,
+    CARE_EVENT_TOAST: 4096,
+    CARE_EVENT_UI_FLASH: 2048,
+    CARE_SLOT_ACTION_FLAGS: 11,
+    CARE_SLOT_EVENT_BITMASK: 12,
+    CARE_SLOT_FEED_COUNT: 21,
+    CARE_SLOT_FEED_FLASH_TIMER_MS: 14,
+    CARE_SLOT_GROOMING_DURATION_MS: 28,
+    CARE_SLOT_GROOMING_ELAPSED_MS: 4,
+    CARE_SLOT_GROOMING_LAST_GROOMED_MS: 18,
+    CARE_SLOT_GROOMING_REMAINING_MS: 5,
+    CARE_SLOT_GROOM_COUNT: 22,
+    CARE_SLOT_GROOM_FLASH_TIMER_MS: 15,
+    CARE_SLOT_HUNGER_DURATION_MS: 27,
+    CARE_SLOT_HUNGER_ELAPSED_MS: 2,
+    CARE_SLOT_HUNGER_LAST_FED_MS: 17,
+    CARE_SLOT_HUNGER_REMAINING_MS: 3,
+    CARE_SLOT_IS_HUNGRY: 8,
+    CARE_SLOT_IS_TIRED: 10,
+    CARE_SLOT_LAST_ACTION: 24,
+    CARE_SLOT_LAST_ACTION_ELAPSED_MS: 20,
+    CARE_SLOT_LAST_STEP_DT_MS: 0,
+    CARE_SLOT_NEEDS_GROOMING: 9,
+    CARE_SLOT_NOW_MS: 1,
+    CARE_SLOT_REJECTION_ANIM_TIMER_MS: 13,
+    CARE_SLOT_REJECTION_KIND: 26,
+    CARE_SLOT_REST_COUNT: 23,
+    CARE_SLOT_REST_FLASH_TIMER_MS: 16,
+    CARE_SLOT_TIREDNESS_DURATION_MS: 29,
+    CARE_SLOT_TIREDNESS_ELAPSED_MS: 6,
+    CARE_SLOT_TIREDNESS_LAST_RESTED_MS: 19,
+    CARE_SLOT_TIREDNESS_REMAINING_MS: 7,
+    CARE_SLOT_UI_TOAST_KIND: 25,
+  }),
+  ball: Object.freeze({
+    BALL_CMD_ATTACH_TO_DOG: 8,
+    BALL_CMD_DROP: 4,
+    BALL_CMD_RESET: 1,
+    BALL_CMD_RETRIEVE_BY_OWNER: 16,
+    BALL_CMD_SET_POSITION: 32,
+    BALL_CMD_THROW: 2,
+    BALL_EVENT_AIRBORNE: 1024,
+    BALL_EVENT_ATTACHED: 4,
+    BALL_EVENT_ATTACHED_TO_DOG: 4,
+    BALL_EVENT_BOUNCED: 256,
+    BALL_EVENT_CEILING: 512,
+    BALL_EVENT_CMD_REJECTED: 32,
+    BALL_EVENT_DROPPED: 2,
+    BALL_EVENT_LANDED: 64,
+    BALL_EVENT_NONE: 0,
+    BALL_EVENT_OUT_OF_BOUNDS: 128,
+    BALL_EVENT_OWNER_RETRIEVED: 8,
+    BALL_EVENT_RESET: 16,
+    BALL_EVENT_RETRIEVED: 8,
+    BALL_EVENT_RETRIEVED_BY_OWNER: 8,
+    BALL_EVENT_SETTLED: 64,
+    BALL_EVENT_THROWN: 1,
+    BALL_SLOT_AGE_S: 8,
+    BALL_SLOT_ATTACHED_TO_DOG: 12,
+    BALL_SLOT_BOUNCE_COUNT: 9,
+    BALL_SLOT_CEILING_Z: 23,
+    BALL_SLOT_CMD_FLAGS: 24,
+    BALL_SLOT_COMMANDS: 24,
+    BALL_SLOT_COMMAND_FLAGS: 24,
+    BALL_SLOT_CONFIG_FLAGS: 29,
+    BALL_SLOT_DRAG_PER_S: 17,
+    BALL_SLOT_FIELD_MAX_X: 19,
+    BALL_SLOT_FIELD_MAX_Y: 21,
+    BALL_SLOT_FIELD_MIN_X: 18,
+    BALL_SLOT_FIELD_MIN_Y: 20,
+    BALL_SLOT_GRAVITY: 15,
+    BALL_SLOT_GROUND_Z: 22,
+    BALL_SLOT_IN_OWNER_POSSESSION: 13,
+    BALL_SLOT_IS_AIRBORNE: 27,
+    BALL_SLOT_IS_CARRIED: 11,
+    BALL_SLOT_IS_THROWN: 10,
+    BALL_SLOT_LAST_EVENT_MASK: 28,
+    BALL_SLOT_MAX_BOUNCES: 25,
+    BALL_SLOT_POS_X: 1,
+    BALL_SLOT_POS_Y: 2,
+    BALL_SLOT_POS_Z: 3,
+    BALL_SLOT_RADIUS: 14,
+    BALL_SLOT_RESERVED_30: 30,
+    BALL_SLOT_RESERVED_31: 31,
+    BALL_SLOT_RESTITUTION: 16,
+    BALL_SLOT_SETTLE_EPS: 26,
+    BALL_SLOT_SPIN: 7,
+    BALL_SLOT_STATE: 0,
+    BALL_SLOT_STATE_ID: 0,
+    BALL_SLOT_VEL_X: 4,
+    BALL_SLOT_VEL_Y: 5,
+    BALL_SLOT_VEL_Z: 6,
+    BALL_SLOT_VX: 4,
+    BALL_SLOT_VY: 5,
+    BALL_SLOT_VZ: 6,
+    BALL_SLOT_X: 1,
+    BALL_SLOT_Y: 2,
+    BALL_SLOT_Z: 3,
+  }),
+  npc: Object.freeze({
+    NPC_CMD_FORCE_SPEECH: 32,
+    NPC_CMD_PAUSE: 2,
+    NPC_CMD_RESET: 1,
+    NPC_CMD_RESUME: 4,
+    NPC_CMD_SET_RUNNING: 16,
+    NPC_CMD_SET_WALKING: 8,
+    NPC_EVENT_CMD_REJECTED: 512,
+    NPC_EVENT_FADE_COMPLETED: 256,
+    NPC_EVENT_FADE_STARTED: 128,
+    NPC_EVENT_PATH_FINISHED: 64,
+    NPC_EVENT_PAUSED: 2,
+    NPC_EVENT_RESET: 1,
+    NPC_EVENT_RESUMED: 4,
+    NPC_EVENT_SPEECH_HIDDEN: 32,
+    NPC_EVENT_SPEECH_TRIGGERED: 16,
+    NPC_EVENT_STATE_CHANGED: 8,
+    NPC_SLOT_CMD_FLAGS: 27,
+    NPC_SLOT_DONE: 10,
+    NPC_SLOT_ELAPSED_S: 7,
+    NPC_SLOT_FADE_COMPLETED: 28,
+    NPC_SLOT_FADE_ELAPSED_S: 14,
+    NPC_SLOT_FADE_START_S: 13,
+    NPC_SLOT_FINISH_TIME_S: 12,
+    NPC_SLOT_HEADING_RAD: 3,
+    NPC_SLOT_IS_FINISHED_STATE: 11,
+    NPC_SLOT_NEXT_SPEECH_DELAY_S: 21,
+    NPC_SLOT_OPACITY: 8,
+    NPC_SLOT_OPACITY_TARGET: 9,
+    NPC_SLOT_PATH_HASH: 26,
+    NPC_SLOT_PATH_POINT_COUNT: 24,
+    NPC_SLOT_PATH_TOTAL_LENGTH_PX: 25,
+    NPC_SLOT_PAUSE_REMAINING_S: 15,
+    NPC_SLOT_PHRASE_TIMER_S: 20,
+    NPC_SLOT_RNG_STATE: 22,
+    NPC_SLOT_SEED: 23,
+    NPC_SLOT_SEGMENT_INDEX: 5,
+    NPC_SLOT_SEGMENT_T: 6,
+    NPC_SLOT_SPEECH_PHRASE_ID: 17,
+    NPC_SLOT_SPEECH_TIMER_S: 18,
+    NPC_SLOT_SPEECH_VISIBLE: 16,
+    NPC_SLOT_SPEECH_WINDOW_S: 19,
+    NPC_SLOT_SPEED_SCALE: 4,
+    NPC_SLOT_STATE: 0,
+    NPC_SLOT_X: 1,
+    NPC_SLOT_Y: 2,
+  }),
+  collision: Object.freeze({}),
+});
+```
+
 ## FILE: src/engine/wasm_sim_bridge.js
 ```javascript
+// src/engine/wasm_sim_bridge.js
+// @ts-check
 // src/engine/wasm_sim_bridge.js
 // Strangler-Fig Simulation Bridge: Rust/Wasm accelerated simulation with transparent JS fallback.
 
 import { initSync, WasmWorldSim } from '../wasm_core/dog_walker_core.js';
+import { WASM_CONSTANTS } from './wasm_constants.js';
 
+/**
+ * @typedef {Object} OwnerLike
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [angle]
+ * @property {number} [heading]
+ * @property {number} [halfWidth]
+ * @property {number} [gaitId]
+ * @property {number} [gait]
+ * @property {boolean} [isMoving]
+ * @property {boolean} [isLeashed]
+ */
+
+/**
+ * @typedef {Object} BallLike
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [z]
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [vz]
+ * @property {number} [gravity]
+ * @property {number} [restitution]
+ * @property {number} [friction]
+ * @property {boolean} [isThrown]
+ * @property {boolean} [isCarried]
+ * @property {boolean} [inOwnerPossession]
+ */
+
+/**
+ * @typedef {Object} NpcLike
+ * @property {number} [x]
+ * @property {number} [y]
+ */
+
+/**
+ * @typedef {Object} FieldLike
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {boolean} [isSunny]
+ * @property {boolean} [zoneIsSunny]
+ * @property {{ sunny?: boolean }} [zoneConfig]
+ * @property {{ active?: boolean, left?: number, top?: number, right?: number, bottom?: number } | null} [camera]
+ * @property {() => unknown} [getWorldObstacles]
+ * @property {(x: number, y: number, r: number) => { x: number, y: number }} [resolveCircleCollision]
+ */
+
+/**
+ * @typedef {Object} DogLike
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [angle]
+ * @property {string} [state]
+ * @property {string} [roamSubMode]
+ * @property {string | null} [zoomiesPath]
+ * @property {string} [gaitMode]
+ * @property {number} [gaitPhase]
+ * @property {number} [zoomiesTimer]
+ * @property {boolean} [isOnLeash]
+ * @property {boolean} [hasBall]
+ * @property {boolean} [isHungry]
+ * @property {boolean} [needsGrooming]
+ * @property {boolean} [isTired]
+ * @property {string} [preferredSide]
+ * @property {number} [nowSec]
+ * @property {OwnerLike} [owner]
+ * @property {BallLike} [activeBall]
+ * @property {{ active?: boolean, left?: number, top?: number, right?: number, bottom?: number } | null} [camera]
+ * @property {Record<string, number>} [personality]
+ * @property {{ whistleRecall?: boolean, pet?: boolean, praise?: boolean, bark?: boolean, triggerZoomies?: boolean, fetchBall?: boolean }} [pendingCommands]
+ * @property {Array<{ x: number, y: number }>} [scents]
+ * @property {Record<string, unknown>} [dogStateStore]
+ * @property {{ angle?: number, vel?: number }} [leftEar]
+ * @property {{ angle?: number, vel?: number }} [rightEar]
+ * @property {number} [wagSpeed]
+ * @property {number} [tailAngle]
+ * @property {number} [noseTwitch]
+ * @property {{ x: number, y: number } | null} [targetSlot]
+ * @property {boolean} [isPullingLeash]
+ * @property {number} [leashTension]
+ * @property {number} [leashSagPx]
+ * @property {number} [leashVibrationPx]
+ * @property {number} [ownerClampedX]
+ * @property {number} [ownerClampedY]
+ * @property {boolean} [ownerWasClamped]
+ * @property {boolean} [ownerFrozen]
+ */
+
+/** @type {InstanceType<typeof WasmWorldSim> | null} */
 let wasmSimInstance = null;
+/** @type {Promise<InstanceType<typeof WasmWorldSim> | null> | null} */
 let initPromise = null;
 let simWorldWidth = 3200.0;
 let simWorldHeight = 2400.0;
@@ -17735,14 +19143,24 @@ let worldObstaclesReady = false;
 
 // --- Zero-copy step bridge state -------------------------------------------------------------
 // Raw Wasm linear memory (from initSync / default()), used to build the Float32Array view.
+/** @type {WebAssembly.Memory | null} */
 let wasmMemory = null;
 // Cached Float32Array view over the 128-slot dog buffer (recreated only on memory growth).
+/** @type {Float32Array | null} */
 let dogBufferView = null;
 // The buffer pointer the cached view was created from (0 = not yet resolved).
+/** @type {number} */
 let dogBufferPtr = 0;
 // Number of Float32 slots in the dog buffer contract.
-const DOG_BUFFER_SLOTS = 128;
+const DOG_BUFFER_SLOTS = WASM_CONSTANTS.dog.DOG_SIM_BUFFER_LEN;
 
+/**
+ * Initializes the Wasm simulation singleton (browser path). Idempotent: returns the cached
+ * instance or the in-flight init promise. Falls back to `null` in headless/non-Wasm environments.
+ * @param {number} [worldWidth]
+ * @param {number} [worldHeight]
+ * @returns {Promise<InstanceType<typeof WasmWorldSim> | null>}
+ */
 export async function initWasmSim(worldWidth = 3200.0, worldHeight = 2400.0) {
   simWorldWidth = worldWidth;
   simWorldHeight = worldHeight;
@@ -17774,6 +19192,11 @@ export async function initWasmSim(worldWidth = 3200.0, worldHeight = 2400.0) {
   return initPromise;
 }
 
+/**
+ * Returns the initialized Wasm sim singleton.
+ * @returns {InstanceType<typeof WasmWorldSim>}
+ * @throws {Error} When the Wasm sim has not been initialized.
+ */
 export function getWasmSim() {
   if (!wasmSimInstance) {
     throw new Error('Wasm sim not initialized');
@@ -17782,9 +19205,9 @@ export function getWasmSim() {
 }
 
 /**
- * Non-throwing Wasm availability check. Returns true only when the Wasm sim
- * singleton has been initialized. Safe to call from hot paths and headless
- * environments where Wasm may never load.
+ * Non-throwing Wasm availability check. Returns true only when the Wasm sim singleton has been
+ * initialized. Safe to call from hot paths and headless environments where Wasm may never load.
+ * @returns {boolean} True only when the Wasm sim singleton has been initialized.
  */
 export function isWasmSimReady() {
   return Boolean(wasmSimInstance);
@@ -17792,7 +19215,10 @@ export function isWasmSimReady() {
 
 /**
  * Returns a Float32Array view over the Wasm linear memory at `ptr` for `lengthFloats` slots.
- * Throws `Error("Wasm buffer pointer unavailable")` when the pointer or memory is unavailable.
+ * @param {number} ptr
+ * @param {number} lengthFloats
+ * @returns {Float32Array}
+ * @throws {Error} When the pointer or memory is unavailable.
  */
 export function getBufferView(ptr, lengthFloats) {
   if (!wasmMemory || !wasmMemory.buffer) {
@@ -17818,6 +19244,10 @@ export function getBufferView(ptr, lengthFloats) {
 /**
  * ORs `bit` (a command mask) into the Float32 slot at `offset`, preserving existing bits.
  * The slot is coerced to an unsigned 32-bit integer before the OR and written back as a float.
+ * @param {Float32Array | null} bufferView
+ * @param {number} offset
+ * @param {number} bit
+ * @returns {void}
  */
 export function writeCommandFlag(bufferView, offset, bit) {
   if (!bufferView) return;
@@ -17829,20 +19259,39 @@ export function writeCommandFlag(bufferView, offset, bit) {
 
 /**
  * Reads the Float32 slot at `offset` coerced to an unsigned 32-bit integer (event bitmask).
+ * @param {Float32Array | null} bufferView
+ * @param {number} offset
+ * @returns {number}
  */
 export function readEventBitmask(bufferView, offset) {
   if (!bufferView) return 0;
   return bufferView[offset | 0] >>> 0;
 }
 
+/**
+ * Returns the Node.js `process` object when running under Node, otherwise undefined.
+ * @returns {{ versions?: { node?: string }, getBuiltinModule?: (name: string) => unknown } | undefined}
+ */
+function getNodeProcess() {
+  return /** @type {{ process?: { versions?: { node?: string }, getBuiltinModule?: (name: string) => unknown } }} */ (
+    globalThis
+  ).process;
+}
+
 function isNodeRuntime() {
-  return typeof process !== 'undefined' && !!process.versions && !!process.versions.node;
+  const nodeProc = getNodeProcess();
+  return !!nodeProc && !!nodeProc.versions && !!nodeProc.versions.node;
 }
 
 /**
  * Synchronously initializes the Wasm core in Node.js. Locates the .wasm file relative to this
  * module (never the process cwd), reads it with fs.readFileSync, and calls initSync(bytes).
- * Returns the cached WasmWorldSim singleton. Throws an actionable error on failure.
+ * Returns true on success. Throws an actionable error on failure (non-Node runtime, missing
+ * built-ins, or wasm load error).
+ * @param {number} [worldWidth]
+ * @param {number} [worldHeight]
+ * @returns {boolean} True on success.
+ * @throws {Error} On failure (non-Node runtime, missing built-ins, or wasm load error).
  */
 export function initWasmSimSync(worldWidth = 3200.0, worldHeight = 2400.0) {
   simWorldWidth = worldWidth;
@@ -17855,15 +19304,16 @@ export function initWasmSimSync(worldWidth = 3200.0, worldHeight = 2400.0) {
   // Resolve the wasm path relative to this module, not the process cwd.
   // Node built-ins are loaded via process.getBuiltinModule() so browser bundlers never see
   // static `node:` imports and no `require()` is needed in this ESM module.
-  const getBuiltin = (typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function')
-    ? process.getBuiltinModule.bind(process)
+  const nodeProc = getNodeProcess();
+  const getBuiltin = (nodeProc && typeof nodeProc.getBuiltinModule === 'function')
+    ? nodeProc.getBuiltinModule.bind(nodeProc)
     : null;
   if (!getBuiltin) {
     throw new Error('initWasmSimSync requires Node.js >= 22.3 (process.getBuiltinModule is unavailable).');
   }
-  const urlMod = getBuiltin('node:url');
-  const fs = getBuiltin('node:fs');
-  const path = getBuiltin('node:path');
+  const urlMod = /** @type {{ fileURLToPath: (u: string | URL) => string }} */ (getBuiltin('node:url'));
+  const fs = /** @type {{ readFileSync: (p: string) => Uint8Array }} */ (getBuiltin('node:fs'));
+  const path = /** @type {{ dirname: (p: string) => string, resolve: (...parts: string[]) => string }} */ (getBuiltin('node:path'));
   if (!urlMod || !fs || !path) {
     throw new Error('initWasmSimSync failed to load Node.js built-in modules (node:url, node:fs, node:path).');
   }
@@ -17873,7 +19323,7 @@ export function initWasmSimSync(worldWidth = 3200.0, worldHeight = 2400.0) {
   let wasmBytes;
   try {
     wasmBytes = fs.readFileSync(wasmPath);
-  } catch (e) {
+  } catch {
     throw new Error(`dog_walker_core wasm init failed: ${wasmPath}`);
   }
 
@@ -17883,7 +19333,7 @@ export function initWasmSimSync(worldWidth = 3200.0, worldHeight = 2400.0) {
       wasmMemory = initResult.memory;
     }
     wasmSimInstance = new WasmWorldSim(worldWidth, worldHeight);
-  } catch (e) {
+  } catch {
     throw new Error(`dog_walker_core wasm init failed: ${wasmPath}`);
   }
 
@@ -17921,58 +19371,58 @@ function getDogBufferView() {
 // --- NPC simulation buffer bridge (mirror npc_sim.rs) ----------------------------------------
 
 // NpcSimBuffer slot indices (0..63).
-export const NPC_SLOT_STATE = 0;
-export const NPC_SLOT_X = 1;
-export const NPC_SLOT_Y = 2;
-export const NPC_SLOT_HEADING_RAD = 3;
-export const NPC_SLOT_SPEED_SCALE = 4;
-export const NPC_SLOT_SEGMENT_INDEX = 5;
-export const NPC_SLOT_SEGMENT_T = 6;
-export const NPC_SLOT_ELAPSED_S = 7;
-export const NPC_SLOT_OPACITY = 8;
-export const NPC_SLOT_OPACITY_TARGET = 9;
-export const NPC_SLOT_DONE = 10;
-export const NPC_SLOT_IS_FINISHED_STATE = 11;
-export const NPC_SLOT_FINISH_TIME_S = 12;
-export const NPC_SLOT_FADE_START_S = 13;
-export const NPC_SLOT_FADE_ELAPSED_S = 14;
-export const NPC_SLOT_PAUSE_REMAINING_S = 15;
-export const NPC_SLOT_SPEECH_VISIBLE = 16;
-export const NPC_SLOT_SPEECH_PHRASE_ID = 17;
-export const NPC_SLOT_SPEECH_TIMER_S = 18;
-export const NPC_SLOT_SPEECH_WINDOW_S = 19;
-export const NPC_SLOT_PHRASE_TIMER_S = 20;
-export const NPC_SLOT_NEXT_SPEECH_DELAY_S = 21;
-export const NPC_SLOT_RNG_STATE = 22;
-export const NPC_SLOT_SEED = 23;
-export const NPC_SLOT_PATH_POINT_COUNT = 24;
-export const NPC_SLOT_PATH_TOTAL_LENGTH_PX = 25;
-export const NPC_SLOT_PATH_HASH = 26;
-export const NPC_SLOT_CMD_FLAGS = 27;
-export const NPC_SLOT_FADE_COMPLETED = 28;
+export const NPC_SLOT_STATE = WASM_CONSTANTS.npc.NPC_SLOT_STATE;
+export const NPC_SLOT_X = WASM_CONSTANTS.npc.NPC_SLOT_X;
+export const NPC_SLOT_Y = WASM_CONSTANTS.npc.NPC_SLOT_Y;
+export const NPC_SLOT_HEADING_RAD = WASM_CONSTANTS.npc.NPC_SLOT_HEADING_RAD;
+export const NPC_SLOT_SPEED_SCALE = WASM_CONSTANTS.npc.NPC_SLOT_SPEED_SCALE;
+export const NPC_SLOT_SEGMENT_INDEX = WASM_CONSTANTS.npc.NPC_SLOT_SEGMENT_INDEX;
+export const NPC_SLOT_SEGMENT_T = WASM_CONSTANTS.npc.NPC_SLOT_SEGMENT_T;
+export const NPC_SLOT_ELAPSED_S = WASM_CONSTANTS.npc.NPC_SLOT_ELAPSED_S;
+export const NPC_SLOT_OPACITY = WASM_CONSTANTS.npc.NPC_SLOT_OPACITY;
+export const NPC_SLOT_OPACITY_TARGET = WASM_CONSTANTS.npc.NPC_SLOT_OPACITY_TARGET;
+export const NPC_SLOT_DONE = WASM_CONSTANTS.npc.NPC_SLOT_DONE;
+export const NPC_SLOT_IS_FINISHED_STATE = WASM_CONSTANTS.npc.NPC_SLOT_IS_FINISHED_STATE;
+export const NPC_SLOT_FINISH_TIME_S = WASM_CONSTANTS.npc.NPC_SLOT_FINISH_TIME_S;
+export const NPC_SLOT_FADE_START_S = WASM_CONSTANTS.npc.NPC_SLOT_FADE_START_S;
+export const NPC_SLOT_FADE_ELAPSED_S = WASM_CONSTANTS.npc.NPC_SLOT_FADE_ELAPSED_S;
+export const NPC_SLOT_PAUSE_REMAINING_S = WASM_CONSTANTS.npc.NPC_SLOT_PAUSE_REMAINING_S;
+export const NPC_SLOT_SPEECH_VISIBLE = WASM_CONSTANTS.npc.NPC_SLOT_SPEECH_VISIBLE;
+export const NPC_SLOT_SPEECH_PHRASE_ID = WASM_CONSTANTS.npc.NPC_SLOT_SPEECH_PHRASE_ID;
+export const NPC_SLOT_SPEECH_TIMER_S = WASM_CONSTANTS.npc.NPC_SLOT_SPEECH_TIMER_S;
+export const NPC_SLOT_SPEECH_WINDOW_S = WASM_CONSTANTS.npc.NPC_SLOT_SPEECH_WINDOW_S;
+export const NPC_SLOT_PHRASE_TIMER_S = WASM_CONSTANTS.npc.NPC_SLOT_PHRASE_TIMER_S;
+export const NPC_SLOT_NEXT_SPEECH_DELAY_S = WASM_CONSTANTS.npc.NPC_SLOT_NEXT_SPEECH_DELAY_S;
+export const NPC_SLOT_RNG_STATE = WASM_CONSTANTS.npc.NPC_SLOT_RNG_STATE;
+export const NPC_SLOT_SEED = WASM_CONSTANTS.npc.NPC_SLOT_SEED;
+export const NPC_SLOT_PATH_POINT_COUNT = WASM_CONSTANTS.npc.NPC_SLOT_PATH_POINT_COUNT;
+export const NPC_SLOT_PATH_TOTAL_LENGTH_PX = WASM_CONSTANTS.npc.NPC_SLOT_PATH_TOTAL_LENGTH_PX;
+export const NPC_SLOT_PATH_HASH = WASM_CONSTANTS.npc.NPC_SLOT_PATH_HASH;
+export const NPC_SLOT_CMD_FLAGS = WASM_CONSTANTS.npc.NPC_SLOT_CMD_FLAGS;
+export const NPC_SLOT_FADE_COMPLETED = WASM_CONSTANTS.npc.NPC_SLOT_FADE_COMPLETED;
 
 // Command flags (stored in NPC_SLOT_CMD_FLAGS).
-export const NPC_CMD_RESET = 1 << 0;
-export const NPC_CMD_PAUSE = 1 << 1;
-export const NPC_CMD_RESUME = 1 << 2;
-export const NPC_CMD_SET_WALKING = 1 << 3;
-export const NPC_CMD_SET_RUNNING = 1 << 4;
-export const NPC_CMD_FORCE_SPEECH = 1 << 5;
+export const NPC_CMD_RESET = WASM_CONSTANTS.npc.NPC_CMD_RESET;
+export const NPC_CMD_PAUSE = WASM_CONSTANTS.npc.NPC_CMD_PAUSE;
+export const NPC_CMD_RESUME = WASM_CONSTANTS.npc.NPC_CMD_RESUME;
+export const NPC_CMD_SET_WALKING = WASM_CONSTANTS.npc.NPC_CMD_SET_WALKING;
+export const NPC_CMD_SET_RUNNING = WASM_CONSTANTS.npc.NPC_CMD_SET_RUNNING;
+export const NPC_CMD_FORCE_SPEECH = WASM_CONSTANTS.npc.NPC_CMD_FORCE_SPEECH;
 
 // Event bitmask constants returned from stepNpcBuffer.
-export const NPC_EVENT_RESET = 1 << 0;
-export const NPC_EVENT_PAUSED = 1 << 1;
-export const NPC_EVENT_RESUMED = 1 << 2;
-export const NPC_EVENT_STATE_CHANGED = 1 << 3;
-export const NPC_EVENT_SPEECH_TRIGGERED = 1 << 4;
-export const NPC_EVENT_SPEECH_HIDDEN = 1 << 5;
-export const NPC_EVENT_PATH_FINISHED = 1 << 6;
-export const NPC_EVENT_FADE_STARTED = 1 << 7;
-export const NPC_EVENT_FADE_COMPLETED = 1 << 8;
-export const NPC_EVENT_CMD_REJECTED = 1 << 9;
+export const NPC_EVENT_RESET = WASM_CONSTANTS.npc.NPC_EVENT_RESET;
+export const NPC_EVENT_PAUSED = WASM_CONSTANTS.npc.NPC_EVENT_PAUSED;
+export const NPC_EVENT_RESUMED = WASM_CONSTANTS.npc.NPC_EVENT_RESUMED;
+export const NPC_EVENT_STATE_CHANGED = WASM_CONSTANTS.npc.NPC_EVENT_STATE_CHANGED;
+export const NPC_EVENT_SPEECH_TRIGGERED = WASM_CONSTANTS.npc.NPC_EVENT_SPEECH_TRIGGERED;
+export const NPC_EVENT_SPEECH_HIDDEN = WASM_CONSTANTS.npc.NPC_EVENT_SPEECH_HIDDEN;
+export const NPC_EVENT_PATH_FINISHED = WASM_CONSTANTS.npc.NPC_EVENT_PATH_FINISHED;
+export const NPC_EVENT_FADE_STARTED = WASM_CONSTANTS.npc.NPC_EVENT_FADE_STARTED;
+export const NPC_EVENT_FADE_COMPLETED = WASM_CONSTANTS.npc.NPC_EVENT_FADE_COMPLETED;
+export const NPC_EVENT_CMD_REJECTED = WASM_CONSTANTS.npc.NPC_EVENT_CMD_REJECTED;
 
 // NpcSimBuffer contract constants (mirror npc_sim.rs).
-export const NPC_BUFFER_SLOTS = 64;
+export const NPC_BUFFER_SLOTS = WASM_CONSTANTS.world.NPC_SIM_BUFFER_LEN;
 export const NPC_FADE_DURATION_S = 0.5;
 export const NPC_SPEECH_WINDOW_S = 4.0;
 export const NPC_SPEECH_BASE_DELAY_S = 4.0;
@@ -18249,6 +19699,12 @@ function stepNpcBufferJs(buf, flat, phraseCount, dt) {
  * Advances an NPC simulation buffer by one tick. Delegates to the Wasm `step_npc_buffer`
  * authority when available, otherwise runs the exact JS fallback. `buf` is a Float32Array of
  * NPC_BUFFER_SLOTS; `flat` is the path as [x0,y0,x1,y1,...]. Returns the event bitmask.
+ * @param {Float32Array} buf Float32Array of NPC_BUFFER_SLOTS.
+ * @param {ArrayLike<number>} flat Path as [x0,y0,x1,y1,...].
+ * @param {number} phraseCount
+ * @param {number} dt Tick delta in seconds.
+ * @param {number} [slot] NPC buffer slot index.
+ * @returns {number} Event bitmask.
  */
 export function stepNpcBuffer(buf, flat, phraseCount, dt, slot = 0) {
   if (wasmSimInstance && typeof wasmSimInstance.step_npc_buffer === 'function') {
@@ -18257,7 +19713,7 @@ export function stepNpcBuffer(buf, flat, phraseCount, dt, slot = 0) {
       // `slot` is the NPC buffer slot index; `dt` is the tick delta in seconds.
       const resolvedSlot = Number.isFinite(slot) ? (slot | 0) : 0;
       return wasmSimInstance.step_npc_buffer(resolvedSlot, dt) >>> 0;
-    } catch (e) {
+    } catch {
       // Fall through to the JS fallback on any Wasm-side error.
     }
   }
@@ -18266,7 +19722,12 @@ export function stepNpcBuffer(buf, flat, phraseCount, dt, slot = 0) {
 
 // --- Enum mapping helpers (mirror dog_contract.rs) -------------------------------------------
 
-/** Maps a DogStateId numeric id to the JS dog state string. */
+/**
+ * Maps a DogStateId numeric id to the JS dog state string.
+ * @param {number} id
+ * @param {boolean} [isOnLeash]
+ * @returns {string}
+ */
 export function dogStateIdToState(id, isOnLeash = false) {
   switch (id | 0) {
     case 0: return isOnLeash ? 'FOLLOWING' : 'IDLE_SNIFF';
@@ -18285,7 +19746,11 @@ export function dogStateIdToState(id, isOnLeash = false) {
   }
 }
 
-/** Maps a JS dog state string to its DogStateId numeric id. */
+/**
+ * Maps a JS dog state string to its DogStateId numeric id.
+ * @param {string} state
+ * @returns {number}
+ */
 export function dogStateToId(state) {
   switch (state) {
     case 'FOLLOWING': return 1;
@@ -18307,7 +19772,11 @@ export function dogStateToId(state) {
   }
 }
 
-/** Maps a RoamSubModeId numeric id to the JS roam sub-mode string. */
+/**
+ * Maps a RoamSubModeId numeric id to the JS roam sub-mode string.
+ * @param {number} id
+ * @returns {string}
+ */
 export function roamSubModeIdToSubMode(id) {
   switch (id | 0) {
     case 0: return 'FREE_EXPLORE';
@@ -18322,7 +19791,11 @@ export function roamSubModeIdToSubMode(id) {
   }
 }
 
-/** Maps a ZoomiePathId numeric id to the JS zoomie path string (null for None). */
+/**
+ * Maps a ZoomiePathId numeric id to the JS zoomie path string (null for None).
+ * @param {number} id
+ * @returns {string | null}
+ */
 export function zoomiePathIdToPath(id) {
   switch (id | 0) {
     case 0: return null;
@@ -18333,7 +19806,11 @@ export function zoomiePathIdToPath(id) {
   }
 }
 
-/** Maps a GaitModeId numeric id to the JS gait mode string. */
+/**
+ * Maps a GaitModeId numeric id to the JS gait mode string.
+ * @param {number} id
+ * @returns {string}
+ */
 export function gaitModeIdToMode(id) {
   switch (id | 0) {
     case 0: return 'IDLE';
@@ -18342,6 +19819,15 @@ export function gaitModeIdToMode(id) {
     case 3: return 'GALLOP';
     default: return 'IDLE';
   }
+}
+
+/**
+ * Narrows a possibly-undefined numeric value to a finite number, defaulting to 0.
+ * @param {number | undefined | null} v
+ * @returns {number}
+ */
+function finiteOrZero(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
 
 function normalizeTrait(v) {
@@ -18383,6 +19869,13 @@ function ownerGaitToId(owner) {
 /**
  * Steps the companion dog through the Wasm authority buffer. Writes inputs [0..63], calls
  * step_dog_buffer(), hydrates outputs [64..127] onto `dog`, and returns the event bitmask.
+ * @param {DogLike} dog
+ * @param {number} dt
+ * @param {FieldLike | null} field
+ * @param {DogLike[]} otherDogs
+ * @param {BallLike | null} activeBall
+ * @param {NpcLike[]} npcs
+ * @returns {number} Event bitmask.
  */
 export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs) {
   if (!wasmSimInstance) {
@@ -18399,21 +19892,23 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
       : Date.now() / 1000);
 
   // Inputs [0..63]
-  buf[0] = dt;
-  buf[1] = nowSec;
-  buf[2] = owner && Number.isFinite(owner.x) ? owner.x : 0;
-  buf[3] = owner && Number.isFinite(owner.y) ? owner.y : 0;
-  buf[4] = owner && Number.isFinite(owner.vx) ? owner.vx : 0;
-  buf[5] = owner && Number.isFinite(owner.vy) ? owner.vy : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DT] = dt;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_NOW_SEC] = nowSec;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_X] = finiteOrZero(owner && owner.x);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_Y] = finiteOrZero(owner && owner.y);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_VX] = finiteOrZero(owner && owner.vx);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_VY] = finiteOrZero(owner && owner.vy);
   const ownerHeading = owner
-    ? (Number.isFinite(owner.angle) ? owner.angle : (Number.isFinite(owner.heading) ? owner.heading : 0))
+    ? (typeof owner.angle === 'number' && Number.isFinite(owner.angle)
+      ? owner.angle
+      : finiteOrZero(owner.heading))
     : 0;
-  buf[6] = ownerHeading;
-  buf[7] = owner && Number.isFinite(owner.halfWidth) ? owner.halfWidth : 0;
-  buf[8] = ownerGaitToId(owner);
-  buf[9] = owner && owner.isMoving ? 1 : 0;
-  buf[10] = isOnLeash ? 1 : 0;
-  buf[11] = (dog && dog.preferredSide === 'right') ? 1 : -1;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_HEADING] = ownerHeading;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_HALF_WIDTH] = finiteOrZero(owner && owner.halfWidth);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_GAIT_ID] = ownerGaitToId(owner);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_IS_MOVING] = owner && owner.isMoving ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_IS_ON_LEASH] = isOnLeash ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_PREFERRED_SIDE_SIGN] = (dog && dog.preferredSide === 'right') ? 1 : -1;
   const store = (dog && dog.dogStateStore) ? dog.dogStateStore : null;
   const isHungry = store && store.isHungry != null
     ? (typeof store.isHungry === 'function' ? store.isHungry() : store.isHungry)
@@ -18424,76 +19919,77 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   const isTired = store && store.isTired != null
     ? (typeof store.isTired === 'function' ? store.isTired() : store.isTired)
     : (dog && dog.isTired);
-  buf[12] = isHungry ? 1 : 0;
-  buf[13] = needsGrooming ? 1 : 0;
-  buf[14] = isTired ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_IS_HUNGRY] = isHungry ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_NEEDS_GROOMING] = needsGrooming ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_IS_TIRED] = isTired ? 1 : 0;
   const ball = (activeBall != null) ? activeBall : (dog && dog.activeBall ? dog.activeBall : null);
   const ballInPlay = Boolean(ball && (ball.isThrown || (!ball.inOwnerPossession && !ball.isCarried)));
   const dogCarryingBall = Boolean(dog && dog.hasBall);
-  buf[15] = (ballInPlay || dogCarryingBall) ? 1 : 0;
-  buf[16] = ball && ball.isThrown ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_ACTIVE] = (ballInPlay || dogCarryingBall) ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_IS_THROWN] = ball && ball.isThrown ? 1 : 0;
   if (dogCarryingBall && owner) {
-    buf[17] = Number.isFinite(owner.x) ? owner.x : 0;
-    buf[18] = Number.isFinite(owner.y) ? owner.y : 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_X] = finiteOrZero(owner.x);
+    buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_Y] = finiteOrZero(owner.y);
   } else {
-    buf[17] = ball && Number.isFinite(ball.x) ? ball.x : 0;
-    buf[18] = ball && Number.isFinite(ball.y) ? ball.y : 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_X] = finiteOrZero(ball && ball.x);
+    buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_Y] = finiteOrZero(ball && ball.y);
   }
+  /** @type {{ active?: boolean, left?: number, top?: number, right?: number, bottom?: number } | null} */
   const cam = (field && field.camera) ? field.camera : ((dog && dog.camera) ? dog.camera : null);
-  buf[19] = cam && cam.active ? 1 : 0;
-  buf[20] = cam && Number.isFinite(cam.left) ? cam.left : 0;
-  buf[21] = cam && Number.isFinite(cam.top) ? cam.top : 0;
-  buf[22] = cam && Number.isFinite(cam.right) ? cam.right : 0;
-  buf[23] = cam && Number.isFinite(cam.bottom) ? cam.bottom : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_ACTIVE] = cam && cam.active ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_LEFT] = finiteOrZero(cam && cam.left);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_TOP] = finiteOrZero(cam && cam.top);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_RIGHT] = finiteOrZero(cam && cam.right);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_BOTTOM] = finiteOrZero(cam && cam.bottom);
   const isSunny = field
     ? (field.isSunny ?? field.zoneConfig?.sunny ?? field.zoneIsSunny)
     : false;
-  buf[24] = isSunny ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_ZONE_IS_SUNNY] = isSunny ? 1 : 0;
   const personality = (dog && dog.personality) ? dog.personality : {};
-  buf[25] = normalizeTrait(personality.curiosity ?? 3);
-  buf[26] = normalizeTrait(personality.energy ?? 3);
-  buf[27] = normalizeTrait(personality.stubbornness ?? 2);
-  buf[28] = normalizeTrait(personality.loyalty ?? 4);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CURIOSITY] = normalizeTrait(personality.curiosity ?? 3);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_ENERGY] = normalizeTrait(personality.energy ?? 3);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_STUBBORNNESS] = normalizeTrait(personality.stubbornness ?? 2);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_LOYALTY] = normalizeTrait(personality.loyalty ?? 4);
   const cmds = (dog && dog.pendingCommands) ? dog.pendingCommands : null;
-  buf[29] = cmds && cmds.whistleRecall ? 1 : 0;
-  buf[30] = cmds && cmds.pet ? 1 : 0;
-  buf[31] = cmds && cmds.praise ? 1 : 0;
-  buf[32] = cmds && cmds.bark ? 1 : 0;
-  buf[33] = cmds && cmds.triggerZoomies ? 1 : 0;
-  buf[34] = cmds && cmds.fetchBall ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_WHISTLE_RECALL] = cmds && cmds.whistleRecall ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_PET] = cmds && cmds.pet ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_PRAISE] = cmds && cmds.praise ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_BARK] = cmds && cmds.bark ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_TRIGGER_ZOOMIES] = cmds && cmds.triggerZoomies ? 1 : 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_FETCH_BALL] = cmds && cmds.fetchBall ? 1 : 0;
 
   // Peers [38..45], NPCs [46..53], scents [54..61]
   const peers = Array.isArray(otherDogs) ? otherDogs.filter((p) => p && p !== dog) : [];
   const peerCount = Math.min(4, peers.length);
-  buf[35] = peerCount;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_PEER_COUNT] = peerCount;
   for (let i = 0; i < 4; i++) {
     const p = i < peerCount ? peers[i] : null;
-    writePoint(buf, 38 + i * 2, p ? p.x : NaN, p ? p.y : NaN);
+    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_PEER0_X + i * 2, p ? p.x : NaN, p ? p.y : NaN);
   }
 
   const npcList = Array.isArray(npcs) ? npcs : [];
   const npcCount = Math.min(4, npcList.length);
-  buf[36] = npcCount;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_NPC_COUNT] = npcCount;
   for (let i = 0; i < 4; i++) {
     const n = i < npcCount ? npcList[i] : null;
-    writePoint(buf, 46 + i * 2, n ? n.x : NaN, n ? n.y : NaN);
+    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_NPC0_X + i * 2, n ? n.x : NaN, n ? n.y : NaN);
   }
 
   const scents = (dog && Array.isArray(dog.scents)) ? dog.scents : [];
   const scentCount = Math.min(4, scents.length);
-  buf[37] = scentCount;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_SCENT_COUNT] = scentCount;
   for (let i = 0; i < 4; i++) {
     const s = i < scentCount ? scents[i] : null;
-    writePoint(buf, 54 + i * 2, s ? s.x : NaN, s ? s.y : NaN);
+    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_SCENT0_X + i * 2, s ? s.x : NaN, s ? s.y : NaN);
   }
 
   // Seed persistent dog state slots [64..69] so the sim continues from the JS state.
-  buf[64] = Number.isFinite(dog.x) ? dog.x : 0;
-  buf[65] = Number.isFinite(dog.y) ? dog.y : 0;
-  buf[66] = Number.isFinite(dog.vx) ? dog.vx : 0;
-  buf[67] = Number.isFinite(dog.vy) ? dog.vy : 0;
-  buf[68] = Number.isFinite(dog.angle) ? dog.angle : 0;
-  buf[69] = dogStateToId(dog.state);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_X] = finiteOrZero(dog.x);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_Y] = finiteOrZero(dog.y);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_VX] = finiteOrZero(dog.vx);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_VY] = finiteOrZero(dog.vy);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_ANGLE] = finiteOrZero(dog.angle);
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_STATE_ID] = dogStateToId(dog.state || '');
 
   // Step the authoritative simulation.
   wasmSimInstance.step_dog_buffer();
@@ -18512,94 +20008,107 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   }
 
   // Outputs [64..127]
-  dog.x = outBuf[64];
-  dog.y = outBuf[65];
-  dog.vx = outBuf[66];
-  dog.vy = outBuf[67];
-  dog.angle = outBuf[68];
-  dog.state = dogStateIdToState(outBuf[69], isOnLeash);
-  dog.roamSubMode = roamSubModeIdToSubMode(outBuf[70]);
-  const zoomiePathId = outBuf[71] | 0;
+  dog.x = outBuf[WASM_CONSTANTS.dog.DOG_BUF_DOG_X];
+  dog.y = outBuf[WASM_CONSTANTS.dog.DOG_BUF_DOG_Y];
+  dog.vx = outBuf[WASM_CONSTANTS.dog.DOG_BUF_DOG_VX];
+  dog.vy = outBuf[WASM_CONSTANTS.dog.DOG_BUF_DOG_VY];
+  dog.angle = outBuf[WASM_CONSTANTS.dog.DOG_BUF_DOG_ANGLE];
+  dog.state = dogStateIdToState(outBuf[WASM_CONSTANTS.dog.DOG_BUF_DOG_STATE_ID], isOnLeash);
+  dog.roamSubMode = roamSubModeIdToSubMode(outBuf[WASM_CONSTANTS.dog.DOG_BUF_ROAM_SUBMODE_ID]);
+  const zoomiePathId = outBuf[WASM_CONSTANTS.dog.DOG_BUF_ZOOMIE_PATH_ID] | 0;
   if (zoomiePathId !== 0) {
     dog.zoomiesPath = zoomiePathIdToPath(zoomiePathId);
   } else if (!dog.zoomiesPath) {
     dog.zoomiesPath = 'FIGURE_EIGHT';
   }
-  dog.gaitMode = gaitModeIdToMode(outBuf[72]);
+  dog.gaitMode = gaitModeIdToMode(outBuf[WASM_CONSTANTS.dog.DOG_BUF_GAIT_MODE_ID]);
   // DOG_BUF_GAIT_PHASE is normalized in [0.0, 1.0); CompanionDog.draw() feeds gaitPhase
   // directly into Math.sin(), which expects radians in [0, 2*PI).
-  dog.gaitPhase = outBuf[73] * Math.PI * 2;
-  // DOG_BUF_ZOOMIES_TIMER (slot 78): live Wasm zoomies countdown for JS UI/snapshots.
-  dog.zoomiesTimer = outBuf[78];
+  dog.gaitPhase = outBuf[WASM_CONSTANTS.dog.DOG_BUF_GAIT_PHASE] * Math.PI * 2;
+  // DOG_BUF_ZOOMIES_TIMER: live Wasm zoomies countdown for JS UI/snapshots.
+  dog.zoomiesTimer = outBuf[WASM_CONSTANTS.dog.DOG_BUF_ZOOMIES_TIMER];
 
   dog.leftEar = dog.leftEar || {};
-  dog.leftEar.angle = outBuf[108];
-  dog.leftEar.vel = outBuf[109];
+  dog.leftEar.angle = outBuf[WASM_CONSTANTS.dog.DOG_BUF_LEFT_EAR_ANGLE];
+  dog.leftEar.vel = outBuf[WASM_CONSTANTS.dog.DOG_BUF_LEFT_EAR_VEL];
   dog.rightEar = dog.rightEar || {};
-  dog.rightEar.angle = outBuf[110];
-  dog.rightEar.vel = outBuf[111];
-  dog.wagSpeed = outBuf[112];
-  dog.tailAngle = outBuf[113];
-  dog.noseTwitch = outBuf[114];
+  dog.rightEar.angle = outBuf[WASM_CONSTANTS.dog.DOG_BUF_RIGHT_EAR_ANGLE];
+  dog.rightEar.vel = outBuf[WASM_CONSTANTS.dog.DOG_BUF_RIGHT_EAR_VEL];
+  dog.wagSpeed = outBuf[WASM_CONSTANTS.dog.DOG_BUF_WAG_SPEED];
+  dog.tailAngle = outBuf[WASM_CONSTANTS.dog.DOG_BUF_TAIL_ANGLE];
+  dog.noseTwitch = outBuf[WASM_CONSTANTS.dog.DOG_BUF_NOSE_TWITCH];
   dog.targetSlot = isOnLeash
-    ? { x: outBuf[115], y: outBuf[116] }
+    ? { x: outBuf[WASM_CONSTANTS.dog.DOG_BUF_TARGET_SLOT_X], y: outBuf[WASM_CONSTANTS.dog.DOG_BUF_TARGET_SLOT_Y] }
     : null;
 
-  const leashFlags = outBuf[117] | 0;
+  const leashFlags = outBuf[WASM_CONSTANTS.dog.DOG_BUF_LEASH_FLAGS] | 0;
   dog.isPullingLeash = (leashFlags & 1) !== 0;
-  dog.leashTension = outBuf[118];
-  dog.leashSagPx = outBuf[119];
-  dog.leashVibrationPx = outBuf[120];
-  dog.ownerClampedX = outBuf[121];
-  dog.ownerClampedY = outBuf[122];
-  const ownerFlags = outBuf[123] | 0;
+  dog.leashTension = outBuf[WASM_CONSTANTS.dog.DOG_BUF_LEASH_TENSION];
+  dog.leashSagPx = outBuf[WASM_CONSTANTS.dog.DOG_BUF_LEASH_SAG_PX];
+  dog.leashVibrationPx = outBuf[WASM_CONSTANTS.dog.DOG_BUF_LEASH_VIBRATION_PX];
+  dog.ownerClampedX = outBuf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_CLAMPED_X];
+  dog.ownerClampedY = outBuf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_CLAMPED_Y];
+  const ownerFlags = outBuf[WASM_CONSTANTS.dog.DOG_BUF_OWNER_FLAGS] | 0;
   dog.ownerWasClamped = (ownerFlags & 1) !== 0;
   dog.ownerFrozen = (ownerFlags & 2) !== 0;
 
-  return outBuf[127] | 0;
+  return outBuf[WASM_CONSTANTS.dog.DOG_BUF_EVENT_BITMASK] | 0;
 }
 
 /**
- * Mirrors the dog's on-leash flag into the persistent Wasm dog buffer input
- * slot (index 10) so the authoritative sim sees the current leash state even
- * when the JS-side toggle happens outside a normal step. Returns true when the
- * buffer was updated.
+ * Mirrors the dog's on-leash flag into the persistent Wasm dog buffer input slot (index 10) so
+ * the authoritative sim sees the current leash state even when the JS-side toggle happens
+ * outside a normal step. Returns true when the buffer was updated.
+ * @param {boolean} isOnLeash
+ * @returns {boolean} True when the buffer was updated.
  */
 export function syncDogLeashToWasm(isOnLeash) {
   let buf = null;
   try {
     buf = getDogBufferView();
-  } catch (e) {
+  } catch {
     return false;
   }
   if (!buf) return false;
-  if (buf[0] <= 0) buf[0] = 1 / 60;
-  buf[10] = isOnLeash ? 1 : 0;
+  if (buf[WASM_CONSTANTS.dog.DOG_BUF_DT] <= 0) buf[WASM_CONSTANTS.dog.DOG_BUF_DT] = 1 / 60;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_IS_ON_LEASH] = isOnLeash ? 1 : 0;
   return true;
 }
 
 /**
- * Mirrors a teleported dog position into the persistent Wasm dog buffer so
- * `owner_sim.rs` and `dog_utility_ai.rs` do not see stale pre-warp dog
- * coordinates (which caused the on-leash clamp to yank the owner back to the
- * old zone). Returns true when the buffer was updated.
+ * Mirrors a teleported dog position into the persistent Wasm dog buffer so `owner_sim.rs` and
+ * `dog_utility_ai.rs` do not see stale pre-warp dog coordinates (which caused the on-leash clamp
+ * to yank the owner back to the old zone). Returns true when the buffer was updated.
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean} True when the buffer was updated.
  */
 export function syncDogPositionToWasm(x, y) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
   let buf = null;
   try {
     buf = getDogBufferView();
-  } catch (e) {
+  } catch {
     return false;
   }
   if (!buf) return false;
-  buf[64] = x;
-  buf[65] = y;
-  buf[66] = 0; // vx
-  buf[67] = 0; // vy
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_X] = x;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_Y] = y;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_VX] = 0;
+  buf[WASM_CONSTANTS.dog.DOG_BUF_DOG_VY] = 0;
   return true;
 }
 
+/**
+ * Steps both ear springs (Wasm authority, exact JS fallback).
+ * @param {{ angle?: number, vel?: number, v?: number } | null} leftEar
+ * @param {{ angle?: number, vel?: number, v?: number } | null} rightEar
+ * @param {number} dogVx
+ * @param {number} dogVy
+ * @param {number} dogAngle
+ * @param {number} dt
+ * @returns {void}
+ */
 export function stepEarSprings(leftEar, rightEar, dogVx, dogVy, dogAngle, dt) {
   if (wasmSimInstance && typeof wasmSimInstance.step_ears === 'function') {
     const lAngle = leftEar ? (leftEar.angle || 0) : 0;
@@ -18650,6 +20159,16 @@ export function stepEarSprings(leftEar, rightEar, dogVx, dogVy, dogAngle, dt) {
   }
 }
 
+/**
+ * Applies the leash constraint to the dog (Wasm authority, exact JS fallback).
+ * @param {{ x: number, y: number, vx: number, vy: number }} dog
+ * @param {{ x: number, y: number }} owner
+ * @param {number} maxLength
+ * @param {number} stiffness
+ * @param {number} damping
+ * @param {number} dt
+ * @returns {boolean} True when the leash is taut.
+ */
 export function stepLeashConstraint(dog, owner, maxLength, stiffness, damping, dt) {
   if (wasmSimInstance) {
     const res = wasmSimInstance.step_leash(
@@ -18693,6 +20212,15 @@ export function stepLeashConstraint(dog, owner, maxLength, stiffness, damping, d
   return false;
 }
 
+/**
+ * Resolves a circle entity against world bounds and colliders (Wasm authority, JS fallback).
+ * @param {{ x: number, y: number }} entity
+ * @param {number} radius
+ * @param {number} worldW
+ * @param {number} worldH
+ * @param {{ x: number, y: number, r: number }[]} [colliders]
+ * @returns {void}
+ */
 export function resolveWorldCollision(entity, radius, worldW, worldH, colliders = []) {
   if (wasmSimInstance) {
     const res = wasmSimInstance.resolve_collision(entity.x, entity.y, radius);
@@ -18722,6 +20250,14 @@ export function resolveWorldCollision(entity, radius, worldW, worldH, colliders 
   entity.y = Math.max(margin, Math.min(worldH - margin, entity.y));
 }
 
+/**
+ * Samples an NPC's state along a waypoint path at time `now` (Wasm authority, JS fallback).
+ * @param {number[][]} waypoints
+ * @param {number} speed
+ * @param {number} spawnTime
+ * @param {number} now
+ * @returns {{ x: number, y: number, vx: number, vy: number, angle: number, walkPhase: number, opacity: number, finished: boolean }}
+ */
 export function sampleNpcState(waypoints, speed, spawnTime, now) {
   if (wasmSimInstance && waypoints && waypoints.length >= 2) {
     const flat = [];
@@ -18806,6 +20342,8 @@ export function sampleNpcState(waypoints, speed, spawnTime, now) {
 /**
  * Uploads the exact field obstacle set to the Wasm sim so `resolveFieldCollision` can delegate.
  * Safe to call repeatedly (e.g. after the field is rebuilt). Returns true when Wasm is active.
+ * @param {FieldLike | null} field
+ * @returns {boolean} True when Wasm is active and the upload succeeded.
  */
 export function syncWorldObstacles(field) {
   worldObstaclesReady = false;
@@ -18814,17 +20352,26 @@ export function syncWorldObstacles(field) {
   if (field.width !== simWorldWidth || field.height !== simWorldHeight) return false;
   try {
     worldObstaclesReady = wasmSimInstance.set_world_obstacles(JSON.stringify(field.getWorldObstacles())) === true;
-  } catch (e) {
+  } catch {
     worldObstaclesReady = false;
   }
   return worldObstaclesReady;
 }
 
+/**
+ * @returns {boolean} True once the field obstacle set has been uploaded to the Wasm sim.
+ */
 export function isWorldObstaclesReady() {
   return worldObstaclesReady;
 }
 
-/** Resolves a circle entity against the field (Wasm authority, `field.resolveCircleCollision` fallback). */
+/**
+ * Resolves a circle entity against the field (Wasm authority, `field.resolveCircleCollision` fallback).
+ * @param {{ x: number, y: number }} entity
+ * @param {number} radius
+ * @param {FieldLike | null} field
+ * @returns {void}
+ */
 export function resolveFieldCollision(entity, radius, field) {
   if (wasmSimInstance && worldObstaclesReady && typeof wasmSimInstance.resolve_field_collision === 'function') {
     const res = wasmSimInstance.resolve_field_collision(entity.x, entity.y, radius);
@@ -18833,13 +20380,24 @@ export function resolveFieldCollision(entity, radius, field) {
     return;
   }
   if (field) {
-    const resolved = field.resolveCircleCollision(entity.x, entity.y, radius);
+    const resolved = /** @type {{ resolveCircleCollision: (x: number, y: number, r: number) => { x: number, y: number } }} */ (field)
+      .resolveCircleCollision(entity.x, entity.y, radius);
     entity.x = resolved.x;
     entity.y = resolved.y;
   }
 }
 
-/** Integrates both ear springs towards JS-computed targets (Wasm authority, exact JS fallback). */
+/**
+ * Integrates both ear springs towards JS-computed targets (Wasm authority, exact JS fallback).
+ * @param {{ angle: number, vel: number }} leftEar
+ * @param {{ angle: number, vel: number }} rightEar
+ * @param {number} targetLeft
+ * @param {number} targetRight
+ * @param {number} springK
+ * @param {number} springDamp
+ * @param {number} dt
+ * @returns {void}
+ */
 export function stepEarSpringsToTargets(leftEar, rightEar, targetLeft, targetRight, springK, springDamp, dt) {
   if (wasmSimInstance && typeof wasmSimInstance.step_ear_targets === 'function') {
     const res = wasmSimInstance.step_ear_targets(
@@ -18867,6 +20425,10 @@ export function stepEarSpringsToTargets(leftEar, rightEar, targetLeft, targetRig
  * One 2.5D tennis-ball ballistic step (gravity, bounce, rolling friction, world-edge bounce).
  * `ball` needs x,y,z,vx,vy,vz,gravity,restitution,friction. Wasm authority only when the ball
  * uses the default TennisBall tuning (so custom-tuned balls keep exact JS behaviour).
+ * @param {{ x: number, y: number, z: number, vx: number, vy: number, vz: number, gravity: number, restitution: number, friction: number }} ball
+ * @param {number} dt
+ * @param {{ width: number, height: number } | null} field
+ * @returns {void}
  */
 export function stepToyBall(ball, dt, field) {
   const usesDefaults = ball.gravity === 720 && ball.restitution === 0.62 && ball.friction === 0.94;
@@ -18918,6 +20480,10 @@ export function stepToyBall(ball, dt, field) {
  * Samples the in-progress part of an NPC polyline path (exact port of the interpolating branch
  * of ParkNPC.setClock). `flat` = Float64Array/array [x0,y0,x1,y1,...]. Returns
  * {x,y,vx,vy,angle,hasAngle}. Wasm authority with exact JS fallback.
+ * @param {number[] | Float64Array} flat Path as [x0,y0,x1,y1,...].
+ * @param {number} speed
+ * @param {number} distance
+ * @returns {{ x: number, y: number, vx: number, vy: number, angle: number, hasAngle: boolean }}
  */
 export function sampleNpcPath(flat, speed, distance) {
   if (wasmSimInstance && typeof wasmSimInstance.sample_npc_path === 'function') {
@@ -19001,10 +20567,186 @@ export function sampleNpcPath(flat, speed, distance) {
 
 ## FILE: src/entities/companion_dog.js
 ```javascript
+// @ts-check
 // Companion Dog Entity - Canine Steering AI, Floppy Ear Springs, Leash Mechanics & Ball Fetching
 import { PoopPile } from './waste.js';
-import { stepCompanionDogWasm, getWasmSim, isWasmSimReady, stepLeashConstraint } from '../engine/wasm_sim_bridge.js';
+import { stepCompanionDogWasm, isWasmSimReady, stepLeashConstraint } from '../engine/wasm_sim_bridge.js';
 import { MAX_LEASH_LENGTH } from '../world/leash.js';
+import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
+
+/**
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * @typedef {Object} EarSpring
+ * @property {number} angle
+ * @property {number} vel
+ */
+
+/**
+ * @typedef {Object} HeartParticle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vy
+ * @property {number} alpha
+ * @property {number} size
+ */
+
+/**
+ * @typedef {Object} DogPersonality
+ * @property {number} curiosity
+ * @property {number} energy
+ * @property {number} stubbornness
+ * @property {number} loyalty
+ */
+
+/**
+ * @typedef {Object} PendingCommands
+ * @property {boolean} whistleRecall
+ * @property {boolean} pet
+ * @property {boolean} praise
+ * @property {boolean} bark
+ * @property {boolean} triggerZoomies
+ * @property {boolean} fetchBall
+ */
+
+/**
+ * @typedef {Object} HungerInfo
+ * @property {number} [lastFedAt]
+ * @property {number} [durationMs]
+ * @property {number} [elapsedMs]
+ * @property {number} [remainingMs]
+ * @property {boolean} [isHungry]
+ */
+
+/**
+ * @typedef {Object} ScreenPerimeter
+ * @property {number} left
+ * @property {number} top
+ * @property {number} right
+ * @property {number} bottom
+ * @property {number} width
+ * @property {number} height
+ * @property {number} centerX
+ * @property {number} centerY
+ */
+
+/**
+ * @typedef {Object} FieldObstacle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} r
+ * @property {string} [kind]
+ * @property {number} [hw]
+ * @property {number} [hh]
+ */
+
+/**
+ * @typedef {Object} GaitTuning
+ * @property {number} followDistance
+ * @property {number} speedScale
+ * @property {number} sniffChance
+ * @property {boolean} roamSuppressed
+ */
+
+/**
+ * @typedef {Object} LeashSlot
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * @typedef {Object} OwnerLike
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [angle]
+ * @property {number} [heading]
+ * @property {number} [radius]
+ * @property {number} [halfWidth]
+ * @property {number} [hipHalfWidth]
+ * @property {boolean} [isLeashed]
+ * @property {string} [leashHandSide]
+ * @property {string} [gait]
+ * @property {Record<string, any>} [field]
+ * @property {Record<string, any>} [camera]
+ * @property {CompanionDog} [dog]
+ * @property {(gait: string) => void} [setGait]
+ * @property {(side?: string) => { x: number; y: number } | null} [getLeashHandAnchor]
+ */
+
+/**
+ * @typedef {Object} DogStateStoreLike
+ * @property {() => any} [getSnapshot]
+ * @property {() => any} [getHunger]
+ * @property {(cb: (snapshot: any) => void) => (() => void)} [subscribe]
+ * @property {() => boolean} [isHungry]
+ * @property {() => boolean} [needsGrooming]
+ * @property {() => boolean} [isTired]
+ */
+
+/**
+ * @typedef {Object} AudioEngineLike
+ * @property {() => void} [playBark]
+ * @property {() => void} [playWhine]
+ * @property {() => void} [playPant]
+ * @property {() => void} [playSniff]
+ */
+
+/**
+ * @typedef {Object} BallLike
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [z]
+ * @property {boolean} [inOwnerPossession]
+ * @property {boolean} [isCarried]
+ * @property {(dog: CompanionDog) => void} [attachToDog]
+ * @property {() => void} [retrieveByOwner]
+ * @property {(x: number, y: number) => void} [drop]
+ */
+
+/**
+ * @typedef {Object} StickLike
+ * @property {number} x
+ * @property {number} y
+ * @property {boolean} [isCarried]
+ * @property {CompanionDog|null} [carrier]
+ */
+
+/**
+ * @typedef {Object} FieldLike
+ * @property {Record<string, any>} [zoneConfig]
+ * @property {Record<string, any>} [camera]
+ * @property {Array<Record<string, any>>} [trees]
+ * @property {Array<Record<string, any>>} [benches]
+ * @property {Array<Record<string, any>>} [bins]
+ * @property {Record<string, any>} [waterTower]
+ * @property {Array<Record<string, any>>} [rockOutcrops]
+ * @property {Array<Record<string, any>>} [landmarks]
+ * @property {Array<Record<string, any>>} [obstacles]
+ * @property {Array<Record<string, any>>} [colliders]
+ * @property {Array<StickLike>} [sticks]
+ * @property {() => Array<Record<string, any>>} [getWorldObstacles]
+ * @property {() => Array<Record<string, any>>} [getColliders]
+ * @property {(pile: PoopPile) => void} [addPoopPile]
+ * @property {(x: number, y: number, kind: string, dog: CompanionDog) => void} [addScent]
+ * @property {Record<string, any>} [particleSystem]
+ */
+
+/**
+ * @callback StrayCallback
+ * @param {CompanionDog} dog
+ * @returns {void}
+ */
+
+/**
+ * @callback PoopDroppedCallback
+ * @param {CompanionDog} dog
+ * @param {PoopPile} pile
+ * @returns {void}
+ */
 
 export const DogState = {
   FOLLOWING: 'FOLLOWING',
@@ -19025,7 +20767,7 @@ export const DogState = {
   PACK_PLAY: 'PACK_PLAY'
 };
 
-function lerpAngle(a, b, t) {
+function _lerpAngle(a, b, t) {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + d * Math.min(1, Math.max(0, t));
 }
@@ -19070,20 +20812,22 @@ export const NEED_SPEED_MULTIPLIER = 0.15;
 
 // Event bitmask flags emitted by the Wasm companion-dog simulation step.
 // Each bit corresponds to a discrete side-effect the JS layer must execute.
+// Sourced from the generated WASM_CONSTANTS module so the JS contract can
+// never drift from the Rust definition.
 export const DogEventBit = {
-  POOP_DROPPED: 1 << 0,
-  BARK_TRIGGERED: 1 << 1,
-  GALLOP_PUFF: 1 << 2,
-  SCENT_DEPOSITED: 1 << 3,
-  WHINE_AUDIO: 1 << 4,
-  PANT_AUDIO: 1 << 5,
-  SNIFF_AUDIO: 1 << 6,
-  BALL_GRABBED: 1 << 7,
-  BALL_HANDOFF: 1 << 8,
-  STICK_PICKED_UP: 1 << 9,
-  STRAY_TRIGGERED: 1 << 10,
-  STRAY_RESOLVED: 1 << 11,
-  HEARTS_SPAWNED: 1 << 12
+  POOP_DROPPED: WASM_CONSTANTS.dog.DOG_EVENT_POOP_DROPPED,
+  BARK_TRIGGERED: WASM_CONSTANTS.dog.DOG_EVENT_BARK_TRIGGERED,
+  GALLOP_PUFF: WASM_CONSTANTS.dog.DOG_EVENT_GALLOP_PUFF,
+  SCENT_DEPOSITED: WASM_CONSTANTS.dog.DOG_EVENT_SCENT_DEPOSITED,
+  WHINE_AUDIO: WASM_CONSTANTS.dog.DOG_EVENT_WHINE_AUDIO,
+  PANT_AUDIO: WASM_CONSTANTS.dog.DOG_EVENT_PANT_AUDIO,
+  SNIFF_AUDIO: WASM_CONSTANTS.dog.DOG_EVENT_SNIFF_AUDIO,
+  BALL_GRABBED: WASM_CONSTANTS.dog.DOG_EVENT_BALL_GRABBED,
+  BALL_HANDOFF: WASM_CONSTANTS.dog.DOG_EVENT_BALL_HANDOFF,
+  STICK_PICKED_UP: WASM_CONSTANTS.dog.DOG_EVENT_STICK_PICKED_UP,
+  STRAY_TRIGGERED: WASM_CONSTANTS.dog.DOG_EVENT_STRAY_TRIGGERED,
+  STRAY_RESOLVED: WASM_CONSTANTS.dog.DOG_EVENT_STRAY_RESOLVED,
+  HEARTS_SPAWNED: WASM_CONSTANTS.dog.DOG_EVENT_HEARTS_SPAWNED
 };
 
 // Compatibility constant for care/rejection animation timing.
@@ -19113,8 +20857,12 @@ export const RoamSubMode = {
   FREE_EXPLORE: 'FREE_EXPLORE'
 };
 
-// Resolve the owner's heading in radians. Prefers `owner.heading`, then
-// `owner.angle`, then a sane default (facing South).
+/**
+ * Resolve the owner's heading in radians. Prefers `owner.heading`, then
+ * `owner.angle`, then a sane default (facing South).
+ * @param {OwnerLike|null} owner
+ * @returns {number}
+ */
 function resolveOwnerHeading(owner) {
   if (!owner) return Math.PI / 2;
   if (typeof owner.heading === 'number' && isFinite(owner.heading)) return owner.heading;
@@ -19122,7 +20870,11 @@ function resolveOwnerHeading(owner) {
   return Math.PI / 2;
 }
 
-// Resolve the owner's hip/half-width used as the flank clearance baseline.
+/**
+ * Resolve the owner's hip/half-width used as the flank clearance baseline.
+ * @param {OwnerLike|null} owner
+ * @returns {number}
+ */
 function resolveOwnerHalfWidth(owner) {
   if (!owner) return 10.5;
   if (typeof owner.halfWidth === 'number' && isFinite(owner.halfWidth)) return owner.halfWidth;
@@ -19131,20 +20883,32 @@ function resolveOwnerHalfWidth(owner) {
   return 10.5;
 }
 
-// Resolve the owner's world position.
+/**
+ * Resolve the owner's world position.
+ * @param {OwnerLike|null} owner
+ * @returns {Vec2}
+ */
 function resolveOwnerPos(owner) {
   if (!owner) return { x: 0, y: 0 };
   return { x: owner.x || 0, y: owner.y || 0 };
 }
 
-// Resolve the owner's velocity.
+/**
+ * Resolve the owner's velocity.
+ * @param {OwnerLike|null} owner
+ * @returns {Vec2}
+ */
 function resolveOwnerVelocity(owner) {
   if (!owner) return { x: 0, y: 0 };
   return { x: owner.vx || 0, y: owner.vy || 0 };
 }
 
-// Compute the leash target slot in world space for the given owner.
-// The slot sits on the owner's leash-hand flank, forward of the shoulder line.
+/**
+ * Compute the leash target slot in world space for the given owner.
+ * The slot sits on the owner's leash-hand flank, forward of the shoulder line.
+ * @param {OwnerLike|null} owner
+ * @returns {LeashSlot}
+ */
 export function getLeashSlot(owner) {
   const heading = resolveOwnerHeading(owner);
   const pos = resolveOwnerPos(owner);
@@ -19198,8 +20962,12 @@ export function getLeashSlot(owner) {
   return { x: slotX, y: slotY };
 }
 
-// Resolve a CoatPreset from a coat name string, accepting both the current
-// preset labels and legacy labels (e.g. 'Chocolate & Tan (Ziggy)').
+/**
+ * Resolve a CoatPreset from a coat name string, accepting both the current
+ * preset labels and legacy labels (e.g. 'Chocolate & Tan (Ziggy)').
+ * @param {string|null|undefined} coatName
+ * @returns {Record<string, any>}
+ */
 export function resolveCoatPresetByName(coatName) {
   if (!coatName) return CoatPreset.CHOCOLATE_TAN;
   const cn = String(coatName).toLowerCase();
@@ -19288,6 +21056,15 @@ export const CoatPreset = {
 };
 
 export class CompanionDog {
+  /**
+   * @param {number} [x]
+   * @param {number} [y]
+   * @param {OwnerLike|null} [owner]
+   * @param {Record<string, any>} [coat]
+   * @param {string} [collarColor]
+   * @param {Partial<DogPersonality>|null} [personality]
+   * @param {string} [name]
+   */
   constructor(x = 1240, y = 920, owner = null, coat = CoatPreset.CHOCOLATE_TAN, collarColor = '#0d9488', personality = null, name = 'Ziggy') {
     this.x = x;
     this.y = y;
@@ -19311,12 +21088,13 @@ export class CompanionDog {
 
     // Canine Personality Model (1-5 scale).
     // Canonical traits: curiosity, energy, stubbornness, loyalty.
+    /** @type {DogPersonality} */
     this.personality = {
       curiosity: 3,
       energy: 3,
       stubbornness: 2,
       loyalty: 4,
-      ...(personality || {})
+      ...personality
     };
     this.setPersonality(this.personality);
 
@@ -19339,7 +21117,9 @@ export class CompanionDog {
     this.flankAngle = FLANK_LEFT.mid; // smoothed flank bearing relative to owner.angle
 
     // Ear spring physics (secondary damper system)
+    /** @type {EarSpring} */
     this.leftEar = { angle: 0, vel: 0 };
+    /** @type {EarSpring} */
     this.rightEar = { angle: 0, vel: 0 };
     this.springK = 180;
     this.springDamp = 14;
@@ -19362,6 +21142,7 @@ export class CompanionDog {
 
     // Happiness / Heart particles
     this.happiness = 100;
+    /** @type {HeartParticle[]} */
     this.hearts = [];
 
     // Bounded Off-Leash Roaming state
@@ -19432,6 +21213,7 @@ export class CompanionDog {
     this.gallopPuffTimer = 0;
 
     // Audio engine hook (resolved lazily via getter below)
+    /** @type {AudioEngineLike|null} */
     this._audio = null;
 
     // Catch-up / return-trot state
@@ -19455,6 +21237,7 @@ export class CompanionDog {
     this.currentZone = null;
 
     // Resolved leash target slot (world space), updated each frame while leashed.
+    /** @type {LeashSlot|null} */
     this.targetSlot = null;
 
     // Audio cooldowns
@@ -19462,11 +21245,15 @@ export class CompanionDog {
     this._pantCooldown = 0;
 
     // Event callbacks
+    /** @type {StrayCallback|null} */
     this.onStrayTriggered = null;
+    /** @type {StrayCallback|null} */
     this.onStrayResolved = null;
+    /** @type {PoopDroppedCallback|null} */
     this.onPoopDropped = null;
 
     // Camera reference (for screen-space perimeter steering)
+    /** @type {Record<string, any>|null} */
     this.camera = null;
 
     // Baseline-first roaming interlacing state
@@ -19490,9 +21277,12 @@ export class CompanionDog {
     this.socialGazeAngle = 0;
 
     // Hunger state (driven by an external DogStateStore via setDogStateStore).
+    /** @type {HungerInfo|null} */
     this.hunger = null;
     this._isHungry = false;
+    /** @type {DogStateStoreLike|null} */
     this.dogStateStore = null;
+    /** @type {(() => void)|null} */
     this._dogStateUnsubscribe = null;
 
     // Grooming / tiredness / poop / leash state backing fields.
@@ -19501,6 +21291,7 @@ export class CompanionDog {
     this._isPooping = false;
 
     // Pending command flags consumed by the Wasm simulation step.
+    /** @type {PendingCommands} */
     this.pendingCommands = {
       whistleRecall: false,
       pet: false,
@@ -19509,12 +21300,14 @@ export class CompanionDog {
       triggerZoomies: false,
       fetchBall: false
     };
+
   }
 
   // --- Read-only need/state getters ---
   // These expose derived need signals without allowing external mutation of
   // the backing fields. Use the corresponding setters to change them.
 
+  /** @returns {boolean} */
   get isHungry() {
     // When a store exposes the signal it is authoritative: the backing field
     // is only consulted as a fallback for stores that lack the method.
@@ -19524,6 +21317,7 @@ export class CompanionDog {
     return Boolean(this._isHungry);
   }
 
+  /** @returns {boolean} */
   get needsGrooming() {
     if (this.dogStateStore && typeof this.dogStateStore.needsGrooming === 'function') {
       return Boolean(this.dogStateStore.needsGrooming());
@@ -19531,6 +21325,7 @@ export class CompanionDog {
     return Boolean(this._needsGrooming);
   }
 
+  /** @returns {boolean} */
   get isTired() {
     if (this.dogStateStore && typeof this.dogStateStore.isTired === 'function') {
       return Boolean(this.dogStateStore.isTired());
@@ -19538,26 +21333,33 @@ export class CompanionDog {
     return Boolean(this._isTired);
   }
 
+  /** @returns {boolean} */
   get isPooping() {
     return this.state === DogState.POOPING || Boolean(this._isPooping);
   }
 
+  /** @returns {boolean} */
   get isOnLeash() {
     return Boolean(this.owner && this.owner.isLeashed);
   }
 
   // Base (unmodified) movement speed. Proxies `this.speed` so both names stay
   // in sync regardless of which one callers read or write.
+  /** @returns {number} */
   get baseSpeed() {
     return this.speed;
   }
 
+  /** @param {number} v */
   set baseSpeed(v) {
     this.speed = v;
   }
 
-  // Effective movement speed: base speed reduced by a single flat multiplier
-  // when ANY need is active. Needs never stack multiplicatively.
+  /**
+   * Effective movement speed: base speed reduced by a single flat multiplier
+   * when ANY need is active. Needs never stack multiplicatively.
+   * @returns {number}
+   */
   getEffectiveSpeed() {
     const baseSpeed = this.baseSpeed;
     const hasActiveNeed = this.isHungry || this.needsGrooming || this.isTired;
@@ -19565,24 +21367,37 @@ export class CompanionDog {
   }
 
   // packPlayTimer is an alias of packPlayRoleTimer (kept in sync via accessor).
+  /** @returns {number} */
   get packPlayTimer() {
     return this.packPlayRoleTimer;
   }
 
+  /** @param {number} v */
   set packPlayTimer(v) {
     this.packPlayRoleTimer = v;
   }
 
   // Lazy audio getter: resolves dynamically from window.audioEngine / window.sound
+  /** @returns {AudioEngineLike|null} */
   get audio() {
-    return this._audio || (typeof window !== 'undefined' ? (window.audioEngine || window.sound) : null);
+    if (this._audio) return this._audio;
+    if (typeof globalThis.window === 'undefined') return null;
+    // Shadow the global with an `any`-typed local so the literal
+    // `window.audioEngine || window.sound` expression type-checks under tsc.
+    const window = /** @type {any} */ (globalThis.window);
+    return window.audioEngine || window.sound || null;
   }
 
+  /** @param {AudioEngineLike|null} val */
   set audio(val) {
     this._audio = val;
   }
 
-  // State-entry gated transition (rolling chance evaluated only on entry)
+  /**
+   * State-entry gated transition (rolling chance evaluated only on entry).
+   * @param {string} newState
+   * @returns {void}
+   */
   transitionTo(newState) {
     if (this.state === newState) return;
     this.state = newState;
@@ -19608,6 +21423,10 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {string|null} [pathType]
+   * @returns {boolean}
+   */
   triggerZoomies(pathType = null) {
     // Thin wrapper: reject locally when the Wasm authority would reject, then
     // hand the command to the Wasm step via the pending-command flag. All
@@ -19620,7 +21439,7 @@ export class CompanionDog {
     this.idleRestTimer = 0;
 
     // Resolve the zoomies path type (explicit override or random selection).
-    const validPath = ZOOMIE_PATH_TYPES.includes(pathType) ? pathType : null;
+    const validPath = (pathType !== null && ZOOMIE_PATH_TYPES.includes(pathType)) ? pathType : null;
     this.zoomiesPath = validPath ||
       ZOOMIE_PATH_TYPES[Math.floor(Math.random() * ZOOMIE_PATH_TYPES.length)];
 
@@ -19632,6 +21451,10 @@ export class CompanionDog {
   }
 
 
+  /**
+   * @param {StickLike|null} stick
+   * @returns {boolean}
+   */
   pickupStick(stick) {
     if (!stick || this.hasBall || this.hasStick) return false;
     this.hasStick = true;
@@ -19644,6 +21467,9 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @returns {void}
+   */
   dropStick() {
     if (this.carriedStick) {
       this.carriedStick.x = this.x;
@@ -19655,6 +21481,10 @@ export class CompanionDog {
     this.hasStick = false;
   }
 
+  /**
+   * @param {Partial<DogPersonality>|null|undefined} p
+   * @returns {void}
+   */
   setPersonality(p) {
     if (!p || typeof p !== 'object') return;
     const clampTrait = (val, def) => {
@@ -19680,28 +21510,42 @@ export class CompanionDog {
     this.sprintSpeed = 260 + this.personality.energy * 15;
   }
 
+  /**
+   * @param {string} text
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setChat(text, duration = 3.5) {
     this.emoteBubble = text;
     this.emoteTimer = duration;
   }
 
-  // Store the hunger snapshot and derive the boolean hungry flag.
-  // Idempotent and safe when passed undefined/null.
+  /**
+   * Store the hunger snapshot and derive the boolean hungry flag.
+   * Idempotent and safe when passed undefined/null.
+   * @param {HungerInfo|null|undefined} hungerInfo
+   * @returns {boolean}
+   */
   setHunger(hungerInfo) {
     this.hunger = hungerInfo === undefined ? null : hungerInfo;
     this._isHungry = Boolean(hungerInfo && hungerInfo.isHungry);
     return this._isHungry;
   }
 
-  // Attach an external DogStateStore. Subscribes (if supported), syncs
-  // immediately from the current snapshot, and stores an unsubscribe handle.
-  // Never throws when the store is null or lacks expected methods.
+  /**
+   * Attach an external DogStateStore. Subscribes (if supported), syncs
+   * immediately from the current snapshot, and stores an unsubscribe handle.
+   * Never throws when the store is null or lacks expected methods.
+   * @param {DogStateStoreLike|null} store
+   * @returns {(() => void)|null}
+   */
   setDogStateStore(store) {
     // Tear down any previous subscription before replacing the store.
-    if (typeof this._dogStateUnsubscribe === 'function') {
+    const prevUnsub = this._dogStateUnsubscribe;
+    if (typeof prevUnsub === 'function') {
       try {
-        this._dogStateUnsubscribe();
-      } catch (_err) {
+        prevUnsub();
+      } catch {
         // Ignore cleanup errors from a stale store.
       }
     }
@@ -19721,7 +21565,7 @@ export class CompanionDog {
         if (typeof unsub === 'function') {
           this._dogStateUnsubscribe = unsub;
         }
-      } catch (_err) {
+      } catch {
         // A misbehaving store must never break the dog entity.
       }
     }
@@ -19734,7 +21578,7 @@ export class CompanionDog {
       } else if (typeof store.getHunger === 'function') {
         snapshot = store.getHunger();
       }
-    } catch (_err) {
+    } catch {
       snapshot = null;
     }
     this._applyHungerSnapshot(snapshot);
@@ -19742,13 +21586,18 @@ export class CompanionDog {
     return this._dogStateUnsubscribe;
   }
 
-  // Internal: normalise a store snapshot into a hunger info object.
-  // Accepts all persisted shapes:
-  //   - Full state: { version, needs: { hunger: { lastFedAt, durationMs } } }
-  //   - Wrapper:    { hunger: { ... } }
-  //   - Bare:       { lastFedAt, durationMs, isHungry? }
-  // When `isHungry` is not an explicit boolean it is derived from
-  // `nowMs - lastFedAt >= durationMs`.
+  /**
+   * Internal: normalise a store snapshot into a hunger info object.
+   * Accepts all persisted shapes:
+   *   - Full state: { version, needs: { hunger: { lastFedAt, durationMs } } }
+   *   - Wrapper:    { hunger: { ... } }
+   *   - Bare:       { lastFedAt, durationMs, isHungry? }
+   * When `isHungry` is not an explicit boolean it is derived from
+   * `nowMs - lastFedAt >= durationMs`.
+   * @param {any} snapshot
+   * @param {number} [nowMs]
+   * @returns {void}
+   */
   _applyHungerSnapshot(snapshot, nowMs = Date.now()) {
     if (snapshot === undefined || snapshot === null) {
       this.setHunger(undefined);
@@ -19791,23 +21640,20 @@ export class CompanionDog {
     this.setHunger(hungerInfo);
   }
 
-  // Delegate to the existing emote/cue system for the hungry reaction.
-  // Guarded so it is a no-op when animation dependencies are unavailable.
-  playHungryAnimation() {
-    try {
-      this.setEmote('🍖', 2.0);
-      this.wagSpeed = Math.max(this.wagSpeed || 0, 8);
-      if (this.audio && typeof this.audio.playWhine === 'function') {
-        this.audio.playWhine();
-      }
-      return true;
-    } catch (_err) {
-      return false;
-    }
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
+  playHungryAnimation(durationMs = 3000) {
+    this.setEmote('🍖', durationMs / 1000);
+    return true;
   }
 
-  // Delegate to the existing emote/cue system for the feed reaction.
-  // Guarded so it is a no-op when animation dependencies are unavailable.
+  /**
+   * Delegate to the existing emote/cue system for the feed reaction.
+   * Guarded so it is a no-op when animation dependencies are unavailable.
+   * @returns {boolean}
+   */
   playFeedReaction() {
     try {
       this.setEmote('❤️', 2.2);
@@ -19816,11 +21662,16 @@ export class CompanionDog {
         this.audio.playPant();
       }
       return true;
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
 
+  /**
+   * @param {string} emote
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setEmote(emote, duration = 2.5) {
     this.emoteBubble = emote;
     this.emoteTimer = duration;
@@ -19830,18 +21681,30 @@ export class CompanionDog {
   // These are intentionally plain-field setters so they resolve on the
   // prototype and work for Object.create(CompanionDog.prototype) entities.
 
+  /**
+   * @param {boolean} state
+   * @returns {boolean}
+   */
   setGroomingState(state) {
     this.grooming = Boolean(state);
     this._needsGrooming = Boolean(state);
     return this.grooming;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playNeedGroomingAnimation(durationMs = 3000) {
     this.emoteBubble = '🫧';
     this.emoteTimer = durationMs / 1000;
     return true;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playGroomingAnimation(durationMs = 3000) {
     this.beingGroomed = true;
     this.emoteBubble = '🫧';
@@ -19850,18 +21713,30 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @param {boolean} state
+   * @returns {boolean}
+   */
   setTirednessState(state) {
     this.tired = Boolean(state);
     this._isTired = Boolean(state);
     return this.tired;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playNeedRestAnimation(durationMs = 3000) {
     this.emoteBubble = '💤';
     this.emoteTimer = durationMs / 1000;
     return true;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playSleepingAnimation(durationMs = 5000) {
     this.sleeping = true;
     this.pose = 'sleeping';
@@ -19869,24 +21744,32 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @param {number} [durationMs]
+   * @returns {boolean}
+   */
   playNeedMetReaction(durationMs = 2000) {
     this.emoteBubble = '❤️';
     this.emoteTimer = durationMs / 1000;
     return true;
   }
 
-  playHungryAnimation(durationMs = 3000) {
-    this.setEmote('🍖', durationMs / 1000);
-    return true;
-  }
 
-  onRemoteBark(sourceDog = null) {
+  /**
+   * @param {CompanionDog|null} [_sourceDog]
+   * @returns {void}
+   */
+  onRemoteBark(_sourceDog = null) {
     const respondChance = 0.18 * this.personality.energy;
     if (Math.random() < respondChance && !this.isBarking && this.state !== DogState.FETCHING) {
       this.bark();
     }
   }
 
+  /**
+   * @param {AudioEngineLike|null} [audioEngine]
+   * @returns {void}
+   */
   bark(audioEngine = null) {
     // Thin wrapper: queue the bark command for the Wasm step. The BARKING
     // state, bark-wave animation and audio are driven by the returned
@@ -19906,6 +21789,9 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   whistleRecall() {
     // Thin wrapper: queue the recall command for the Wasm step. The RECALLED
     // state, heel timer and stray resolution are driven by the Wasm
@@ -19942,25 +21828,33 @@ export class CompanionDog {
     this.dropStick();
     if (this.hasBall && this.targetBall) {
       this.hasBall = false;
-      this.targetBall.drop(this.x, this.y);
+      if (this.targetBall.drop) this.targetBall.drop(this.x, this.y);
       this.targetBall = null;
     }
 
     if (wasLost && typeof this.onStrayResolved === 'function') {
-      this.onStrayResolved(this);
+      const onStrayResolved = this.onStrayResolved;
+      onStrayResolved(this);
     }
   }
 
+  /**
+   * @param {number} [duration]
+   * @returns {void}
+   */
   triggerPet(duration = 0.45) {
     this.pet();
     this.emoteBubble = '❤️';
     this.emoteTimer = duration;
   }
 
-  // Owner praise: boosts happiness, wags tail, spawns hearts and shows the
-  // '❤️' emote WITHOUT interrupting locomotion. Unlike pet(), this never
-  // resets idleRestTimer-driven state or triggers zoomies, so a leashed dog
-  // keeps following smoothly while being praised.
+  /**
+   * Owner praise: boosts happiness, wags tail, spawns hearts and shows the
+   * '❤️' emote WITHOUT interrupting locomotion. Unlike pet(), this never
+   * resets idleRestTimer-driven state or triggers zoomies, so a leashed dog
+   * keeps following smoothly while being praised.
+   * @returns {boolean}
+   */
   praise() {
     if (this.pendingCommands) this.pendingCommands.praise = true;
     this.happiness = Math.min(100, this.happiness + 20);
@@ -19982,6 +21876,9 @@ export class CompanionDog {
     return true;
   }
 
+  /**
+   * @returns {void}
+   */
   pet() {
     // Thin wrapper: queue the pet command for the Wasm step. Happiness,
     // resting and zoomies are owned by the Wasm DogSimBuffer; the JS layer
@@ -20014,6 +21911,10 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {BallLike|null} ball
+   * @returns {void}
+   */
   fetchBall(ball) {
     // Thin wrapper: reject locally when the Wasm authority would reject, then
     // queue the fetch command. FETCHING state and ball chasing are owned by
@@ -20031,6 +21932,14 @@ export class CompanionDog {
     this.wagSpeed = 15;
   }
 
+  /**
+   * @param {number} dt
+   * @param {FieldLike|null} field
+   * @param {CompanionDog[]} [otherDogs]
+   * @param {BallLike|null} [activeBall]
+   * @param {Array<Record<string, any>>} [npcs]
+   * @returns {void}
+   */
   update(dt, field, otherDogs = [], activeBall = null, npcs = []) {
     // Keep the owner's leash hand on the dog's flank side and expose the
     // leash-taut signal for rendering/tests. This runs before the Wasm guard
@@ -20052,7 +21961,14 @@ export class CompanionDog {
     // simulation step. The bridge returns an event bitmask describing the
     // discrete side-effects the JS layer must execute this frame.
     const prevState = this.state;
-    const bitmask = stepCompanionDogWasm(this, dt, field, otherDogs, activeBall, npcs);
+    const bitmask = stepCompanionDogWasm(
+      /** @type {any} */ (this),
+      dt,
+      field,
+      /** @type {any} */ (otherDogs),
+      activeBall,
+      npcs
+    );
     this.executeDogEventBitmask(bitmask, field, activeBall);
 
     // Restore Sniff Animation: drive the nose twitch while sniffing.
@@ -20126,11 +22042,12 @@ export class CompanionDog {
     }
 
     // Hydrate owner from Wasm-side clamp/freeze flags.
-    if (this.owner && this.ownerWasClamped) {
-      this.owner.x = this.ownerClampedX;
-      this.owner.y = this.ownerClampedY;
+    const self = /** @type {any} */ (this);
+    if (this.owner && self.ownerWasClamped) {
+      this.owner.x = self.ownerClampedX;
+      this.owner.y = self.ownerClampedY;
     }
-    if (this.owner && this.ownerFrozen) {
+    if (this.owner && self.ownerFrozen) {
       if (typeof this.owner.setGait === 'function') {
         this.owner.setGait('STAND');
       } else {
@@ -20177,9 +22094,15 @@ export class CompanionDog {
     }
   }
 
-  // Execute the discrete side-effects described by the Wasm event bitmask.
-  // Each handler is isolated so one exception never stops the remaining
-  // events or the simulation.
+  /**
+   * Execute the discrete side-effects described by the Wasm event bitmask.
+   * Each handler is isolated so one exception never stops the remaining
+   * events or the simulation.
+   * @param {number} bitmask
+   * @param {FieldLike|null} [field]
+   * @param {BallLike|null} [activeBall]
+   * @returns {void}
+   */
   executeDogEventBitmask(bitmask, field = null, activeBall = null) {
     if (!bitmask) return;
     const run = (fn) => {
@@ -20336,12 +22259,20 @@ export class CompanionDog {
 
   }
 
-  // Public helper: compute the leash target slot for the given owner.
+  /**
+   * Public helper: compute the leash target slot for the given owner.
+   * @param {OwnerLike|null} [owner]
+   * @returns {LeashSlot}
+   */
   getLeashSlot(owner = this.owner) {
     return getLeashSlot(owner);
   }
 
-  // Collect circular/bounding obstacles from the field for steering & zoomies.
+  /**
+   * Collect circular/bounding obstacles from the field for steering & zoomies.
+   * @param {FieldLike|null} field
+   * @returns {FieldObstacle[]}
+   */
   _getFieldObstacles(field) {
     const out = [];
     if (!field) return out;
@@ -20442,7 +22373,11 @@ export class CompanionDog {
     return out;
   }
 
-  // Resolve the visible screen-space perimeter (world coords) or null when headless.
+  /**
+   * Resolve the visible screen-space perimeter (world coords) or null when headless.
+   * @param {FieldLike|null} [field]
+   * @returns {ScreenPerimeter|null}
+   */
   _getScreenPerimeter(field = null) {
     const cam = this.camera || (this.owner && this.owner.camera) || (field && field.camera) || null;
     if (cam && typeof cam.x === 'number' && typeof cam.y === 'number' &&
@@ -20464,12 +22399,19 @@ export class CompanionDog {
     return null;
   }
 
-  // Resolve the current flank band based on preferred side.
+  /**
+   * Resolve the current flank band based on preferred side.
+   * @returns {{min: number, mid: number, max: number}}
+   */
   _getFlankBand() {
     return this.preferredSide === 'left' ? FLANK_LEFT : FLANK_RIGHT;
   }
 
-  // Resolve the smoothed flank bearing (relative to owner.angle), clamped to the band.
+  /**
+   * Resolve the smoothed flank bearing (relative to owner.angle), clamped to the band.
+   * @param {number} dt
+   * @returns {number}
+   */
   _resolveFlankAngle(dt) {
     const band = this._getFlankBand();
     const target = band.mid;
@@ -20480,12 +22422,16 @@ export class CompanionDog {
     return Math.max(band.min, Math.min(band.max, this.flankAngle));
   }
 
-  // Resolve owner gait into dog tuning parameters.
-  // Follow distance scales strictly with gait speed (STAND < STROLL < WALK < JOG).
+  /**
+   * Resolve owner gait into dog tuning parameters.
+   * Follow distance scales strictly with gait speed (STAND < STROLL < WALK < JOG).
+   * @returns {GaitTuning}
+   */
   _getGaitTuning() {
     const gait = (this.owner && this.owner.gait) ? this.owner.gait : 'STAND';
-    const speeds = (typeof window !== 'undefined' && window.Owner && window.Owner.GAIT_SPEEDS)
-      ? window.Owner.GAIT_SPEEDS
+    const w = typeof window !== 'undefined' ? /** @type {any} */ (window) : null;
+    const speeds = (w && w.Owner && w.Owner.GAIT_SPEEDS)
+      ? w.Owner.GAIT_SPEEDS
       : null;
     const speedFor = (g, fallback) => (speeds && speeds[g] !== undefined) ? speeds[g] : fallback;
 
@@ -20523,18 +22469,35 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {number} dt
+   * @param {CompanionDog[]} [otherDogs]
+   * @param {FieldLike|null} [field]
+   * @returns {void}
+   */
   updateFollowing(dt, otherDogs = [], field = null) {
     // Legacy entry point retained for compatibility. All steering is now
     // delegated to the Wasm simulation step via update().
     if (!this.owner) return;
     if (!isWasmSimReady()) return;
-    const bitmask = stepCompanionDogWasm(this, dt, field, otherDogs, null, []);
+    const bitmask = stepCompanionDogWasm(
+      /** @type {any} */ (this),
+      dt,
+      field,
+      /** @type {any} */ (otherDogs),
+      null,
+      []
+    );
     this.executeDogEventBitmask(bitmask, field, null);
   }
 
 
-  // Attempt to pair up with a partner dog for sustained pack play.
-  // Returns true when the pack-play bond was established.
+  /**
+   * Attempt to pair up with a partner dog for sustained pack play.
+   * Returns true when the pack-play bond was established.
+   * @param {CompanionDog|null} partner
+   * @returns {boolean}
+   */
   _tryStartPackPlay(partner) {
     if (!partner || partner === this) return false;
     // Mutual pairing guard: never hijack an existing pack-play bond.
@@ -20590,7 +22553,10 @@ export class CompanionDog {
     return true;
   }
 
-  // Break the pack-play bond cleanly (both sides).
+  /**
+   * Break the pack-play bond cleanly (both sides).
+   * @returns {void}
+   */
   _breakPackPlay() {
     const partner = this.packPlayPartner;
     this.packPlayPartner = null;
@@ -20612,6 +22578,10 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
 
@@ -20912,11 +22882,12 @@ export class CompanionDog {
     }
 
     // 6. Emote Bubble (only when truthy; safe for plain-object `this`)
-    if (this.emoteBubble) {
+    const emoteText = this.emoteBubble;
+    if (emoteText) {
       const drawEmoteFn = typeof this.drawEmote === 'function'
         ? this.drawEmote
         : CompanionDog.prototype.drawEmote;
-      drawEmoteFn.call(this, ctx, this.emoteBubble);
+      if (drawEmoteFn) drawEmoteFn.call(this, ctx, String(emoteText));
     }
 
     // 7. Floating Dog Name Tag (world coordinates, below the dog)
@@ -20947,10 +22918,17 @@ export class CompanionDog {
     }
   }
 
+  /**
+   * @returns {Vec2}
+   */
   getCollarAnchor() {
     return { x: this.x, y: this.y - 2 };
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   drawLeash(ctx) {
     ctx.save();
 
@@ -20965,13 +22943,20 @@ export class CompanionDog {
     let handSide = sideSign * HAND_SIDE;
     let handX;
     let handY;
-    if (this.owner && typeof this.owner.getLeashHandAnchor === 'function') {
-      const anchor = this.owner.getLeashHandAnchor(this.preferredSide);
+    const owner = this.owner;
+    const anchor = (owner && typeof owner.getLeashHandAnchor === 'function')
+      ? owner.getLeashHandAnchor(this.preferredSide)
+      : null;
+    if (owner && anchor) {
       handX = anchor.x;
       handY = anchor.y;
+    } else if (owner) {
+      const ownerAngle = typeof owner.angle === 'number' ? owner.angle : 0;
+      handX = owner.x + Math.cos(ownerAngle + handSide) * HAND_RADIUS;
+      handY = owner.y + Math.sin(ownerAngle + handSide) * HAND_RADIUS;
     } else {
-      handX = this.owner.x + Math.cos(this.owner.angle + handSide) * HAND_RADIUS;
-      handY = this.owner.y + Math.sin(this.owner.angle + handSide) * HAND_RADIUS;
+      handX = 0;
+      handY = 0;
     }
 
     // Collar anchor point on dog
@@ -20982,20 +22967,23 @@ export class CompanionDog {
     // Guard: if the leash midpoint would clip the owner torso, widen the hand
     // offset further so the sag point clears the body radius. When the owner
     // exposes a real grip anchor we keep it fixed (never detach from the hand).
-    const hasAnchor = Boolean(this.owner && typeof this.owner.getLeashHandAnchor === 'function');
+    const hasAnchor = Boolean(owner && typeof owner.getLeashHandAnchor === 'function');
     const midX0 = (handX + collarX) / 2;
     const midY0 = (handY + collarY) / 2;
-    if (!hasAnchor && Math.hypot(midX0 - this.owner.x, midY0 - this.owner.y) <= PLAYER_HIT_RADIUS) {
+    if (owner && !hasAnchor && Math.hypot(midX0 - owner.x, midY0 - owner.y) <= PLAYER_HIT_RADIUS) {
+      const ownerAngle = typeof owner.angle === 'number' ? owner.angle : 0;
       handSide = sideSign * (HAND_SIDE + (10 * Math.PI) / 180);
-      handX = this.owner.x + Math.cos(this.owner.angle + handSide) * HAND_RADIUS;
-      handY = this.owner.y + Math.sin(this.owner.angle + handSide) * HAND_RADIUS;
+      handX = owner.x + Math.cos(ownerAngle + handSide) * HAND_RADIUS;
+      handY = owner.y + Math.sin(ownerAngle + handSide) * HAND_RADIUS;
     }
+    // Narrow `owner` for the downstream dereference below.
+    const ownerRef = owner;
 
     // Perpendicular vibration while the owner is moving (0 while STAND).
     // The jitter is applied strictly along the leash line's normal so the
     // lead never appears to stretch or shorten. `this.leashVibrationPx` is
     // the amplitude (owned by update()); it must NOT be overwritten here.
-    const isMoving = Boolean(this.owner) && this.owner.gait !== 'STAND';
+    const isMoving = Boolean(ownerRef && ownerRef.gait !== 'STAND');
     const jitter = isMoving ? Math.sin(Date.now() * 0.05) * this.leashVibrationPx : 0;
 
     const leashDx = collarX - handX;
@@ -21007,12 +22995,13 @@ export class CompanionDog {
     const perpY = ux;
     const jitterX = perpX * jitter;
     const jitterY = perpY * jitter;
+    void jitterX; void jitterY;
 
     // Minimal sag (<= 2px and <= 3% of leash length) so the lead reads as taut.
     // Under high tension / pulling the lead must stay taut: never increase sag.
     // The shared MAX_LEASH_LENGTH constant bounds the rendered lead length.
     const sagCap = Math.min(2.0, leashLen * 0.03);
-    const sag = Math.min(sagCap, this.leashSagPx || 0);
+    const _sag = Math.min(sagCap, this.leashSagPx || 0);
     const clampedLeashLen = Math.min(leashLen, MAX_LEASH_LENGTH);
 
     ctx.strokeStyle = '#dc2626'; // Vivid crimson red nylon
@@ -21024,16 +23013,22 @@ export class CompanionDog {
     ctx.restore();
   }
 
-  // Instantiation-proof emote bubble renderer. Reads only plain fields
-  // (x, y, scale, emoteScale) so it is safe to invoke via
-  // CompanionDog.prototype.drawEmote.call(plainEntity, ctx, emote).
+  /**
+   * Instantiation-proof emote bubble renderer. Reads only plain fields
+   * (x, y, scale, emoteScale) so it is safe to invoke via
+   * CompanionDog.prototype.drawEmote.call(plainEntity, ctx, emote).
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} emote
+   * @returns {void}
+   */
   drawEmote(ctx, emote) {
     if (!ctx || !emote) return;
+    const self = /** @type {any} */ (this);
     const x = typeof this.x === 'number' ? this.x : 0;
     const y = typeof this.y === 'number' ? this.y : 0;
-    const scale = (typeof this.emoteScale === 'number' && this.emoteScale > 0)
-      ? this.emoteScale
-      : ((typeof this.scale === 'number' && this.scale > 0) ? this.scale : 1);
+    const scale = (typeof self.emoteScale === 'number' && self.emoteScale > 0)
+      ? self.emoteScale
+      : ((typeof self.scale === 'number' && self.scale > 0) ? self.scale : 1);
     const text = String(emote);
 
     ctx.save();
@@ -21088,23 +23083,25 @@ CompanionDog.ZoomiePath = ZoomiePath;
 CompanionDog.ZOOMIE_PATH_TYPES = ZOOMIE_PATH_TYPES;
 CompanionDog.RoamSubMode = RoamSubMode;
 CompanionDog.resolveCoatPresetByName = resolveCoatPresetByName;
-CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set([...ACTIVE_REST_BLOCKED_STATES]));
+CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set(ACTIVE_REST_BLOCKED_STATES));
 CompanionDog.DogEventBit = DogEventBit;
 CompanionDog.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
 
 // Browser global exposure so the Home Sanctuary can reuse the authentic model.
 if (typeof window !== 'undefined') {
-  window.CompanionDog = CompanionDog;
-  window.CoatPreset = CoatPreset;
-  window.DogState = DogState;
-  window.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
-  window.DogEventBit = DogEventBit;
-  window.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
+  const w = /** @type {any} */ (window);
+  w.CompanionDog = CompanionDog;
+  w.CoatPreset = CoatPreset;
+  w.DogState = DogState;
+  w.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
+  w.DogEventBit = DogEventBit;
+  w.REJECTION_ANIM_MS = REJECTION_ANIM_MS;
 }
 ```
 
 ## FILE: src/entities/npc.js
 ```javascript
+// @ts-check
 // Ambient Park NPC Entities (Walkers & Joggers) for The Downs
 // Implements deterministic polyline traversal, finite lifecycle fading, italic nametags, and seeded speech timelines
 
@@ -21118,7 +23115,7 @@ import {
   COMMON_PHRASES,
   ODD_PHRASES
 } from './npc_content.js';
-import { getNpcPath, NPC_PATHS } from '../world/npc_paths.js';
+import { getNpcPath } from '../world/npc_paths.js';
 import {
   getBufferView,
   getWasmSim,
@@ -21137,7 +23134,6 @@ import {
   NPC_SLOT_SEED,
   NPC_SLOT_RNG_STATE,
   NPC_SLOT_NEXT_SPEECH_DELAY_S,
-  NPC_SLOT_FADE_COMPLETED,
   NPC_CMD_RESET,
   NPC_CMD_PAUSE,
   NPC_CMD_RESUME,
@@ -21179,7 +23175,7 @@ const NPC_KNOWN_EVENT_BITS =
   NPC_EVENT_CMD_REJECTED;
 // Refcount tracking so each live NPC owns a distinct Rust-side slot while
 // allowing multiple NPCs to share a slot when the pool is over-subscribed.
-const _npcSlotRefCounts = new Array(NPC_SLOT_COUNT).fill(0);
+const _npcSlotRefCounts = Array.from({ length: NPC_SLOT_COUNT }, () => 0);
 function allocateNpcSlot() {
   // Prefer the first free slot (refcount 0) so we never steal a live NPC's slot.
   for (let i = 0; i < NPC_SLOT_COUNT; i++) {
@@ -21199,19 +23195,117 @@ function allocateNpcSlot() {
   return slot;
 }
 
+/**
+ * @typedef {'WALKING' | 'RUNNING' | 'PAUSED'} NPCStateValue
+ */
+
+/**
+ * @typedef {Object} NpcWaypoint
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * @typedef {Object} NpcPath
+ * @property {string} id
+ * @property {NpcWaypoint[]} waypoints
+ */
+
+/**
+ * @typedef {Object} NpcSpeechEntry
+ * @property {number} startTime
+ * @property {number} endTime
+ * @property {string} phrase
+ */
+
+/**
+ * @typedef {Object} NpcIdentity
+ * @property {string} name
+ * @property {string} skinTone
+ * @property {string} hairColor
+ * @property {string} hairStyle
+ * @property {string} hatColor
+ * @property {string} jacketColor
+ * @property {string} pantsColor
+ * @property {string} shoeColor
+ * @property {string} [accessory]
+ */
+
+/**
+ * @typedef {Object} ParkNPCOptions
+ * @property {string | number} [id]
+ * @property {string} [type]
+ * @property {boolean} [isJogger]
+ * @property {number} [seed]
+ * @property {number} [spawnTime]
+ * @property {number} [speed]
+ * @property {number} [radius]
+ * @property {string} [name]
+ * @property {string} [skinTone]
+ * @property {string} [hairColor]
+ * @property {string} [hairStyle]
+ * @property {string} [hatColor]
+ * @property {string} [jacketColor]
+ * @property {string} [pantsColor]
+ * @property {string} [shoeColor]
+ * @property {string} [accessory]
+ * @property {NpcPath | null} [path]
+ * @property {string} [pathId]
+ * @property {NpcWaypoint[]} [waypoints]
+ * @property {number} [npcSlot]
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [angle]
+ * @property {number} [walkPhase]
+ * @property {number} [pauseTimer]
+ * @property {number} [waypointIndex]
+ * @property {NPCStateValue} [state]
+ */
+
+/**
+ * @typedef {Object} NpcSampleResult
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} angle
+ * @property {boolean} hasAngle
+ */
+
+/**
+ * @typedef {Object} CanvasRoundRectContext
+ * @property {(x: number, y: number, w: number, h: number, radii?: number | number[]) => void} roundRect
+ */
+
+/**
+ * @typedef {CanvasRenderingContext2D & Partial<CanvasRoundRectContext>} NpcDrawContext
+ */
+
+/** @type {Readonly<{ WALKING: 'WALKING', RUNNING: 'RUNNING', PAUSED: 'PAUSED' }>} */
 export const NPCState = {
   WALKING: 'WALKING',
   RUNNING: 'RUNNING',
   PAUSED: 'PAUSED'
 };
 
+/**
+ * Normalizes a timestamp to seconds. Values greater than 1e10 are treated as milliseconds.
+ * @param {number} t
+ * @returns {number}
+ */
 export function toSeconds(t) {
   const n = Number(t) || 0;
   return n > 1e10 ? n / 1000 : n;
 }
 
 export class ParkNPC {
+  /**
+   * @param {ParkNPCOptions | number} [x]
+   * @param {number} [y]
+   * @param {ParkNPCOptions} [options]
+   */
   constructor(x = {}, y = 0, options = {}) {
+    /** @type {ParkNPCOptions} */
     let opts = {};
     let isLegacy = false;
     let legacyX = 0;
@@ -21228,33 +23322,55 @@ export class ParkNPC {
       opts = {};
     }
 
+    /** @type {string} */
     this.id = opts.id !== undefined && opts.id !== null ? String(opts.id) : ('npc-' + Math.floor(Math.random() * 1000000));
     const rawType = opts.type || (opts.isJogger ? 'jogger' : 'walker');
+    /** @type {'walker' | 'jogger'} */
     this.type = (String(rawType).toLowerCase() === 'jogger') ? 'jogger' : 'walker';
+    /** @type {boolean} */
     this.isJogger = this.type === 'jogger';
+    /** @type {number} */
     this.seed = opts.seed !== undefined ? (Math.floor(Number(opts.seed)) || 0) : 0;
+    /** @type {number} */
     this.spawnTime = toSeconds(opts.spawnTime !== undefined ? opts.spawnTime : 0);
+    /** @type {number} */
     this.speed = opts.speed !== undefined
       ? Number(opts.speed)
       : (NPC_SPEED[this.type] || NPC_SPEED.walker);
+    /** @type {number} */
     this.radius = opts.radius !== undefined ? opts.radius : 14;
 
     // Appearance from seed & type
+    /** @type {NpcIdentity} */
     const identity = npcIdentityFromSeed(this.seed, this.type);
+    /** @type {string} */
     this.name = opts.name !== undefined ? opts.name : identity.name;
+    /** @type {string} */
     this.skinTone = opts.skinTone !== undefined ? opts.skinTone : identity.skinTone;
+    /** @type {string} */
     this.hairColor = opts.hairColor !== undefined ? opts.hairColor : identity.hairColor;
+    /** @type {string} */
     this.hairStyle = opts.hairStyle !== undefined ? opts.hairStyle : identity.hairStyle;
+    /** @type {string} */
     this.hatColor = opts.hatColor !== undefined ? opts.hatColor : identity.hatColor;
+    /** @type {string} */
     this.jacketColor = opts.jacketColor !== undefined ? opts.jacketColor : identity.jacketColor;
+    /** @type {string} */
     this.pantsColor = opts.pantsColor !== undefined ? opts.pantsColor : identity.pantsColor;
+    /** @type {string} */
     this.shoeColor = opts.shoeColor !== undefined ? opts.shoeColor : identity.shoeColor;
+    /** @type {string} */
     this.accessory = opts.accessory !== undefined ? opts.accessory : (identity.accessory || (['BACKPACK', 'SCARF', 'HOODIE', 'NONE'][this.seed % 4]));
 
     // Path & Waypoints
+    /** @type {NpcPath | null} */
     const path = opts.path || (opts.pathId ? getNpcPath(opts.pathId) : null);
+    /** @type {NpcPath | null} */
     this.path = path;
+    /** @type {string | null} */
     this.pathId = opts.pathId || (path ? path.id : null);
+    /** @type {NpcWaypoint[]} */
+    this.waypoints = [];
     if (path && Array.isArray(path.waypoints) && path.waypoints.length > 0) {
       this.waypoints = path.waypoints;
     } else if (Array.isArray(opts.waypoints) && opts.waypoints.length > 0) {
@@ -21266,7 +23382,9 @@ export class ParkNPC {
     }
 
     // Precompute segment lengths and total Euclidean length
+    /** @type {number[]} */
     this.segmentLengths = [];
+    /** @type {number} */
     this.totalLength = 0;
     if (this.waypoints.length >= 2) {
       for (let i = 0; i < this.waypoints.length - 1; i++) {
@@ -21279,6 +23397,7 @@ export class ParkNPC {
     }
 
     // Flat [x0,y0,x1,y1,...] copy for the dog_walker_core path sampler
+    /** @type {Float64Array} */
     this.flatWaypoints = new Float64Array(this.waypoints.length * 2);
     for (let i = 0; i < this.waypoints.length; i++) {
       this.flatWaypoints[2 * i] = this.waypoints[i].x;
@@ -21286,11 +23405,13 @@ export class ParkNPC {
     }
 
     // Precompute finish time (kept for legacy API compatibility; Wasm is authoritative).
+    /** @type {number} */
     this.finishTime = (this.totalLength > 0 && this.speed > 0)
       ? (this.spawnTime + this.totalLength / this.speed)
       : this.spawnTime;
 
     // Deterministic speech timeline (legacy API surface; Wasm drives live speech).
+    /** @type {NpcSpeechEntry[]} */
     this.speechTimeline = [];
     const speechRng = mulberry32(this.seed);
     let speechTime = this.spawnTime + nextSpeechDelay(speechRng);
@@ -21309,6 +23430,8 @@ export class ParkNPC {
 
     // --- Wasm NpcSimBuffer (authoritative simulation state) ---
     // The Rust core owns the buffer; we only hold a slot index and a zero-copy view.
+    /** @type {number} */
+    this.npcSlot = 0;
     if (opts.npcSlot !== undefined && opts.npcSlot !== null) {
       const requestedSlot = Math.floor(Number(opts.npcSlot));
       if (!Number.isFinite(requestedSlot) || requestedSlot < 0 || requestedSlot >= NPC_SLOT_MAX_EXCLUSIVE) {
@@ -21319,15 +23442,27 @@ export class ParkNPC {
     } else {
       this.npcSlot = allocateNpcSlot();
     }
+    /** @type {boolean} */
     this._slotReleased = false;
+    /** @type {Float32Array | null} */
     this.npcBuffer = null; // resolved lazily from the Rust-owned view
+    /** @type {number} */
     this._lastStepTime = this.spawnTime;
+    /** @type {string | null} */
     this._speechPhrase = null;
+    /** @type {number} */
     this._pendingEvents = 0;
+    /** @type {boolean} */
     this._rustNpcInitialized = false;
+    /** @type {boolean} */
+    this._pendingJoggerState = false;
     this._initRustNpcBuffer();
 
     // Entity state
+    /** @type {number} */
+    this.x = 0;
+    /** @type {number} */
+    this.y = 0;
     if (this.waypoints.length > 0) {
       this.x = this.waypoints[0].x;
       this.y = this.waypoints[0].y;
@@ -21338,24 +23473,39 @@ export class ParkNPC {
       this.x = opts.x !== undefined ? opts.x : 0;
       this.y = opts.y !== undefined ? opts.y : 0;
     }
+    /** @type {number} */
     this.vx = 0;
+    /** @type {number} */
     this.vy = 0;
+    /** @type {number} */
     this.angle = opts.angle !== undefined ? opts.angle : Math.PI / 2;
+    /** @type {number} */
     this.depthY = this.y + 12;
+    /** @type {number} */
     this.walkPhase = opts.walkPhase !== undefined ? opts.walkPhase : 0;
+    /** @type {number} */
     this.opacity = 1.0;
+    /** @type {boolean} */
     this.done = false;
+    /** @type {boolean} */
     this.isFinishedState = false;
+    /** @type {string | null} */
     this.speechBubble = null;
+    /** @type {string | null} */
     this.currentSpeech = null;
+    /** @type {boolean} */
     this.isNPC = true;
 
     // Legacy pause and avoidance compatibility
+    /** @type {number} */
     this.pauseTimer = opts.pauseTimer || 0;
+    /** @type {number} */
     this.waypointIndex = opts.waypointIndex || 0;
+    /** @type {NPCStateValue} */
     this.state = opts.state || (this.pauseTimer > 0 ? NPCState.PAUSED : (this.isJogger ? NPCState.RUNNING : NPCState.WALKING));
 
     // Initialize clock positioning at spawnTime
+    /** @type {number} */
     this.currentTime = this.spawnTime;
     this.setClock(this.spawnTime);
   }
@@ -21364,9 +23514,12 @@ export class ParkNPC {
    * Resolves the Rust-owned NPC buffer view for this NPC's slot and seeds the initial
    * simulation state (seed, speed scale, state, reset command). Safe to call repeatedly;
    * the view is re-acquired if Wasm memory has grown.
+   * @returns {void}
    */
   _initRustNpcBuffer() {
+    /** @type {ReturnType<typeof getWasmSim> | null} */
     let sim = null;
+    /** @type {Float32Array | null} */
     let view = null;
     try {
       sim = getWasmSim();
@@ -21379,7 +23532,7 @@ export class ParkNPC {
           view = getBufferView(ptr, len > 0 ? len : NPC_BUFFER_SLOTS);
         }
       }
-    } catch (e) {
+    } catch {
       view = null;
     }
     this.npcBuffer = view;
@@ -21395,7 +23548,7 @@ export class ParkNPC {
         const phrases = (this.seed % 2 === 0) ? COMMON_PHRASES : ODD_PHRASES;
         const phraseCount = (phrases && phrases.length > 0) ? phrases.length : 0;
         sim.set_npc_path(this.npcSlot, flatXY, phraseCount);
-      } catch (e) {
+      } catch {
         // Non-fatal: Rust will fall back to its default path handling.
       }
     }
@@ -21416,6 +23569,7 @@ export class ParkNPC {
   /**
    * Releases this NPC's Rust-side slot back to the pool so a later NPC can
    * reuse it. Idempotent: repeated calls are safe no-ops.
+   * @returns {void}
    */
   releaseSlot() {
     if (this._slotReleased) return;
@@ -21429,12 +23583,14 @@ export class ParkNPC {
    * Re-acquires the live Rust-owned NPC buffer view for this slot. Always fetches a fresh
    * view so a `memory.grow()` that detached the previous ArrayBuffer cannot leave us with a
    * stale view. Returns null when Wasm is unavailable.
+   * @returns {Float32Array | null}
    */
   _refreshNpcBufferView() {
+    /** @type {ReturnType<typeof getWasmSim> | null} */
     let sim = null;
     try {
       sim = getWasmSim();
-    } catch (e) {
+    } catch {
       sim = null;
     }
     if (!sim || typeof sim.npc_buffer_ptr !== 'function') {
@@ -21451,20 +23607,27 @@ export class ParkNPC {
         ? (sim.npc_buffer_len() | 0)
         : NPC_BUFFER_SLOTS;
       this.npcBuffer = getBufferView(ptr, len > 0 ? len : NPC_BUFFER_SLOTS);
-    } catch (e) {
+    } catch {
       this.npcBuffer = null;
     }
     return this.npcBuffer;
   }
 
-  /** Issues a command bitmask into the Rust-owned NPC buffer (ORed with any pending flags). */
+  /**
+   * Issues a command bitmask into the Rust-owned NPC buffer (ORed with any pending flags).
+   * @param {number} flag
+   * @returns {void}
+   */
   _issueCommand(flag) {
     const buf = this._refreshNpcBufferView();
     if (!buf) return;
     buf[NPC_SLOT_CMD_FLAGS] = (buf[NPC_SLOT_CMD_FLAGS] | flag) >>> 0;
   }
 
-  /** Hydrates public fields from the Rust-owned NPC buffer after a step. */
+  /**
+   * Hydrates public fields from the Rust-owned NPC buffer after a step.
+   * @returns {void}
+   */
   _hydrateFromBuffer() {
     const buf = this._refreshNpcBufferView();
     if (!buf) return;
@@ -21512,6 +23675,11 @@ export class ParkNPC {
     this.currentSpeech = this.speechBubble;
   }
 
+  /**
+   * Advances the Rust-owned NPC simulation to the given wall-clock time and hydrates fields.
+   * @param {number} now
+   * @returns {void}
+   */
   setClock(now) {
     if (typeof now !== 'number' || isNaN(now)) return;
     const nowSec = toSeconds(now);
@@ -21529,16 +23697,19 @@ export class ParkNPC {
   /**
    * Steps the Rust-owned NPC simulation via the exact generated signature
    * `step_npc_buffer(slot, dt_s)` and records the returned event bitmask.
+   * @param {number} dt
+   * @returns {void}
    */
   _stepRustNpcBuffer(dt) {
     if (!this._rustNpcInitialized || !this._refreshNpcBufferView()) {
       this._initRustNpcBuffer();
       if (!this.npcBuffer) return;
     }
+    /** @type {ReturnType<typeof getWasmSim> | null} */
     let sim = null;
     try {
       sim = getWasmSim();
-    } catch (e) {
+    } catch {
       sim = null;
     }
     if (!sim || typeof sim.step_npc_buffer !== 'function') return;
@@ -21555,7 +23726,7 @@ export class ParkNPC {
       const events = sim.step_npc_buffer(this.npcSlot, dt);
       this._pendingEvents = (events >>> 0);
       this._processNpcEvents(this._pendingEvents);
-    } catch (e) {
+    } catch {
       // Leave state untouched on Wasm-side failure; JS fallback is not authoritative here.
       this._pendingEvents = 0;
     }
@@ -21575,7 +23746,11 @@ export class ParkNPC {
     }
   }
 
-  /** Handles the event bitmask returned by `step_npc_buffer`. */
+  /**
+   * Handles the event bitmask returned by `step_npc_buffer`.
+   * @param {number} events
+   * @returns {void}
+   */
   _processNpcEvents(events) {
     if (!events) return;
     if (events & NPC_EVENT_PATH_FINISHED) {
@@ -21588,13 +23763,21 @@ export class ParkNPC {
       this._speechPhrase = null;
     }
     const unknownBits = (events & ~NPC_KNOWN_EVENT_BITS) >>> 0;
-    if (unknownBits !== 0 && !this._warnedUnknownEventBits) {
-      this._warnedUnknownEventBits = true;
+    const self = /** @type {any} */ (this);
+    if (unknownBits !== 0 && !self._warnedUnknownEventBits) {
+      self._warnedUnknownEventBits = true;
       console.warn(`[ParkNPC] Unrecognized NPC event bits: 0x${unknownBits.toString(16)}`);
     }
   }
 
-  update(dt, now, avoidanceEntities = []) {
+  /**
+   * Advances the NPC by `dt` seconds (or to wall-clock `now`) and updates the walk phase.
+   * @param {number} dt
+   * @param {number} [now]
+   * @param {unknown[]} [_avoidanceEntities]
+   * @returns {void}
+   */
+  update(dt, now, _avoidanceEntities = []) {
     // avoidanceEntities, minSep legacy references
     // isBench, isOverlook, pauseTimer legacy references
     this.depthY = this.y + 12;
@@ -21612,6 +23795,11 @@ export class ParkNPC {
     }
   }
 
+  /**
+   * Returns true once the NPC has reached the end of its path.
+   * @param {number} [now]
+   * @returns {boolean}
+   */
   isFinished(now) {
     // When the Rust-owned buffer is live it is authoritative for path
     // completion. Trusting the JS `finishTime` estimate here prematurely
@@ -21631,6 +23819,11 @@ export class ParkNPC {
     return this.isFinishedState;
   }
 
+  /**
+   * Returns true once the NPC has finished its path and completed its fade-out.
+   * @param {number} [now]
+   * @returns {boolean}
+   */
   isDone(now) {
     if (this.done) return true;
     // When the Rust-owned buffer is live it is authoritative for the
@@ -21646,7 +23839,11 @@ export class ParkNPC {
     return false;
   }
 
-  /** Returns the currently visible speech phrase (Wasm-authoritative), or null. */
+  /**
+   * Returns the currently visible speech phrase (Wasm-authoritative), or null.
+   * @param {number} [now]
+   * @returns {string | null}
+   */
   getSpeech(now) {
     if (typeof now === 'number') {
       const nowSec = toSeconds(now);
@@ -21661,36 +23858,59 @@ export class ParkNPC {
    * Legacy path sampler hook. Delegates to the Wasm `sample_npc_path` authority (via
    * `sampleNpcPath`) for callers that still sample the polyline directly. The live NPC
    * simulation itself is driven by `stepNpcBuffer`.
+   * @param {number} distance
+   * @returns {NpcSampleResult}
    */
   samplePathAt(distance) {
     return sampleNpcPath(this.flatWaypoints, this.speed, distance);
   }
 
-  /** Issues a pause command to the Rust-owned NPC buffer. */
+  /**
+   * Issues a pause command to the Rust-owned NPC buffer.
+   * @returns {void}
+   */
   pause() {
     this._issueCommand(NPC_CMD_PAUSE);
   }
 
-  /** Issues a resume command to the Rust-owned NPC buffer. */
+  /**
+   * Issues a resume command to the Rust-owned NPC buffer.
+   * @returns {void}
+   */
   resume() {
     this._issueCommand(NPC_CMD_RESUME);
   }
 
-  /** Issues a set-walking command to the Rust-owned NPC buffer. */
+  /**
+   * Issues a set-walking command to the Rust-owned NPC buffer.
+   * @returns {void}
+   */
   setWalking() {
     this._issueCommand(NPC_CMD_SET_WALKING);
   }
 
-  /** Issues a set-running command to the Rust-owned NPC buffer. */
+  /**
+   * Issues a set-running command to the Rust-owned NPC buffer.
+   * @returns {void}
+   */
   setRunning() {
     this._issueCommand(NPC_CMD_SET_RUNNING);
   }
 
-  /** Issues a force-speech command to the Rust-owned NPC buffer. */
+  /**
+   * Issues a force-speech command to the Rust-owned NPC buffer.
+   * @returns {void}
+   */
   forceSpeech() {
     this._issueCommand(NPC_CMD_FORCE_SPEECH);
   }
 
+  /**
+   * Lightens (positive percent) or darkens (negative percent) a hex color.
+   * @param {string} color
+   * @param {number} percent
+   * @returns {string}
+   */
   getShadedColor(color, percent) {
     if (!color || typeof color !== 'string' || !color.startsWith('#')) return color;
     const num = parseInt(color.replace('#', ''), 16);
@@ -21701,6 +23921,11 @@ export class ParkNPC {
     return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
   }
 
+  /**
+   * Renders the NPC (shadow, body, accessories, head, nametag, speech bubble).
+   * @param {NpcDrawContext} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     if (this.done || this.opacity <= 0) {
       return;
@@ -21746,6 +23971,13 @@ export class ParkNPC {
     const torsoY = this.y - 3;
 
     // Helper for legs
+    /**
+     * @param {number} hipX
+     * @param {number} hipY
+     * @param {number} swing
+     * @param {boolean} isFar
+     * @returns {void}
+     */
     const drawLeg = (hipX, hipY, swing, isFar) => {
       ctx.save();
       const strideX = cosA * swing * 0.45;
@@ -21779,6 +24011,13 @@ export class ParkNPC {
     };
 
     // Helper for arms
+    /**
+     * @param {number} shX
+     * @param {number} shY
+     * @param {number} swing
+     * @param {boolean} isFar
+     * @returns {void}
+     */
     const drawArm = (shX, shY, swing, isFar) => {
       ctx.save();
       const ax = torsoX + shX;
@@ -21982,7 +24221,16 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  /**
+   * Draws the backpack accessory.
+   * @param {NpcDrawContext} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} angle
+   * @param {boolean} _isFront
+   * @returns {void}
+   */
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -22016,6 +24264,13 @@ export class ParkNPC {
     ctx.restore();
   }
 
+  /**
+   * Draws the backpack shoulder straps (front-facing view).
+   * @param {NpcDrawContext} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @returns {void}
+   */
   drawBackpackStraps(ctx, torsoX, torsoY) {
     ctx.save();
     ctx.strokeStyle = '#1e293b';
@@ -22041,7 +24296,15 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  /**
+   * Draws the scarf accessory.
+   * @param {NpcDrawContext} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} _angle
+   * @returns {void}
+   */
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
@@ -22068,7 +24331,15 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  /**
+   * Draws the hoodie accessory.
+   * @param {NpcDrawContext} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} _angle
+   * @returns {void}
+   */
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -22087,6 +24358,16 @@ export class ParkNPC {
     ctx.restore();
   }
 
+  /**
+   * Draws the head, ears, face, and hairstyle.
+   * @param {NpcDrawContext} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} angle
+   * @param {number} cosA
+   * @param {number} sinA
+   * @returns {void}
+   */
   drawHeadAndFace(ctx, torsoX, torsoY, angle, cosA, sinA) {
     const headX = this.x;
     const headY = this.y - 20;
@@ -22166,6 +24447,12 @@ export class ParkNPC {
     this.drawHair(ctx, style, headX, headY, angle, sinA, cosA);
   }
 
+  /**
+   * Draws the speech bubble above the NPC.
+   * @param {NpcDrawContext} ctx
+   * @param {string | null} text
+   * @returns {void}
+   */
   drawSpeechBubble(ctx, text) {
     if (!text) return;
     ctx.save();
@@ -22202,7 +24489,18 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  /**
+   * Draws the hairstyle for the given style key.
+   * @param {NpcDrawContext} ctx
+   * @param {string} style
+   * @param {number} [headX]
+   * @param {number} [headY]
+   * @param {number} [angle]
+   * @param {number} [sinA]
+   * @param {number} [_cosA]
+   * @returns {void}
+   */
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {
@@ -22324,6 +24622,11 @@ export class ParkNPC {
 
 export class WalkerNPC extends ParkNPC {
   // Legacy default speed: 85
+  /**
+   * @param {ParkNPCOptions | number} [x]
+   * @param {number} [y]
+   * @param {ParkNPCOptions} [options]
+   */
   constructor(x, y, options = {}) {
     if (typeof x === 'object' && x !== null) {
       const opts = { type: 'walker', ...x };
@@ -22340,6 +24643,11 @@ export class WalkerNPC extends ParkNPC {
 
 export class JoggerNPC extends ParkNPC {
   // Legacy default speed: 260
+  /**
+   * @param {ParkNPCOptions | number} [x]
+   * @param {number} [y]
+   * @param {ParkNPCOptions} [options]
+   */
   constructor(x, y, options = {}) {
     if (typeof x === 'object' && x !== null) {
       const opts = { type: 'jogger', ...x };
@@ -22357,10 +24665,37 @@ export class JoggerNPC extends ParkNPC {
 
 ## FILE: src/entities/npc_content.js
 ```javascript
+// @ts-check
 /**
  * Ambient NPC content tables, appearance palettes, PRNG, and speech selection.
  */
 
+/**
+ * @typedef {Object} NpcIdentity
+ * @property {string} name
+ * @property {string} skinTone
+ * @property {string} hairColor
+ * @property {string} hairStyle
+ * @property {string} hatColor
+ * @property {string} jacketColor
+ * @property {string} pantsColor
+ * @property {string} shoeColor
+ * @property {string} accessory
+ */
+
+/**
+ * @typedef {Object} NpcTagStyle
+ * @property {string} text
+ * @property {string} background
+ * @property {string} border
+ * @property {string} font
+ */
+
+/**
+ * Deterministic PRNG (mulberry32).
+ * @param {number} seed
+ * @returns {() => number}
+ */
 export function mulberry32(seed) {
   let s = (Math.floor(Number(seed)) || 0) >>> 0;
   return function() {
@@ -22371,13 +24706,16 @@ export function mulberry32(seed) {
   };
 }
 
+/** @type {Readonly<{ walker: number, jogger: number }>} */
 export const NPC_SPEED = Object.freeze({
   walker: 22,
   jogger: 48
 });
 
+/** @type {ReadonlyArray<'walker' | 'jogger'>} */
 export const NPC_TYPES = Object.freeze(['walker', 'jogger']);
 
+/** @type {ReadonlyArray<string>} */
 export const FIRST_NAMES = Object.freeze([
   'Alice', 'Arthur', 'Beatrice', 'Bob', 'Charlie', 'Colin', 'Diana', 'Dorothy',
   'Edward', 'Felix', 'Fiona', 'George', 'Grace', 'Hannah', 'Henry', 'Ian',
@@ -22387,56 +24725,68 @@ export const FIRST_NAMES = Object.freeze([
   'Umar', 'Victor', 'Victoria', 'William', 'Xena', 'Yusuf', 'Zara'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const SKIN_TONES = Object.freeze([
   '#fed7aa', '#fcd34d', '#fbcfe8', '#d4a373',
   '#a3704c', '#6f4e37', '#e2b59a', '#fecdd3'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const HAIR_COLORS = Object.freeze([
   '#451a03', '#1e293b', '#78350f', '#b45309',
   '#e2e8f0', '#92400e', '#292524'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const HAIR_STYLES = Object.freeze(['SHORT', 'WAVY', 'PONYTAIL', 'BEANIE']);
 
+/** @type {ReadonlyArray<string>} */
 export const HAT_COLORS = Object.freeze([
   '#c2410c', '#0284c7', '#15803d', '#4338ca',
   '#334155', '#64748b', '#e11d48'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const WALKER_JACKETS = Object.freeze([
   '#1e3a8a', '#047857', '#b91c1c', '#b45309',
   '#475569', '#0f766e', '#6d28d9', '#3b82f6', '#334155'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const JOGGER_JACKETS = Object.freeze([
   '#10b981', '#f59e0b', '#ef4444', '#06b6d4',
   '#8b5cf6', '#ec4899', '#84cc16', '#3b82f6', '#f97316'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const WALKER_PANTS = Object.freeze([
   '#334155', '#1e293b', '#475569', '#374151', '#1f2937'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const JOGGER_PANTS = Object.freeze([
   '#0f172a', '#1e1b4b', '#18181b', '#0284c7', '#374151', '#4338ca'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const WALKER_SHOES = Object.freeze([
   '#0f172a', '#1e293b', '#334155', '#475569'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const JOGGER_SHOES = Object.freeze([
   '#f8fafc', '#38bdf8', '#fbbf24', '#f43f5e'
 ]);
 
+/** @type {Readonly<NpcTagStyle>} */
 export const NPC_TAG_STYLE = Object.freeze({
   text: '#fef08a',
   background: 'rgba(15, 23, 42, 0.85)',
   border: 'rgba(250, 204, 21, 0.4)',
-  font: 'italic 600 11px ' + 'Outfit, sans-serif'
+  font: 'italic 600 11px Outfit, sans-serif'
 });
 
+/** @type {ReadonlyArray<string>} */
 export const COMMON_PHRASES = Object.freeze([
   'Lovely morning for a stroll.',
   'The breeze feels refreshing today.',
@@ -22472,6 +24822,7 @@ export const COMMON_PHRASES = Object.freeze([
   'The trails look very well kept.'
 ]);
 
+/** @type {ReadonlyArray<string>} */
 export const ODD_PHRASES = Object.freeze([
   'I think that squirrel owes me money.',
   'Did that tree just wink at me?',
@@ -22486,6 +24837,12 @@ export const ODD_PHRASES = Object.freeze([
   'I think my shadow is lagging slightly behind.'
 ]);
 
+/**
+ * Build a deterministic NPC identity from a seed and type.
+ * @param {number} seed
+ * @param {string} [type]
+ * @returns {NpcIdentity}
+ */
 export function npcIdentityFromSeed(seed, type = 'walker') {
   const rng = mulberry32(seed);
   const isJogger = Boolean(type && type.toLowerCase() === 'jogger');
@@ -22523,6 +24880,11 @@ export function npcIdentityFromSeed(seed, type = 'walker') {
   };
 }
 
+/**
+ * Pick a phrase, occasionally returning an odd one.
+ * @param {(() => number) | undefined} [rng]
+ * @returns {string}
+ */
 export function pickPhrase(rng) {
   const random = typeof rng === 'function' ? rng : Math.random;
   const roll = random();
@@ -22532,6 +24894,11 @@ export function pickPhrase(rng) {
   return COMMON_PHRASES[Math.floor(random() * COMMON_PHRASES.length)];
 }
 
+/**
+ * Compute the delay before the next speech line.
+ * @param {(() => number) | undefined} [rng]
+ * @returns {number}
+ */
 export function nextSpeechDelay(rng) {
   const random = typeof rng === 'function' ? rng : Math.random;
   return 6.0 + random() * 8.0;
@@ -22540,41 +24907,151 @@ export function nextSpeechDelay(rng) {
 
 ## FILE: src/entities/owner.js
 ```javascript
+// @ts-check
 // Human Owner Player Avatar - Cruise-and-Helm Player Locomotion, Continuous Heading Steering, Ground Halo & Directional 2.5D Silhouette
 import { resolveFieldCollision, getWasmSim, getBufferView } from '../engine/wasm_sim_bridge.js';
 import { MAX_LEASH_LENGTH, clampOwnerToLeash } from '../world/leash.js';
+import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
+
+/**
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * @typedef {Object} LeashHandLocal
+ * @property {number} x Local forward offset (px).
+ * @property {number} y Local right offset (px).
+ * @property {number} shoulderX Shoulder local x.
+ * @property {number} shoulderY Shoulder local y.
+ * @property {number} armAngle Arm angle in radians.
+ * @property {number} reach Arm reach in px.
+ * @property {number} tension Normalised leash tension in [0, 1].
+ * @property {'forward_heel'|'straight_behind'} pose Resolved arm pose.
+ * @property {boolean} hasElbowBend Whether an elbow bend offset applies.
+ * @property {number} elbowBendScreenX Screen-space elbow bend x offset.
+ * @property {number} elbowBendScreenY Screen-space elbow bend y offset.
+ * @property {number} elbowLocalX Local elbow x.
+ * @property {number} elbowLocalY Local elbow y.
+ */
+
+/**
+ * @typedef {Object} LeashHandAnchor
+ * @property {number} x World-space anchor x.
+ * @property {number} y World-space anchor y.
+ */
+
+/**
+ * @typedef {Object} BrakeLightFeedback
+ * @property {boolean} active Whether the brake pulse is currently active.
+ * @property {number} startedAt Timestamp (ms) the pulse started.
+ * @property {number} durationMs Pulse duration in ms.
+ * @property {number} peakFillAlpha Peak fill alpha.
+ * @property {number} peakStrokeAlpha Peak stroke alpha.
+ * @property {string} color Pulse colour.
+ */
+
+/**
+ * @typedef {Object} OwnerKeys
+ * @property {boolean} up
+ * @property {boolean} down
+ * @property {boolean} left
+ * @property {boolean} right
+ */
+
+/**
+ * @callback GaitChangeCallback
+ * @param {string} prevGait
+ * @param {string} nextGait
+ * @returns {void}
+ */
+
+/**
+ * @typedef {Object} WarpGate
+ * @property {number} x
+ * @property {number} y
+ * @property {string} [targetZoneId]
+ * @property {number} [targetX]
+ * @property {number} [targetY]
+ */
+
+/**
+ * @typedef {Object} WanderWorld
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {Array<Record<string, any>>} [warpGates]
+ * @property {Record<string, any>} [zoneConfig]
+ * @property {() => Array<Record<string, any>>} [getWorldObstacles]
+ * @property {() => Array<Record<string, any>>} [getColliders]
+ * @property {Array<Record<string, any>>} [colliders]
+ * @property {Array<Record<string, any>>} [trees]
+ * @property {Array<Record<string, any>>} [benches]
+ * @property {Array<Record<string, any>>} [bins]
+ * @property {Record<string, any>} [waterTower]
+ * @property {Array<Record<string, any>>} [rockOutcrops]
+ * @property {Array<Record<string, any>>} [landmarks]
+ * @property {Array<Record<string, any>>} [obstacles]
+ * @property {(x: number, y: number, radius: number, heading: number) => (CollisionResult|null)} [resolveCollisionWithResult]
+ */
+
+/**
+ * @typedef {Object} CollisionResult
+ * @property {number} x
+ * @property {number} y
+ * @property {string} [kind]
+ * @property {number} [deflectedHeading]
+ */
+
+/**
+ * @typedef {Object} CollisionField
+ * @property {(x: number, y: number, radius: number, heading: number) => (CollisionResult|null)} [resolveCollisionWithResult]
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {() => Array<Record<string, any>>} [getWorldObstacles]
+ * @property {() => Array<Record<string, any>>} [getColliders]
+ * @property {Array<Record<string, any>>} [colliders]
+ * @property {Array<Record<string, any>>} [trees]
+ * @property {Array<Record<string, any>>} [benches]
+ * @property {Array<Record<string, any>>} [bins]
+ * @property {Record<string, any>} [waterTower]
+ * @property {Array<Record<string, any>>} [rockOutcrops]
+ * @property {Array<Record<string, any>>} [landmarks]
+ * @property {Array<Record<string, any>>} [obstacles]
+ * @property {Array<Record<string, any>>} [warpGates]
+ * @property {Record<string, any>} [zoneConfig]
+ */
 
 // --- Wasm OwnerSimBuffer contract (mirror crates/dog_walker_core/src/owner_sim.rs) -----------
-// Slot indices within the 64-float owner buffer.
-const OWNER_SLOT_X = 0;
-const OWNER_SLOT_Y = 1;
-const OWNER_SLOT_VX = 2;
-const OWNER_SLOT_VY = 3;
-const OWNER_SLOT_ANGLE = 4;
-const OWNER_SLOT_SPEED = 5;
-const OWNER_SLOT_GAIT = 6;
-const OWNER_SLOT_WALK_PHASE = 7;
-const OWNER_SLOT_INPUT_X = 8;
-const OWNER_SLOT_INPUT_Y = 9;
-const OWNER_SLOT_CMD_FLAGS = 10;
-const OWNER_SLOT_EVENT_BITMASK = 11;
-const OWNER_SLOT_STEP_OFF_TIMER = 12;
-const OWNER_SLOT_JOG_TIMER = 13;
-const OWNER_SLOT_JOG_COOLDOWN = 14;
-const OWNER_SLOT_WANDER_HEADING = 15;
-const OWNER_SLOT_WANDER_TIMER = 16;
-const OWNER_SLOT_LEASH_TENSION = 21;
-const OWNER_SLOT_LEASH_TAUT = 22;
-const OWNER_SLOT_HAND_LOCAL_X = 23;
-const OWNER_SLOT_HAND_LOCAL_Y = 24;
-const OWNER_SLOT_WARP_GATE_ID = 25;
-const OWNER_SLOT_WANDER_BLOCKED = 31;
-const OWNER_SLOT_DESIRED_GAIT = 34;
-const OWNER_SLOT_SPEED_MULTIPLIER = 35;
+// Slot indices within the 64-float owner buffer. Sourced from the generated
+// WASM_CONSTANTS module so the JS contract can never drift from Rust.
+const OWNER_SLOT_X = WASM_CONSTANTS.owner.OWNER_SLOT_X;
+const OWNER_SLOT_Y = WASM_CONSTANTS.owner.OWNER_SLOT_Y;
+const OWNER_SLOT_VX = WASM_CONSTANTS.owner.OWNER_SLOT_VX;
+const OWNER_SLOT_VY = WASM_CONSTANTS.owner.OWNER_SLOT_VY;
+const OWNER_SLOT_ANGLE = WASM_CONSTANTS.owner.OWNER_SLOT_ANGLE;
+const OWNER_SLOT_SPEED = WASM_CONSTANTS.owner.OWNER_SLOT_SPEED;
+const OWNER_SLOT_GAIT = WASM_CONSTANTS.owner.OWNER_SLOT_GAIT;
+const OWNER_SLOT_WALK_PHASE = WASM_CONSTANTS.owner.OWNER_SLOT_WALK_PHASE;
+const OWNER_SLOT_INPUT_X = WASM_CONSTANTS.owner.OWNER_SLOT_INPUT_X;
+const OWNER_SLOT_INPUT_Y = WASM_CONSTANTS.owner.OWNER_SLOT_INPUT_Y;
+const OWNER_SLOT_CMD_FLAGS = WASM_CONSTANTS.owner.OWNER_SLOT_CMD_FLAGS;
+const _OWNER_SLOT_EVENT_BITMASK = WASM_CONSTANTS.owner.OWNER_SLOT_EVENT_BITMASK;
+const OWNER_SLOT_STEP_OFF_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_STEP_OFF_TIMER;
+const OWNER_SLOT_JOG_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_JOG_TIMER;
+const OWNER_SLOT_JOG_COOLDOWN = WASM_CONSTANTS.owner.OWNER_SLOT_JOG_COOLDOWN;
+const OWNER_SLOT_WANDER_HEADING = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_HEADING;
+const _OWNER_SLOT_WANDER_TIMER = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_TIMER;
+const OWNER_SLOT_LEASH_TENSION = WASM_CONSTANTS.owner.OWNER_SLOT_LEASH_TENSION;
+const _OWNER_SLOT_LEASH_TAUT = WASM_CONSTANTS.owner.OWNER_SLOT_LEASH_TAUT;
+const _OWNER_SLOT_HAND_LOCAL_X = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_X;
+const _OWNER_SLOT_HAND_LOCAL_Y = WASM_CONSTANTS.owner.OWNER_SLOT_HAND_LOCAL_Y;
+const _OWNER_SLOT_WARP_GATE_ID = WASM_CONSTANTS.owner.OWNER_SLOT_WARP_GATE_ID;
+const _OWNER_SLOT_WANDER_BLOCKED = WASM_CONSTANTS.owner.OWNER_SLOT_WANDER_BLOCKED;
+const _OWNER_SLOT_DESIRED_GAIT = WASM_CONSTANTS.owner.OWNER_SLOT_DESIRED_GAIT;
+const OWNER_SLOT_SPEED_MULTIPLIER = WASM_CONSTANTS.owner.OWNER_SLOT_SPEED_MULTIPLIER;
 // Last known safe (non-colliding) position, used by the Wasm sim to recover
 // from teleports/warps that would otherwise leave the owner stuck in geometry.
-const OWNER_SLOT_LAST_SAFE_X = 36;
-const OWNER_SLOT_LAST_SAFE_Y = 37;
+const OWNER_SLOT_LAST_SAFE_X = WASM_CONSTANTS.owner.OWNER_SLOT_LAST_SAFE_X;
+const OWNER_SLOT_LAST_SAFE_Y = WASM_CONSTANTS.owner.OWNER_SLOT_LAST_SAFE_Y;
 
 // Gait ids.
 const OWNER_GAIT_STAND = 0;
@@ -22583,26 +25060,26 @@ const OWNER_GAIT_WALK = 2;
 const OWNER_GAIT_JOG = 3;
 const OWNER_GAIT_WANDER = 4;
 
-// Command flags.
-const OWNER_CMD_RESET = 1 << 0;
-const OWNER_CMD_STOP = 1 << 1;
-const OWNER_CMD_JOG = 1 << 2;
-const OWNER_CMD_WALK = 1 << 3;
-const OWNER_CMD_STROLL = 1 << 4;
-const OWNER_CMD_WANDER = 1 << 5;
-const OWNER_CMD_CLEAR_WANDER = 1 << 6;
-const OWNER_CMD_FACE_DOG = 1 << 7;
+// Command flags. Sourced from the generated WASM_CONSTANTS module.
+const OWNER_CMD_RESET = WASM_CONSTANTS.owner.OWNER_CMD_RESET;
+const OWNER_CMD_STOP = WASM_CONSTANTS.owner.OWNER_CMD_STOP;
+const OWNER_CMD_JOG = WASM_CONSTANTS.owner.OWNER_CMD_JOG;
+const OWNER_CMD_WALK = WASM_CONSTANTS.owner.OWNER_CMD_WALK;
+const OWNER_CMD_STROLL = WASM_CONSTANTS.owner.OWNER_CMD_STROLL;
+const OWNER_CMD_WANDER = WASM_CONSTANTS.owner.OWNER_CMD_WANDER;
+const OWNER_CMD_CLEAR_WANDER = WASM_CONSTANTS.owner.OWNER_CMD_CLEAR_WANDER;
+const OWNER_CMD_FACE_DOG = WASM_CONSTANTS.owner.OWNER_CMD_FACE_DOG;
 
-// Event bits.
-const OWNER_EVENT_GAIT_CHANGED = 1 << 1;
-const OWNER_EVENT_STEP_OFF_STARTED = 1 << 3;
-const OWNER_EVENT_STEP_OFF_FINISHED = 1 << 4;
-const OWNER_EVENT_WANDER_STARTED = 1 << 5;
-const OWNER_EVENT_WANDER_BLOCKED = 1 << 6;
-const OWNER_EVENT_BOUNDARY_BLOCKED = 1 << 7;
-const OWNER_EVENT_OBSTACLE_DEFLECTED = 1 << 8;
-const OWNER_EVENT_LEASH_FORCED_STAND = 1 << 12;
-const OWNER_EVENT_JOG_STARTED = 1 << 15;
+// Event bits. Sourced from the generated WASM_CONSTANTS module.
+const OWNER_EVENT_GAIT_CHANGED = WASM_CONSTANTS.owner.OWNER_EVENT_GAIT_CHANGED;
+const OWNER_EVENT_STEP_OFF_STARTED = WASM_CONSTANTS.owner.OWNER_EVENT_STEP_OFF_STARTED;
+const OWNER_EVENT_STEP_OFF_FINISHED = WASM_CONSTANTS.owner.OWNER_EVENT_STEP_OFF_FINISHED;
+const OWNER_EVENT_WANDER_STARTED = WASM_CONSTANTS.owner.OWNER_EVENT_WANDER_STARTED;
+const OWNER_EVENT_WANDER_BLOCKED = WASM_CONSTANTS.owner.OWNER_EVENT_WANDER_BLOCKED;
+const OWNER_EVENT_BOUNDARY_BLOCKED = WASM_CONSTANTS.owner.OWNER_EVENT_BOUNDARY_BLOCKED;
+const OWNER_EVENT_OBSTACLE_DEFLECTED = WASM_CONSTANTS.owner.OWNER_EVENT_OBSTACLE_DEFLECTED;
+const OWNER_EVENT_LEASH_FORCED_STAND = WASM_CONSTANTS.owner.OWNER_EVENT_LEASH_FORCED_STAND;
+const OWNER_EVENT_JOG_STARTED = WASM_CONSTANTS.owner.OWNER_EVENT_JOG_STARTED;
 
 // Number of Float32 slots in the owner buffer contract.
 const OWNER_BUFFER_SLOTS = 64;
@@ -22633,11 +25110,19 @@ const ID_TO_GAIT = Object.freeze({
   [OWNER_GAIT_WANDER]: Gait.WANDER
 });
 
+/**
+ * @param {string} gait
+ * @returns {number}
+ */
 function gaitToId(gait) {
   const id = GAIT_TO_ID[gait];
   return typeof id === 'number' ? id : OWNER_GAIT_STAND;
 }
 
+/**
+ * @param {number} id
+ * @returns {string}
+ */
 function idToGait(id) {
   const gait = ID_TO_GAIT[id | 0];
   return gait || Gait.STAND;
@@ -22691,16 +25176,31 @@ export const LEASH_ARM_HAND_RADIUS_PX = 3.5;
 export const LEASH_ARM_SIDE_EXTEND_PX = 6.5; // horizontal offset from shoulder (keeps hand outside torso)
 export const LEASH_ARM_DROP_PX = 9.5;        // vertical drop below shoulder (matches 12px normal arm length)
 
+/**
+ * @param {number} v
+ * @returns {number}
+ */
 function clamp01(v) {
   if (!isFinite(v)) return 0;
   return v < 0 ? 0 : (v > 1 ? 1 : v);
 }
 
+/**
+ * @param {number} a
+ * @param {number} b
+ * @param {number} t
+ * @returns {number}
+ */
 function lerpNum(a, b, t) {
   return a + (b - a) * t;
 }
 
-// Wrapped shortest-arc delta from a to b
+/**
+ * Wrapped shortest-arc delta from a to b.
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
 function angleDelta(a, b) {
   let delta = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (delta < -Math.PI) delta += Math.PI * 2;
@@ -22708,6 +25208,12 @@ function angleDelta(a, b) {
 }
 
 export class Owner {
+  /**
+   * @param {number} [x]
+   * @param {number} [y]
+   * @param {string} [name]
+   * @param {boolean} [isLocal]
+   */
   constructor(x = 1200, y = 900, name = 'Walker', isLocal = true) {
     this.x = x;
     this.y = y;
@@ -22756,6 +25262,7 @@ export class Owner {
     };
 
     // Gait & heading state
+    /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */
     this.gait = Gait.STAND;
     this.targetHeading = this.angle;
     this.jogTimer = 0;
@@ -22787,36 +25294,43 @@ export class Owner {
       color: '#ef4444'
     };
 
-    // Gait-change event hook (wired by main.js to spawn speed badges).
-    // Signature: (prevGait, nextGait) => void
+    /** @type {GaitChangeCallback|null} */
     this.onGaitChange = null;
 
     // --- Wasm OwnerSimBuffer state -----------------------------------------------------------
     // Cached Float32Array view over the Wasm owner buffer (64 slots). Resolved lazily on the
     // first step; null when Wasm is unavailable (JS fallback path is used instead).
+    /** @type {Float32Array|null} */
     this._ownerBuffer = null;
     // Pointer the cached view was created from (0 = not yet resolved).
+    /** @type {number} */
     this._ownerBufferPtr = 0;
     // True once the persistent buffer has been seeded from the JS state.
+    /** @type {boolean} */
     this._ownerBufferSeeded = false;
     // Pending command flags to OR into the buffer on the next step.
+    /** @type {number} */
     this._pendingCmdFlags = 0;
     // Pending input steering vector (world-space direction).
+    /** @type {number} */
     this._inputX = 0;
+    /** @type {number} */
     this._inputY = 0;
     // Wander heading mirrored from the Wasm buffer for external readers.
+    /** @type {number} */
     this.wanderHeading = this.angle;
   }
 
   /**
    * Resolves (and caches) the Float32Array view over the Wasm owner buffer. Returns null when
    * the Wasm sim is unavailable so callers fall back to the JS implementation.
+   * @returns {Float32Array|null}
    */
   _getOwnerBuffer() {
     let sim = null;
     try {
       sim = getWasmSim();
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!sim || typeof sim.owner_buffer_ptr !== 'function' || typeof sim.step_owner_buffer !== 'function') {
@@ -22825,7 +25339,7 @@ export class Owner {
     let ptr = 0;
     try {
       ptr = sim.owner_buffer_ptr();
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!ptr) return null;
@@ -22852,7 +25366,7 @@ export class Owner {
       this._ownerBuffer = view;
       this._ownerBufferPtr = ptr;
       return view;
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -22860,6 +25374,8 @@ export class Owner {
   /**
    * Seeds the persistent Wasm owner buffer from the current JS state (once). Subsequent steps
    * continue from the Wasm-authoritative state.
+   * @param {Float32Array} buf
+   * @returns {void}
    */
   _seedOwnerBuffer(buf) {
     if (this._ownerBufferSeeded) return;
@@ -22878,6 +25394,9 @@ export class Owner {
 
   /**
    * Hydrates the JS-visible owner state from the Wasm owner buffer after a step.
+   * @param {Float32Array} buf
+   * @param {number} events
+   * @returns {void}
    */
   _hydrateFromOwnerBuffer(buf, events) {
     this.x = buf[OWNER_SLOT_X];
@@ -22892,7 +25411,7 @@ export class Owner {
     const nextGait = idToGait(buf[OWNER_SLOT_GAIT]);
     if (nextGait !== this.gait) {
       const prevGait = this.gait;
-      this.gait = nextGait;
+      this.gait = /** @type {any} */ (nextGait);
       if (typeof this.onGaitChange === 'function') {
         this.onGaitChange(prevGait, nextGait);
       }
@@ -22906,7 +25425,9 @@ export class Owner {
 
     // Leash arm pose state.
     this.leashArmTension = buf[OWNER_SLOT_LEASH_TENSION];
-    this.leashDistance = this.dog ? Math.hypot(this.dog.x - this.x, this.dog.y - this.y) : 0;
+    /** @type {any} */
+    const dogRef = /** @type {any} */ (this).dog;
+    this.leashDistance = dogRef ? Math.hypot(dogRef.x - this.x, dogRef.y - this.y) : 0;
 
     // Motion flags.
     this.isMoving = this.gait !== Gait.STAND;
@@ -22935,6 +25456,9 @@ export class Owner {
    * Teleports the owner to (x, y) and mirrors the new position into the Wasm
    * owner buffer so the authoritative sim does not snap the owner back to its
    * pre-warp coordinates on the next step. Used by zone warps.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
    */
   syncPositionToWasm(x, y) {
     const nx = Number.isFinite(x) ? x : this.x;
@@ -22960,15 +25484,23 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {number} [now]
+   * @returns {void}
+   */
   triggerBrakeLight(now = (typeof performance !== 'undefined' ? performance.now() : Date.now())) {
     this.brakeLightFeedback.active = true;
     this.brakeLightFeedback.startedAt = now;
   }
 
-  // Normalized leash tension in [0, 1]. Derived from leash distance and the
-  // dog's pulling state. Falls back gracefully when no dog reference exists.
+  /**
+   * Normalized leash tension in [0, 1]. Derived from leash distance and the
+   * dog's pulling state. Falls back gracefully when no dog reference exists.
+   * @returns {number}
+   */
   getLeashTension() {
-    const dog = this.dog || null;
+    /** @type {any} */
+    const dog = /** @type {any} */ (this).dog || null;
     let dist = this.leashDistance;
     if ((!dist || !isFinite(dist)) && dog) {
       dist = Math.hypot(dog.x - this.x, dog.y - this.y);
@@ -22981,9 +25513,12 @@ export class Owner {
     return tension;
   }
 
-  // Compute the leash hand position in owner-local space.
-  // Local frame: +x = forward (heading), +y = screen-right of heading.
-  // This is the SINGLE SOURCE OF TRUTH for both rendering and the anchor.
+  /**
+   * Compute the leash hand position in owner-local space.
+   * Local frame: +x = forward (heading), +y = screen-right of heading.
+   * This is the SINGLE SOURCE OF TRUTH for both rendering and the anchor.
+   * @returns {LeashHandLocal}
+   */
   computeLeashHandLocal() {
     const sideSign = this.leashHandSide === 'left' ? -1 : 1;
     const tension = this.getLeashTension();
@@ -23005,7 +25540,8 @@ export class Owner {
     const swingAngle = this.isMoving ? 0.35 : 0;
     const swing = Math.sin(this.walkPhase) * swingAngle * LEASH_ARM_SWING_SCALE * sideSign;
 
-    const dog = this.dog;
+    /** @type {any} */
+    const dog = /** @type {any} */ (this).dog;
     const hasDog = Boolean(
       dog && typeof dog.x === 'number' && typeof dog.y === 'number'
     );
@@ -23096,6 +25632,10 @@ export class Owner {
     };
   }
 
+  /**
+   * @param {string} [preferredSide]
+   * @returns {LeashHandAnchor}
+   */
   getLeashHandAnchor(preferredSide = this.leashHandSide || 'left') {
     const side = preferredSide === 'left' ? 'left' : 'right';
     this.leashHandSide = side;
@@ -23115,10 +25655,17 @@ export class Owner {
 
   // --- Gait API ---
 
+  /**
+   * @returns {number}
+   */
   getCurrentSpeed() {
     return GAIT_SPEEDS[this.gait] || 0;
   }
 
+  /**
+   * @param {number} radians
+   * @returns {void}
+   */
   setTargetHeading(radians) {
     if (typeof radians !== 'number' || !isFinite(radians)) return;
     // Heading-only update. Gait transitions are the caller's responsibility
@@ -23141,10 +25688,16 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {string} nextGait
+   * @param {Record<string, any>} [options]
+   * @returns {void}
+   */
   setGait(nextGait, options = {}) {
+    void options;
     // WANDER is a valid autopilot gait even though it is not part of the
     // manual GAIT_ORDER cycle.
-    if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(nextGait)) return;
+    if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(/** @type {any} */ (nextGait))) return;
     if (nextGait === this.gait) return;
 
     // When the Wasm owner buffer is active, route the gait change through the
@@ -23181,7 +25734,7 @@ export class Owner {
       this.stepOffTimer = STEP_OFF_MAX_DURATION;
     }
 
-    this.gait = nextGait;
+    this.gait = /** @type {'STAND' | 'STROLL' | 'WALK' | 'JOG' | 'WANDER'} */ (nextGait);
 
     // Keep the legacy `speed` field in sync with the active gait speed.
     if (nextGait === Gait.WANDER) {
@@ -23210,18 +25763,24 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {number} delta
+   * @returns {void}
+   */
   stepGait(delta) {
     const dir = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
     if (dir === 0) return;
-    const idx = GAIT_ORDER.indexOf(this.gait);
+    const idx = GAIT_ORDER.indexOf(/** @type {any} */ (this.gait));
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
-    this.setGait(GAIT_ORDER[nextIdx]);
+    this.setGait(/** @type {string} */ (GAIT_ORDER[nextIdx]));
   }
 
   /**
    * Queues a gait command flag for the next Wasm owner step. Mirrors the
    * command priority in owner_sim.rs (STOP > JOG > WALK > STROLL > WANDER).
+   * @param {string} nextGait
+   * @returns {void}
    */
   _queueGaitCommand(nextGait) {
     switch (nextGait) {
@@ -23249,8 +25808,11 @@ export class Owner {
    * Steps the owner through the Wasm OwnerSimBuffer authority. Writes inputs,
    * calls step_owner_buffer(), hydrates outputs, and returns the event bitmask.
    * Returns null when the Wasm buffer is unavailable (caller uses JS fallback).
+   * @param {number} dt
+   * @param {CollisionField|WanderWorld|null} _field
+   * @returns {number|null}
    */
-  _stepOwnerWasm(dt, field) {
+  _stepOwnerWasm(dt, _field) {
     const buf = this._getOwnerBuffer();
     if (!buf) return null;
     this._seedOwnerBuffer(buf);
@@ -23265,7 +25827,7 @@ export class Owner {
     let events = 0;
     try {
       events = getWasmSim().step_owner_buffer(dt) >>> 0;
-    } catch (e) {
+    } catch {
       return null;
     }
 
@@ -23278,23 +25840,34 @@ export class Owner {
 
   // --- Wander mode (autopilot stroll) ---
 
+  /**
+   * @returns {number}
+   */
   getWanderSpeed() {
     return GAIT_SPEEDS[WANDER_SPEED] || 0;
   }
 
-  // Resolve the list of warp gates available in the current world.
+  /**
+   * Resolve the list of warp gates available in the current world.
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {Array<WarpGate>}
+   */
   _getWarpGates(world) {
     if (!world) return [];
-    if (Array.isArray(world.warpGates)) return world.warpGates;
+    if (Array.isArray(world.warpGates)) return /** @type {Array<WarpGate>} */ (world.warpGates);
     if (world.zoneConfig && Array.isArray(world.zoneConfig.warpGates)) {
-      return world.zoneConfig.warpGates;
+      return /** @type {Array<WarpGate>} */ (world.zoneConfig.warpGates);
     }
     return [];
   }
 
-  // Pick the next warp gate to journey toward. Prefers gates whose
-  // targetZoneId differs from the zone we most recently arrived from so the
-  // owner journeys through all locations one after another.
+  /**
+   * Pick the next warp gate to journey toward. Prefers gates whose
+   * targetZoneId differs from the zone we most recently arrived from so the
+   * owner journeys through all locations one after another.
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {WarpGate|null}
+   */
   _pickWanderWarpGate(world) {
     const gates = this._getWarpGates(world);
     if (!gates.length) return null;
@@ -23320,8 +25893,14 @@ export class Owner {
     return best;
   }
 
-  // Probe a point ahead of the owner for world-boundary or obstacle blockage.
-  // Returns true when the probe point is blocked.
+  /**
+   * Probe a point ahead of the owner for world-boundary or obstacle blockage.
+   * Returns true when the probe point is blocked.
+   * @param {number} px
+   * @param {number} py
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {boolean}
+   */
   _isWanderProbeBlocked(px, py, world) {
     if (!world) return false;
 
@@ -23462,12 +26041,21 @@ export class Owner {
     return false;
   }
 
-  // Multi-sample corridor check: probes several points along a ray from the
-  // owner's current position in the given heading. Returns true if any sample
-  // is blocked.
+  /**
+   * Multi-sample corridor check: probes several points along a ray from the
+   * owner's current position in the given heading. Returns true if any sample
+   * is blocked.
+   * @param {number} heading
+   * @param {number|WanderWorld|CollisionField|null} [maxDist]
+   * @param {WanderWorld|CollisionField|number|null} [world]
+   * @param {number} [sampleCount]
+   * @returns {boolean}
+   */
   _isWanderRayBlocked(heading, maxDist = WANDER_LOOKAHEAD_PX, world = null, sampleCount = 4) {
-    let resolvedWorld = world;
-    let resolvedDist = maxDist;
+    /** @type {WanderWorld|CollisionField|null} */
+    let resolvedWorld = /** @type {WanderWorld|CollisionField|null} */ (world);
+    /** @type {number} */
+    let resolvedDist = /** @type {number} */ (maxDist);
     if (typeof maxDist === 'object' && maxDist !== null) {
       resolvedWorld = maxDist;
       resolvedDist = (typeof world === 'number') ? world : WANDER_LOOKAHEAD_PX;
@@ -23485,8 +26073,13 @@ export class Owner {
     return false;
   }
 
-  // Per-frame autopilot stepper. Advances a smooth meandering heading at
-  // Gait.STROLL speed, steering away from obstacles and world boundaries.
+  /**
+   * Per-frame autopilot stepper. Advances a smooth meandering heading at
+   * Gait.STROLL speed, steering away from obstacles and world boundaries.
+   * @param {number} dt
+   * @param {WanderWorld|CollisionField|null} world
+   * @returns {void}
+   */
   updateWander(dt, world) {
     if (!this.wanderMode) return;
 
@@ -23498,16 +26091,19 @@ export class Owner {
       return;
     }
 
+    /** @type {WanderWorld|CollisionField|null} */
+    const wanderWorld = world;
+
     // Advance drift phase
     this.wanderPhase += WANDER_DRIFT_FREQUENCY * Math.PI * 2 * dt;
 
     const probeDist = WANDER_LOOKAHEAD_PX;
 
     // Warp-journey steering: bias the base heading toward the next warp gate.
-    const gate = this._pickWanderWarpGate(world);
+    const gate = this._pickWanderWarpGate(wanderWorld);
     if (gate) {
       const gateAngle = Math.atan2(gate.y - this.y, gate.x - this.x);
-      if (!this._isWanderRayBlocked(gateAngle, probeDist, world)) {
+      if (!this._isWanderRayBlocked(gateAngle, probeDist, wanderWorld)) {
         // Direct corridor to the gate is clear: smoothly rotate toward it.
         const gateDelta = angleDelta(this.wanderBaseHeading, gateAngle);
         const gateTurn = Math.min(Math.abs(gateDelta), 1.8 * dt);
@@ -23523,7 +26119,7 @@ export class Owner {
     // Multi-sample corridor check: if the base heading is blocked, search a
     // fan of candidate offsets and pick the unblocked one closest to the
     // owner's current heading (prevents left/right oscillation).
-    if (this._isWanderRayBlocked(targetHeading, probeDist, world)) {
+    if (this._isWanderRayBlocked(targetHeading, probeDist, wanderWorld)) {
       const offsets = [
         Math.PI / 12, -Math.PI / 12,
         Math.PI / 6, -Math.PI / 6,
@@ -23536,7 +26132,7 @@ export class Owner {
       let bestAngularDist = Infinity;
       for (const off of offsets) {
         const testHeading = targetHeading + off;
-        if (!this._isWanderRayBlocked(testHeading, probeDist, world)) {
+        if (!this._isWanderRayBlocked(testHeading, probeDist, wanderWorld)) {
           const angDist = Math.abs(angleDelta(this.angle, testHeading));
           if (angDist < bestAngularDist) {
             bestAngularDist = angDist;
@@ -23586,6 +26182,10 @@ export class Owner {
 
   // --- Heading integration ---
 
+  /**
+   * @param {number} dt
+   * @returns {void}
+   */
   _updateHeading(dt) {
     if (this.gait === Gait.STAND) {
       this.angle = this.targetHeading;
@@ -23625,6 +26225,11 @@ export class Owner {
 
   // --- Rear brake arc helper ---
 
+  /**
+   * @param {number} worldX
+   * @param {number} worldY
+   * @returns {boolean}
+   */
   isPointOnRearBrakeArc(worldX, worldY) {
     if (this.gait === Gait.STAND) return false;
 
@@ -23650,32 +26255,60 @@ export class Owner {
     return delta <= halfSpan;
   }
 
+  /**
+   * @param {number} worldX
+   * @param {number} worldY
+   * @returns {boolean}
+   */
   isPointOnPlayer(worldX, worldY) {
     const dx = worldX - this.x;
     const dy = worldY - this.y;
     return (dx * dx + dy * dy) < (PLAYER_HIT_RADIUS * PLAYER_HIT_RADIUS);
   }
 
+  /**
+   * @param {string} text
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setChat(text, duration = 4.0) {
     this.chatText = text;
     this.chatTimer = duration;
   }
 
+  /**
+   * @param {string} emote
+   * @param {number} [duration]
+   * @returns {void}
+   */
   setEmote(emote, duration = 3.0) {
     this.emote = emote;
     this.emoteTimer = duration;
   }
 
+  /**
+   * @param {number} [duration]
+   * @returns {void}
+   */
   triggerPet(duration = 0.8) {
     this.isPetting = true;
     this.petTimer = duration;
   }
 
+  /**
+   * @param {number} [duration]
+   * @returns {void}
+   */
   triggerPickup(duration = 0.8) {
     this.isBending = true;
     this.bendTimer = duration;
   }
 
+  /**
+   * @param {number} dt
+   * @param {CollisionField|WanderWorld|null} field
+   * @returns {void}
+   */
   update(dt, field) {
     // Remote peers are driven authoritatively by the network interpolator.
     // Only the local owner integrates movement, gait, turning and collisions.
@@ -23688,7 +26321,7 @@ export class Owner {
     // When the Wasm owner buffer is available, delegate locomotion/gait/wander/leash
     // stepping to step_owner_buffer() and hydrate the JS state from the result.
     if (this._getOwnerBuffer()) {
-      const events = this._stepOwnerWasm(dt, field);
+      const events = this._stepOwnerWasm(dt, /** @type {CollisionField|WanderWorld|null} */ (field));
       if (events !== null) {
         // Advance the leash arm pose state from the hydrated values.
         if (this.isLeashed) {
@@ -23728,7 +26361,8 @@ export class Owner {
     // 0. Leash state: while the dog is pooping on-leash the owner may still
     //    walk inside the MAX_LEASH_LENGTH radius. The owner is only stopped
     //    once the leash goes taut at the limit (handled after integration).
-    const leashDog = this.dog || null;
+    /** @type {any} */
+    const leashDog = /** @type {any} */ (this).dog || null;
     const leashActive = Boolean(leashDog && leashDog.isOnLeash);
 
     // 1. Gait persists autonomously until changed via setGait / stepGait.
@@ -23757,7 +26391,7 @@ export class Owner {
 
     // 3. Wander mode overrides normal heading integration.
     if (this.wanderMode) {
-      this.updateWander(dt, field);
+      this.updateWander(dt, /** @type {WanderWorld|CollisionField|null} */ (field));
     } else {
       this._updateHeading(dt);
     }
@@ -23811,7 +26445,7 @@ export class Owner {
         }
       }
     } else if (field) {
-      resolveFieldCollision(this, this.radius, field);
+      resolveFieldCollision(this, this.radius, /** @type {any} */ (field));
     }
 
     // Re-sync motion flags after collision resolution so a boundary stop
@@ -23824,7 +26458,7 @@ export class Owner {
 
     // Leash tether: clamp the owner within MAX_LEASH_LENGTH of the dog while
     // on-leash. Off-leash movement bypasses the clamp entirely.
-    if (leashActive) {
+    if (leashActive && leashDog) {
       const dist = Math.hypot(this.x - leashDog.x, this.y - leashDog.y);
       const clamped = clampOwnerToLeash(
         { x: this.x, y: this.y },
@@ -23857,7 +26491,8 @@ export class Owner {
 
     // Update leash arm pose state (tension + extension) each frame.
     if (this.isLeashed) {
-      const dog = this.dog || null;
+      /** @type {any} */
+      const dog = /** @type {any} */ (this).dog || null;
       this.leashDistance = dog ? Math.hypot(dog.x - this.x, dog.y - this.y) : 0;
       this.leashArmTension = this.getLeashTension();
       this.leashArmExtensionPx = lerpNum(
@@ -23894,6 +26529,11 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {string} color
+   * @param {number} percent
+   * @returns {string}
+   */
   getShadedColor(color, percent) {
     if (!color || typeof color !== 'string' || !color.startsWith('#')) return color;
     const num = parseInt(color.replace('#', ''), 16);
@@ -23904,6 +26544,10 @@ export class Owner {
     return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
 
@@ -23921,7 +26565,7 @@ export class Owner {
       : 0;
     const kneelDrop = kneelProgress * 7;
     const kneelLeanX = cosA * kneelProgress * 6;
-    const kneelLeanY = sinA * kneelProgress * 4;
+    const _kneelLeanY = sinA * kneelProgress * 4;
 
     // 1. Soft ground drop shadow (directionally oriented and widens when kneeling)
     ctx.fillStyle = 'rgba(20, 35, 15, 0.32)';
@@ -24259,6 +26903,11 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} angle
+   * @returns {void}
+   */
   drawGroundHalo(ctx, angle) {
     ctx.save();
 
@@ -24363,7 +27012,15 @@ export class Owner {
     ctx.restore();
   }
 
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} angle
+   * @param {boolean} _isFront
+   * @returns {void}
+   */
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -24401,6 +27058,12 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @returns {void}
+   */
   drawBackpackStraps(ctx, torsoX, torsoY) {
     ctx.save();
     ctx.strokeStyle = '#1e293b';
@@ -24429,7 +27092,14 @@ export class Owner {
     ctx.restore();
   }
 
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} _angle
+   * @returns {void}
+   */
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c'; // Warm crimson red
     ctx.beginPath();
@@ -24457,7 +27127,14 @@ export class Owner {
     ctx.restore();
   }
 
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} _angle
+   * @returns {void}
+   */
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -24476,6 +27153,16 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} torsoX
+   * @param {number} torsoY
+   * @param {number} angle
+   * @param {number} cosA
+   * @param {number} sinA
+   * @param {number} kneelDrop
+   * @returns {void}
+   */
   drawHeadAndFace(ctx, torsoX, torsoY, angle, cosA, sinA, kneelDrop) {
     const headX = this.x + (torsoX - this.x) * 0.8;
     const headY = this.y - 20 + kneelDrop;
@@ -24555,7 +27242,17 @@ export class Owner {
     this.drawHair(ctx, style, headX, headY, angle, sinA, cosA);
   }
 
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} style
+   * @param {number} [headX]
+   * @param {number} [headY]
+   * @param {number} [angle]
+   * @param {number} [sinA]
+   * @param {number} [_cosA]
+   * @returns {void}
+   */
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {
@@ -24694,6 +27391,11 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} text
+   * @returns {void}
+   */
   drawSpeechBubble(ctx, text) {
     ctx.save();
     ctx.font = '500 12px Outfit, sans-serif';
@@ -24729,6 +27431,11 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {string} emote
+   * @returns {void}
+   */
   drawEmoteBubble(ctx, emote) {
     ctx.save();
     const bx = this.x - 16;
@@ -24803,10 +27510,25 @@ Owner.OWNER_EVENT_JOG_STARTED = OWNER_EVENT_JOG_STARTED;
 
 ## FILE: src/entities/tombstone.js
 ```javascript
+// @ts-check
+/**
+ * Options accepted by the (deprecated) chat tombstone.
+ * @typedef {object} ChatTombstoneOptions
+ * @property {string} [text]
+ * @property {string} [snippet]
+ * @property {string[]} [participants]
+ * @property {number} [lifespan]
+ */
+
 /**
  * @deprecated Deprecated as of ticket-018: Tombstone dropping mechanism removed.
  */
 export class ChatTombstone {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {ChatTombstoneOptions} [options]
+   */
   constructor(x, y, options = {}) {
     this.x = x;
     this.y = y;
@@ -24819,16 +27541,26 @@ export class ChatTombstone {
     this.isDead = true;
   }
 
-  update(dt) {
+  /**
+   * @param {number} _dt
+   * @returns {boolean}
+   */
+  update(_dt) {
     return false;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
+  // eslint-disable-next-line no-unused-vars
   draw(ctx) {}
 }
 ```
 
 ## FILE: src/entities/toy.js
 ```javascript
+// @ts-check
 // Tennis Ball Toy - Ballistic 2.5D Trajectory, Bouncing & Canine Fetching Mechanics
 //
 // Thin command/event/hydration wrapper over the Wasm `BallSimBuffer` (32 floats).
@@ -24837,8 +27569,34 @@ export class ChatTombstone {
 // unavailable (headless tests, load failure).
 import { stepToyBall, getWasmSim, getBufferView } from '../engine/wasm_sim_bridge.js';
 
+/**
+ * Minimal structural view of the dog entity that can carry the ball.
+ * @typedef {object} BallCarrier
+ * @property {number} x
+ * @property {number} y
+ * @property {number} angle
+ */
+
+/**
+ * Minimal structural view of the field used for ball bounds.
+ * @typedef {object} BallField
+ * @property {number} width
+ * @property {number} height
+ */
+
+/**
+ * One-time ball physics configuration applied to the Rust-owned buffer.
+ * @typedef {object} BallConfig
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} gravity
+ * @property {number} restitution
+ * @property {number} friction
+ */
+
 // --- BallSimBuffer slot layout (mirrors crates/dog_walker_core/src/ball_physics.rs) ----------
-const BALL_SLOT_STATE_ID = 0;
+const _BALL_SLOT_STATE_ID = 0;
 const BALL_SLOT_POS_X = 1;
 const BALL_SLOT_POS_Y = 2;
 const BALL_SLOT_POS_Z = 3;
@@ -24846,11 +27604,11 @@ const BALL_SLOT_VEL_X = 4;
 const BALL_SLOT_VEL_Y = 5;
 const BALL_SLOT_VEL_Z = 6;
 const BALL_SLOT_SPIN = 7;
-const BALL_SLOT_AGE_S = 8;
-const BALL_SLOT_BOUNCE_COUNT = 9;
+const _BALL_SLOT_AGE_S = 8;
+const _BALL_SLOT_BOUNCE_COUNT = 9;
 const BALL_SLOT_IS_THROWN = 10;
 const BALL_SLOT_IS_CARRIED = 11;
-const BALL_SLOT_ATTACHED_TO_DOG = 12;
+const _BALL_SLOT_ATTACHED_TO_DOG = 12;
 const BALL_SLOT_IN_OWNER_POSSESSION = 13;
 const BALL_SLOT_RADIUS = 14;
 const BALL_SLOT_GRAVITY = 15;
@@ -24865,24 +27623,24 @@ const BALL_SLOT_CEILING_Z = 23;
 const BALL_SLOT_COMMAND_FLAGS = 24;
 const BALL_SLOT_MAX_BOUNCES = 25;
 const BALL_SLOT_SETTLE_EPS = 26;
-const BALL_SLOT_IS_AIRBORNE = 27;
-const BALL_SLOT_LAST_EVENT_MASK = 28;
+const _BALL_SLOT_IS_AIRBORNE = 27;
+const _BALL_SLOT_LAST_EVENT_MASK = 28;
 const BALL_SLOT_CONFIG_FLAGS = 29;
 
 const BALL_BUFFER_SLOTS = 32;
 
-const BALL_STATE_IDLE = 0;
-const BALL_STATE_THROWN = 1;
-const BALL_STATE_CARRIED = 2;
-const BALL_STATE_DOG_POSSESSION = 3;
-const BALL_STATE_OWNER_POSSESSION = 4;
+const _BALL_STATE_IDLE = 0;
+const _BALL_STATE_THROWN = 1;
+const _BALL_STATE_CARRIED = 2;
+const _BALL_STATE_DOG_POSSESSION = 3;
+const _BALL_STATE_OWNER_POSSESSION = 4;
 
-const BALL_CMD_RESET = 1 << 0;
+const _BALL_CMD_RESET = 1 << 0;
 const BALL_CMD_THROW = 1 << 1;
 const BALL_CMD_DROP = 1 << 2;
 const BALL_CMD_ATTACH_TO_DOG = 1 << 3;
 const BALL_CMD_RETRIEVE_BY_OWNER = 1 << 4;
-const BALL_CMD_SET_POSITION = 1 << 5;
+const _BALL_CMD_SET_POSITION = 1 << 5;
 
 const BALL_EVENT_BOUNCED = 1 << 8;
 const BALL_EVENT_LANDED = 1 << 6;
@@ -24890,6 +27648,10 @@ const BALL_EVENT_LANDED = 1 << 6;
 const BALL_CONFIG_FLAGS_INITIALIZED = 1.0;
 
 export class TennisBall {
+  /**
+   * @param {number} [x]
+   * @param {number} [y]
+   */
   constructor(x = 0, y = 0) {
     this.x = x;
     this.y = y;
@@ -24906,17 +27668,21 @@ export class TennisBall {
 
     this.isThrown = false;
     this.isCarried = false;
-    this.carrier = null; // Dog currently holding the ball
+    /** @type {BallCarrier | null} Dog currently holding the ball */
+    this.carrier = null;
     this.inOwnerPossession = true;
     this.depthY = this.y;
 
     // Rust-owned Wasm ball buffer view (32 floats), resolved lazily from the sim's
     // `ball_buffer_ptr()`. Re-resolved whenever Wasm memory grows (buffer identity changes).
+    /** @type {Float32Array | null} */
     this._ballBuffer = null;
     this._ballBufferPtr = 0;
+    /** @type {ArrayBuffer | null} */
     this._ballBufferMemory = null;
     // Pending config to apply once the Rust-owned view is available.
     this._ballConfigPending = true;
+    /** @type {BallConfig} */
     this._ballConfig = {
       x,
       y,
@@ -24927,11 +27693,14 @@ export class TennisBall {
     };
   }
 
-  /** Returns the Wasm sim instance, or null when Wasm is unavailable. */
+  /**
+   * Returns the Wasm sim instance, or null when Wasm is unavailable.
+   * @returns {any}
+   */
   _wasm() {
     try {
       return getWasmSim();
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -24941,13 +27710,15 @@ export class TennisBall {
    * `getBufferView(sim.ball_buffer_ptr(), 32)`. Re-resolves when the pointer or the
    * underlying Wasm memory buffer changes (memory.grow detaches old views).
    * Returns null when Wasm is unavailable or the pointer is not yet valid.
+   * @param {any} sim
+   * @returns {Float32Array | null}
    */
   _getBallBufferView(sim) {
     if (!sim || typeof sim.ball_buffer_ptr !== 'function') return null;
     let ptr = 0;
     try {
       ptr = sim.ball_buffer_ptr() >>> 0;
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!ptr) return null;
@@ -24957,14 +27728,14 @@ export class TennisBall {
         if (this._ballBuffer.buffer && this._ballBuffer.buffer.byteLength > 0) {
           return this._ballBuffer;
         }
-      } catch (e) {
+      } catch {
         // Detached buffer (memory grew) — fall through and re-resolve.
       }
     }
     let view = null;
     try {
       view = getBufferView(ptr, BALL_BUFFER_SLOTS);
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!view || view.length !== BALL_BUFFER_SLOTS) return null;
@@ -24974,7 +27745,11 @@ export class TennisBall {
     return view;
   }
 
-  /** Applies the one-time config slots to the Rust-owned buffer. */
+  /**
+   * Applies the one-time config slots to the Rust-owned buffer.
+   * @param {Float32Array} buf
+   * @returns {void}
+   */
   _applyConfigIfNeeded(buf) {
     if (!this._ballConfigPending) return;
     const cfg = this._ballConfig;
@@ -24990,13 +27765,22 @@ export class TennisBall {
     this._ballConfigPending = false;
   }
 
-  /** ORs a command bit into the buffer's command-flag slot. */
+  /**
+   * ORs a command bit into the buffer's command-flag slot.
+   * @param {Float32Array | null} buf
+   * @param {number} bit
+   * @returns {void}
+   */
   _queueCommand(buf, bit) {
     if (!buf) return;
     buf[BALL_SLOT_COMMAND_FLAGS] = (buf[BALL_SLOT_COMMAND_FLAGS] >>> 0 | (bit >>> 0)) >>> 0;
   }
 
-  /** Writes the current JS kinematic state into the Rust-owned buffer (before a command). */
+  /**
+   * Writes the current JS kinematic state into the Rust-owned buffer (before a command).
+   * @param {Float32Array | null} buf
+   * @returns {void}
+   */
   _seedBufferFromJs(buf) {
     if (!buf) return;
     buf[BALL_SLOT_POS_X] = Number.isFinite(this.x) ? this.x : 0;
@@ -25007,7 +27791,11 @@ export class TennisBall {
     buf[BALL_SLOT_VEL_Z] = Number.isFinite(this.vz) ? this.vz : 0;
   }
 
-  /** Hydrates the public JS fields from the Rust-owned ball buffer after a step. */
+  /**
+   * Hydrates the public JS fields from the Rust-owned ball buffer after a step.
+   * @param {Float32Array | null} buf
+   * @returns {void}
+   */
   _hydrateFromBuffer(buf) {
     if (!buf) return;
     this.x = buf[BALL_SLOT_POS_X];
@@ -25025,6 +27813,8 @@ export class TennisBall {
   /**
    * Seeds the Rust-owned buffer from JS state and queues a command bit. No-op when Wasm
    * is unavailable (the JS fallback path handles the command via public fields).
+   * @param {number} bit
+   * @returns {void}
    */
   _seedAndQueue(bit) {
     const sim = this._wasm();
@@ -25036,6 +27826,16 @@ export class TennisBall {
     this._queueCommand(buf, bit);
   }
 
+  /**
+   * Launches the ball from a position along a direction.
+   * @param {number} fromX
+   * @param {number} fromY
+   * @param {number} dirX
+   * @param {number} dirY
+   * @param {number} [speed]
+   * @param {number} [launchZ]
+   * @returns {void}
+   */
   throw(fromX, fromY, dirX, dirY, speed = 360, launchZ = 180) {
     this.x = fromX;
     this.y = fromY;
@@ -25055,6 +27855,11 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_THROW);
   }
 
+  /**
+   * Attaches the ball to a dog's mouth.
+   * @param {BallCarrier} dog
+   * @returns {void}
+   */
   attachToDog(dog) {
     this.isCarried = true;
     this.isThrown = false;
@@ -25068,6 +27873,12 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_ATTACH_TO_DOG);
   }
 
+  /**
+   * Drops the ball at a world position.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
+   */
   drop(x, y) {
     this.isCarried = false;
     this.carrier = null;
@@ -25082,6 +27893,10 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_DROP);
   }
 
+  /**
+   * Returns the ball to the owner's possession.
+   * @returns {void}
+   */
   retrieveByOwner() {
     this.inOwnerPossession = true;
     this.isThrown = false;
@@ -25095,6 +27910,12 @@ export class TennisBall {
     this._seedAndQueue(BALL_CMD_RETRIEVE_BY_OWNER);
   }
 
+  /**
+   * Advances the ball simulation by one tick.
+   * @param {number} dt
+   * @param {BallField | null} [field]
+   * @returns {void}
+   */
   update(dt, field) {
     if (this.inOwnerPossession) {
       return;
@@ -25134,7 +27955,7 @@ export class TennisBall {
         let events = 0;
         try {
           events = sim.step_ball_buffer(dt) >>> 0;
-        } catch (e) {
+        } catch {
           events = 0;
         }
         // Re-resolve the view in case memory.grow detached the previous buffer.
@@ -25148,7 +27969,7 @@ export class TennisBall {
 
     // 2.5D Ballistic motion (gravity, bounce, rolling friction, world-edge bounce):
     // exact JS fallback lives in the bridge.
-    stepToyBall(this, dt, field);
+    stepToyBall(this, dt, field || null);
 
     // Depth sorting base Y is the ground position
     this.depthY = this.y;
@@ -25157,6 +27978,8 @@ export class TennisBall {
   /**
    * Applies event-bitmask side effects returned from `step_ball_buffer(dt)`.
    * Keeps the public JS flags consistent with the Rust authority.
+   * @param {number} events
+   * @returns {void}
    */
   _handleEvents(events) {
     if (!events) return;
@@ -25168,6 +27991,11 @@ export class TennisBall {
     }
   }
 
+  /**
+   * Renders the ball (and its ground shadow) to the canvas.
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     if (this.inOwnerPossession) {
       return;
@@ -25209,9 +28037,22 @@ export class TennisBall {
 
 ## FILE: src/entities/waste.js
 ```javascript
+// @ts-check
 // Park Waste Entity: Dog Waste Piles and Park Sanitation Management
 
+/**
+ * Minimal structural view of the player used for proximity checks.
+ * @typedef {object} WasteProximityPlayer
+ * @property {number} x
+ * @property {number} y
+ */
+
 export class PoopPile {
+  /**
+   * @param {string | null} id
+   * @param {number} x
+   * @param {number} y
+   */
   constructor(id, x, y) {
     this.id = id || ('poop-' + Math.random().toString(36).substr(2, 9));
     this.x = x;
@@ -25222,10 +28063,21 @@ export class PoopPile {
     this.pulse = 0;
   }
 
+  /**
+   * Advances the interaction pulse animation.
+   * @param {number} dt
+   * @returns {void}
+   */
   update(dt) {
     this.pulse += dt;
   }
 
+  /**
+   * Renders the waste pile, including a proximity interaction ring.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {WasteProximityPlayer | null} [player]
+   * @returns {void}
+   */
   draw(ctx, player = null) {
     if (this.isCleaned) return;
 
@@ -27602,8 +30454,214 @@ export default CliftonDownGame;
 ## FILE: src/net/network.js
 ```javascript
 // Universal Multiplayer Network Engine (Supporting Dedicated WebSocket Server & In-Browser PeerJS)
+// @ts-check
 
 import { PacketType, Protocol } from './protocol.js';
+
+/**
+ * @typedef {import('../types/network').PeerId} PeerId
+ */
+
+/**
+ * @typedef {Object} LocalMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} [hasDog]
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} [accessory]
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {import('./protocol.js').Personality} [personality]
+ */
+
+/**
+ * @typedef {Object} RemotePeerMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} [hasDog]
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} [accessory]
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {string} [dogCoat]
+ * @property {string} [dogCoatName]
+ * @property {import('./protocol.js').Personality | null} personality
+ */
+
+/**
+ * @typedef {Object} RemotePeerData
+ * @property {EntityInterpolator} ownerInterpolator
+ * @property {EntityInterpolator} dogInterpolator
+ * @property {RemotePeerMeta} meta
+ */
+
+/**
+ * @typedef {Object} InterpolatorSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} angle
+ * @property {boolean} [isMoving]
+ * @property {boolean} [isLeashed]
+ * @property {string} [state]
+ */
+
+/**
+ * @typedef {{ id?: string; open?: boolean; destroyed?: boolean; disconnected?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
+ */
+
+/**
+ * @typedef {Record<string, unknown> & {
+ *   type?: string, peerId?: string, senderId?: string, name?: string,
+ *   jacketColor?: string, coatName?: string, dogCoatName?: string, dogName?: string,
+ *   hasDog?: boolean, hairStyle?: string, hairColor?: string, pantsColor?: string,
+ *   skinTone?: string, collarColor?: string,
+ *   personality?: import('./protocol.js').Personality | null,
+ *   extraMeta?: Record<string, unknown>, hostMeta?: Record<string, unknown>,
+ *   hostId?: string, peers?: Array<Record<string, unknown>>,
+ *   owner?: InterpolatorSnapshot, dog?: InterpolatorSnapshot,
+ *   peerName?: string, text?: string, x?: number, y?: number, z?: number,
+ *   vx?: number, vy?: number, vz?: number, throwerId?: string,
+ *   clusterPeers?: Array<string>, messageUuid?: string,
+ *   npcs?: Array<Record<string, unknown>>, serverTime?: number,
+ *   npc?: Record<string, unknown>, id?: string,
+ *   sessionId?: string, initiatorId?: string, targetId?: string,
+ *   initiatorName?: string, targetName?: string
+ * }} WirePacket
+ */
+
+/**
+ * @typedef {{ peer: string; open?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; send: (data: unknown) => void; close: () => void }} PeerJsConnection
+ */
+
+/**
+ * @typedef {Window & { Peer?: new (...args: unknown[]) => PeerJsInstance }} PeerWindow
+ */
+
+/**
+ * @callback PeerJoinCallback
+ * @param {PeerId} peerId
+ * @param {RemotePeerMeta} meta
+ * @returns {void}
+ */
+
+/**
+ * @callback PeerLeaveCallback
+ * @param {PeerId} peerId
+ * @returns {void}
+ */
+
+/**
+ * @callback BallThrownCallback
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BallSyncCallback
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BarkCallback
+ * @param {PeerId} senderId
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback PetCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback WhistleCallback
+ * @param {PeerId} senderId
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback ChatMessageCallback
+ * @param {PeerId} senderId
+ * @param {string} text
+ * @returns {void}
+ */
+
+/**
+ * @callback EmoteCallback
+ * @param {PeerId} senderId
+ * @param {string} emote
+ * @returns {void}
+ */
+
+/**
+ * @callback StatusChangeCallback
+ * @param {string} status
+ * @param {string} [msg]
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSpawnCallback
+ * @param {Record<string, unknown>} npc
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcDespawnCallback
+ * @param {string} id
+ * @param {Record<string, unknown>} [packet]
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSnapshotCallback
+ * @param {Array<Record<string, unknown>>} npcs
+ * @param {number} serverTime
+ * @param {Record<string, unknown>} [packet]
+ * @returns {void}
+ */
+
+/**
+ * @callback GetLocalStateFn
+ * @returns {{ owner: import('./protocol.js').OwnerSnapshot, dog: import('./protocol.js').DogSnapshot }|null}
+ */
+
+/**
+ * @typedef {Object} NetworkAdapter
+ * @property {string} [status]
+ * @property {PeerId|null} [peerId]
+ * @property {string|null} [roomId]
+ * @property {boolean} [isHost]
+ * @property {boolean} [isDedicatedServer]
+ * @property {boolean} [isPartyKit]
+ * @property {number} [serverClockOffset]
+ * @property {LocalMeta} [localMeta]
+ * @property {NpcSpawnCallback|null} [onNpcSpawn]
+ * @property {NpcDespawnCallback|null} [onNpcDespawn]
+ * @property {NpcSnapshotCallback|null} [onNpcSnapshot]
+ * @property {(endpoint?: string, roomId?: string) => unknown} [connect]
+ * @property {(roomId: string) => unknown} [joinRoom]
+ * @property {(roomId: string) => Promise<void>} [switchRoom]
+ * @property {() => void} [disconnect]
+ * @property {() => void} [stop]
+ * @property {(packet: WirePacket) => void} [broadcast]
+ * @property {(peerId: PeerId, packet: WirePacket) => void} [sendTo]
+ * @property {(serverTime: number) => void} [updateServerClock]
+ * @property {() => number} [getServerTime]
+ */
 export const WSStatus = {
   DISCONNECTED: 'DISCONNECTED',
   CONNECTING: 'CONNECTING',
@@ -27626,11 +30684,17 @@ export const NetStatus = {
 
 export class EntityInterpolator {
   constructor() {
+    /** @type {InterpolatorSnapshot|null} */
     this.target = null;
+    /** @type {InterpolatorSnapshot|null} */
     this.current = null;
     this.lerpRate = 0.22;
   }
 
+  /**
+   * @param {InterpolatorSnapshot} snapshot
+   * @returns {void}
+   */
   setTarget(snapshot) {
     if (!this.current) {
       this.current = { ...snapshot };
@@ -27643,6 +30707,10 @@ export class EntityInterpolator {
     this.target = { ...snapshot };
   }
 
+  /**
+   * @param {number} dt
+   * @returns {InterpolatorSnapshot|null}
+   */
   update(dt) {
     if (!this.target || !this.current) return this.current;
 
@@ -27671,13 +30739,18 @@ export class EntityInterpolator {
 // PeerJS-based P2P Network Implementation
 export class PeerNetworkManager {
   constructor() {
+    /** @type {string} */
     this.status = NetStatus.OFFLINE;
+    /** @type {PeerJsInstance | null} */
     this.peer = null;
+    /** @type {PeerId|null} */
     this.peerId = null;
+    /** @type {string|null} */
     this.roomId = null;
     this.isHost = false;
     this.isDedicatedServer = false;
 
+    /** @type {LocalMeta} */
     this.localMeta = {
       name: 'Park Walker',
       jacketColor: '#1e3a8a',
@@ -27685,30 +30758,51 @@ export class PeerNetworkManager {
       dogName: 'Ziggy'
     };
 
+    /** @type {Map<PeerId, PeerJsConnection>} */
     this.connections = new Map();
+    /** @type {PeerJsConnection | null} */
     this.hostConnection = null;
+    /** @type {Map<PeerId, RemotePeerData>} */
     this.remotePeers = new Map();
 
+    /** @type {PeerJoinCallback|null} */
     this.onPeerJoin = null;
+    /** @type {PeerLeaveCallback|null} */
     this.onPeerLeave = null;
+    /** @type {BallThrownCallback|null} */
     this.onBallThrown = null;
+    /** @type {BallSyncCallback|null} */
     this.onBallSync = null;
+    /** @type {BarkCallback|null} */
     this.onBark = null;
+    /** @type {PetCallback|null} */
     this.onPet = null;
+    /** @type {WhistleCallback|null} */
     this.onWhistle = null;
+    /** @type {ChatMessageCallback|null} */
     this.onChatMessage = null;
+    /** @type {EmoteCallback|null} */
     this.onEmote = null;
+    /** @type {StatusChangeCallback|null} */
     this.onStatusChange = null;
+    /** @type {NpcSpawnCallback|null} */
     this.onNpcSpawn = null;
+    /** @type {NpcDespawnCallback|null} */
     this.onNpcDespawn = null;
+    /** @type {NpcSnapshotCallback|null} */
     this.onNpcSnapshot = null;
 
     this.serverClockOffset = 0;
 
+    /** @type {ReturnType<typeof setInterval>|null} */
     this.syncInterval = null;
     this.syncHz = 16;
   }
 
+  /**
+   * @param {Partial<LocalMeta>} [meta]
+   * @returns {void}
+   */
   setLocalMeta(meta = {}) {
     this.localMeta = { ...this.localMeta, ...meta };
     if (typeof meta.hasDog === 'boolean') {
@@ -27719,16 +30813,28 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {number} serverTime
+   * @returns {void}
+   */
   updateServerClock(serverTime) {
     if (typeof serverTime === 'number' && !isNaN(serverTime)) {
       this.serverClockOffset = serverTime - Date.now();
     }
   }
 
+  /**
+   * @returns {number}
+   */
   getServerTime() {
     return Date.now() + (this.serverClockOffset || 0);
   }
 
+  /**
+   * @param {string} newStatus
+   * @param {string} [msg]
+   * @returns {void}
+   */
   setStatus(newStatus, msg = '') {
     this.status = newStatus;
     if (this.onStatusChange) {
@@ -27736,27 +30842,36 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @returns {Promise<*>}
+   */
   async ensurePeerJS() {
-    if (window.Peer) return window.Peer;
+    if (/** @type {PeerWindow} */ (window).Peer) return /** @type {PeerWindow} */ (window).Peer;
 
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
       script.async = true;
-      script.onload = () => {
-        if (window.Peer) resolve(window.Peer);
+      script.addEventListener('load', () => {
+        if (/** @type {PeerWindow} */ (window).Peer) resolve(/** @type {PeerWindow} */ (window).Peer);
         else reject(new Error('PeerJS failed to load'));
-      };
-      script.onerror = () => reject(new Error('Network error loading PeerJS CDN'));
+      });
+      script.addEventListener('error', () => reject(new Error('Network error loading PeerJS CDN')));
       document.head.appendChild(script);
     });
   }
 
+  /**
+   * @returns {string}
+   */
   generateRoomId() {
     const num = Math.floor(1000 + Math.random() * 9000);
     return `clifton-${num}`;
   }
 
+  /**
+   * @returns {string}
+   */
   getShareUrl() {
     if (!this.roomId) return window.location.href;
     const url = new URL(window.location.href);
@@ -27765,6 +30880,11 @@ export class PeerNetworkManager {
     return url.toString();
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {Partial<RemotePeerMeta>} [meta]
+   * @returns {RemotePeerData}
+   */
   ensureRemotePeer(peerId, meta = {}) {
     let peerData = this.remotePeers.get(peerId);
     if (!peerData) {
@@ -27806,6 +30926,10 @@ export class PeerNetworkManager {
     return peerData;
   }
 
+  /**
+   * @param {string|null} [customRoomId]
+   * @returns {Promise<void>}
+   */
   async hostRoom(customRoomId = null) {
     try {
       this.setStatus(NetStatus.CONNECTING, 'Initializing PeerJS host...');
@@ -27814,23 +30938,26 @@ export class PeerNetworkManager {
       this.roomId = customRoomId || this.generateRoomId();
       this.isHost = true;
 
-      this.peer = new window.Peer(this.roomId, { debug: 1 });
+      const PeerCtor = /** @type {NonNullable<PeerWindow['Peer']>} */ (/** @type {PeerWindow} */ (window).Peer);
+      const peer = new PeerCtor(this.roomId, { debug: 1 });
+      this.peer = peer;
 
-      this.peer.on('open', (id) => {
-        this.peerId = id;
+      peer.on('open', (id) => {
+        this.peerId = /** @type {string} */ (id);
         this.setStatus(NetStatus.HOSTING, `Field hosted! Room: ${this.roomId}`);
       });
 
-      this.peer.on('connection', (conn) => {
-        this.handleIncomingConnection(conn);
+      peer.on('connection', (conn) => {
+        this.handleIncomingConnection(/** @type {PeerJsConnection} */ (conn));
       });
 
-      this.peer.on('error', (err) => {
+      peer.on('error', (err) => {
         console.warn('PeerJS Host Error:', err);
-        if (err.type === 'unavailable-id') {
+        const errObj = /** @type {{ type?: string; message?: string }} */ (err);
+        if (errObj.type === 'unavailable-id') {
           this.hostRoom(this.generateRoomId());
         } else {
-          this.setStatus(NetStatus.ERROR, err.message);
+          this.setStatus(NetStatus.ERROR, errObj.message);
         }
       });
     } catch (e) {
@@ -27839,6 +30966,10 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {string} roomId
+   * @returns {Promise<void>}
+   */
   async joinRoom(roomId) {
     try {
       this.setStatus(NetStatus.CONNECTING, `Connecting to field: ${roomId}...`);
@@ -27847,17 +30978,19 @@ export class PeerNetworkManager {
       this.roomId = roomId;
       this.isHost = false;
 
-      this.peer = new window.Peer({ debug: 1 });
+      const PeerCtor = /** @type {NonNullable<PeerWindow['Peer']>} */ (/** @type {PeerWindow} */ (window).Peer);
+      const peer = new PeerCtor({ debug: 1 });
+      this.peer = peer;
 
-      this.peer.on('open', (id) => {
-        this.peerId = id;
-        const conn = this.peer.connect(roomId, { reliable: true });
+      peer.on('open', (id) => {
+        this.peerId = /** @type {string} */ (id);
+        const conn = peer.connect(roomId, { reliable: true });
         this.hostConnection = conn;
 
         conn.on('open', () => {
           this.setStatus(NetStatus.CONNECTED_PEER, `Joined field: ${roomId}`);
           conn.send(Protocol.createHello(
-            this.peerId,
+            this.peerId || '',
             this.localMeta.name,
             this.localMeta.jacketColor,
             this.localMeta.coatName,
@@ -27866,7 +30999,7 @@ export class PeerNetworkManager {
         });
 
         conn.on('data', (data) => {
-          this.handlePacket(conn.peer, data);
+          this.handlePacket(conn.peer, /** @type {WirePacket} */ (data));
         });
 
         conn.on('close', () => {
@@ -27881,9 +31014,10 @@ export class PeerNetworkManager {
         });
       });
 
-      this.peer.on('error', (err) => {
+      peer.on('error', (err) => {
         console.warn('PeerJS Client Error:', err);
-        this.setStatus(NetStatus.ERROR, err.message);
+        const errObj = /** @type {{ type?: string; message?: string }} */ (err);
+        this.setStatus(NetStatus.ERROR, errObj.message);
       });
     } catch (e) {
       console.error('Failed to join room:', e);
@@ -27891,13 +31025,17 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {PeerJsConnection} conn
+   * @returns {void}
+   */
   handleIncomingConnection(conn) {
     conn.on('open', () => {
       this.connections.set(conn.peer, conn);
     });
 
     conn.on('data', (data) => {
-      this.handlePacket(conn.peer, data);
+      this.handlePacket(conn.peer, /** @type {WirePacket} */ (data));
     });
 
     conn.on('close', () => {
@@ -27910,26 +31048,32 @@ export class PeerNetworkManager {
     });
   }
 
+  /**
+   * @param {PeerId} senderId
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   handlePacket(senderId, packet) {
     if (!packet || !packet.type) return;
 
     switch (packet.type) {
       case PacketType.HELLO: {
+        const extraMeta = /** @type {Partial<RemotePeerMeta> | undefined} */ (packet.extraMeta);
         const meta = {
-          name: packet.name || 'Visitor',
-          jacketColor: packet.jacketColor || '#14532d',
-          coatName: packet.dogCoatName || 'Chocolate & Tan (Ziggy)',
+          name: typeof packet.name === 'string' ? packet.name : 'Visitor',
+          jacketColor: typeof packet.jacketColor === 'string' ? packet.jacketColor : '#14532d',
+          coatName: typeof packet.dogCoatName === 'string' ? packet.dogCoatName : 'Chocolate & Tan (Ziggy)',
           dogName: (typeof packet.dogName === 'string')
             ? packet.dogName
-            : ((packet.extraMeta && typeof packet.extraMeta.dogName === 'string') ? packet.extraMeta.dogName : 'Ziggy'),
+            : ((extraMeta && typeof extraMeta.dogName === 'string') ? extraMeta.dogName : 'Ziggy'),
           hasDog: (typeof packet.hasDog === 'boolean')
             ? packet.hasDog
-            : ((typeof packet.dogName === 'string' && packet.dogName.length > 0) || Boolean(packet.dogCoatName)),
-          hairStyle: packet.hairStyle,
-          hairColor: packet.hairColor,
-          pantsColor: packet.pantsColor,
-          skinTone: packet.skinTone,
-          collarColor: packet.collarColor,
+            : ((typeof packet.dogName === 'string' && packet.dogName.length > 0) || typeof packet.dogCoatName === 'string'),
+          hairStyle: typeof packet.hairStyle === 'string' ? packet.hairStyle : undefined,
+          hairColor: typeof packet.hairColor === 'string' ? packet.hairColor : undefined,
+          pantsColor: typeof packet.pantsColor === 'string' ? packet.pantsColor : undefined,
+          skinTone: typeof packet.skinTone === 'string' ? packet.skinTone : undefined,
+          collarColor: typeof packet.collarColor === 'string' ? packet.collarColor : undefined,
           personality: packet.personality || null
         };
         this.ensureRemotePeer(senderId, meta);
@@ -27942,7 +31086,7 @@ export class PeerNetworkManager {
             for (const [id, d] of this.remotePeers) {
               if (id !== senderId) peersList.push({ id, ...d.meta });
             }
-            conn.send(Protocol.createWelcome(this.peerId, this.localMeta, peersList));
+            conn.send(Protocol.createWelcome(this.peerId || '', this.localMeta, peersList));
           }
           for (const [id, c] of this.connections) {
             if (id !== senderId && c.open) c.send(packet);
@@ -27952,21 +31096,24 @@ export class PeerNetworkManager {
       }
 
       case PacketType.WELCOME: {
-        const hostId = packet.hostId || senderId;
-        const hostMeta = packet.hostMeta ? {
-          name: packet.hostMeta.name,
-          jacketColor: packet.hostMeta.jacketColor,
-          coatName: packet.hostMeta.coatName || packet.hostMeta.dogCoatName,
-          dogName: (typeof packet.hostMeta.dogName === 'string') ? packet.hostMeta.dogName : 'Ziggy',
-          hasDog: (typeof packet.hostMeta.hasDog === 'boolean')
-            ? packet.hostMeta.hasDog
-            : ((typeof packet.hostMeta.dogName === 'string' && packet.hostMeta.dogName.length > 0) || Boolean(packet.hostMeta.dogCoatName || packet.hostMeta.coatName)),
-          hairStyle: packet.hostMeta.hairStyle,
-          hairColor: packet.hostMeta.hairColor,
-          pantsColor: packet.hostMeta.pantsColor,
-          skinTone: packet.hostMeta.skinTone,
-          collarColor: packet.hostMeta.collarColor,
-          personality: packet.hostMeta.personality || null
+        const hostId = typeof packet.hostId === 'string' ? packet.hostId : senderId;
+        const rawHostMeta = /** @type {Partial<RemotePeerMeta> | undefined} */ (packet.hostMeta);
+        const hostMeta = rawHostMeta ? {
+          name: typeof rawHostMeta.name === 'string' ? rawHostMeta.name : 'Host Walker',
+          jacketColor: typeof rawHostMeta.jacketColor === 'string' ? rawHostMeta.jacketColor : '#1e3a8a',
+          coatName: typeof rawHostMeta.coatName === 'string'
+            ? rawHostMeta.coatName
+            : (typeof rawHostMeta.dogCoatName === 'string' ? rawHostMeta.dogCoatName : 'Chocolate & Tan (Ziggy)'),
+          dogName: (typeof rawHostMeta.dogName === 'string') ? rawHostMeta.dogName : 'Ziggy',
+          hasDog: (typeof rawHostMeta.hasDog === 'boolean')
+            ? rawHostMeta.hasDog
+            : ((typeof rawHostMeta.dogName === 'string' && rawHostMeta.dogName.length > 0) || typeof rawHostMeta.dogCoatName === 'string' || typeof rawHostMeta.coatName === 'string'),
+          hairStyle: typeof rawHostMeta.hairStyle === 'string' ? rawHostMeta.hairStyle : undefined,
+          hairColor: typeof rawHostMeta.hairColor === 'string' ? rawHostMeta.hairColor : undefined,
+          pantsColor: typeof rawHostMeta.pantsColor === 'string' ? rawHostMeta.pantsColor : undefined,
+          skinTone: typeof rawHostMeta.skinTone === 'string' ? rawHostMeta.skinTone : undefined,
+          collarColor: typeof rawHostMeta.collarColor === 'string' ? rawHostMeta.collarColor : undefined,
+          personality: rawHostMeta.personality || null
         } : {
           name: 'Host Walker',
           jacketColor: '#1e3a8a',
@@ -27979,24 +31126,27 @@ export class PeerNetworkManager {
 
         if (Array.isArray(packet.peers)) {
           for (const p of packet.peers) {
-            if (p.id && p.id !== this.peerId) {
-              const meta = typeof p === 'object' && p !== null ? {
-                name: p.name,
-                jacketColor: p.jacketColor,
-                coatName: p.coatName || p.dogCoatName,
+            const peerId = typeof p.id === 'string' ? p.id : '';
+            if (peerId && peerId !== this.peerId) {
+              const meta = {
+                name: typeof p.name === 'string' ? p.name : 'Player',
+                jacketColor: typeof p.jacketColor === 'string' ? p.jacketColor : '#14532d',
+                coatName: typeof p.coatName === 'string'
+                  ? p.coatName
+                  : (typeof p.dogCoatName === 'string' ? p.dogCoatName : 'Chocolate & Tan (Ziggy)'),
                 dogName: (typeof p.dogName === 'string') ? p.dogName : 'Ziggy',
                 hasDog: (typeof p.hasDog === 'boolean')
                   ? p.hasDog
-                  : ((typeof p.dogName === 'string' && p.dogName.length > 0) || Boolean(p.dogCoatName || p.coatName)),
-                hairStyle: p.hairStyle,
-                hairColor: p.hairColor,
-                pantsColor: p.pantsColor,
-                skinTone: p.skinTone,
-                collarColor: p.collarColor,
-                personality: p.personality || null
-              } : p;
-              this.ensureRemotePeer(p.id, meta);
-              if (this.onPeerJoin) this.onPeerJoin(p.id, meta);
+                  : ((typeof p.dogName === 'string' && p.dogName.length > 0) || typeof p.dogCoatName === 'string' || typeof p.coatName === 'string'),
+                hairStyle: typeof p.hairStyle === 'string' ? p.hairStyle : undefined,
+                hairColor: typeof p.hairColor === 'string' ? p.hairColor : undefined,
+                pantsColor: typeof p.pantsColor === 'string' ? p.pantsColor : undefined,
+                skinTone: typeof p.skinTone === 'string' ? p.skinTone : undefined,
+                collarColor: typeof p.collarColor === 'string' ? p.collarColor : undefined,
+                personality: /** @type {import('./protocol.js').Personality | null} */ (p.personality || null)
+              };
+              this.ensureRemotePeer(peerId, meta);
+              if (this.onPeerJoin) this.onPeerJoin(peerId, meta);
             }
           }
         }
@@ -28010,8 +31160,8 @@ export class PeerNetworkManager {
           if (this.onPeerJoin) this.onPeerJoin(senderId, peerData.meta);
         }
 
-        peerData.ownerInterpolator.setTarget(packet.owner);
-        peerData.dogInterpolator.setTarget(packet.dog);
+        if (packet.owner) peerData.ownerInterpolator.setTarget(/** @type {InterpolatorSnapshot} */ (packet.owner));
+        if (packet.dog) peerData.dogInterpolator.setTarget(/** @type {InterpolatorSnapshot} */ (packet.dog));
 
         if (this.isHost) {
           for (const [id, c] of this.connections) {
@@ -28045,13 +31195,13 @@ export class PeerNetworkManager {
       }
 
       case PacketType.CHAT_MESSAGE: {
-        if (this.onChatMessage) this.onChatMessage(senderId, packet.text);
+        if (this.onChatMessage) this.onChatMessage(senderId, typeof packet.text === 'string' ? packet.text : '');
         if (this.isHost) this.relayToOthers(senderId, packet);
         break;
       }
 
       case PacketType.EMOTE: {
-        if (this.onEmote) this.onEmote(senderId, packet.emote);
+        if (this.onEmote) this.onEmote(senderId, typeof packet.emote === 'string' ? packet.emote : '');
         if (this.isHost) this.relayToOthers(senderId, packet);
         break;
       }
@@ -28063,7 +31213,7 @@ export class PeerNetworkManager {
       }
 
       case PacketType.PEER_LEFT: {
-        const leftId = packet.peerId || senderId;
+        const leftId = typeof packet.peerId === 'string' ? packet.peerId : senderId;
         this.remotePeers.delete(leftId);
         if (this.onPeerLeave) this.onPeerLeave(leftId);
         break;
@@ -28086,7 +31236,7 @@ export class PeerNetworkManager {
         } else if (typeof packet.timestamp === 'number') {
           this.updateServerClock(packet.timestamp);
         }
-        if (this.onNpcDespawn) this.onNpcDespawn(packet.id, packet);
+        if (this.onNpcDespawn) this.onNpcDespawn(typeof packet.id === 'string' ? packet.id : '', packet);
         if (this.isHost) this.relayToOthers(senderId, packet);
         break;
       }
@@ -28103,6 +31253,11 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {PeerId} excludePeerId
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   relayToOthers(excludePeerId, packet) {
     if (!this.isHost) return;
     for (const [id, c] of this.connections) {
@@ -28112,6 +31267,10 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   broadcast(packet) {
     if (this.isHost) {
       for (const conn of this.connections.values()) {
@@ -28122,6 +31281,10 @@ export class PeerNetworkManager {
     }
   }
 
+  /**
+   * @param {GetLocalStateFn} getLocalStateFn
+   * @returns {void}
+   */
   startSyncLoop(getLocalStateFn) {
     if (this.syncInterval) clearInterval(this.syncInterval);
 
@@ -28131,14 +31294,17 @@ export class PeerNetworkManager {
       const state = getLocalStateFn();
       if (!state || !state.owner || !state.dog) return;
 
-      const packet = Protocol.createSyncState(this.peerId, state.owner, state.dog);
+      const packet = Protocol.createSyncState(this.peerId || '', state.owner, state.dog);
       this.broadcast(packet);
     }, 1000 / this.syncHz);
   }
 
+  /**
+   * @returns {void}
+   */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
-    if (this.peer) this.peer.destroy();
+    if (this.peer && this.peer.destroy) this.peer.destroy();
     this.connections.clear();
     this.remotePeers.clear();
     this.setStatus(NetStatus.OFFLINE);
@@ -28149,8 +31315,11 @@ export class PeerNetworkManager {
 export class NetworkManager {
   constructor() {
     this._serverClockOffset = 0;
+    /** @type {NpcSpawnCallback|null} */
     this._onNpcSpawn = null;
+    /** @type {NpcDespawnCallback|null} */
     this._onNpcDespawn = null;
+    /** @type {NpcSnapshotCallback|null} */
     this._onNpcSnapshot = null;
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -28169,9 +31338,9 @@ export class NetworkManager {
 
     if (isPagesHost || zeroMeshParam === '1') {
       // 1. ZeroMesh P2P + Dead-Drop Matchmaking Mode (Cloudflare Pages default)
-      this.adapter = new ZeroMeshNetworkManager({
+      this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager({
         roomId: urlParams.get('room') || 'clifton-commons'
-      });
+      }));
       this.isDedicatedServer = false;
       this.isPartyKit = false;
       this.isZeroMesh = true;
@@ -28180,7 +31349,7 @@ export class NetworkManager {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const targetHost = partyParam && partyParam !== '1' ? partyParam : window.location.host;
       this.wsEndpoint = `${proto}//${targetHost}`;
-      this.adapter = new ZeroMeshNetworkManager();
+      this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager());
       this.isDedicatedServer = true;
       this.isPartyKit = true;
       this.adapter.isPartyKit = true;
@@ -28192,13 +31361,13 @@ export class NetworkManager {
       else if (!clean.startsWith('ws://') && !clean.startsWith('wss://')) clean = `wss://${clean}`;
 
       if (!clean.endsWith('/ws')) clean = clean.replace(/\/+$/, '') + '/ws';
-      this.adapter = new ZeroMeshNetworkManager();
+      this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager());
       this.isDedicatedServer = true;
       this.isPartyKit = false;
       this.wsEndpoint = clean;
     } else {
       // 4. PeerJS P2P Fallback Mode
-      this.adapter = new PeerNetworkManager();
+      this.adapter = /** @type {NetworkAdapter} */ (new PeerNetworkManager());
       this.isDedicatedServer = false;
       this.isPartyKit = false;
     }
@@ -28207,6 +31376,7 @@ export class NetworkManager {
     return new Proxy(this, {
       get: (target, prop) => {
         if (prop in target) return target[prop];
+        if (!target.adapter) return undefined;
         const val = target.adapter[prop];
         if (typeof val === 'function') return val.bind(target.adapter);
         return val;
@@ -28216,29 +31386,43 @@ export class NetworkManager {
           target[prop] = value;
           return true;
         }
-        target.adapter[prop] = value;
+        if (target.adapter) {
+          target.adapter[prop] = value;
+        }
         return true;
       }
     });
   }
 
+  /**
+   * @returns {void}
+   */
   autoConnect() {
     const urlParams = new URLSearchParams(window.location.search);
     const targetRoom = urlParams.get('room') || (this.isZeroMesh ? 'clifton-commons' : 'the-commons');
 
+    const adapter = this.adapter;
+    if (!adapter) return;
+
     if (this.isZeroMesh) {
-      this.adapter.connect(targetRoom);
+      if (typeof adapter.connect === 'function') adapter.connect(targetRoom);
     } else if (this.isDedicatedServer && this.wsEndpoint) {
-      this.adapter.connect(this.wsEndpoint, targetRoom);
+      if (typeof adapter.connect === 'function') adapter.connect(this.wsEndpoint, targetRoom);
     } else if (urlParams.get('room')) {
-      this.adapter.joinRoom(targetRoom);
+      if (typeof adapter.joinRoom === 'function') adapter.joinRoom(targetRoom);
     }
   }
 
+  /**
+   * @returns {number}
+   */
   get serverClockOffset() {
-    return this.adapter ? this.adapter.serverClockOffset : (this._serverClockOffset || 0);
+    return this.adapter ? (this.adapter.serverClockOffset ?? 0) : (this._serverClockOffset || 0);
   }
 
+  /**
+   * @param {number} val
+   */
   set serverClockOffset(val) {
     this._serverClockOffset = val;
     if (this.adapter) {
@@ -28246,10 +31430,16 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {NpcSpawnCallback|null}
+   */
   get onNpcSpawn() {
-    return this.adapter ? this.adapter.onNpcSpawn : this._onNpcSpawn;
+    return this.adapter ? (this.adapter.onNpcSpawn ?? null) : this._onNpcSpawn;
   }
 
+  /**
+   * @param {NpcSpawnCallback|null} val
+   */
   set onNpcSpawn(val) {
     this._onNpcSpawn = val;
     if (this.adapter) {
@@ -28257,10 +31447,16 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {NpcDespawnCallback|null}
+   */
   get onNpcDespawn() {
-    return this.adapter ? this.adapter.onNpcDespawn : this._onNpcDespawn;
+    return this.adapter ? (this.adapter.onNpcDespawn ?? null) : this._onNpcDespawn;
   }
 
+  /**
+   * @param {NpcDespawnCallback|null} val
+   */
   set onNpcDespawn(val) {
     this._onNpcDespawn = val;
     if (this.adapter) {
@@ -28268,10 +31464,16 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {NpcSnapshotCallback|null}
+   */
   get onNpcSnapshot() {
-    return this.adapter ? this.adapter.onNpcSnapshot : this._onNpcSnapshot;
+    return this.adapter ? (this.adapter.onNpcSnapshot ?? null) : this._onNpcSnapshot;
   }
 
+  /**
+   * @param {NpcSnapshotCallback|null} val
+   */
   set onNpcSnapshot(val) {
     this._onNpcSnapshot = val;
     if (this.adapter) {
@@ -28279,23 +31481,31 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @param {string} newRoomId
+   * @returns {Promise<void>}
+   */
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
     if (this.adapter && typeof this.adapter.switchRoom === 'function') {
       return await this.adapter.switchRoom(newRoomId);
     }
-    if (typeof this.disconnect === 'function') {
-      this.disconnect();
+    if (this.adapter && typeof this.adapter.disconnect === 'function') {
+      this.adapter.disconnect();
     } else if (this.adapter && typeof this.adapter.stop === 'function') {
       this.adapter.stop();
     }
     this.roomId = newRoomId;
     if (this.adapter && typeof this.adapter.connect === 'function') {
-      return await this.adapter.connect(newRoomId);
+      await this.adapter.connect(newRoomId);
     }
   }
 
+  /**
+   * @param {number} serverTime
+   * @returns {void}
+   */
   updateServerClock(serverTime) {
     if (this.adapter && typeof this.adapter.updateServerClock === 'function') {
       return this.adapter.updateServerClock(serverTime);
@@ -28305,6 +31515,9 @@ export class NetworkManager {
     }
   }
 
+  /**
+   * @returns {number}
+   */
   getServerTime() {
     if (this.adapter && typeof this.adapter.getServerTime === 'function') {
       return this.adapter.getServerTime();
@@ -28317,9 +31530,248 @@ export class NetworkManager {
 ## FILE: src/net/protocol.js
 ```javascript
 // Pure In-Browser WebRTC Multiplayer Protocol & Packet Definitions
+// @ts-check
 
+/**
+ * @typedef {import('../types/network').PeerId} PeerId
+ */
+
+/**
+ * @typedef {Object} Personality
+ * @property {number} curiosity
+ * @property {number} energy
+ * @property {number} stubbornness
+ * @property {number} loyalty
+ */
+
+/**
+ * @typedef {Object} OwnerSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} angle
+ * @property {boolean} isMoving
+ * @property {boolean} isLeashed
+ */
+
+/**
+ * @typedef {Object} DogSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} angle
+ * @property {string} state
+ */
+
+/**
+ * @typedef {Object} BallSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {boolean} isThrown
+ * @property {boolean} isCarried
+ */
+
+/**
+ * @typedef {Object} NpcDescriptor
+ * @property {string} id
+ * @property {string} pathId
+ * @property {string} type
+ * @property {string} npcType
+ * @property {number} seed
+ * @property {number} spawnTime
+ */
+
+/**
+ * @typedef {Object} HelloMeta
+ * @property {string} [dogName]
+ * @property {boolean} [hasDog]
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} [accessory]
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {Personality} [personality]
+ */
+
+/**
+ * @typedef {Object} HelloPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} dogCoatName
+ * @property {string} dogName
+ * @property {boolean} hasDog
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} accessory
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {Personality} personality
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {HelloMeta & { dogCoatName?: string; coatName?: string }} WelcomeHostMeta
+ */
+
+/**
+ * @typedef {Object} WelcomePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {PeerId} hostId
+ * @property {WelcomeHostMeta | Record<string, unknown>} hostMeta
+ * @property {Array<Object>} peers
+ * @property {BallSnapshot|null} ball
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} SyncStatePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} timestamp
+ * @property {OwnerSnapshot} owner
+ * @property {DogSnapshot} dog
+ */
+
+/**
+ * @typedef {Object} BallThrownPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} fromX
+ * @property {number} fromY
+ * @property {number} dirX
+ * @property {number} dirY
+ * @property {number} speed
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} BallSyncPacket
+ * @property {string} type
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {boolean} isThrown
+ * @property {boolean} isCarried
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} BarkPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} x
+ * @property {number} y
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} PetPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ChatMessagePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} text
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} EmotePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} emote
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} WhistlePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} x
+ * @property {number} y
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ProximityChatPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} name
+ * @property {string} text
+ * @property {number} x
+ * @property {number} y
+ * @property {Array<PeerId>} clusterPeers
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ProximityBurnMessagePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} messageUuid
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ProximityBurnSessionPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} NpcSpawnPacket
+ * @property {string} type
+ * @property {string} id
+ * @property {string} pathId
+ * @property {string} npcType
+ * @property {number} seed
+ * @property {number} spawnTime
+ * @property {NpcDescriptor} npc
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} NpcDespawnPacket
+ * @property {string} type
+ * @property {string} id
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} NpcSnapshotPacket
+ * @property {string} type
+ * @property {Array<NpcDescriptor>} npcs
+ * @property {number} serverTime
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {HelloPacket|WelcomePacket|SyncStatePacket|BallThrownPacket|BallSyncPacket|BarkPacket|PetPacket|ChatMessagePacket|EmotePacket|WhistlePacket|ProximityChatPacket|ProximityBurnMessagePacket|ProximityBurnSessionPacket|NpcSpawnPacket|NpcDespawnPacket|NpcSnapshotPacket} ProtocolPacket
+ */
+
+/** @type {ReadonlyArray<keyof Personality>} */
 export const PERSONALITY_KEYS = ['curiosity', 'energy', 'stubbornness', 'loyalty'];
 
+/** @type {Personality} */
 export const DEFAULT_PERSONALITY = {
   curiosity: 3,
   energy: 3,
@@ -28327,9 +31779,13 @@ export const DEFAULT_PERSONALITY = {
   loyalty: 4
 };
 
-// Validate a canonical personality object. Throws on any deviation from the
-// strict schema: exactly the four canonical keys, each an integer in 1..5.
-// Never mutates the input and never coerces/defaults network values.
+/**
+ * Validate a canonical personality object. Throws on any deviation from the
+ * strict schema: exactly the four canonical keys, each an integer in 1..5.
+ * Never mutates the input and never coerces/defaults network values.
+ * @param {unknown} personality
+ * @returns {true}
+ */
 export function validatePersonality(personality) {
   if (personality === null || typeof personality !== 'object' || Array.isArray(personality)) {
     throw new Error('invalid personality: expected a plain object');
@@ -28343,7 +31799,7 @@ export function validatePersonality(personality) {
   }
   const keys = Object.keys(personality);
   for (const key of keys) {
-    if (!PERSONALITY_KEYS.includes(key)) {
+    if (!PERSONALITY_KEYS.includes(/** @type {keyof Personality} */ (key))) {
       throw new Error(`invalid personality: unexpected key "${key}"`);
     }
   }
@@ -28362,6 +31818,7 @@ export function validatePersonality(personality) {
   return true;
 }
 
+/** @type {Readonly<Record<string, string>>} */
 export const PacketType = {
   HELLO: 'HELLO',
   WELCOME: 'WELCOME',
@@ -28382,7 +31839,16 @@ export const PacketType = {
   NPC_SNAPSHOT: 'NPC_SNAPSHOT'
 };
 
+// oxlint-disable-next-line typescript/no-extraneous-class
 export class Protocol {
+  /**
+   * @param {PeerId} peerId
+   * @param {string} name
+   * @param {string} jacketColor
+   * @param {string} dogCoatName
+   * @param {HelloMeta} [meta]
+   * @returns {HelloPacket}
+   */
   static createHello(peerId, name, jacketColor, dogCoatName, meta = {}) {
     const extraMeta = (meta && typeof meta === 'object') ? meta : {};
     // Honor an explicitly provided dogName verbatim (including the empty string).
@@ -28422,6 +31888,13 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} hostId
+   * @param {WelcomeHostMeta | Record<string, unknown>} hostMeta
+   * @param {Array<Record<string, unknown>>} [peersList]
+   * @param {BallSnapshot|null} [ballState]
+   * @returns {WelcomePacket}
+   */
   static createWelcome(hostId, hostMeta, peersList = [], ballState = null) {
     const meta = hostMeta || {};
     const resolvedDogName = (typeof meta.dogName === 'string') ? meta.dogName : 'Ziggy';
@@ -28439,6 +31912,12 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {OwnerSnapshot} owner
+   * @param {DogSnapshot} dog
+   * @returns {SyncStatePacket}
+   */
   static createSyncState(peerId, owner, dog) {
     return {
       type: PacketType.SYNC_STATE,
@@ -28464,6 +31943,15 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {number} fromX
+   * @param {number} fromY
+   * @param {number} dirX
+   * @param {number} dirY
+   * @param {number} speed
+   * @returns {BallThrownPacket}
+   */
   static createBallThrown(peerId, fromX, fromY, dirX, dirY, speed) {
     return {
       type: PacketType.BALL_THROWN,
@@ -28477,6 +31965,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {BallSnapshot} ball
+   * @returns {BallSyncPacket}
+   */
   static createBallSync(ball) {
     return {
       type: PacketType.BALL_SYNC,
@@ -28492,6 +31984,12 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {number} x
+   * @param {number} y
+   * @returns {BarkPacket}
+   */
   static createBark(peerId, x, y) {
     return {
       type: PacketType.BARK,
@@ -28502,6 +32000,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @returns {PetPacket}
+   */
   static createPet(peerId) {
     return {
       type: PacketType.PET,
@@ -28510,6 +32012,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} text
+   * @returns {ChatMessagePacket}
+   */
   static createChatMessage(peerId, text) {
     return {
       type: PacketType.CHAT_MESSAGE,
@@ -28519,6 +32026,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} emote
+   * @returns {EmotePacket}
+   */
   static createEmote(peerId, emote) {
     return {
       type: PacketType.EMOTE,
@@ -28528,6 +32040,12 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {number} x
+   * @param {number} y
+   * @returns {WhistlePacket}
+   */
   static createWhistle(peerId, x, y) {
     return {
       type: PacketType.WHISTLE,
@@ -28538,6 +32056,15 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} name
+   * @param {string} text
+   * @param {number} x
+   * @param {number} y
+   * @param {Array<PeerId>} [clusterPeers]
+   * @returns {ProximityChatPacket}
+   */
   static createProximityChat(peerId, name, text, x, y, clusterPeers = []) {
     return {
       type: PacketType.PROXIMITY_CHAT,
@@ -28551,6 +32078,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} messageUuid
+   * @returns {ProximityBurnMessagePacket}
+   */
   static createProximityBurnMessage(peerId, messageUuid) {
     return {
       type: PacketType.PROXIMITY_BURN_MSG,
@@ -28560,6 +32092,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @returns {ProximityBurnSessionPacket}
+   */
   static createProximityBurnSession(peerId) {
     return {
       type: PacketType.PROXIMITY_BURN_ALL,
@@ -28568,6 +32104,14 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {string} id
+   * @param {string} pathId
+   * @param {string} npcType
+   * @param {number} seed
+   * @param {number} spawnTime
+   * @returns {NpcSpawnPacket}
+   */
   static createNpcSpawn(id, pathId, npcType, seed, spawnTime) {
     const now = Date.now();
     return {
@@ -28589,6 +32133,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {string} id
+   * @returns {NpcDespawnPacket}
+   */
   static createNpcDespawn(id) {
     return {
       type: PacketType.NPC_DESPAWN,
@@ -28597,6 +32145,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {Array<NpcDescriptor>} [npcs]
+   * @param {number} [serverTime]
+   * @returns {NpcSnapshotPacket}
+   */
   static createNpcSnapshot(npcs = [], serverTime = Date.now()) {
     return {
       type: PacketType.NPC_SNAPSHOT,
@@ -28613,28 +32166,49 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
   static validateNpcSpawn(packet) {
-    if (!packet || packet.type !== PacketType.NPC_SPAWN) return false;
-    if (typeof packet.id !== 'string') return false;
-    if (typeof packet.pathId !== 'string') return false;
-    const typeValid = (packet.npcType === 'walker' || packet.npcType === 'jogger' ||
-      (packet.npc && (packet.npc.type === 'walker' || packet.npc.type === 'jogger')));
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_SPAWN) return false;
+    if (typeof obj.id !== 'string') return false;
+    if (typeof obj.pathId !== 'string') return false;
+    const npc = (obj.npc && typeof obj.npc === 'object')
+      ? /** @type {Record<string, unknown>} */ (obj.npc)
+      : null;
+    const typeValid = (obj.npcType === 'walker' || obj.npcType === 'jogger' ||
+      (npc !== null && (npc.type === 'walker' || npc.type === 'jogger')));
     if (!typeValid) return false;
-    if (typeof packet.seed !== 'number') return false;
-    if (typeof packet.spawnTime !== 'number') return false;
+    if (typeof obj.seed !== 'number') return false;
+    if (typeof obj.spawnTime !== 'number') return false;
     return true;
   }
 
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
   static validateNpcDespawn(packet) {
-    if (!packet || packet.type !== PacketType.NPC_DESPAWN) return false;
-    if (typeof packet.id !== 'string' || packet.id.length === 0) return false;
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_DESPAWN) return false;
+    if (typeof obj.id !== 'string' || obj.id.length === 0) return false;
     return true;
   }
 
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
   static validateNpcSnapshot(packet) {
-    if (!packet || packet.type !== PacketType.NPC_SNAPSHOT) return false;
-    if (!Array.isArray(packet.npcs)) return false;
-    if (typeof packet.serverTime !== 'number') return false;
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_SNAPSHOT) return false;
+    if (!Array.isArray(obj.npcs)) return false;
+    if (typeof obj.serverTime !== 'number') return false;
     return true;
   }
 }
@@ -28646,10 +32220,277 @@ export class Protocol {
 // src/net/zero_mesh_network.js
 // P2P State Replication, Random-Peer Matchmaking & Dual-Mesh Proximity Chat
 // Built on zero_protocol and zero_mesh WebAssembly primitives.
+// @ts-check
 
 import { PacketType, Protocol } from './protocol.js';
 import { EntityInterpolator, NetStatus } from './network.js';
 import { NPC_PATHS } from '../world/npc_paths.js';
+
+/**
+ * @typedef {import('../types/network').PeerId} PeerId
+ * @typedef {import('../wasm/zero_mesh').WasmCryptoSession} WasmCryptoSession
+ * @typedef {import('../wasm/zero_mesh').WasmMeshTopology} WasmMeshTopology
+ * @typedef {import('../wasm/zero_mesh').WasmWebRtcEngine} WasmWebRtcEngine
+ */
+
+/**
+ * @typedef {Window & {
+ *   WORKER_HTTP_ORIGIN?: string;
+ *   __ZERO_MESH_DEBUG?: boolean;
+ *   __zeroMeshDebug?: Record<string, unknown>;
+ * }} ZeroMeshWindow
+ */
+
+/**
+ * @typedef {Object} LocalMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} [hasDog]
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} [accessory]
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {import('./protocol.js').Personality} [personality]
+ */
+
+/**
+ * @typedef {Object} RemotePeerMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} hasDog
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} accessory
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {string} [dogCoat]
+ * @property {string} [dogCoatName]
+ * @property {import('./protocol.js').Personality | null} personality
+ */
+
+/**
+ * @typedef {Record<string, unknown> & {
+ *   type?: string, peerId?: string, senderId?: string, name?: string,
+ *   jacketColor?: string, coatName?: string, dogCoatName?: string, dogName?: string,
+ *   hasDog?: boolean, hairStyle?: string, hairColor?: string, pantsColor?: string,
+ *   skinTone?: string, collarColor?: string,
+ *   personality?: import('./protocol.js').Personality | null,
+ *   extraMeta?: Record<string, unknown>, hostMeta?: Record<string, unknown>,
+ *   hostId?: string, peers?: Array<Record<string, unknown>>,
+ *   owner?: import('./network.js').InterpolatorSnapshot, dog?: import('./network.js').InterpolatorSnapshot,
+ *   peerName?: string, text?: string, x?: number, y?: number,
+ *   clusterPeers?: Array<string>, messageUuid?: string,
+ *   npcs?: Array<Record<string, unknown>>, serverTime?: number,
+ *   npc?: Record<string, unknown>, id?: string
+ * }} WirePacket
+ */
+
+/**
+ * @typedef {Object} RemotePeerData
+ * @property {EntityInterpolator} ownerInterpolator
+ * @property {EntityInterpolator} dogInterpolator
+ * @property {RemotePeerMeta} meta
+ */
+
+/**
+ * @typedef {Object} NpcPathEntry
+ * @property {string} id
+ * @property {string} type
+ * @property {number} lengthPx
+ */
+
+/**
+ * @typedef {Object} ActiveNpc
+ * @property {string} id
+ * @property {string} pathId
+ * @property {string} type
+ * @property {string} npcType
+ * @property {number} speed
+ * @property {number} duration
+ * @property {number} spawnTime
+ * @property {number} seed
+ */
+
+/**
+ * @typedef {Object} WebRtcBridge
+ * @property {RTCPeerConnection} [pc]
+ * @property {RTCDataChannel | null} [dc]
+ * @property {() => Promise<string>} createOfferSdp
+ * @property {(offerSdp: string) => Promise<string>} acceptOfferAndCreateAnswerSdp
+ * @property {(answerSdp: string) => Promise<void>} applyAnswerSdp
+ * @property {() => void} close
+ */
+
+/**
+ * @typedef {Object} PendingProximityEngine
+ * @property {WasmWebRtcEngine} engine
+ * @property {WebRtcBridge} bridge
+ */
+
+/**
+ * @typedef {Object} ProximityChatPayload
+ * @property {PeerId} senderId
+ * @property {string} name
+ * @property {string} text
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {Array<PeerId>} [clusterPeers]
+ */
+
+/**
+ * @typedef {Object} SimulationHub
+ * @property {(roomId: string) => Array<PeerId>} getPeers
+ * @property {(roomId: string, peerId: PeerId, manager: ZeroMeshNetworkManager) => void} register
+ * @property {(roomId: string, senderId: PeerId, packet: Record<string, unknown>) => void} broadcast
+ * @property {(roomId: string, targetPeerId: PeerId, senderId: PeerId, packet: Record<string, unknown>) => void} sendTo
+ * @property {(roomId: string, senderId: PeerId, name: string, text: string, peers: Array<PeerId>) => void} broadcastProximityChat
+ */
+
+/**
+ * @typedef {Object} ZeroMeshOptions
+ * @property {string} [roomId]
+ * @property {SimulationHub} [simulationHub]
+ * @property {boolean} [debug]
+ */
+
+/**
+ * @callback PeerJoinCallback
+ * @param {PeerId} peerId
+ * @param {RemotePeerMeta} meta
+ * @returns {void}
+ */
+
+/**
+ * @callback PeerLeaveCallback
+ * @param {PeerId} peerId
+ * @returns {void}
+ */
+
+/**
+ * @callback BallThrownCallback
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BallSyncCallback
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BarkCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback PetCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback WhistleCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback ChatMessageCallback
+ * @param {PeerId} senderId
+ * @param {string} text
+ * @returns {void}
+ */
+
+/**
+ * @callback EmoteCallback
+ * @param {PeerId} senderId
+ * @param {string} emote
+ * @returns {void}
+ */
+
+/**
+ * @callback StatusChangeCallback
+ * @param {string} status
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSpawnCallback
+ * @param {Record<string, unknown>} npc
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcDespawnCallback
+ * @param {string} id
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSnapshotCallback
+ * @param {Array<Record<string, unknown>>} npcs
+ * @param {number} serverTime
+ * @returns {void}
+ */
+
+/**
+ * @callback ProximityChatCallback
+ * @param {ProximityChatPayload} payload
+ * @returns {void}
+ */
+
+/**
+ * @callback ProximityBurnMessageCallback
+ * @param {string} messageUuid
+ * @returns {void}
+ */
+
+/**
+ * @callback ProximityBurnSessionCallback
+ * @returns {void}
+ */
+
+/**
+ * @callback GetLocalStateFn
+ * @returns {{ owner: import('./protocol.js').OwnerSnapshot, dog: import('./protocol.js').DogSnapshot }|null}
+ */
+
+/**
+ * @typedef {Object} NegotiationResult
+ * @property {'host'|'joiner'|'waiting'|'empty'} role
+ * @property {PeerId} assignedPeerId
+ * @property {string|null} roomSecret
+ * @property {Record<string, unknown>|null} invite
+ */
+
+/**
+ * @typedef {Object} InvitePayload
+ * @property {string} [invite_uuid]
+ * @property {string} [token]
+ * @property {string} [hmac_token]
+ * @property {string|{sdp: string}} [sdp_offer]
+ * @property {Array<number>} [host_public_key]
+ * @property {Array<number>} [host_signing_key]
+ * @property {PeerId} [host_peer_id]
+ * @property {PeerId} [assigned_peer_id]
+ * @property {boolean} [__takeover]
+ * @property {string|null} [roomSecret]
+ */
+
+/**
+ * @typedef {Object} TakeoverInvite
+ * @property {true} __takeover
+ * @property {string|null} roomSecret
+ */
 
 const FALLBACK_MANIFEST = [
   { id: 'ladies-mile-loop', type: 'both', lengthPx: 3637.4 },
@@ -28664,6 +32505,10 @@ const FALLBACK_MANIFEST = [
   { id: 'perimeter-grand-loop', type: 'jogger', lengthPx: 7886.1 }
 ];
 
+/**
+ * @param {Array<Array<number>|{x: number, y: number}>} waypoints
+ * @returns {number}
+ */
 function computePathLength(waypoints) {
   if (!Array.isArray(waypoints) || waypoints.length < 2) return 0;
   let len = 0;
@@ -28679,6 +32524,7 @@ function computePathLength(waypoints) {
   return Math.round(len * 10) / 10;
 }
 
+/** @type {Array<NpcPathEntry>} */
 const MANIFEST = (Array.isArray(NPC_PATHS) && NPC_PATHS.length > 0)
   ? NPC_PATHS.map(p => ({
       id: p.id,
@@ -28691,8 +32537,12 @@ const WALKER_SPEED = 22; // px/s
 const JOGGER_SPEED = 48; // px/s
 const TARGET_NPC_COUNT = 5;
 
+/** @type {Promise<typeof import('../wasm/zero_mesh') | null>|null} */
 let wasmModulePromise = null;
 
+/**
+ * @returns {Promise<typeof import('../wasm/zero_mesh') | null>}
+ */
 async function loadWasmModule() {
   if (wasmModulePromise) return wasmModulePromise;
   wasmModulePromise = (async () => {
@@ -28713,14 +32563,21 @@ async function loadWasmModule() {
 }
 
 export class ZeroMeshNetworkManager {
+  /**
+   * @param {ZeroMeshOptions} [options]
+   */
   constructor(options = {}) {
+    /** @type {string} */
     this.status = NetStatus.OFFLINE;
-    this.peerId = null;
+    /** @type {PeerId} */
+    this.peerId = '';
+    /** @type {string} */
     this.roomId = options.roomId || 'clifton-commons';
     this.isHost = false;
     this.isDedicatedServer = false;
     this.isZeroMesh = true;
 
+    /** @type {LocalMeta} */
     this.localMeta = {
       name: 'Park Walker',
       jacketColor: '#1e3a8a',
@@ -28730,95 +32587,146 @@ export class ZeroMeshNetworkManager {
       hairColor: '#4a3728',
       pantsColor: '#1e293b',
       skinTone: '#f3cbb1',
-      collarColor: '#dc2626',
-      personality: null
+      collarColor: '#dc2626'
     };
 
-    this.workerOrigin = (typeof window !== 'undefined' && window.WORKER_HTTP_ORIGIN)
-      ? window.WORKER_HTTP_ORIGIN
+    this.workerOrigin = (typeof window !== 'undefined' && /** @type {ZeroMeshWindow} */ (window).WORKER_HTTP_ORIGIN)
+      ? /** @type {ZeroMeshWindow} */ (window).WORKER_HTTP_ORIGIN
       : 'https://network.zero-network.workers.dev';
 
     // Remote entity interpolators (peerId -> { ownerInterpolator, dogInterpolator, meta })
+    /** @type {Map<PeerId, RemotePeerData>} */
     this.remotePeers = new Map();
+    /** @type {Set<PeerId>} */
     this.meshPeerIds = new Set();
+    /** @type {RTCIceServer[]|null} */
     this.iceServers = null;
     this.iceCachedAt = 0;
+    /** @type {number | null} */
+    this.iceGatheringTimeoutMs = null;
 
     // Topology and Crypto handles
+    /** @type {typeof import('../wasm/zero_mesh') | null} */
     this.wasmMod = null;
+    /** @type {WasmCryptoSession|null} */
     this.cryptoSession = null;
+    /** @type {WasmMeshTopology|null} */
     this.gameMesh = null;
+    /** @type {WasmMeshTopology|null} */
     this.proximityMesh = null;
+    /** @type {Map<PeerId, PendingProximityEngine>} */
     this.pendingProximityEngines = new Map();
+    /** @type {WasmCryptoSession|null} */
     this.proximityCrypto = null;
+    /** @type {WebSocket|null} */
     this.hostWs = null;
+    /** @type {string|null} */
     this.hostSecret = null;
+    /** @type {WasmWebRtcEngine|null} */
     this.pendingEngine = null;
+    /** @type {WebRtcBridge|null} */
     this.pendingBridge = null;
+    /** @type {Map<PeerId, WebRtcBridge>} */
     this.activeBridges = new Map();
 
     // Event hooks
+    /** @type {PeerJoinCallback|null} */
     this.onPeerJoin = null;
+    /** @type {PeerLeaveCallback|null} */
     this.onPeerLeave = null;
+    /** @type {BallThrownCallback|null} */
     this.onBallThrown = null;
+    /** @type {BallSyncCallback|null} */
     this.onBallSync = null;
+    /** @type {BarkCallback|null} */
     this.onBark = null;
+    /** @type {PetCallback|null} */
     this.onPet = null;
+    /** @type {WhistleCallback|null} */
     this.onWhistle = null;
+    /** @type {ChatMessageCallback|null} */
     this.onChatMessage = null;
+    /** @type {EmoteCallback|null} */
     this.onEmote = null;
+    /** @type {StatusChangeCallback|null} */
     this.onStatusChange = null;
+    /** @type {NpcSpawnCallback|null} */
     this.onNpcSpawn = null;
+    /** @type {NpcDespawnCallback|null} */
     this.onNpcDespawn = null;
+    /** @type {NpcSnapshotCallback|null} */
     this.onNpcSnapshot = null;
+    /** @type {ProximityChatCallback|null} */
     this.onProximityChat = null;
+    /** @type {ProximityBurnMessageCallback|null} */
     this.onProximityBurnMessage = null;
+    /** @type {ProximityBurnSessionCallback|null} */
     this.onProximityBurnSession = null;
 
     this.serverClockOffset = 0;
 
     // Periodic state synchronization loop
+    /** @type {ReturnType<typeof setInterval>|null} */
     this.syncInterval = null;
     this.syncHz = 16; // 16 updates per second
 
     // NPC Coordination
+    /** @type {Map<string, ActiveNpc>} */
     this.activeNpcs = new Map();
+    /** @type {Map<string, ReturnType<typeof setTimeout>>} */
     this.npcDespawnTimers = new Map();
+    /** @type {Set<ReturnType<typeof setTimeout>>} */
     this.npcReplacementTimers = new Set();
     this.targetNpcCount = TARGET_NPC_COUNT;
+    /** @type {Array<NpcPathEntry>} */
     this.npcPaths = MANIFEST;
 
     // Proximity Cluster
+    /** @type {Set<PeerId>} */
     this.activeClusterPeerIds = new Set();
 
     // In-memory simulation fallback channels (for testing)
+    /** @type {SimulationHub|null} */
     this._simulationHub = options.simulationHub || null;
 
     // Two-phase lifecycle state (negotiate -> construct)
+    /** @type {string} */
     this._phase = 'idle';
     this._matchRetries = 0;
+    /** @type {string|null} */
     this._role = null;
+    /** @type {string|null} */
     this._roomSecret = null;
-    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && window.__ZERO_MESH_DEBUG));
+    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && /** @type {ZeroMeshWindow} */ (window).__ZERO_MESH_DEBUG));
+    /** @type {Set<{timer: ReturnType<typeof setTimeout>|null, resolve: () => void, reject: (err: Error) => void, cancelled: boolean}>} */
     this._lifecycleTimers = new Set();
     this._isAborted = false;
     this._demoting = false;
+    /** @type {string|null} */
+    this._state = null;
 
     // Cancellation + host lease heartbeat
+    /** @type {AbortController|null} */
     this._lifecycleAbortController = null;
+    /** @type {ReturnType<typeof setInterval>|null} */
     this._hostHeartbeatInterval = null;
     this._hostHeartbeatMs = 3000;
   }
 
+  /**
+   * @param {string} phase
+   * @param {unknown} [extra]
+   * @returns {void}
+   */
   _logPhase(phase, extra) {
     this._phase = phase;
     if (this._debug) {
       try {
         console.debug(`[ZeroMesh] phase=${phase}`, extra || '');
-      } catch (_) {}
+      } catch {}
     }
     if (typeof window !== 'undefined') {
-      window.__zeroMeshDebug = {
+      /** @type {ZeroMeshWindow} */ (window).__zeroMeshDebug = {
         phase,
         retries: this._matchRetries,
         role: this._role,
@@ -28828,17 +32736,25 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {string}
+   */
   _doId() {
     return this.roomId;
   }
 
+  /**
+   * @param {number} ms
+   * @param {AbortSignal|null} [signal]
+   * @returns {Promise<void>}
+   */
   _sleep(ms, signal) {
     return new Promise((resolve, reject) => {
-      const entry = { timer: null, resolve, reject, cancelled: false };
+      const entry = { timer: /** @type {ReturnType<typeof setTimeout>|null} */ (null), resolve, reject, cancelled: false };
       const cleanup = () => {
         this._lifecycleTimers.delete(entry);
         if (signal && typeof signal.removeEventListener === 'function') {
-          try { signal.removeEventListener('abort', onAbort); } catch (_) {}
+          try { signal.removeEventListener('abort', onAbort); } catch {}
         }
       };
       const onAbort = () => {
@@ -28857,7 +32773,7 @@ export class ZeroMeshNetworkManager {
         return;
       }
       if (signal && typeof signal.addEventListener === 'function') {
-        try { signal.addEventListener('abort', onAbort); } catch (_) {}
+        try { signal.addEventListener('abort', onAbort); } catch {}
       }
       entry.timer = setTimeout(() => {
         if (entry.cancelled) return;
@@ -28869,6 +32785,9 @@ export class ZeroMeshNetworkManager {
     });
   }
 
+  /**
+   * @returns {void}
+   */
   _clearLifecycleTimers() {
     for (const entry of this._lifecycleTimers) {
       try {
@@ -28879,20 +32798,26 @@ export class ZeroMeshNetworkManager {
           entry.cancelled = true;
           entry.resolve();
         }
-      } catch (_) {}
+      } catch {}
     }
     this._lifecycleTimers.clear();
   }
 
+  /**
+   * @returns {void}
+   */
   _abortLifecycle() {
     this._isAborted = true;
     if (this._lifecycleAbortController) {
-      try { this._lifecycleAbortController.abort(); } catch (_) {}
+      try { this._lifecycleAbortController.abort(); } catch {}
       this._lifecycleAbortController = null;
     }
     this._clearLifecycleTimers();
   }
 
+  /**
+   * @returns {void}
+   */
   _startHostHeartbeat() {
     this._stopHostHeartbeat();
     if (typeof setInterval !== 'function') return;
@@ -28901,26 +32826,34 @@ export class ZeroMeshNetworkManager {
     }, this._hostHeartbeatMs);
   }
 
+  /**
+   * @returns {void}
+   */
   _stopHostHeartbeat() {
     if (this._hostHeartbeatInterval !== null && this._hostHeartbeatInterval !== undefined) {
-      try { clearInterval(this._hostHeartbeatInterval); } catch (_) {}
+      try { clearInterval(this._hostHeartbeatInterval); } catch {}
       this._hostHeartbeatInterval = null;
     }
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _sendHostHeartbeat() {
     if (!this.isHost || !this.peerId) return;
     const doId = this._doId();
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
     try {
-      const fetchOpts = { headers: { 'X-Peer-Id': this.peerId } };
+      /** @type {RequestInit} */
+      const fetchOpts = { headers: { 'X-Peer-Id': this.peerId || '' } };
       if (signal) fetchOpts.signal = signal;
       const resp = await fetch(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`, fetchOpts);
       if (resp && resp.ok) {
         try {
           const body = await resp.json();
-          if (body && body.room_secret && !this.hostSecret) {
-            this.hostSecret = this._normalizeSecretHex(body.room_secret) || this.hostSecret;
+          if (body && typeof body.room_secret === 'string' && !this.hostSecret) {
+            const normalized = this._normalizeSecretHex(body.room_secret);
+            if (normalized) this.hostSecret = normalized;
           }
           // Host lease lost or superseded: demote immediately.
           if (body && body.status && body.status !== 'host') {
@@ -28928,12 +32861,12 @@ export class ZeroMeshNetworkManager {
             this.isHost = false;
             this._stopHostHeartbeat();
             if (this.hostWs) {
-              try { this.hostWs.close(); } catch (_) {}
+              try { this.hostWs.close(); } catch {}
               this.hostWs = null;
             }
             this._demoteToJoiner();
           }
-        } catch (_) {}
+        } catch {}
       }
     } catch (err) {
       if (err && err.name === 'AbortError') return;
@@ -28941,6 +32874,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _demoteToJoiner() {
     if (this._demoting) return;
     this._demoting = true;
@@ -28955,11 +32891,14 @@ export class ZeroMeshNetworkManager {
       const negotiation = await this._negotiateIdentity();
       const hostSecretHex = this.hostSecret;
       if (negotiation.role === 'joiner' || negotiation.role === 'waiting') {
+        /** @type {InvitePayload | null} */
         let invite = negotiation.invite;
         if (!invite) {
           invite = await this._fetchInviteForJoiner();
         }
-        if (invite) {
+        if (invite && invite.__takeover) {
+          await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
+        } else if (invite) {
           await this._joinWithInvite(invite, hostSecretHex);
         } else {
           this._pollForInvite(hostSecretHex);
@@ -28979,6 +32918,10 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {Partial<LocalMeta>} [meta]
+   * @returns {void}
+   */
   setLocalMeta(meta = {}) {
     this.localMeta = { ...this.localMeta, ...meta };
     if (typeof meta.hasDog === 'boolean') {
@@ -28989,6 +32932,10 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string} status
+   * @returns {void}
+   */
   setStatus(status) {
     if (this.status === status) return;
     this.status = status;
@@ -28997,6 +32944,11 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {Partial<RemotePeerMeta>} [meta]
+   * @returns {RemotePeerData}
+   */
   ensureRemotePeer(peerId, meta = {}) {
     let peerData = this.remotePeers.get(peerId);
     if (!peerData) {
@@ -29038,6 +32990,9 @@ export class ZeroMeshNetworkManager {
     return peerData;
   }
 
+  /**
+   * @returns {Promise<Array<RTCIceServer>>}
+   */
   async fetchIceServers() {
     const now = Date.now();
     if (this.iceServers && (now - this.iceCachedAt < 15 * 60 * 1000)) {
@@ -29048,23 +33003,31 @@ export class ZeroMeshNetworkManager {
         const resp = await fetch(`${this.workerOrigin}/ice`);
         if (resp.ok) {
           const data = await resp.json();
-          this.iceServers = data.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }];
+          const servers = data.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }];
+          this.iceServers = servers;
           this.iceCachedAt = now;
-          return this.iceServers;
+          return servers;
         }
       }
     } catch (e) {
       console.warn('[ZeroMesh] Failed to fetch /ice config, using fallback STUN:', e);
     }
-    this.iceServers = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    const fallbackServers = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    this.iceServers = fallbackServers;
     this.iceCachedAt = now;
-    return this.iceServers;
+    return fallbackServers;
   }
 
+  /**
+   * @returns {PeerId}
+   */
   generatePeerId() {
     return `walker-${Math.random().toString(36).substring(2, 9)}`;
   }
 
+  /**
+   * @returns {Uint8Array}
+   */
   generateSecret() {
     const arr = new Uint8Array(32);
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
@@ -29075,6 +33038,10 @@ export class ZeroMeshNetworkManager {
     return arr;
   }
 
+  /**
+   * @param {Uint8Array|Array<number>} bytes
+   * @returns {string}
+   */
   bytesToHex(bytes) {
     return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
   }
@@ -29082,6 +33049,8 @@ export class ZeroMeshNetworkManager {
   /**
    * Convert a 64-character hex string to a 32-byte Uint8Array.
    * Returns null on invalid input so callers can fail fast.
+   * @param {string} hex
+   * @returns {Uint8Array|null}
    */
   hexToBytes(hex) {
     if (!hex || typeof hex !== 'string') return null;
@@ -29097,6 +33066,8 @@ export class ZeroMeshNetworkManager {
   /**
    * Normalize a secret (hex string or byte array) to a lowercase hex string.
    * Returns null when the input is empty/invalid.
+   * @param {string|Uint8Array|Array<number>|{length: number}|null|undefined} secret
+   * @returns {string|null}
    */
   _normalizeSecretHex(secret) {
     if (secret === null || secret === undefined) return null;
@@ -29111,7 +33082,7 @@ export class ZeroMeshNetworkManager {
       try {
         const enc = new TextEncoder().encode(trimmed);
         return this.bytesToHex(enc);
-      } catch (_) {
+      } catch {
         return null;
       }
     }
@@ -29124,13 +33095,17 @@ export class ZeroMeshNetworkManager {
     if (typeof secret === 'object' && typeof secret.length === 'number') {
       try {
         return this.bytesToHex(Uint8Array.from(secret));
-      } catch (_) {
+      } catch {
         return null;
       }
     }
     return null;
   }
 
+  /**
+   * @param {string} [roomId]
+   * @returns {Promise<void>}
+   */
   async connect(roomId) {
     if (roomId) this.roomId = roomId;
     this._isAborted = false;
@@ -29149,6 +33124,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {Promise<NegotiationResult>}
+   */
   async _negotiateIdentity() {
     const doId = this._doId();
     const backoff = [100, 200, 400, 800, 1600, 2500];
@@ -29164,6 +33142,7 @@ export class ZeroMeshNetworkManager {
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
 
     let sawWaiting = false;
+    /** @type {string|null} */
     let lastWaitingSecret = null;
 
     for (let i = 0; i <= backoff.length; i++) {
@@ -29173,16 +33152,19 @@ export class ZeroMeshNetworkManager {
         throw err;
       }
 
+      /** @type {Record<string, unknown>|null} */
       let body = null;
       try {
-        const fetchOpts = { headers: { 'X-Peer-Id': this.peerId } };
+        /** @type {RequestInit} */
+        const fetchOpts = { headers: { 'X-Peer-Id': this.peerId || '' } };
         if (signal) fetchOpts.signal = signal;
         const matchUrl = new URL(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`);
-        matchUrl.searchParams.set('peer_id', this.peerId);
+        matchUrl.searchParams.set('peer_id', this.peerId || '');
         const resp = await fetch(matchUrl.toString(), fetchOpts);
         if (resp.status === 404 || resp.status === 401) {
           // Terminal: the room/endpoint does not exist or we are unauthorized.
           // Do not retry; surface a terminal failure state.
+          /** @type {Error & { status?: number }} */
           const terminalErr = new Error(`[ZeroMesh] /match terminal status ${resp.status}`);
           terminalErr.name = 'TerminalMatchError';
           terminalErr.status = resp.status;
@@ -29204,7 +33186,7 @@ export class ZeroMeshNetworkManager {
 
       if (body) {
         // Retain room_secret from ANY response status.
-        if (body.room_secret) {
+        if (typeof body.room_secret === 'string') {
           const normalized = this._normalizeSecretHex(body.room_secret);
           if (normalized) {
             this.hostSecret = normalized;
@@ -29213,18 +33195,19 @@ export class ZeroMeshNetworkManager {
         }
 
         if (body.status === 'joiner' || body.status === 'host') {
-          this._role = body.status;
-          this._logPhase('negotiate', { role: body.status, retries: this._matchRetries });
+          const role = body.status;
+          this._role = role;
+          this._logPhase('negotiate', { role, retries: this._matchRetries });
           return {
-            role: body.status,
-            assignedPeerId: body.assigned_peer_id ?? this.peerId,
-            roomSecret: body.room_secret ?? this._roomSecret ?? null,
-            invite: body.invite || null
+            role,
+            assignedPeerId: typeof body.assigned_peer_id === 'string' ? body.assigned_peer_id : (this.peerId || ''),
+            roomSecret: typeof body.room_secret === 'string' ? body.room_secret : (this._roomSecret ?? null),
+            invite: (body.invite && typeof body.invite === 'object') ? /** @type {InvitePayload} */ (body.invite) : null
           };
         }
         if (body.status === 'waiting') {
           sawWaiting = true;
-          if (body.room_secret) lastWaitingSecret = body.room_secret;
+          if (typeof body.room_secret === 'string') lastWaitingSecret = body.room_secret;
           this._logPhase('waiting', { retries: this._matchRetries });
         }
       }
@@ -29247,7 +33230,7 @@ export class ZeroMeshNetworkManager {
       this._logPhase('negotiate', { role: 'waiting', retries: this._matchRetries });
       return {
         role: 'waiting',
-        assignedPeerId: this.peerId,
+        assignedPeerId: this.peerId || '',
         roomSecret: lastWaitingSecret ?? this._roomSecret ?? null,
         invite: null
       };
@@ -29255,14 +33238,19 @@ export class ZeroMeshNetworkManager {
 
     this._role = 'empty';
     this._logPhase('negotiate', { role: 'empty', retries: this._matchRetries });
-    return { role: 'empty', assignedPeerId: this.peerId, roomSecret: this._roomSecret ?? null, invite: null };
+    return { role: 'empty', assignedPeerId: this.peerId || '', roomSecret: this._roomSecret ?? null, invite: null };
   }
 
+  /**
+   * @param {PeerId} assignedPeerId
+   * @param {string|null} roomSecret
+   * @returns {void}
+   */
   _constructMesh(assignedPeerId, roomSecret) {
     this.peerId = assignedPeerId;
     // Normalize hostSecret to a lowercase hex string so downstream consumers
     // (WebSocket query params, HMAC, Authorization headers) never double-encode.
-    const normalizedRoomSecret = this._normalizeSecretHex(roomSecret);
+    const normalizedRoomSecret = this._normalizeSecretHex(roomSecret || null);
     if (normalizedRoomSecret) {
       this.hostSecret = normalizedRoomSecret;
     } else if (!this.hostSecret) {
@@ -29273,26 +33261,33 @@ export class ZeroMeshNetworkManager {
       if (existing) this.hostSecret = existing;
     }
 
+    const wasmMod = this.wasmMod;
+    if (!wasmMod) {
+      throw new Error('[ZeroMesh] Wasm module not loaded.');
+    }
+
     const privKey = this.generateSecret();
     // Fail-fast: never silently fall back to a fresh session, which would
     // produce a scalar mismatch between the crypto session and the mesh.
-    if (typeof this.wasmMod.WasmCryptoSession.from_private_key !== 'function') {
+    if (typeof wasmMod.WasmCryptoSession.from_private_key !== 'function') {
       throw new Error('[ZeroMesh] WasmCryptoSession.from_private_key is unavailable; cannot construct crypto session.');
     }
     try {
-      this.cryptoSession = this.wasmMod.WasmCryptoSession.from_private_key(privKey);
+      this.cryptoSession = wasmMod.WasmCryptoSession.from_private_key(privKey);
     } catch (err) {
       throw new Error(`[ZeroMesh] Failed to construct crypto session from private key: ${err && err.message ? err.message : err}`);
     }
     if (!this.cryptoSession) {
       throw new Error('[ZeroMesh] Crypto session construction returned null/undefined.');
     }
-    this.gameMesh = new this.wasmMod.WasmMeshTopology(assignedPeerId, privKey);
-    this.proximityMesh = new this.wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
+    const gameMesh = new wasmMod.WasmMeshTopology(assignedPeerId, privKey);
+    this.gameMesh = gameMesh;
+    const proximityMesh = new wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
+    this.proximityMesh = proximityMesh;
 
     // Pre-handshake invariant: mesh identity must agree with this.peerId.
-    if (typeof this.gameMesh.local_peer_id === 'function') {
-      const meshId = this.gameMesh.local_peer_id();
+    if (typeof gameMesh.local_peer_id === 'function') {
+      const meshId = String(gameMesh.local_peer_id());
       if (meshId !== this.peerId) {
         throw new Error(`[ZeroMesh] Identity invariant violated: gameMesh.local_peer_id()=${meshId} !== peerId=${this.peerId}`);
       }
@@ -29301,6 +33296,9 @@ export class ZeroMeshNetworkManager {
     this._logPhase('construct', { peerId: this.peerId, hasRoomSecret: Boolean(roomSecret) });
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _connectLiveMesh() {
     try {
       // Phase 1: negotiate identity via /match with retry/backoff.
@@ -29323,12 +33321,13 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
+        const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
         try {
-          const packet = typeof plaintext === 'string' && plaintext.trim().startsWith('{') ? JSON.parse(plaintext) : null;
+          const packet = text.trim().startsWith('{') ? JSON.parse(text) : null;
           if (packet && packet.type === 'PROXIMITY_BURN_MSG') {
-            if (typeof this.onProximityBurnMessage === 'function') {
+            if (typeof this.onProximityBurnMessage === 'function' && typeof packet.messageUuid === 'string') {
               this.onProximityBurnMessage(packet.messageUuid);
             }
             return;
@@ -29338,7 +33337,7 @@ export class ZeroMeshNetworkManager {
             }
             return;
           }
-        } catch (e) {
+        } catch {
           // Plaintext chat
         }
         const peerObj = this.remotePeers.get(cleanSenderId);
@@ -29347,18 +33346,22 @@ export class ZeroMeshNetworkManager {
           this.onProximityChat({
             senderId: cleanSenderId,
             name: senderName,
-            text: plaintext
+            text
           });
         }
       });
       this.pendingProximityEngines = new Map();
+      if (!this.wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded.');
       this.proximityCrypto = new this.wasmMod.WasmCryptoSession();
 
-      this._wireMeshCallbacks(this.gameMesh);
+      if (this.gameMesh) {
+        this._wireMeshCallbacks(this.gameMesh);
+      }
 
       if (role === 'joiner') {
         // Joiner flow: Accept offer, generate SDP answer, seal drop payload, and POST /drop.
         // If /match did not return an inline invite, fetch one from the invite endpoint.
+        /** @type {InvitePayload | null} */
         let invite = negotiation.invite;
         if (!invite) {
           invite = await this._fetchInviteForJoiner();
@@ -29366,13 +33369,17 @@ export class ZeroMeshNetworkManager {
         if (!invite) {
           throw new Error('[ZeroMesh] Joiner role but no invite available');
         }
-        await this._joinWithInvite(invite, hostSecretHex);
+        if (invite.__takeover) {
+          await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
+        } else {
+          await this._joinWithInvite(invite, hostSecretHex);
+        }
       } else if (role === 'host' || role === 'empty') {
         // Seed host flow (role === 'host' or 'empty' after retry budget exhausted)
         this._logPhase('host', { peerId: this.peerId });
         this.setStatus(NetStatus.HOSTING);
         this.isHost = true;
-        this._setupHostSocket(hostSecretHex);
+        this._setupHostSocket(hostSecretHex || '');
         this._startHostHeartbeat();
         this.initNpcSpawner();
       } else if (role === 'waiting') {
@@ -29382,7 +33389,7 @@ export class ZeroMeshNetworkManager {
         this.isHost = false;
         const invite = await this._fetchInviteForJoiner();
         if (invite && invite.__takeover) {
-          await this._takeOverAsHost(invite.roomSecret, hostSecretHex);
+          await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
         } else if (invite) {
           // Re-enter joiner flow with the fetched invite.
           await this._joinWithInvite(invite, hostSecretHex);
@@ -29416,6 +33423,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {Promise<InvitePayload|null>}
+   */
   async _fetchInviteForJoiner() {
     const doId = this._doId();
     const backoff = [100, 200, 400, 800, 1600];
@@ -29424,22 +33434,34 @@ export class ZeroMeshNetworkManager {
     for (let i = 0; i <= backoff.length; i++) {
       if (signal && signal.aborted) return null;
       try {
-        const headers = { 'X-Peer-Id': this.peerId };
+        /** @type {Record<string, string>} */
+        const headers = { 'X-Peer-Id': this.peerId || '' };
         if (this.hostSecret) {
           headers['X-Host-Secret'] = this.hostSecret;
         }
+        /** @type {RequestInit} */
         const fetchOpts = { headers };
         if (signal) fetchOpts.signal = signal;
         const resp = await fetch(`${this.workerOrigin}/invite/${encodeURIComponent(doId)}`, fetchOpts);
         if (resp.ok) {
+          /** @type {Record<string, unknown>} */
           const body = await resp.json();
           if (body && body.status === 'host') {
             // Previous host lease expired and this client was elected as host.
             // Signal takeover to the caller via a sentinel object.
-            return { __takeover: true, roomSecret: body.room_secret || null };
+            /** @type {InvitePayload} */
+            const takeoverInvite = {
+              __takeover: true,
+              roomSecret: typeof body.room_secret === 'string' ? body.room_secret : null
+            };
+            return takeoverInvite;
           }
-          if (body && body.invite) return body.invite;
-          if (body && body.invite_uuid) return body;
+          if (body && body.invite && typeof body.invite === 'object') {
+            return /** @type {InvitePayload} */ (body.invite);
+          }
+          if (body && typeof body.invite_uuid === 'string') {
+            return /** @type {InvitePayload} */ (body);
+          }
         }
       } catch (err) {
         if (err && err.name === 'AbortError') return null;
@@ -29459,6 +33481,10 @@ export class ZeroMeshNetworkManager {
     return null;
   }
 
+  /**
+   * @param {string|null|undefined} hostSecretHex
+   * @returns {Promise<void>}
+   */
   async _pollForInvite(hostSecretHex) {
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
     while (!(signal && signal.aborted) && !this.isHost) {
@@ -29471,7 +33497,7 @@ export class ZeroMeshNetworkManager {
       if (signal && signal.aborted) return;
       const invite = await this._fetchInviteForJoiner();
       if (invite && invite.__takeover) {
-        await this._takeOverAsHost(invite.roomSecret, hostSecretHex);
+        await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
         return;
       }
       if (invite) {
@@ -29485,9 +33511,14 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string|null|undefined} roomSecret
+   * @param {string|null|undefined} hostSecretHex
+   * @returns {Promise<void>}
+   */
   async _takeOverAsHost(roomSecret, hostSecretHex) {
     console.log('[ZeroMesh] Previous host expired. Taking over as Host.');
-    const normalized = this._normalizeSecretHex(roomSecret) || this._normalizeSecretHex(hostSecretHex);
+    const normalized = this._normalizeSecretHex(roomSecret || null) || this._normalizeSecretHex(hostSecretHex || null);
     if (normalized) {
       this.hostSecret = normalized;
       this._roomSecret = normalized;
@@ -29496,53 +33527,66 @@ export class ZeroMeshNetworkManager {
     this._role = 'host';
     this._logPhase('host', { peerId: this.peerId, takeover: true });
     this.setStatus(NetStatus.HOSTING);
-    this._setupHostSocket(this.hostSecret);
+    this._setupHostSocket(this.hostSecret || '');
     this._startHostHeartbeat();
     this.initNpcSpawner();
   }
 
-  async _joinWithInvite(invite, hostSecretHex) {
+  /**
+   * @param {InvitePayload} invite
+   * @param {string|null|undefined} _hostSecretHex
+   * @returns {Promise<void>}
+   */
+  async _joinWithInvite(invite, _hostSecretHex) {
     if (!invite) throw new Error('[ZeroMesh] Missing invite');
-    if (invite.assigned_peer_id && invite.assigned_peer_id !== this.peerId) {
-      if (typeof this.gameMesh.set_local_peer_id === 'function') {
-        this.gameMesh.set_local_peer_id(invite.assigned_peer_id);
+    const wasmMod = this.wasmMod;
+    if (!wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded');
+    if (typeof invite.assigned_peer_id === 'string' && invite.assigned_peer_id !== this.peerId) {
+      const assignedPeerId = invite.assigned_peer_id;
+      if (this.gameMesh && typeof this.gameMesh.set_local_peer_id === 'function') {
+        this.gameMesh.set_local_peer_id(assignedPeerId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.set_local_peer_id === 'function') {
-        try { this.proximityMesh.set_local_peer_id(`prox-${invite.assigned_peer_id}`); } catch (_) {}
+        try { this.proximityMesh.set_local_peer_id(`prox-${assignedPeerId}`); } catch {}
       }
-      this.peerId = invite.assigned_peer_id;
+      this.peerId = assignedPeerId;
     }
     this._logPhase('joiner', { peerId: this.peerId });
 
-    const offerSdpStr = typeof invite.sdp_offer === 'object' && invite.sdp_offer !== null
-      ? invite.sdp_offer.sdp
-      : invite.sdp_offer;
+    const offerSdpStr = (typeof invite.sdp_offer === 'object' && invite.sdp_offer !== null)
+      ? (typeof invite.sdp_offer.sdp === 'string' ? invite.sdp_offer.sdp : '')
+      : (typeof invite.sdp_offer === 'string' ? invite.sdp_offer : '');
 
-    const engine = new this.wasmMod.WasmWebRtcEngine();
+    const engine = new wasmMod.WasmWebRtcEngine();
     const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
-    const hostPubX = new Uint8Array(invite.host_public_key);
-    const hostPubEd = invite.host_signing_key ? new Uint8Array(invite.host_signing_key) : null;
+    const hostPubX = new Uint8Array(Array.isArray(invite.host_public_key) ? invite.host_public_key : []);
+    const hostPubEd = Array.isArray(invite.host_signing_key) ? new Uint8Array(invite.host_signing_key) : null;
+    if (!this.cryptoSession) {
+      throw new Error('[ZeroMesh] Missing crypto session for joiner');
+    }
+    const hostPeerId = typeof invite.host_peer_id === 'string' ? invite.host_peer_id : 'host';
     const sealedSdpJson = this.cryptoSession.seal_drop_sdp(
-      invite.host_peer_id || 'host',
+      hostPeerId,
       hostPubX,
       hostPubEd,
       answerSdp
     );
 
+    const myPeerId = this.peerId || '';
     const dropPayload = {
       invite_uuid: invite.invite_uuid,
       token: invite.token,
       sdp_answer: { sdp: 'SEALED' },
       joiner_public_key: Array.from(this.cryptoSession.x25519_public_key_bytes()),
-      joiner_peer_id: this.peerId,
+      joiner_peer_id: myPeerId,
       joiner_signing_key: Array.from(this.cryptoSession.ed25519_public_key_bytes()),
       sealed_sdp_answer: JSON.parse(sealedSdpJson),
       signature: null
     };
 
-    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid)}`;
+    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid || '')}`;
     await fetch(dropUrl, {
       method: 'POST',
       headers: {
@@ -29552,9 +33596,11 @@ export class ZeroMeshNetworkManager {
       body: JSON.stringify(dropPayload)
     });
 
-    this.gameMesh.register_peer(invite.host_peer_id || 'host', hostPubX, engine);
+    if (this.gameMesh) {
+      this.gameMesh.register_peer(hostPeerId, hostPubX, engine);
+    }
     if (this.activeBridges) {
-      this.activeBridges.set(invite.host_peer_id || 'host', bridge);
+      this.activeBridges.set(hostPeerId, bridge);
     }
     this.setStatus(NetStatus.CONNECTED_PEER);
     // Joiners must NOT open a host socket; doing so collides with the real
@@ -29562,6 +33608,12 @@ export class ZeroMeshNetworkManager {
     this.isHost = false;
   }
 
+  /**
+   * @param {WasmWebRtcEngine} wasmEngine
+   * @param {boolean} isOfferer
+   * @param {Array<RTCIceServer>|null} iceServers
+   * @returns {WebRtcBridge}
+   */
   _attachBrowserWebRtc(wasmEngine, isOfferer, iceServers) {
     const hasBrowserRtc = typeof window !== 'undefined' && typeof window.RTCPeerConnection === 'function';
 
@@ -29569,20 +33621,21 @@ export class ZeroMeshNetworkManager {
       // Headless / test fallback: delegate directly to the Wasm engine.
       return {
         async createOfferSdp() {
-          return wasmEngine.create_offer();
+          return String(wasmEngine.create_offer());
         },
         async acceptOfferAndCreateAnswerSdp(offerSdp) {
-          return wasmEngine.accept_offer_and_create_answer(offerSdp);
+          return String(wasmEngine.accept_offer_and_create_answer(offerSdp));
         },
         async applyAnswerSdp(answerSdp) {
-          return wasmEngine.apply_answer(answerSdp);
+          await wasmEngine.apply_answer(answerSdp);
         },
         close() {
-          try { wasmEngine.close(); } catch (_) {}
+          try { wasmEngine.close(); } catch {}
         }
       };
     }
 
+    /** @type {RTCPeerConnection} */
     const pc = new window.RTCPeerConnection({
       iceServers: iceServers || this.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }]
     });
@@ -29590,22 +33643,32 @@ export class ZeroMeshNetworkManager {
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
       if (state === 'failed' || state === 'closed') {
-        try { wasmEngine.mark_closed(); } catch (_) {}
+        try { wasmEngine.mark_closed(); } catch {}
       }
     };
 
+    /** @type {RTCDataChannel | null} */
     let dc = null;
     // Per-DataChannel outbound FIFO queue. Messages produced while the channel
     // is still 'connecting' are buffered here and flushed on 'open' so that
     // initial mesh frames (HELLO, NPC snapshot, etc.) are never dropped.
+    /** @type {Array<string|Uint8Array|ArrayBuffer>} */
     const pending = [];
+    /**
+     * @param {string|Uint8Array|ArrayBuffer|ArrayBufferView} msg
+     * @returns {string|Uint8Array|ArrayBuffer}
+     */
     const cloneMessage = (msg) => {
       if (typeof msg === 'string') return msg;
       if (msg instanceof Uint8Array) return msg.slice();
       if (msg instanceof ArrayBuffer) return msg.slice(0);
       if (ArrayBuffer.isView(msg)) return new Uint8Array(msg.buffer.slice(msg.byteOffset, msg.byteOffset + msg.byteLength));
-      return msg;
+      return /** @type {string|Uint8Array|ArrayBuffer} */ (msg);
     };
+    /**
+     * @param {string|Uint8Array|ArrayBuffer|ArrayBufferView} data
+     * @returns {void}
+     */
     const sendOrQueue = (data) => {
       if (!dc) {
         pending.push(cloneMessage(data));
@@ -29613,7 +33676,13 @@ export class ZeroMeshNetworkManager {
       }
       if (dc.readyState === 'open') {
         try {
-          dc.send(data);
+          if (typeof data === 'string') {
+            dc.send(data);
+          } else if (data instanceof ArrayBuffer) {
+            dc.send(data);
+          } else if (ArrayBuffer.isView(data)) {
+            dc.send(data);
+          }
         } catch (err) {
           // No future flush trigger exists for an open channel, so do not
           // enqueue; surface the failure instead.
@@ -29630,26 +33699,37 @@ export class ZeroMeshNetworkManager {
       wasmEngine.set_outbound_tx((text) => {
         sendOrQueue(text);
       });
-    } catch (_) {}
+    } catch {}
     try {
       if (typeof wasmEngine.set_outbound_binary_tx === 'function') {
         wasmEngine.set_outbound_binary_tx((bytes) => {
           sendOrQueue(bytes);
         });
       }
-    } catch (_) {}
+    } catch {}
 
+    /**
+     * @param {RTCDataChannel} channel
+     * @returns {void}
+     */
     const wireDataChannel = (channel) => {
       dc = channel;
-      try { dc.binaryType = 'arraybuffer'; } catch (_) {}
+      try { channel.binaryType = 'arraybuffer'; } catch {}
 
       let opened = false;
-      dc.onopen = () => {
+      channel.addEventListener('open', () => {
         // Flush buffered outbound messages in FIFO order first.
         while (pending.length > 0) {
           const msg = pending.shift();
+          if (msg === undefined) continue;
           try {
-            dc.send(msg);
+            if (typeof msg === 'string') {
+              channel.send(msg);
+            } else if (msg instanceof ArrayBuffer) {
+              channel.send(msg);
+            } else if (ArrayBuffer.isView(msg)) {
+              channel.send(msg);
+            }
           } catch (e) {
             const kind = typeof msg === 'string' ? 'text' : 'binary';
             const size = typeof msg === 'string'
@@ -29663,23 +33743,23 @@ export class ZeroMeshNetworkManager {
         }
         if (!opened) {
           opened = true;
-          try { wasmEngine.mark_open(); } catch (_) {}
+          try { wasmEngine.mark_open(); } catch {}
         }
-      };
-      dc.onclose = () => {
+      });
+      channel.addEventListener('close', () => {
         pending.length = 0;
-        try { wasmEngine.mark_closed(); } catch (_) {}
-      };
-      dc.onerror = () => {
+        try { wasmEngine.mark_closed(); } catch {}
+      });
+      channel.addEventListener('error', () => {
         pending.length = 0;
-      };
-      dc.onmessage = (ev) => {
+      });
+      channel.addEventListener('message', (ev) => {
         if (typeof ev.data === 'string') {
-          try { wasmEngine.inject_incoming_text(ev.data); } catch (_) {}
+          try { wasmEngine.inject_incoming_text(ev.data); } catch {}
         } else if (ev.data instanceof ArrayBuffer) {
-          try { wasmEngine.inject_incoming_binary(new Uint8Array(ev.data)); } catch (_) {}
+          try { wasmEngine.inject_incoming_binary(new Uint8Array(ev.data)); } catch {}
         }
-      };
+      });
     };
 
     if (isOfferer === true) {
@@ -29691,7 +33771,7 @@ export class ZeroMeshNetworkManager {
       };
     }
 
-    const waitForIceGathering = () => new Promise((resolve) => {
+    const waitForIceGathering = () => /** @type {Promise<void>} */ (new Promise((resolve) => {
       if (pc.iceGatheringState === 'complete') {
         resolve();
         return;
@@ -29700,32 +33780,32 @@ export class ZeroMeshNetworkManager {
       const finish = () => {
         if (settled) return;
         settled = true;
-        try { pc.removeEventListener('icegatheringstatechange', onChange); } catch (_) {}
+        try { pc.removeEventListener('icegatheringstatechange', onChange); } catch {}
         resolve();
       };
       const onChange = () => {
         if (pc.iceGatheringState === 'complete') finish();
       };
-      try { pc.addEventListener('icegatheringstatechange', onChange); } catch (_) {}
+      try { pc.addEventListener('icegatheringstatechange', onChange); } catch {}
       const timeoutMs = (this.iceGatheringTimeoutMs && this.iceGatheringTimeoutMs > 0) ? this.iceGatheringTimeoutMs : 2500;
       setTimeout(finish, timeoutMs);
-    });
+    }));
 
     return {
       pc,
-      dc,
+      get dc() { return dc; },
       async createOfferSdp() {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         await waitForIceGathering();
-        return pc.localDescription ? pc.localDescription.sdp : offer.sdp;
+        return (pc.localDescription ? pc.localDescription.sdp : offer.sdp) || '';
       },
       async acceptOfferAndCreateAnswerSdp(offerSdp) {
         await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await waitForIceGathering();
-        return pc.localDescription ? pc.localDescription.sdp : answer.sdp;
+        return (pc.localDescription ? pc.localDescription.sdp : answer.sdp) || '';
       },
       async applyAnswerSdp(answerSdp) {
         await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
@@ -29736,38 +33816,48 @@ export class ZeroMeshNetworkManager {
         }
       },
       close() {
-        try { if (dc) dc.close(); } catch (_) {}
-        try { pc.close(); } catch (_) {}
-        try { wasmEngine.mark_closed(); } catch (_) {}
+        try { if (dc) dc.close(); } catch {}
+        try { pc.close(); } catch {}
+        try { wasmEngine.mark_closed(); } catch {}
       }
     };
   }
 
+  /**
+   * @param {string|null|undefined} secretHex
+   * @returns {Promise<void>}
+   */
   async _stageNewInvite(secretHex) {
-    if (!this.wasmMod || !this.hostSecret) return;
+    const wasmMod = this.wasmMod;
+    const hostSecret = this.hostSecret;
+    if (!wasmMod || !hostSecret) return;
+    const cryptoSession = this.cryptoSession;
+    if (!cryptoSession) return;
     try {
-      this.pendingEngine = new this.wasmMod.WasmWebRtcEngine();
-      const bridge = this._attachBrowserWebRtc(this.pendingEngine, true, this.iceServers);
+      const pendingEngine = new wasmMod.WasmWebRtcEngine();
+      this.pendingEngine = pendingEngine;
+      const bridge = this._attachBrowserWebRtc(pendingEngine, true, this.iceServers);
       this.pendingBridge = bridge;
       const sdpOffer = await bridge.createOfferSdp();
-      const inviteUuid = `inv-${this.peerId}-${Date.now().toString(36)}`;
+      const myPeerId = this.peerId || '';
+      const inviteUuid = `inv-${myPeerId}-${Date.now().toString(36)}`;
 
-      const secretBytes = this.hexToBytes(this.hostSecret);
+      const secretBytes = this.hexToBytes(hostSecret);
       if (!secretBytes) {
-        console.error('[ZeroMesh] Invalid hostSecret for invite staging:', this.hostSecret);
+        console.error('[ZeroMesh] Invalid hostSecret for invite staging:', hostSecret);
         return;
       }
-      const token = this.wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
+      const token = wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
       const invite = {
         do_id: this.roomId,
         invite_uuid: inviteUuid,
         token: token,
         sdp_offer: { sdp: sdpOffer },
-        host_public_key: Array.from(this.cryptoSession.x25519_public_key_bytes()),
+        host_public_key: Array.from(cryptoSession.x25519_public_key_bytes()),
         guest_private_key: null,
-        host_peer_id: this.peerId,
+        host_peer_id: myPeerId,
         assigned_peer_id: 'peer-' + Math.random().toString(36).substring(2, 8),
-        host_signing_key: Array.from(this.cryptoSession.ed25519_public_key_bytes())
+        host_signing_key: Array.from(cryptoSession.ed25519_public_key_bytes())
       };
 
       if (this.hostWs && this.hostWs.readyState === WebSocket.OPEN) {
@@ -29788,6 +33878,10 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string|null|undefined} secretHex
+   * @returns {void}
+   */
   _setupHostSocket(secretHex) {
     if (typeof WebSocket === 'undefined') return;
     try {
@@ -29795,19 +33889,20 @@ export class ZeroMeshNetworkManager {
       // so pass peer_id via the query string for host authentication.
       const wsUrl = this.workerOrigin.replace(/^http/, 'ws')
         + `/host/${encodeURIComponent(this.roomId)}`
-        + `?secret=${encodeURIComponent(secretHex)}`
-        + `&peer_id=${encodeURIComponent(this.peerId)}`;
+        + `?secret=${encodeURIComponent(secretHex || '')}`
+        + `&peer_id=${encodeURIComponent(this.peerId || '')}`;
       this.hostWs = new WebSocket(wsUrl);
 
-      this.hostWs.onopen = async () => {
+      this.hostWs.addEventListener('open', async () => {
         await this._stageNewInvite(secretHex);
-      };
+      });
 
-      this.hostWs.onmessage = async (event) => {
+      this.hostWs.addEventListener('message', async (event) => {
         try {
           const drop = JSON.parse(event.data);
-          if (drop && drop.sealed_sdp_answer && this.pendingEngine) {
-            const joinerPubX = new Uint8Array(drop.joiner_public_key);
+          const pendingEngine = this.pendingEngine;
+          if (drop && drop.sealed_sdp_answer && pendingEngine && this.cryptoSession) {
+            const joinerPubX = new Uint8Array(drop.joiner_public_key || []);
             const joinerPubEd = drop.joiner_signing_key ? new Uint8Array(drop.joiner_signing_key) : null;
             const answerSdp = this.cryptoSession.open_drop_sdp(
               drop.joiner_peer_id,
@@ -29821,15 +33916,18 @@ export class ZeroMeshNetworkManager {
                 this.activeBridges.set(drop.joiner_peer_id, this.pendingBridge);
               }
             } else {
-              await this.pendingEngine.apply_answer(answerSdp);
+              await pendingEngine.apply_answer(answerSdp);
             }
-            this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, this.pendingEngine);
+            if (this.gameMesh) {
+              this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, pendingEngine);
+            }
             this.pendingEngine = null;
             this.pendingBridge = null;
 
             // Greet newly connected joiner immediately before awaiting next invite ICE gathering
+            const myPeerId = this.peerId || '';
             this.sendTo(drop.joiner_peer_id, Protocol.createHello(
-              this.peerId,
+              myPeerId,
               this.localMeta.name,
               this.localMeta.jacketColor,
               this.localMeta.coatName,
@@ -29842,12 +33940,16 @@ export class ZeroMeshNetworkManager {
         } catch (err) {
           console.warn('[ZeroMesh] Error processing incoming drop on host WS:', err);
         }
-      };
+      });
     } catch (e) {
       console.warn('[ZeroMesh] Host socket connection warning:', e);
     }
   }
 
+  /**
+   * @param {WasmMeshTopology} mesh
+   * @returns {void}
+   */
   _wireMeshCallbacks(mesh) {
     if (!mesh) return;
 
@@ -29855,7 +33957,7 @@ export class ZeroMeshNetworkManager {
       if (topic === 'game_packet') {
         try {
           const str = new TextDecoder().decode(payloadBytes);
-          const packet = JSON.parse(str);
+          const packet = /** @type {WirePacket} */ (JSON.parse(str));
           this.handlePacket(originPeerId, packet);
         } catch (e) {
           console.warn('[ZeroMesh] Error parsing state packet:', e);
@@ -29869,8 +33971,9 @@ export class ZeroMeshNetworkManager {
 
     mesh.set_on_peer_joined((peerId) => {
       this.meshPeerIds.add(peerId);
+      const myPeerId = this.peerId || '';
       this.broadcast(Protocol.createHello(
-        this.peerId,
+        myPeerId,
         this.localMeta.name,
         this.localMeta.jacketColor,
         this.localMeta.coatName,
@@ -29887,6 +33990,9 @@ export class ZeroMeshNetworkManager {
     });
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _connectSimulatedMesh() {
     this.setStatus(NetStatus.CONNECTING);
     if (this._simulationHub) {
@@ -29899,7 +34005,8 @@ export class ZeroMeshNetworkManager {
         this.isHost = false;
         this.setStatus(NetStatus.CONNECTED_PEER);
       }
-      this._simulationHub.register(this.roomId, this.peerId, this);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.register(this.roomId, myPeerId, this);
     } else {
       this.isHost = true;
       this.setStatus(NetStatus.HOSTING);
@@ -29907,14 +34014,20 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {boolean}
+   */
   isNpcCoordinator() {
     if (!this.meshPeerIds.size) return this.isHost;
     const all = Array.from(this.meshPeerIds);
-    all.push(this.peerId);
+    all.push(this.peerId || '');
     all.sort();
     return all[0] === this.peerId;
   }
 
+  /**
+   * @returns {void}
+   */
   initNpcSpawner() {
     if (!this.isNpcCoordinator()) return;
     this.activeNpcs.clear();
@@ -29967,6 +34080,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {ActiveNpc|null}
+   */
   spawnNpc() {
     const usedPathIds = new Set(Array.from(this.activeNpcs.values()).map(n => n.pathId));
     const avail = this.npcPaths.filter(p => !usedPathIds.has(p.id));
@@ -29999,12 +34115,17 @@ export class ZeroMeshNetworkManager {
     return npcData;
   }
 
+  /**
+   * @param {string} id
+   * @returns {void}
+   */
   despawnNpc(id) {
     const npc = this.activeNpcs.get(id);
     if (!npc) return;
 
-    if (this.npcDespawnTimers.has(id)) {
-      clearTimeout(this.npcDespawnTimers.get(id));
+    const despawnTimer = this.npcDespawnTimers.get(id);
+    if (despawnTimer !== undefined) {
+      clearTimeout(despawnTimer);
       this.npcDespawnTimers.delete(id);
     }
     this.activeNpcs.delete(id);
@@ -30054,6 +34175,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   stopNpcSpawner() {
     for (const timer of this.npcDespawnTimers.values()) clearTimeout(timer);
     this.npcDespawnTimers.clear();
@@ -30062,9 +34186,13 @@ export class ZeroMeshNetworkManager {
     this.activeNpcs.clear();
   }
 
+  /**
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   broadcast(packet) {
     if (!packet) return;
-    if (!packet.senderId) packet.senderId = this.peerId;
+    if (!packet.senderId) packet.senderId = this.peerId ?? undefined;
     if (this.gameMesh && typeof this.gameMesh.broadcast_state === 'function') {
       try {
         const json = typeof packet === 'string' ? packet : JSON.stringify(packet);
@@ -30075,13 +34203,19 @@ export class ZeroMeshNetworkManager {
       }
     }
     if (this._simulationHub) {
-      this._simulationHub.broadcast(this.roomId, this.peerId, packet);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.broadcast(this.roomId, myPeerId, packet);
     }
   }
 
+  /**
+   * @param {PeerId} targetPeerId
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   sendTo(targetPeerId, packet) {
     if (!packet) return;
-    if (!packet.senderId) packet.senderId = this.peerId;
+    if (!packet.senderId) packet.senderId = this.peerId ?? undefined;
     if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
       try {
         const json = typeof packet === 'string' ? packet : JSON.stringify(packet);
@@ -30092,10 +34226,15 @@ export class ZeroMeshNetworkManager {
       }
     }
     if (this._simulationHub) {
-      this._simulationHub.sendTo(this.roomId, targetPeerId, this.peerId, packet);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.sendTo(this.roomId, targetPeerId, myPeerId, packet);
     }
   }
 
+  /**
+   * @param {GetLocalStateFn} getLocalStateFn
+   * @returns {void}
+   */
   startSyncLoop(getLocalStateFn) {
     if (this.syncInterval) clearInterval(this.syncInterval);
 
@@ -30105,11 +34244,15 @@ export class ZeroMeshNetworkManager {
       const state = getLocalStateFn();
       if (!state || !state.owner || !state.dog) return;
 
-      const packet = Protocol.createSyncState(this.peerId, state.owner, state.dog);
+      const myPeerId = this.peerId || '';
+      const packet = Protocol.createSyncState(myPeerId, state.owner, state.dog);
       this.broadcast(packet);
     }, 1000 / this.syncHz);
   }
 
+  /**
+   * @returns {void}
+   */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
     this.isHost = false;
@@ -30117,23 +34260,23 @@ export class ZeroMeshNetworkManager {
     this._stopHostHeartbeat();
     this.stopNpcSpawner();
     if (this.hostWs) {
-      try { this.hostWs.close(); } catch (e) {}
+      try { this.hostWs.close(); } catch {}
       this.hostWs = null;
     }
     if (this.activeBridges) {
-      for (const [id, bridge] of this.activeBridges.entries()) {
-        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch (_) {}
+      for (const [_id, bridge] of this.activeBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-      try { this.pendingBridge.close(); } catch (_) {}
+      try { this.pendingBridge.close(); } catch {}
       this.pendingBridge = null;
     }
     if (this.pendingProximityEngines) {
-      for (const [id, pending] of this.pendingProximityEngines.entries()) {
+      for (const [_id, pending] of this.pendingProximityEngines.entries()) {
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
       }
       this.pendingProximityEngines.clear();
@@ -30151,22 +34294,30 @@ export class ZeroMeshNetworkManager {
     this.setStatus(NetStatus.OFFLINE);
   }
 
+  /**
+   * @param {PeerId} senderId
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   handlePacket(senderId, packet) {
     if (!packet || typeof packet !== 'object') {
-      try { packet = JSON.parse(packet); } catch (e) { return; }
+      try { packet = /** @type {WirePacket} */ (JSON.parse(String(packet))); } catch { return; }
     }
     if (senderId === this.peerId) return;
 
     switch (packet.type) {
       case PacketType.HELLO: {
         this.meshPeerIds.add(senderId);
+        const extraMeta = (packet.extraMeta && typeof packet.extraMeta === 'object') ? packet.extraMeta : null;
+        const extraDogName = (extraMeta && typeof extraMeta.dogName === 'string') ? extraMeta.dogName : null;
+        /** @type {Partial<RemotePeerMeta>} */
         const meta = {
           name: packet.name || 'Walker',
           jacketColor: packet.jacketColor || '#1e3a8a',
           coatName: packet.dogCoatName || packet.coatName || 'Chocolate & Tan (Ziggy)',
           dogName: (typeof packet.dogName === 'string')
             ? packet.dogName
-            : ((packet.extraMeta && typeof packet.extraMeta.dogName === 'string') ? packet.extraMeta.dogName : 'Ziggy'),
+            : (extraDogName || 'Ziggy'),
           hasDog: (typeof packet.hasDog === 'boolean')
             ? packet.hasDog
             : ((typeof packet.dogName === 'string' && packet.dogName.length > 0) || Boolean(packet.dogCoatName)),
@@ -30220,29 +34371,31 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.WELCOME: {
         this.meshPeerIds.add(senderId);
-        if (packet.hostMeta) {
-          this.ensureRemotePeer(senderId, packet.hostMeta);
+        if (packet.hostMeta && typeof packet.hostMeta === 'object') {
+          const hostMeta = /** @type {Partial<RemotePeerMeta>} */ (packet.hostMeta);
+          const hostPeerData = this.ensureRemotePeer(senderId, hostMeta);
           if (typeof this.onPeerJoin === 'function') {
-            this.onPeerJoin(senderId, packet.hostMeta);
+            this.onPeerJoin(senderId, hostPeerData.meta);
           }
         }
         if (Array.isArray(packet.peers)) {
           for (const p of packet.peers) {
-            const peerId = typeof p === 'string' ? p : p?.id;
-            const meta = typeof p === 'object' && p !== null ? {
-              name: p.name,
-              jacketColor: p.jacketColor,
-              coatName: p.coatName || p.dogCoatName,
+            const peerId = typeof p === 'string' ? p : (typeof p?.id === 'string' ? p.id : null);
+            /** @type {Partial<RemotePeerMeta>} */
+            const meta = (typeof p === 'object' && p !== null) ? {
+              name: typeof p.name === 'string' ? p.name : undefined,
+              jacketColor: typeof p.jacketColor === 'string' ? p.jacketColor : undefined,
+              coatName: typeof p.coatName === 'string' ? p.coatName : (typeof p.dogCoatName === 'string' ? p.dogCoatName : undefined),
               dogName: (typeof p.dogName === 'string') ? p.dogName : 'Ziggy',
               hasDog: (typeof p.hasDog === 'boolean')
                 ? p.hasDog
                 : ((typeof p.dogName === 'string' && p.dogName.length > 0) || Boolean(p.dogCoatName || p.coatName)),
-              hairStyle: p.hairStyle,
-              hairColor: p.hairColor,
-              pantsColor: p.pantsColor,
-              skinTone: p.skinTone,
-              collarColor: p.collarColor,
-              personality: p.personality || null
+              hairStyle: typeof p.hairStyle === 'string' ? p.hairStyle : undefined,
+              hairColor: typeof p.hairColor === 'string' ? p.hairColor : undefined,
+              pantsColor: typeof p.pantsColor === 'string' ? p.pantsColor : undefined,
+              skinTone: typeof p.skinTone === 'string' ? p.skinTone : undefined,
+              collarColor: typeof p.collarColor === 'string' ? p.collarColor : undefined,
+              personality: (p.personality && typeof p.personality === 'object') ? /** @type {import('./protocol.js').Personality} */ (p.personality) : null
             } : {};
             if (peerId && peerId !== this.peerId) {
               this.meshPeerIds.add(peerId);
@@ -30265,30 +34418,32 @@ export class ZeroMeshNetworkManager {
           }
         }
 
+        /** @type {import('./network.js').InterpolatorSnapshot} */
         const ownerSnap = packet.owner || {
-          x: packet.ownerX,
-          y: packet.ownerY,
-          vx: packet.ownerVx || 0,
-          vy: packet.ownerVy || 0,
-          angle: packet.ownerAngle || 0,
+          x: Number(packet.ownerX) || 0,
+          y: Number(packet.ownerY) || 0,
+          vx: Number(packet.ownerVx) || 0,
+          vy: Number(packet.ownerVy) || 0,
+          angle: Number(packet.ownerAngle) || 0,
           isMoving: Boolean(packet.isMoving),
           isLeashed: Boolean(packet.isLeashed)
         };
 
+        /** @type {import('./network.js').InterpolatorSnapshot} */
         const dogSnap = packet.dog || {
-          x: packet.dogX,
-          y: packet.dogY,
-          vx: packet.dogVx || 0,
-          vy: packet.dogVy || 0,
-          angle: packet.dogAngle || 0,
-          state: packet.dogState || 'FOLLOWING'
+          x: Number(packet.dogX) || 0,
+          y: Number(packet.dogY) || 0,
+          vx: Number(packet.dogVx) || 0,
+          vy: Number(packet.dogVy) || 0,
+          angle: Number(packet.dogAngle) || 0,
+          state: typeof packet.dogState === 'string' ? packet.dogState : 'FOLLOWING'
         };
 
         if (peerData.ownerInterpolator) {
-          peerData.ownerInterpolator.setTarget(ownerSnap);
+          peerData.ownerInterpolator.setTarget(/** @type {import('./network.js').InterpolatorSnapshot} */ (ownerSnap));
         }
         if (peerData.dogInterpolator) {
-          peerData.dogInterpolator.setTarget(dogSnap);
+          peerData.dogInterpolator.setTarget(/** @type {import('./network.js').InterpolatorSnapshot} */ (dogSnap));
         }
         break;
       }
@@ -30309,14 +34464,14 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.BARK: {
         if (typeof this.onBark === 'function') {
-          this.onBark(packet.dogId || senderId);
+          this.onBark(typeof packet.dogId === 'string' ? packet.dogId : senderId);
         }
         break;
       }
 
       case PacketType.PET: {
         if (typeof this.onPet === 'function') {
-          this.onPet(packet.dogId || senderId);
+          this.onPet(typeof packet.dogId === 'string' ? packet.dogId : senderId);
         }
         break;
       }
@@ -30330,14 +34485,14 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.EMOTE: {
         if (typeof this.onEmote === 'function') {
-          this.onEmote(senderId, packet.emote);
+          this.onEmote(senderId, typeof packet.emote === 'string' ? packet.emote : '');
         }
         break;
       }
 
       case PacketType.CHAT_MESSAGE: {
         if (typeof this.onChatMessage === 'function') {
-          this.onChatMessage(senderId, packet.text);
+          this.onChatMessage(senderId, typeof packet.text === 'string' ? packet.text : '');
         }
         break;
       }
@@ -30345,21 +34500,25 @@ export class ZeroMeshNetworkManager {
       case PacketType.PROXIMITY_CHAT:
       case 'PROXIMITY_CHAT': {
         if (typeof this.onProximityChat === 'function') {
-          this.onProximityChat({
+          /** @type {ProximityChatPayload} */
+          const payload = {
             senderId: packet.senderId || senderId,
-            name: packet.name || 'Walker',
-            text: packet.text,
-            x: packet.x,
-            y: packet.y,
-            clusterPeers: packet.clusterPeers
-          });
+            name: typeof packet.name === 'string' ? packet.name : 'Walker',
+            text: typeof packet.text === 'string' ? packet.text : ''
+          };
+          if (typeof packet.x === 'number') payload.x = packet.x;
+          if (typeof packet.y === 'number') payload.y = packet.y;
+          if (Array.isArray(packet.clusterPeers)) {
+            payload.clusterPeers = packet.clusterPeers.filter((id) => typeof id === 'string');
+          }
+          this.onProximityChat(payload);
         }
         break;
       }
 
       case 'PROXIMITY_BURN_MSG':
       case PacketType.PROXIMITY_BURN_MSG: {
-        if (typeof this.onProximityBurnMessage === 'function') {
+        if (typeof this.onProximityBurnMessage === 'function' && typeof packet.messageUuid === 'string') {
           this.onProximityBurnMessage(packet.messageUuid);
         }
         break;
@@ -30375,20 +34534,23 @@ export class ZeroMeshNetworkManager {
 
       case 'NPC_SNAPSHOT': {
         if (typeof this.onNpcSnapshot === 'function') {
-          this.onNpcSnapshot(packet.npcs || [], packet.serverTime || Date.now());
+          const npcs = Array.isArray(packet.npcs) ? packet.npcs : [];
+          const serverTime = typeof packet.serverTime === 'number' ? packet.serverTime : Date.now();
+          this.onNpcSnapshot(npcs, serverTime);
         }
         break;
       }
 
       case 'NPC_SPAWN': {
         if (typeof this.onNpcSpawn === 'function') {
-          this.onNpcSpawn(packet.npc || packet);
+          const npc = (packet.npc && typeof packet.npc === 'object') ? packet.npc : packet;
+          this.onNpcSpawn(npc);
         }
         break;
       }
 
       case 'NPC_DESPAWN': {
-        if (typeof this.onNpcDespawn === 'function') {
+        if (typeof this.onNpcDespawn === 'function' && typeof packet.id === 'string') {
           this.onNpcDespawn(packet.id);
         }
         break;
@@ -30400,7 +34562,12 @@ export class ZeroMeshNetworkManager {
   }
 
   // Dual-Mesh Proximity Chat
+  /**
+   * @param {Array<PeerId>} clusterPeerIds
+   * @returns {Promise<void>}
+   */
   async syncProximityCluster(clusterPeerIds) {
+    if (!this.wasmMod) return;
     const nextSet = new Set(clusterPeerIds || []);
     const joined = [...nextSet].filter(id => !this.activeClusterPeerIds.has(id));
     const left = [...this.activeClusterPeerIds].filter(id => !nextSet.has(id));
@@ -30408,8 +34575,10 @@ export class ZeroMeshNetworkManager {
 
     // For joining peers: send proximity offer if deterministic initiator (localId < remoteId)
     for (const remoteId of joined) {
-      if (this.peerId < remoteId) {
-        if (this.wasmMod && this.proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
+      if ((this.peerId || '') < remoteId) {
+        const wasmMod = this.wasmMod;
+        const proximityMesh = this.proximityMesh;
+        if (wasmMod && proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
           try {
             const engine = new this.wasmMod.WasmWebRtcEngine();
             const bridge = this._attachBrowserWebRtc(engine, true, this.iceServers);
@@ -30417,10 +34586,11 @@ export class ZeroMeshNetworkManager {
               this.pendingProximityEngines.set(remoteId, { engine, bridge });
             }
             const sdpOffer = await bridge.createOfferSdp();
+            const myPeerId = this.peerId || '';
             const inviteBytes = new TextEncoder().encode(JSON.stringify({
-              initiator: this.peerId,
+              initiator: myPeerId,
               sdpOffer,
-              pubKey: Array.from(this.proximityMesh.local_public_key()),
+              pubKey: Array.from(proximityMesh.local_public_key()),
               timestamp: Date.now()
             }));
             if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -30430,8 +34600,9 @@ export class ZeroMeshNetworkManager {
             console.warn('[ZeroMesh] Live proximity offer error:', e);
           }
         } else {
+          const myPeerId = this.peerId || '';
           const inviteBytes = new TextEncoder().encode(JSON.stringify({
-            initiator: this.peerId,
+            initiator: myPeerId,
             timestamp: Date.now()
           }));
           if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -30446,21 +34617,30 @@ export class ZeroMeshNetworkManager {
       if (this.pendingProximityEngines && this.pendingProximityEngines.has(remoteId)) {
         const pending = this.pendingProximityEngines.get(remoteId);
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
         this.pendingProximityEngines.delete(remoteId);
       }
       if (this.activeBridges && this.activeBridges.has(remoteId)) {
-        try { this.activeBridges.get(remoteId).close(); } catch (_) {}
+        const activeBridge = this.activeBridges.get(remoteId);
+        if (activeBridge) {
+          try { activeBridge.close(); } catch {}
+        }
         this.activeBridges.delete(remoteId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.remove_peer === 'function') {
-        try { this.proximityMesh.remove_peer(remoteId); } catch (e) {}
+        try { this.proximityMesh.remove_peer(remoteId); } catch {}
       }
     }
   }
 
+  /**
+   * @param {PeerId} originPeerId
+   * @param {Uint8Array|string} payloadBytes
+   * @returns {Promise<void>}
+   */
   async _handleProximityInvite(originPeerId, payloadBytes) {
+    /** @type {Record<string, unknown>} */
     let payload = {};
     try {
       const decoded = typeof payloadBytes === 'string' ? payloadBytes : new TextDecoder().decode(payloadBytes);
@@ -30469,20 +34649,23 @@ export class ZeroMeshNetworkManager {
       console.warn('[ZeroMesh] Failed decoding proximity invite:', e);
     }
 
-    if (payload.sdpOffer && this.wasmMod && this.proximityMesh) {
+    const wasmMod = this.wasmMod;
+    const proximityMesh = this.proximityMesh;
+    if (typeof payload.sdpOffer === 'string' && wasmMod && proximityMesh) {
       try {
-        const engine = new this.wasmMod.WasmWebRtcEngine();
+        const engine = new wasmMod.WasmWebRtcEngine();
         const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
         const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(payload.sdpOffer);
-        const pubKeyBytes = payload.pubKey ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
-        this.proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
+        const pubKeyBytes = Array.isArray(payload.pubKey) ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
+        proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
         if (this.activeBridges) {
           this.activeBridges.set(originPeerId, bridge);
         }
+        const myPeerId = this.peerId || '';
         const dropBytes = new TextEncoder().encode(JSON.stringify({
-          responder: this.peerId,
+          responder: myPeerId,
           sdpAnswer: answerSdp,
-          pubKey: Array.from(this.proximityMesh.local_public_key()),
+          pubKey: Array.from(proximityMesh.local_public_key()),
           timestamp: Date.now()
         }));
         if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -30494,8 +34677,9 @@ export class ZeroMeshNetworkManager {
       }
     }
 
+    const myPeerId = this.peerId || '';
     const dropBytes = new TextEncoder().encode(JSON.stringify({
-      responder: this.peerId,
+      responder: myPeerId,
       timestamp: Date.now()
     }));
     if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -30503,7 +34687,13 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {PeerId} originPeerId
+   * @param {Uint8Array|string} payloadBytes
+   * @returns {Promise<void>}
+   */
   async _handleProximityDrop(originPeerId, payloadBytes) {
+    /** @type {Record<string, unknown>} */
     let payload = {};
     try {
       const decoded = typeof payloadBytes === 'string' ? payloadBytes : new TextDecoder().decode(payloadBytes);
@@ -30512,21 +34702,21 @@ export class ZeroMeshNetworkManager {
       console.warn('[ZeroMesh] Failed decoding proximity drop:', e);
     }
 
-    if (payload.sdpAnswer && this.pendingProximityEngines && this.pendingProximityEngines.has(originPeerId)) {
+    if (typeof payload.sdpAnswer === 'string' && this.pendingProximityEngines && this.pendingProximityEngines.has(originPeerId)) {
       try {
         const pending = this.pendingProximityEngines.get(originPeerId);
-        const engine = pending && pending.engine ? pending.engine : pending;
+        const engine = /** @type {WasmWebRtcEngine | null | undefined} */ (pending && pending.engine ? pending.engine : pending);
         const bridge = pending && pending.bridge ? pending.bridge : null;
         if (bridge) {
           await bridge.applyAnswerSdp(payload.sdpAnswer);
           if (this.activeBridges) {
             this.activeBridges.set(originPeerId, bridge);
           }
-        } else {
+        } else if (engine && typeof engine.apply_answer === 'function') {
           await engine.apply_answer(payload.sdpAnswer);
         }
-        if (this.proximityMesh) {
-          const pubKeyBytes = payload.pubKey ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
+        if (this.proximityMesh && engine) {
+          const pubKeyBytes = Array.isArray(payload.pubKey) ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
           this.proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
         }
       } catch (e) {
@@ -30537,19 +34727,24 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string} text
+   * @param {Array<PeerId>} peers
+   * @returns {void}
+   */
   sendProximityChat(text, peers) {
     if (!text) return;
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         this.proximityMesh.broadcast_chat(text);
-        sentLive = true;
+        _sentLive = true;
       } catch (e) {
         console.warn('[ZeroMesh] Proximity broadcast_chat failed:', e);
       }
     }
 
-    if (!sentLive) {
+    if (!_sentLive) {
       if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function' && Array.isArray(peers) && peers.length > 0) {
         const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers);
         const bytes = new TextEncoder().encode(JSON.stringify(chatPacket));
@@ -30565,26 +34760,32 @@ export class ZeroMeshNetworkManager {
 
     // Simulation / local fallback
     if (this._simulationHub) {
-      this._simulationHub.broadcastProximityChat(this.roomId, this.peerId, this.localMeta.name, text, peers);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.broadcastProximityChat(this.roomId, myPeerId, this.localMeta.name, text, peers);
     }
   }
 
+  /**
+   * @param {string} messageUuid
+   * @returns {void}
+   */
   burnProximityMessage(messageUuid) {
     if (!messageUuid) return;
+    const myPeerId = this.peerId || '';
     const packet = {
       type: 'PROXIMITY_BURN_MSG',
       messageUuid,
-      senderId: this.peerId
+      senderId: myPeerId
     };
     const jsonStr = JSON.stringify(packet);
     const bytes = new TextEncoder().encode(jsonStr);
 
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         if (typeof this.proximityMesh.broadcast_chat === 'function') {
           this.proximityMesh.broadcast_chat(jsonStr);
-          sentLive = true;
+          _sentLive = true;
         }
       } catch (e) {
         console.warn('[ZeroMesh] Proximity burn message broadcast failed:', e);
@@ -30605,20 +34806,24 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   burnProximitySession() {
+    const myPeerId = this.peerId || '';
     const packet = {
       type: 'PROXIMITY_BURN_ALL',
-      senderId: this.peerId
+      senderId: myPeerId
     };
     const jsonStr = JSON.stringify(packet);
     const bytes = new TextEncoder().encode(jsonStr);
 
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         if (typeof this.proximityMesh.broadcast_chat === 'function') {
           this.proximityMesh.broadcast_chat(jsonStr);
-          sentLive = true;
+          _sentLive = true;
         }
       } catch (e) {
         console.warn('[ZeroMesh] Proximity burn session broadcast failed:', e);
@@ -30639,22 +34844,30 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   broadcastLeave() {
+    const myPeerId = this.peerId || '';
     const packet = {
       type: PacketType.PEER_LEFT,
-      peerId: this.peerId,
-      senderId: this.peerId
+      peerId: myPeerId,
+      senderId: myPeerId
     };
     this.broadcast(packet);
   }
 
+  /**
+   * @param {string} newRoomId
+   * @returns {Promise<void>}
+   */
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
 
     // 1. Broadcast peer departure to current room peers
     try {
       this.broadcastLeave();
-    } catch (_) {}
+    } catch {}
 
     // 2. Tear down current room network channels & bridges
     if (this.syncInterval) {
@@ -30666,23 +34879,23 @@ export class ZeroMeshNetworkManager {
     this.stopNpcSpawner();
 
     if (this.hostWs) {
-      try { this.hostWs.close(); } catch (_) {}
+      try { this.hostWs.close(); } catch {}
       this.hostWs = null;
     }
     if (this.activeBridges) {
-      for (const [id, bridge] of this.activeBridges.entries()) {
-        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch (_) {}
+      for (const [_id, bridge] of this.activeBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-      try { this.pendingBridge.close(); } catch (_) {}
+      try { this.pendingBridge.close(); } catch {}
       this.pendingBridge = null;
     }
     if (this.pendingProximityEngines) {
-      for (const [id, pending] of this.pendingProximityEngines.entries()) {
+      for (const [_id, pending] of this.pendingProximityEngines.entries()) {
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
       }
       this.pendingProximityEngines.clear();
@@ -30707,12 +34920,19 @@ export class ZeroMeshNetworkManager {
     return await this.connect(newRoomId);
   }
 
+  /**
+   * @param {number} serverTime
+   * @returns {void}
+   */
   updateServerClock(serverTime) {
     if (typeof serverTime === 'number' && !isNaN(serverTime)) {
       this.serverClockOffset = serverTime - Date.now();
     }
   }
 
+  /**
+   * @returns {number}
+   */
   getServerTime() {
     return Date.now() + (this.serverClockOffset || 0);
   }
@@ -30728,117 +34948,334 @@ export class ZeroMeshNetworkManager {
 // (crates/dog_walker_core/src/care_sim.rs). Timer advancement and
 // accept/reject logic are delegated to `step_care_buffer(dtMs)` when the
 // Wasm core is available; otherwise an exact JS port of `care_sim.rs` runs.
+// @ts-check
 
 import { getWasmSim, getBufferView } from '../engine/wasm_sim_bridge.js';
+import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 
+/**
+ * @typedef {import('../types/wasm_contracts').GeneratedWasmConstants} GeneratedWasmConstants
+ */
+
+/**
+ * Persisted hunger need record.
+ * @typedef {object} HungerNeedState
+ * @property {number} lastFedAt Epoch ms of the last feed (or initial creation).
+ * @property {number} lastCompletedAt Epoch ms mirror of `lastFedAt`.
+ * @property {number} durationMs Hunger timer duration in ms.
+ */
+
+/**
+ * Persisted grooming need record.
+ * @typedef {object} GroomingNeedState
+ * @property {number | null} lastGroomedAt Epoch ms of the last groom, or null.
+ * @property {number} durationMs Grooming timer duration in ms.
+ */
+
+/**
+ * Persisted tiredness need record.
+ * @typedef {object} TirednessNeedState
+ * @property {number | null} lastRestedAt Epoch ms of the last rest, or null.
+ * @property {number} durationMs Tiredness timer duration in ms.
+ */
+
+/**
+ * Persisted needs container.
+ * @typedef {object} DogNeedsState
+ * @property {HungerNeedState} hunger
+ * @property {GroomingNeedState} grooming
+ * @property {TirednessNeedState} tiredness
+ */
+
+/**
+ * Persisted dog state shape (version 1).
+ * @typedef {object} DogState
+ * @property {1} version
+ * @property {DogNeedsState} needs
+ */
+
+/**
+ * Derived hunger snapshot.
+ * @typedef {object} HungerSnapshot
+ * @property {number} lastFedAt
+ * @property {number} durationMs
+ * @property {number} elapsedMs
+ * @property {number} remainingMs
+ * @property {number} hungryAt
+ * @property {boolean} isHungry
+ */
+
+/**
+ * Derived grooming snapshot.
+ * @typedef {object} GroomingSnapshot
+ * @property {number | null} lastGroomedAt
+ * @property {number} durationMs
+ * @property {number | null} elapsedMs
+ * @property {number} remainingMs
+ * @property {boolean} needsGrooming
+ */
+
+/**
+ * Derived tiredness snapshot.
+ * @typedef {object} TirednessSnapshot
+ * @property {number | null} lastRestedAt
+ * @property {number} durationMs
+ * @property {number | null} elapsedMs
+ * @property {number} remainingMs
+ * @property {boolean} isTired
+ */
+
+/**
+ * Combined derived needs snapshot.
+ * @typedef {object} NeedsSnapshot
+ * @property {HungerSnapshot} hunger
+ * @property {GroomingSnapshot} grooming
+ * @property {TirednessSnapshot} tiredness
+ */
+
+/**
+ * Snapshot emitted to subscribers and returned by action methods.
+ * @typedef {object} DogStateSnapshot
+ * @property {1} version
+ * @property {DogNeedsState & { hunger: HungerSnapshot }} needs
+ */
+
+/**
+ * Result of issuing a care command.
+ * @typedef {object} CareCommandResult
+ * @property {DogStateSnapshot} snapshot
+ * @property {number} events Event bitmask.
+ */
+
+/**
+ * Minimal storage interface (subset of `Storage`).
+ * @typedef {object} DogStateStorage
+ * @property {(key: string) => (string | null)} getItem
+ * @property {(key: string, value: string) => void} setItem
+ */
+
+/**
+ * @callback DogStateListener
+ * @param {DogStateSnapshot} snapshot
+ * @returns {void}
+ */
+
+/**
+ * @callback NowFn
+ * @returns {number}
+ */
+
+/**
+ * Options accepted by the {@link DogStateStore} constructor.
+ * @typedef {object} DogStateStoreOptions
+ * @property {DogStateStorage | null} [storage]
+ * @property {NowFn} [now]
+ * @property {string} [storageKey]
+ * @property {number} [hungerDurationMs]
+ */
+
+/** @type {string} */
 export const DOG_STATE_STORAGE_KEY = 'virtual_dog_walker.dog_state.v1';
+/** @type {number} */
 export const DEFAULT_HUNGER_DURATION_MS = 120000; // 2 minutes
+/** @type {number} */
 export const DEFAULT_GROOMING_DURATION_MS = 180000; // 3 minutes
+/** @type {number} */
 export const DEFAULT_TIREDNESS_DURATION_MS = 180000; // 3 minutes
+/** @type {number} */
 export const DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = 5000; // 5 seconds
 
 // ---------------------------------------------------------------------------
 // CareSimBuffer slot layout (mirror crates/dog_walker_core/src/care_sim.rs).
 // ---------------------------------------------------------------------------
 
-export const CARE_BUFFER_SLOTS = 32;
-export const CARE_SLOT_LAST_STEP_DT_MS = 0;
-export const CARE_SLOT_NOW_MS = 1;
-export const CARE_SLOT_HUNGER_ELAPSED_MS = 2;
-export const CARE_SLOT_HUNGER_REMAINING_MS = 3;
-export const CARE_SLOT_GROOMING_ELAPSED_MS = 4;
-export const CARE_SLOT_GROOMING_REMAINING_MS = 5;
-export const CARE_SLOT_TIREDNESS_ELAPSED_MS = 6;
-export const CARE_SLOT_TIREDNESS_REMAINING_MS = 7;
-export const CARE_SLOT_IS_HUNGRY = 8;
-export const CARE_SLOT_NEEDS_GROOMING = 9;
-export const CARE_SLOT_IS_TIRED = 10;
-export const CARE_SLOT_ACTION_FLAGS = 11;
-export const CARE_SLOT_EVENT_BITMASK = 12;
-export const CARE_SLOT_REJECTION_ANIM_TIMER_MS = 13;
-export const CARE_SLOT_FEED_FLASH_TIMER_MS = 14;
-export const CARE_SLOT_GROOM_FLASH_TIMER_MS = 15;
-export const CARE_SLOT_REST_FLASH_TIMER_MS = 16;
-export const CARE_SLOT_HUNGER_LAST_FED_MS = 17;
-export const CARE_SLOT_GROOMING_LAST_GROOMED_MS = 18;
-export const CARE_SLOT_TIREDNESS_LAST_RESTED_MS = 19;
-export const CARE_SLOT_LAST_ACTION_ELAPSED_MS = 20;
-export const CARE_SLOT_FEED_COUNT = 21;
-export const CARE_SLOT_GROOM_COUNT = 22;
-export const CARE_SLOT_REST_COUNT = 23;
-export const CARE_SLOT_LAST_ACTION = 24;
-export const CARE_SLOT_UI_TOAST_KIND = 25;
-export const CARE_SLOT_REJECTION_KIND = 26;
-export const CARE_SLOT_HUNGER_DURATION_MS = 27;
-export const CARE_SLOT_GROOMING_DURATION_MS = 28;
-export const CARE_SLOT_TIREDNESS_DURATION_MS = 29;
+/** @type {number} */
+export const CARE_BUFFER_SLOTS = WASM_CONSTANTS.world.CARE_SIM_BUFFER_LEN;
+/** @type {number} */
+export const CARE_SLOT_LAST_STEP_DT_MS = WASM_CONSTANTS.care.CARE_SLOT_LAST_STEP_DT_MS;
+/** @type {number} */
+export const CARE_SLOT_NOW_MS = WASM_CONSTANTS.care.CARE_SLOT_NOW_MS;
+/** @type {number} */
+export const CARE_SLOT_HUNGER_ELAPSED_MS = WASM_CONSTANTS.care.CARE_SLOT_HUNGER_ELAPSED_MS;
+/** @type {number} */
+export const CARE_SLOT_HUNGER_REMAINING_MS = WASM_CONSTANTS.care.CARE_SLOT_HUNGER_REMAINING_MS;
+/** @type {number} */
+export const CARE_SLOT_GROOMING_ELAPSED_MS = WASM_CONSTANTS.care.CARE_SLOT_GROOMING_ELAPSED_MS;
+/** @type {number} */
+export const CARE_SLOT_GROOMING_REMAINING_MS = WASM_CONSTANTS.care.CARE_SLOT_GROOMING_REMAINING_MS;
+/** @type {number} */
+export const CARE_SLOT_TIREDNESS_ELAPSED_MS = WASM_CONSTANTS.care.CARE_SLOT_TIREDNESS_ELAPSED_MS;
+/** @type {number} */
+export const CARE_SLOT_TIREDNESS_REMAINING_MS = WASM_CONSTANTS.care.CARE_SLOT_TIREDNESS_REMAINING_MS;
+/** @type {number} */
+export const CARE_SLOT_IS_HUNGRY = WASM_CONSTANTS.care.CARE_SLOT_IS_HUNGRY;
+/** @type {number} */
+export const CARE_SLOT_NEEDS_GROOMING = WASM_CONSTANTS.care.CARE_SLOT_NEEDS_GROOMING;
+/** @type {number} */
+export const CARE_SLOT_IS_TIRED = WASM_CONSTANTS.care.CARE_SLOT_IS_TIRED;
+/** @type {number} */
+export const CARE_SLOT_ACTION_FLAGS = WASM_CONSTANTS.care.CARE_SLOT_ACTION_FLAGS;
+/** @type {number} */
+export const CARE_SLOT_EVENT_BITMASK = WASM_CONSTANTS.care.CARE_SLOT_EVENT_BITMASK;
+/** @type {number} */
+export const CARE_SLOT_REJECTION_ANIM_TIMER_MS = WASM_CONSTANTS.care.CARE_SLOT_REJECTION_ANIM_TIMER_MS;
+/** @type {number} */
+export const CARE_SLOT_FEED_FLASH_TIMER_MS = WASM_CONSTANTS.care.CARE_SLOT_FEED_FLASH_TIMER_MS;
+/** @type {number} */
+export const CARE_SLOT_GROOM_FLASH_TIMER_MS = WASM_CONSTANTS.care.CARE_SLOT_GROOM_FLASH_TIMER_MS;
+/** @type {number} */
+export const CARE_SLOT_REST_FLASH_TIMER_MS = WASM_CONSTANTS.care.CARE_SLOT_REST_FLASH_TIMER_MS;
+/** @type {number} */
+export const CARE_SLOT_HUNGER_LAST_FED_MS = WASM_CONSTANTS.care.CARE_SLOT_HUNGER_LAST_FED_MS;
+/** @type {number} */
+export const CARE_SLOT_GROOMING_LAST_GROOMED_MS = WASM_CONSTANTS.care.CARE_SLOT_GROOMING_LAST_GROOMED_MS;
+/** @type {number} */
+export const CARE_SLOT_TIREDNESS_LAST_RESTED_MS = WASM_CONSTANTS.care.CARE_SLOT_TIREDNESS_LAST_RESTED_MS;
+/** @type {number} */
+export const CARE_SLOT_LAST_ACTION_ELAPSED_MS = WASM_CONSTANTS.care.CARE_SLOT_LAST_ACTION_ELAPSED_MS;
+/** @type {number} */
+export const CARE_SLOT_FEED_COUNT = WASM_CONSTANTS.care.CARE_SLOT_FEED_COUNT;
+/** @type {number} */
+export const CARE_SLOT_GROOM_COUNT = WASM_CONSTANTS.care.CARE_SLOT_GROOM_COUNT;
+/** @type {number} */
+export const CARE_SLOT_REST_COUNT = WASM_CONSTANTS.care.CARE_SLOT_REST_COUNT;
+/** @type {number} */
+export const CARE_SLOT_LAST_ACTION = WASM_CONSTANTS.care.CARE_SLOT_LAST_ACTION;
+/** @type {number} */
+export const CARE_SLOT_UI_TOAST_KIND = WASM_CONSTANTS.care.CARE_SLOT_UI_TOAST_KIND;
+/** @type {number} */
+export const CARE_SLOT_REJECTION_KIND = WASM_CONSTANTS.care.CARE_SLOT_REJECTION_KIND;
+/** @type {number} */
+export const CARE_SLOT_HUNGER_DURATION_MS = WASM_CONSTANTS.care.CARE_SLOT_HUNGER_DURATION_MS;
+/** @type {number} */
+export const CARE_SLOT_GROOMING_DURATION_MS = WASM_CONSTANTS.care.CARE_SLOT_GROOMING_DURATION_MS;
+/** @type {number} */
+export const CARE_SLOT_TIREDNESS_DURATION_MS = WASM_CONSTANTS.care.CARE_SLOT_TIREDNESS_DURATION_MS;
 
 // Command bitmask (written into CARE_SLOT_ACTION_FLAGS).
-export const CARE_CMD_FEED = 1 << 0;
-export const CARE_CMD_GROOM = 1 << 1;
-export const CARE_CMD_REST = 1 << 2;
-export const CARE_CMD_RESET = 1 << 3;
+/** @type {number} */
+export const CARE_CMD_FEED = WASM_CONSTANTS.care.CARE_CMD_FEED;
+/** @type {number} */
+export const CARE_CMD_GROOM = WASM_CONSTANTS.care.CARE_CMD_GROOM;
+/** @type {number} */
+export const CARE_CMD_REST = WASM_CONSTANTS.care.CARE_CMD_REST;
+/** @type {number} */
+export const CARE_CMD_RESET = WASM_CONSTANTS.care.CARE_CMD_RESET;
 
 // Event bitmask (returned from step_care_buffer).
-export const CARE_EVENT_HUNGER_STARTED = 1 << 0;
-export const CARE_EVENT_GROOMING_NEEDED = 1 << 1;
-export const CARE_EVENT_TIREDNESS_STARTED = 1 << 2;
-export const CARE_EVENT_REJECTION_ANIM_FINISHED = 1 << 3;
-export const CARE_EVENT_FEED_ACCEPTED = 1 << 4;
-export const CARE_EVENT_GROOM_ACCEPTED = 1 << 5;
-export const CARE_EVENT_REST_ACCEPTED = 1 << 6;
-export const CARE_EVENT_HUNGER_RESOLVED = 1 << 7;
-export const CARE_EVENT_GROOMING_RESOLVED = 1 << 8;
-export const CARE_EVENT_TIREDNESS_RESOLVED = 1 << 9;
-export const CARE_EVENT_ACTION_REJECTED = 1 << 10;
-export const CARE_EVENT_UI_FLASH = 1 << 11;
-export const CARE_EVENT_TOAST = 1 << 12;
-export const CARE_EVENT_RESET = 1 << 13;
+/** @type {number} */
+export const CARE_EVENT_HUNGER_STARTED = WASM_CONSTANTS.care.CARE_EVENT_HUNGER_STARTED;
+/** @type {number} */
+export const CARE_EVENT_GROOMING_NEEDED = WASM_CONSTANTS.care.CARE_EVENT_GROOMING_NEEDED;
+/** @type {number} */
+export const CARE_EVENT_TIREDNESS_STARTED = WASM_CONSTANTS.care.CARE_EVENT_TIREDNESS_STARTED;
+/** @type {number} */
+export const CARE_EVENT_REJECTION_ANIM_FINISHED = WASM_CONSTANTS.care.CARE_EVENT_REJECTION_ANIM_FINISHED;
+/** @type {number} */
+export const CARE_EVENT_FEED_ACCEPTED = WASM_CONSTANTS.care.CARE_EVENT_FEED_ACCEPTED;
+/** @type {number} */
+export const CARE_EVENT_GROOM_ACCEPTED = WASM_CONSTANTS.care.CARE_EVENT_GROOM_ACCEPTED;
+/** @type {number} */
+export const CARE_EVENT_REST_ACCEPTED = WASM_CONSTANTS.care.CARE_EVENT_REST_ACCEPTED;
+/** @type {number} */
+export const CARE_EVENT_HUNGER_RESOLVED = WASM_CONSTANTS.care.CARE_EVENT_HUNGER_RESOLVED;
+/** @type {number} */
+export const CARE_EVENT_GROOMING_RESOLVED = WASM_CONSTANTS.care.CARE_EVENT_GROOMING_RESOLVED;
+/** @type {number} */
+export const CARE_EVENT_TIREDNESS_RESOLVED = WASM_CONSTANTS.care.CARE_EVENT_TIREDNESS_RESOLVED;
+/** @type {number} */
+export const CARE_EVENT_ACTION_REJECTED = WASM_CONSTANTS.care.CARE_EVENT_ACTION_REJECTED;
+/** @type {number} */
+export const CARE_EVENT_UI_FLASH = WASM_CONSTANTS.care.CARE_EVENT_UI_FLASH;
+/** @type {number} */
+export const CARE_EVENT_TOAST = WASM_CONSTANTS.care.CARE_EVENT_TOAST;
+/** @type {number} */
+export const CARE_EVENT_RESET = WASM_CONSTANTS.care.CARE_EVENT_RESET;
 
 // Action kinds (CARE_SLOT_LAST_ACTION).
+/** @type {number} */
 export const CARE_ACTION_NONE = 0;
+/** @type {number} */
 export const CARE_ACTION_FEED = 1;
+/** @type {number} */
 export const CARE_ACTION_GROOM = 2;
+/** @type {number} */
 export const CARE_ACTION_REST = 3;
+/** @type {number} */
 export const CARE_ACTION_RESET = 4;
 
 // Toast kinds (CARE_SLOT_UI_TOAST_KIND).
+/** @type {number} */
 export const CARE_TOAST_NONE = 0;
+/** @type {number} */
 export const CARE_TOAST_FED = 1;
+/** @type {number} */
 export const CARE_TOAST_GROOMED = 2;
+/** @type {number} */
 export const CARE_TOAST_RESTED = 3;
+/** @type {number} */
 export const CARE_TOAST_REJECTED_HUNGRY = 4;
+/** @type {number} */
 export const CARE_TOAST_REJECTED_GROOM = 5;
+/** @type {number} */
 export const CARE_TOAST_REJECTED_REST = 6;
+/** @type {number} */
 export const CARE_TOAST_RESET = 7;
 
 // Rejection kinds (CARE_SLOT_REJECTION_KIND).
+/** @type {number} */
 export const CARE_REJECTION_NONE = 0;
+/** @type {number} */
 export const CARE_REJECTION_NOT_HUNGRY = 1;
+/** @type {number} */
 export const CARE_REJECTION_NOT_DIRTY = 2;
+/** @type {number} */
 export const CARE_REJECTION_NOT_TIRED = 3;
 
 // Flash / rejection animation durations (ms).
 // Largest gap (ms) advanced via the chunked loop; larger gaps are applied
 // directly to elapsed slots to avoid spinning the loop billions of times.
+/** @type {number} */
 export const CARE_MAX_CHUNKED_ADVANCE_MS = 600000; // 10 minutes
 
+/** @type {number} */
 export const CARE_REJECTION_ANIM_MS = 500;
+/** @type {number} */
 export const CARE_FEED_FLASH_MS = 500;
+/** @type {number} */
 export const CARE_GROOM_FLASH_MS = 500;
+/** @type {number} */
 export const CARE_REST_FLASH_MS = 500;
 
+/**
+ * Clamps a raw dt value into the `[0, 1000]` ms range used by the Wasm step.
+ * @param {unknown} raw
+ * @returns {number}
+ */
 function careSanitizeDtMs(raw) {
   const n = Number(raw);
   if (!Number.isFinite(n)) return 0;
   return Math.max(0, Math.min(1000, n));
 }
 
+/**
+ * Adds two numbers, saturating to `Number.MAX_VALUE` on overflow.
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
 function careSaturatingAdd(a, b) {
   const sum = a + b;
   return Number.isFinite(sum) ? sum : Number.MAX_VALUE;
 }
 
+/**
+ * Reads a duration slot, falling back when the slot is not a positive finite number.
+ * @param {Float32Array} buf
+ * @param {number} index
+ * @param {number} fallback
+ * @returns {number}
+ */
 function careDurationSlot(buf, index, fallback) {
   const v = buf[index];
   return (Number.isFinite(v) && v > 0) ? v : fallback;
@@ -30847,6 +35284,9 @@ function careDurationSlot(buf, index, fallback) {
 /**
  * Exact JS port of `step_care_buffer` (crates/dog_walker_core/src/care_sim.rs).
  * Mutates `buf` (Float32Array of CARE_BUFFER_SLOTS) and returns the event bitmask.
+ * @param {Float32Array} buf
+ * @param {number} dtMs
+ * @returns {number} Event bitmask.
  */
 export function stepCareBufferJs(buf, dtMs) {
   const dt = careSanitizeDtMs(dtMs);
@@ -30899,6 +35339,11 @@ export function stepCareBufferJs(buf, dtMs) {
   return events >>> 0;
 }
 
+/**
+ * Applies pending care commands from `CARE_SLOT_ACTION_FLAGS` to `buf`.
+ * @param {Float32Array} buf
+ * @returns {number} Event bitmask.
+ */
 function careProcessActionsJs(buf) {
   const flags = (buf[CARE_SLOT_ACTION_FLAGS] >>> 0);
   if (flags === 0) return 0;
@@ -31004,6 +35449,8 @@ function careProcessActionsJs(buf) {
  *
  * The generated binding exposes `care_buffer_ptr()` and `step_care_buffer(dt_ms)`; the buffer
  * itself lives in Wasm memory, so all reads/writes must go through this view.
+ * @param {Float32Array} fallbackBuf
+ * @returns {Float32Array}
  */
 export function resolveCareBufferView(fallbackBuf) {
   try {
@@ -31015,7 +35462,7 @@ export function resolveCareBufferView(fallbackBuf) {
         return getBufferView(ptr, CARE_BUFFER_SLOTS);
       }
     }
-  } catch (_e) {
+  } catch {
     // Wasm unavailable: fall through to the local mirror.
   }
   return fallbackBuf;
@@ -31027,6 +35474,9 @@ export function resolveCareBufferView(fallbackBuf) {
  *
  * When Wasm is active the buffer is Rust-owned: `buf` is ignored and the generated
  * `step_care_buffer(dt_ms)` signature (single argument) is used.
+ * @param {Float32Array} buf
+ * @param {number} dtMs
+ * @returns {number} Event bitmask.
  */
 export function stepCareBuffer(buf, dtMs) {
   try {
@@ -31034,12 +35484,18 @@ export function stepCareBuffer(buf, dtMs) {
     if (sim && typeof sim.step_care_buffer === 'function') {
       return sim.step_care_buffer(dtMs) >>> 0;
     }
-  } catch (_e) {
+  } catch {
     // Wasm unavailable: fall through to the JS port.
   }
   return stepCareBufferJs(buf, dtMs);
 }
 
+/**
+ * Creates a fresh persisted dog state anchored at `nowMs`.
+ * @param {number} [nowMs]
+ * @param {number} [hungerDurationMs]
+ * @returns {DogState}
+ */
 export function createInitialDogState(nowMs = Date.now(), hungerDurationMs = DEFAULT_HUNGER_DURATION_MS) {
   return {
     version: 1,
@@ -31061,17 +35517,26 @@ export function createInitialDogState(nowMs = Date.now(), hungerDurationMs = DEF
   };
 }
 
+/**
+ * Resolves the default storage backend, or null when unavailable.
+ * @returns {DogStateStorage | null}
+ */
 function defaultStorage() {
   try {
     if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
       return globalThis.localStorage;
     }
-  } catch (_e) {
+  } catch {
     // Access to localStorage can throw (e.g. security errors); fall through.
   }
   return null;
 }
 
+/**
+ * Type guard for a persisted v1 dog state.
+ * @param {unknown} state
+ * @returns {state is DogState}
+ */
 function isValidState(state) {
   if (!(
     state &&
@@ -31092,6 +35557,11 @@ function isValidState(state) {
 
 // Backfill grooming/tiredness needs on a hydrated state without touching
 // existing needs.hunger. Preserves any custom top-level metadata keys.
+/**
+ * Backfills grooming/tiredness needs and mirrors hunger timestamps.
+ * @param {DogState} state
+ * @returns {DogState}
+ */
 function backfillNeeds(state) {
   if (!state || typeof state !== 'object') return state;
   if (!state.needs || typeof state.needs !== 'object') {
@@ -31149,34 +35619,52 @@ function backfillNeeds(state) {
   return state;
 }
 
+/**
+ * Persistent hunger/grooming/tiredness store backed by the Wasm care buffer.
+ */
 export class DogStateStore {
+  /**
+   * @param {DogStateStoreOptions} [options]
+   */
   constructor({
     storage = defaultStorage(),
     now = () => Date.now(),
     storageKey = DOG_STATE_STORAGE_KEY,
     hungerDurationMs = DEFAULT_HUNGER_DURATION_MS
   } = {}) {
+    /** @type {DogStateStorage | null} */
     this._storage = storage;
+    /** @type {NowFn} */
     this._now = typeof now === 'function' ? now : () => Date.now();
+    /** @type {string} */
     this._storageKey = storageKey;
+    /** @type {number} */
     this._hungerDurationMs = hungerDurationMs;
+    /** @type {Set<DogStateListener>} */
     this._listeners = new Set();
+    /** @type {DogState} */
     this._state = this._load();
     // Local JS mirror of the CareSimBuffer (32 floats), used when Wasm is unavailable.
+    /** @type {Float32Array} */
     this._careBuf = new Float32Array(CARE_BUFFER_SLOTS);
     this._careBuf[CARE_SLOT_HUNGER_DURATION_MS] = this._hungerDurationMs;
     this._careBuf[CARE_SLOT_GROOMING_DURATION_MS] = DEFAULT_GROOMING_DURATION_MS;
     this._careBuf[CARE_SLOT_TIREDNESS_DURATION_MS] = DEFAULT_TIREDNESS_DURATION_MS;
     // JS f64 clock for the care buffer. `CARE_SLOT_NOW_MS` is f32 and cannot
     // represent `Date.now()` precisely, so `dt` is always derived from this.
+    /** @type {number} */
     this._lastCareNowMs = this._now();
     // Set once the Rust-owned Wasm buffer has been seeded from `_state`.
+    /** @type {boolean} */
     this._wasmCareHydrated = false;
     this._hydrateCareFromState(this._state);
   }
 
   // Returns the active care buffer: the Rust-owned zero-copy view when Wasm is available,
   // else the local JS mirror. Re-resolved on every access so memory growth is handled.
+  /**
+   * @returns {Float32Array}
+   */
   _careView() {
     const view = resolveCareBufferView(this._careBuf);
     // The Wasm buffer starts zero-initialized; seed it from `_state` the first
@@ -31192,6 +35680,10 @@ export class DogStateStore {
 
   // Seeds the care buffer from the persisted state timestamps so the Wasm
   // authority continues from the same logical point.
+  /**
+   * @param {DogState} state
+   * @returns {void}
+   */
   _hydrateCareFromState(state) {
     const buf = this._careView();
     const nowMs = this._now();
@@ -31244,6 +35736,10 @@ export class DogStateStore {
   }
 
   // Advances the care buffer to `nowMs` and returns the accumulated events.
+  /**
+   * @param {number} nowMs
+   * @returns {number} Event bitmask.
+   */
   _advanceCare(nowMs) {
     const buf = this._careView();
     const target = Number.isFinite(nowMs) ? nowMs : this._now();
@@ -31281,6 +35777,10 @@ export class DogStateStore {
 
   // Adds `dt` ms directly to the elapsed slots (and recomputes remaining/flags)
   // without looping. Used for large offline gaps.
+  /**
+   * @param {number} dt
+   * @returns {void}
+   */
   _advanceElapsedDirect(dt) {
     const buf = this._careView();
     const hungerDuration = careDurationSlot(buf, CARE_SLOT_HUNGER_DURATION_MS, this._hungerDurationMs);
@@ -31306,6 +35806,10 @@ export class DogStateStore {
 
   // Recomputes elapsed/remaining/need flags from the last-action timestamps
   // relative to `targetMs`. Used when the clock rolls backwards.
+  /**
+   * @param {number} targetMs
+   * @returns {void}
+   */
   _rehydrateElapsedForRollback(targetMs) {
     const buf = this._careView();
     const hungerDuration = careDurationSlot(buf, CARE_SLOT_HUNGER_DURATION_MS, this._hungerDurationMs);
@@ -31335,6 +35839,9 @@ export class DogStateStore {
   }
 
   // Writes the care buffer's timestamps back into the persisted state shape.
+  /**
+   * @returns {void}
+   */
   _syncStateFromCare() {
     const buf = this._careView();
     const existingNeeds = (this._state && this._state.needs) || {};
@@ -31381,6 +35888,11 @@ export class DogStateStore {
   // timestamp is always written (feed/groom/rest never reject). The care
   // buffer is then re-derived so timers/flags stay consistent, and the Wasm
   // step is still used to advance timers and emit events.
+  /**
+   * @param {number} cmd
+   * @param {number} nowMs
+   * @returns {CareCommandResult}
+   */
   _issueCommand(cmd, nowMs) {
     const target = Number.isFinite(nowMs) ? nowMs : this._now();
     // Re-hydrate from `_state` so direct mutations (e.g. custom durationMs or
@@ -31454,13 +35966,16 @@ export class DogStateStore {
     return { snapshot, events: events >>> 0 };
   }
 
+  /**
+   * @returns {DogState}
+   */
   _load() {
     let raw = null;
     try {
       if (this._storage && typeof this._storage.getItem === 'function') {
         raw = this._storage.getItem(this._storageKey);
       }
-    } catch (_e) {
+    } catch {
       raw = null;
     }
 
@@ -31494,7 +36009,7 @@ export class DogStateStore {
           }
           return backfillNeeds(parsed);
         }
-      } catch (_e) {
+      } catch {
         // Corrupt JSON: fall through to reset.
       }
     }
@@ -31504,26 +36019,38 @@ export class DogStateStore {
     return initial;
   }
 
+  /**
+   * @param {DogState} state
+   * @returns {void}
+   */
   _persist(state) {
     try {
       if (this._storage && typeof this._storage.setItem === 'function') {
         this._storage.setItem(this._storageKey, JSON.stringify(state));
       }
-    } catch (_e) {
+    } catch {
       // Quota / security errors must not crash the store.
     }
   }
 
+  /**
+   * @param {DogStateSnapshot} snapshot
+   * @returns {void}
+   */
   _notify(snapshot) {
     for (const listener of Array.from(this._listeners)) {
       try {
         listener(snapshot);
-      } catch (_e) {
+      } catch {
         // Listener errors must not break other listeners.
       }
     }
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {HungerSnapshot}
+   */
   getHunger(nowMs = this._now()) {
     this._advanceCare(nowMs);
     const buf = this._careView();
@@ -31537,7 +36064,11 @@ export class DogStateStore {
     return { lastFedAt, durationMs, elapsedMs, remainingMs, hungryAt, isHungry };
   }
 
-  getSnapshot(nowMs = this._now()) {
+  /**
+   * @param {number} [_nowMs]
+   * @returns {DogStateSnapshot}
+   */
+  getSnapshot(_nowMs = this._now()) {
     // Read the care buffer directly (no re-advance) so a snapshot taken right
     // after an action reflects the timestamp just written.
     const buf = this._careView();
@@ -31566,15 +36097,27 @@ export class DogStateStore {
     };
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {boolean} True when the dog is hungry.
+   */
   isHungry(nowMs = this._now()) {
     return this.getHunger(nowMs).isHungry;
   }
 
   // Read-only selector: true when the dog is hungry.
+  /**
+   * @param {number} [nowMs]
+   * @returns {boolean} True when the dog is hungry.
+   */
   selectIsHungry(nowMs = this._now()) {
     return this.getHunger(nowMs).isHungry;
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {GroomingSnapshot}
+   */
   getGrooming(nowMs = this._now()) {
     this._advanceCare(nowMs);
     const buf = this._careView();
@@ -31587,15 +36130,27 @@ export class DogStateStore {
     return { lastGroomedAt, durationMs, elapsedMs, remainingMs, needsGrooming };
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {boolean} True when the dog needs grooming.
+   */
   needsGrooming(nowMs = this._now()) {
     return this.getGrooming(nowMs).needsGrooming;
   }
 
   // Read-only selector: true when the dog needs grooming.
+  /**
+   * @param {number} [nowMs]
+   * @returns {boolean} True when the dog needs grooming.
+   */
   selectNeedsGrooming(nowMs = this._now()) {
     return this.getGrooming(nowMs).needsGrooming;
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {TirednessSnapshot}
+   */
   getTiredness(nowMs = this._now()) {
     this._advanceCare(nowMs);
     const buf = this._careView();
@@ -31608,16 +36163,28 @@ export class DogStateStore {
     return { lastRestedAt, durationMs, elapsedMs, remainingMs, isTired };
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {boolean} True when the dog is tired.
+   */
   isTired(nowMs = this._now()) {
     return this.getTiredness(nowMs).isTired;
   }
 
   // Read-only selector: true when the dog is tired.
+  /**
+   * @param {number} [nowMs]
+   * @returns {boolean} True when the dog is tired.
+   */
   selectIsTired(nowMs = this._now()) {
     return this.getTiredness(nowMs).isTired;
   }
 
   // Snapshot of all needs with derived flags. Never persisted.
+  /**
+   * @param {number} [nowMs]
+   * @returns {NeedsSnapshot}
+   */
   getNeeds(nowMs = this._now()) {
     return {
       hunger: this.getHunger(nowMs),
@@ -31626,44 +36193,77 @@ export class DogStateStore {
     };
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {DogStateSnapshot}
+   */
   feed(nowMs = this._now()) {
     return this._issueCommand(CARE_CMD_FEED, nowMs).snapshot;
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {DogStateSnapshot}
+   */
   groom(nowMs = this._now()) {
     return this._issueCommand(CARE_CMD_GROOM, nowMs).snapshot;
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {DogStateSnapshot}
+   */
   rest(nowMs = this._now()) {
     return this._issueCommand(CARE_CMD_REST, nowMs).snapshot;
   }
 
+  /**
+   * @param {number} [nowMs]
+   * @returns {DogStateSnapshot}
+   */
   reset(nowMs = this._now()) {
     return this._issueCommand(CARE_CMD_RESET, nowMs).snapshot;
   }
 
   // --- Care buffer accessors (for hosts that need events / raw slots) ------
 
-  /** Returns a copy of the current 32-slot care buffer. */
+  /**
+   * Returns a copy of the current 32-slot care buffer.
+   * @returns {Float32Array}
+   */
   getCareBuffer() {
     return new Float32Array(this._careView());
   }
 
-  /** Returns the last event bitmask produced by a care step. */
+  /**
+   * Returns the last event bitmask produced by a care step.
+   * @returns {number}
+   */
   getLastCareEvents() {
     return this._careView()[CARE_SLOT_EVENT_BITMASK] >>> 0;
   }
 
-  /** Returns the current UI toast kind (see CARE_TOAST_*). */
+  /**
+   * Returns the current UI toast kind (see CARE_TOAST_*).
+   * @returns {number}
+   */
   getToastKind() {
     return this._careView()[CARE_SLOT_UI_TOAST_KIND] | 0;
   }
 
-  /** Returns the current rejection kind (see CARE_REJECTION_*). */
+  /**
+   * Returns the current rejection kind (see CARE_REJECTION_*).
+   * @returns {number}
+   */
   getRejectionKind() {
     return this._careView()[CARE_SLOT_REJECTION_KIND] | 0;
   }
 
+  /**
+   * Subscribes to state snapshots.
+   * @param {DogStateListener} listener
+   * @returns {() => void} Unsubscribe function.
+   */
   subscribe(listener) {
     if (typeof listener !== 'function') {
       return () => {};
@@ -31676,22 +36276,23 @@ export class DogStateStore {
 }
 
 if (typeof globalThis !== 'undefined') {
-  globalThis.DogStateStore = DogStateStore;
-  globalThis.createInitialDogState = createInitialDogState;
-  globalThis.DOG_STATE_STORAGE_KEY = DOG_STATE_STORAGE_KEY;
-  globalThis.DEFAULT_HUNGER_DURATION_MS = DEFAULT_HUNGER_DURATION_MS;
-  globalThis.DEFAULT_GROOMING_DURATION_MS = DEFAULT_GROOMING_DURATION_MS;
-  globalThis.DEFAULT_TIREDNESS_DURATION_MS = DEFAULT_TIREDNESS_DURATION_MS;
-  globalThis.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
-  globalThis.CARE_BUFFER_SLOTS = CARE_BUFFER_SLOTS;
-  globalThis.CARE_MAX_CHUNKED_ADVANCE_MS = CARE_MAX_CHUNKED_ADVANCE_MS;
-  globalThis.CARE_CMD_FEED = CARE_CMD_FEED;
-  globalThis.CARE_CMD_GROOM = CARE_CMD_GROOM;
-  globalThis.CARE_CMD_REST = CARE_CMD_REST;
-  globalThis.CARE_CMD_RESET = CARE_CMD_RESET;
-  globalThis.stepCareBuffer = stepCareBuffer;
-  globalThis.stepCareBufferJs = stepCareBufferJs;
-  globalThis.resolveCareBufferView = resolveCareBufferView;
+  const g = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
+  g.DogStateStore = DogStateStore;
+  g.createInitialDogState = createInitialDogState;
+  g.DOG_STATE_STORAGE_KEY = DOG_STATE_STORAGE_KEY;
+  g.DEFAULT_HUNGER_DURATION_MS = DEFAULT_HUNGER_DURATION_MS;
+  g.DEFAULT_GROOMING_DURATION_MS = DEFAULT_GROOMING_DURATION_MS;
+  g.DEFAULT_TIREDNESS_DURATION_MS = DEFAULT_TIREDNESS_DURATION_MS;
+  g.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
+  g.CARE_BUFFER_SLOTS = CARE_BUFFER_SLOTS;
+  g.CARE_MAX_CHUNKED_ADVANCE_MS = CARE_MAX_CHUNKED_ADVANCE_MS;
+  g.CARE_CMD_FEED = CARE_CMD_FEED;
+  g.CARE_CMD_GROOM = CARE_CMD_GROOM;
+  g.CARE_CMD_REST = CARE_CMD_REST;
+  g.CARE_CMD_RESET = CARE_CMD_RESET;
+  g.stepCareBuffer = stepCareBuffer;
+  g.stepCareBufferJs = stepCareBufferJs;
+  g.resolveCareBufferView = resolveCareBufferView;
 }
 ```
 
@@ -33028,31 +37629,60 @@ body {
 ## FILE: src/systems/audio.js
 ```javascript
 // Procedural Web Audio API Sound Synthesizer & Clifton Down Ambient Nature Engine
+// @ts-check
+
+/**
+ * @typedef {'CLEAR' | 'OVERCAST' | 'FOG' | 'DRIZZLE' | 'RAIN' | string} WeatherType
+ */
+
+/**
+ * @typedef {'DAWN' | 'DAY' | 'GOLDEN_HOUR' | 'DUSK' | 'NIGHT' | string} TimeOfDay
+ */
+
+/**
+ * @typedef {Window & { webkitAudioContext?: typeof AudioContext }} AudioWindow
+ */
 
 class SoundSynthesizer {
   constructor() {
+    /** @type {AudioContext | null} */
     this.ctx = null;
     this.isMuted = false;
     this.ambientStarted = false;
+    /** @type {GainNode | null} */
     this.breezeNode = null;
 
     // Weather & diurnal state
+    /** @type {WeatherType} */
     this.currentWeather = 'CLEAR';
+    /** @type {TimeOfDay} */
     this.currentTimeOfDay = 'DAY';
 
     // Rain synthesis nodes
+    /** @type {AudioBufferSourceNode | null} */
     this.rainSource = null;
+    /** @type {GainNode | null} */
     this.rainGainNode = null;
+    /** @type {BiquadFilterNode | null} */
     this.rainLowpassFilter = null;
+    /** @type {BiquadFilterNode | null} */
     this.rainBandpassFilter = null;
 
     // Periodic weather effect timers
+    /** @type {ReturnType<typeof setInterval> | null} */
     this.weatherTimer = null;
+
+    /** @type {AudioBuffer | undefined} */
+    this._cachedNoise = undefined;
   }
 
+  /**
+   * @returns {void}
+   */
   ensureContext() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      // Fallback chain: window.AudioContext || window.webkitAudioContext
+      const AudioCtx = window.AudioContext || (/** @type {AudioWindow} */ (window)).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -33062,6 +37692,9 @@ class SoundSynthesizer {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   unlockAudio() {
     if (!this.ctx) {
       this.ensureContext();
@@ -33070,27 +37703,38 @@ class SoundSynthesizer {
     }
   }
 
+  /**
+   * @returns {boolean}
+   */
   _ready() {
     return Boolean(this.ctx && this.ctx.state === 'running');
   }
 
+  /**
+   * @returns {AudioBuffer}
+   */
   _noiseBuffer() {
-    if (this._cachedNoise && this._cachedNoise.sampleRate === this.ctx.sampleRate) {
+    const ctx = /** @type {AudioContext} */ (this.ctx);
+    if (this._cachedNoise && this._cachedNoise.sampleRate === ctx.sampleRate) {
       return this._cachedNoise;
     }
-    const buf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+    const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this._cachedNoise = buf;
     return buf;
   }
 
-  // Realistic Cheerful Cocker Spaniel Bark
+  /**
+   * Realistic Cheerful Cocker Spaniel Bark.
+   * @returns {void}
+   */
   playBark() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
 
     const ctx = this.ctx;
+    if (!ctx) return;
     const oscA = ctx.createOscillator();
     const oscB = ctx.createOscillator();
     const bp = ctx.createBiquadFilter();
@@ -33108,16 +37752,20 @@ class SoundSynthesizer {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    oscA.connect(bp); oscB.connect(bp); bp.connect(gain); gain.connect(this.ctx.destination);
+    oscA.connect(bp); oscB.connect(bp); bp.connect(gain); gain.connect(ctx.destination);
     oscA.start(t); oscB.start(t);
     oscA.stop(t + 0.18); oscB.stop(t + 0.18);
   }
 
-  // Rapid nasal sniffing (three short filtered noise bursts)
+  /**
+   * Rapid nasal sniffing (three short filtered noise bursts).
+   * @returns {void}
+   */
   playSniff() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const now = ctx.currentTime;
     for (let i = 0; i < 3; i++) {
       const start = now + i * 0.04;
@@ -33129,16 +37777,20 @@ class SoundSynthesizer {
       g.gain.setValueAtTime(0.0001, start);
       g.gain.exponentialRampToValueAtTime(0.18, start + 0.005);
       g.gain.exponentialRampToValueAtTime(0.0001, start + 0.035);
-      src.connect(lp); lp.connect(g); g.connect(this.ctx.destination);
+      src.connect(lp); lp.connect(g); g.connect(ctx.destination);
       src.start(start); src.stop(start + 0.04);
     }
   }
 
-  // Plaintive whine (descending sine with vibrato)
+  /**
+   * Plaintive whine (descending sine with vibrato).
+   * @returns {void}
+   */
   playWhine() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const lfo = ctx.createOscillator();
@@ -33153,19 +37805,26 @@ class SoundSynthesizer {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.connect(gain); gain.connect(ctx.destination);
     osc.start(t); lfo.start(t);
     osc.stop(t + 0.5); lfo.stop(t + 0.5);
   }
 
-  // Alias for whine (legacy naming)
+  /**
+   * Alias for whine (legacy naming).
+   * @returns {void}
+   */
   playPine() { this.playWhine(); }
 
-  // Metallic leash clip snap
+  /**
+   * Metallic leash clip snap.
+   * @returns {void}
+   */
   playLeadClip() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -33173,15 +37832,19 @@ class SoundSynthesizer {
     osc.frequency.setValueAtTime(2800, t);
     gain.gain.setValueAtTime(0.22, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.connect(gain); gain.connect(ctx.destination);
     osc.start(t); osc.stop(t + 0.035);
   }
 
-  // Panting breath (filtered noise with slow amplitude LFO)
+  /**
+   * Panting breath (filtered noise with slow amplitude LFO).
+   * @returns {void}
+   */
   playPant() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this._noiseBuffer();
@@ -33194,36 +37857,40 @@ class SoundSynthesizer {
     lfoGain.gain.value = 0.03;
     amp.gain.setValueAtTime(0.04, t);
     lfo.connect(lfoGain); lfoGain.connect(amp.gain);
-    src.connect(lp); lp.connect(amp); amp.connect(this.ctx.destination);
+    src.connect(lp); lp.connect(amp); amp.connect(ctx.destination);
     src.start(t); lfo.start(t);
     src.stop(t + 0.6); lfo.stop(t + 0.6);
   }
 
-  // Authentic Procedural Dog Training Whistle
+  /**
+   * Authentic Procedural Dog Training Whistle.
+   * @returns {void}
+   */
   playWhistle() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
 
     // Carrier Oscillator (Sine wave sweeping ~2400 Hz to ~2850 Hz)
-    const carrier = this.ctx.createOscillator();
+    const carrier = ctx.createOscillator();
     carrier.type = 'sine';
     carrier.frequency.setValueAtTime(2400, t);
     carrier.frequency.exponentialRampToValueAtTime(2850, t + 0.18);
 
     // Overtone Oscillator (Sine wave at ~3600 Hz with lower gain)
-    const overtone = this.ctx.createOscillator();
+    const overtone = ctx.createOscillator();
     overtone.type = 'sine';
     overtone.frequency.setValueAtTime(3600, t);
     overtone.frequency.exponentialRampToValueAtTime(4250, t + 0.18);
 
-    const overtoneGain = this.ctx.createGain();
+    const overtoneGain = ctx.createGain();
     overtoneGain.gain.setValueAtTime(0.22, t);
 
     // Vibrato LFO at 17 Hz for characteristic whistle warble
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
     lfo.type = 'sine';
     lfo.frequency.setValueAtTime(17, t);
     lfoGain.gain.setValueAtTime(45, t); // 45 Hz frequency modulation depth
@@ -33232,7 +37899,7 @@ class SoundSynthesizer {
     lfoGain.connect(carrier.frequency);
 
     // Master whistle gain envelope: fast attack (~0.02s), sustained pip (~0.18s), quick decay (~0.06s)
-    const masterGain = this.ctx.createGain();
+    const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0, t);
     masterGain.gain.linearRampToValueAtTime(0.28, t + 0.02);
     masterGain.gain.setValueAtTime(0.28, t + 0.20);
@@ -33243,7 +37910,7 @@ class SoundSynthesizer {
     carrier.connect(masterGain);
     overtone.connect(overtoneGain);
     overtoneGain.connect(masterGain);
-    masterGain.connect(this.ctx.destination);
+    masterGain.connect(ctx.destination);
 
     // Start & stop nodes
     lfo.start(t);
@@ -33255,14 +37922,18 @@ class SoundSynthesizer {
     overtone.stop(t + 0.28);
   }
 
-  // Tennis ball bounce pop
+  /**
+   * Tennis ball bounce pop.
+   * @returns {void}
+   */
   playBallBounce() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
 
     osc.type = 'sine';
     osc.frequency.setValueAtTime(320, t);
@@ -33272,22 +37943,26 @@ class SoundSynthesizer {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
 
     osc.start(t);
     osc.stop(t + 0.09);
   }
 
-  // Petting Chime
+  /**
+   * Petting Chime.
+   * @returns {void}
+   */
   playPet() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
     notes.forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, t + idx * 0.05);
@@ -33296,52 +37971,60 @@ class SoundSynthesizer {
       gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.05 + 0.25);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(ctx.destination);
 
       osc.start(t + idx * 0.05);
       osc.stop(t + idx * 0.05 + 0.26);
     });
   }
 
-  // Soft grass footstep rustle
+  /**
+   * Soft grass footstep rustle.
+   * @returns {void}
+   */
   playFootstep() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
-    const bufferSize = this.ctx.sampleRate * 0.04;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const bufferSize = ctx.sampleRate * 0.04;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
       data[i] = (Math.random() * 2 - 1) * 0.3;
     }
 
-    const noise = this.ctx.createBufferSource();
+    const noise = ctx.createBufferSource();
     noise.buffer = buffer;
 
-    const filter = this.ctx.createBiquadFilter();
+    const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(900 + Math.random() * 200, t);
     filter.Q.setValueAtTime(2.0, t);
 
-    const gain = this.ctx.createGain();
+    const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.06, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
 
     noise.start(t);
   }
 
-  // Authentic British Birdsong Variety:
-  // Blackbird: Melodic flute-like whistles sweeping 1800 Hz to 2600 Hz in expressive 2-3 note motifs
+  /**
+   * Authentic British Birdsong Variety:
+   * Blackbird: Melodic flute-like whistles sweeping 1800 Hz to 2600 Hz in expressive 2-3 note motifs.
+   * @returns {void}
+   */
   playBlackbird() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     // 2 to 3 note motif
     const noteCount = Math.random() < 0.5 ? 2 : 3;
     const motifNotes = [
@@ -33354,8 +38037,8 @@ class SoundSynthesizer {
     for (let i = 0; i < noteCount; i++) {
       const note = motifNotes[i];
       const startT = t + noteOffset;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note.startFreq, startT);
@@ -33368,7 +38051,7 @@ class SoundSynthesizer {
       gain.gain.setValueAtTime(0, startT + note.dur + 0.01);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(ctx.destination);
 
       osc.start(startT);
       osc.stop(startT + note.dur + 0.02);
@@ -33377,23 +38060,27 @@ class SoundSynthesizer {
     }
   }
 
-  // European Robin: High-frequency crystalline trills (3200 Hz to 4200 Hz with fast vibrato modulation)
+  /**
+   * European Robin: High-frequency crystalline trills (3200 Hz to 4200 Hz with fast vibrato modulation).
+   * @returns {void}
+   */
   playRobin() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     const trillDuration = 0.24 + Math.random() * 0.08;
     const baseFreq = 3400 + Math.random() * 500; // 3400 - 3900 Hz
 
-    const osc = this.ctx.createOscillator();
+    const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(baseFreq, t);
     osc.frequency.linearRampToValueAtTime(Math.min(4200, baseFreq + 300), t + trillDuration);
 
     // Fast vibrato modulation (~28-35 Hz)
-    const vibrato = this.ctx.createOscillator();
-    const vibratoGain = this.ctx.createGain();
+    const vibrato = ctx.createOscillator();
+    const vibratoGain = ctx.createGain();
     vibrato.type = 'sine';
     vibrato.frequency.setValueAtTime(32, t);
     vibratoGain.gain.setValueAtTime(120, t); // modulation depth in Hz
@@ -33401,14 +38088,14 @@ class SoundSynthesizer {
     vibrato.connect(vibratoGain);
     vibratoGain.connect(osc.frequency);
 
-    const gain = this.ctx.createGain();
+    const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.035, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, t + trillDuration);
     gain.gain.setValueAtTime(0, t + trillDuration + 0.01);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(ctx.destination);
 
     vibrato.start(t);
     osc.start(t);
@@ -33417,12 +38104,16 @@ class SoundSynthesizer {
     osc.stop(t + trillDuration + 0.02);
   }
 
-  // Woodpigeon: Gentle, low-frequency rhythmic cooing (two warm rounded pulses around 380-420 Hz)
+  /**
+   * Woodpigeon: Gentle, low-frequency rhythmic cooing (two warm rounded pulses around 380-420 Hz).
+   * @returns {void}
+   */
   playWoodpigeon() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const t = this.ctx.currentTime;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
     const pulses = [
       { start: 0, dur: 0.22, freq: 390 },
       { start: 0.28, dur: 0.32, freq: 410 }
@@ -33430,8 +38121,8 @@ class SoundSynthesizer {
 
     pulses.forEach(p => {
       const pulseT = t + p.start;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(p.freq, pulseT);
@@ -33444,14 +38135,17 @@ class SoundSynthesizer {
       gain.gain.setValueAtTime(0, pulseT + p.dur + 0.01);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(ctx.destination);
 
       osc.start(pulseT);
       osc.stop(pulseT + p.dur + 0.02);
     });
   }
 
-  // Intermittent birdsong in the trees - randomly selects among authentic British species
+  /**
+   * Intermittent birdsong in the trees - randomly selects among authentic British species.
+   * @returns {void}
+   */
   playBirdChirp() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -33466,8 +38160,11 @@ class SoundSynthesizer {
     }
   }
 
-  // Background Breeze in the trees:
-  // Breathing canopy wind with dual-filter low-pass pink noise swept by slow sinusoidal LFO (period ~10s, 260 Hz to 440 Hz)
+  /**
+   * Background Breeze in the trees:
+   * Breathing canopy wind with dual-filter low-pass pink noise swept by slow sinusoidal LFO (period ~10s, 260 Hz to 440 Hz).
+   * @returns {void}
+   */
   startAmbientBreeze() {
     if (this.ambientStarted) return;
     this.ensureContext();
@@ -33579,7 +38276,10 @@ class SoundSynthesizer {
     }
   }
 
-  // Procedural Rain Synthesizer Graph
+  /**
+   * Procedural Rain Synthesizer Graph.
+   * @returns {void}
+   */
   _initRainSynthesizer() {
     if (!this.ctx || this.rainSource) return;
 
@@ -33630,7 +38330,10 @@ class SoundSynthesizer {
     }
   }
 
-  // Low-frequency thunder rumble for rain / heavy squalls (swept 60 Hz to 180 Hz)
+  /**
+   * Low-frequency thunder rumble for rain / heavy squalls (swept 60 Hz to 180 Hz).
+   * @returns {void}
+   */
   playThunderRumble() {
     this.ensureContext();
     if (!this.ctx || this.isMuted || this.ctx.state === 'suspended') return;
@@ -33689,7 +38392,10 @@ class SoundSynthesizer {
     }
   }
 
-  // Surging wind gusts during precipitation or squalls
+  /**
+   * Surging wind gusts during precipitation or squalls.
+   * @returns {void}
+   */
   playWindGust() {
     this.ensureContext();
     if (!this.ctx || this.isMuted || this.ctx.state === 'suspended') return;
@@ -33735,10 +38441,14 @@ class SoundSynthesizer {
     }
   }
 
-  // Weather soundscape modulation:
-  // - Updates internal currentWeather property
-  // - Adjusts rain synthesizer and breeze node volume
-  // - Controls birdsong suppression / attenuation
+  /**
+   * Weather soundscape modulation:
+   * - Updates internal currentWeather property
+   * - Adjusts rain synthesizer and breeze node volume
+   * - Controls birdsong suppression / attenuation
+   * @param {WeatherType} weatherType
+   * @returns {void}
+   */
   setWeather(weatherType) {
     const validWeather = (weatherType || '').toUpperCase();
     this.currentWeather = validWeather;
@@ -33805,10 +38515,14 @@ class SoundSynthesizer {
     }
   }
 
-  // Diurnal soundscape modulation:
-  // - timeState: 'DAWN', 'DAY', 'GOLDEN_HOUR', 'DUSK', 'NIGHT'
-  // - At NIGHT: birdsong is silent; ambient canopy breeze gain is lowered to a quiet, soothing night rustle (~0.015)
-  // - At DAWN / DAY: birdsong interval is active
+  /**
+   * Diurnal soundscape modulation:
+   * - timeState: 'DAWN', 'DAY', 'GOLDEN_HOUR', 'DUSK', 'NIGHT'
+   * - At NIGHT: birdsong is silent; ambient canopy breeze gain is lowered to a quiet, soothing night rustle (~0.015)
+   * - At DAWN / DAY: birdsong interval is active
+   * @param {TimeOfDay} timeState
+   * @returns {void}
+   */
   setTimeOfDay(timeState) {
     const validTime = (timeState || '').toUpperCase();
     this.currentTimeOfDay = validTime;
@@ -33838,23 +38552,72 @@ class SoundSynthesizer {
   }
 }
 
+/** @type {SoundSynthesizer} */
 export const sound = new SoundSynthesizer();
 ```
 
 ## FILE: src/systems/coastalWater.js
 ```javascript
+// @ts-check
 // Coastal shallow-water interaction helper.
 // Pure, testable, and guaranteed not to throw from the game loop.
+
+/**
+ * @typedef {Object} ShallowEntity
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [zoomiesLevel]
+ */
+
+/**
+ * @typedef {Object} WaterSplashParticleSystem
+ * @property {(x: number, y: number) => number} [emitWaterSplash]
+ * @property {(particle: WaterSplashParticle) => unknown} [emit]
+ */
+
+/**
+ * @typedef {Object} WaterSplashParticle
+ * @property {number} x
+ * @property {number} y
+ * @property {string} color
+ * @property {number} size
+ * @property {number} life
+ */
+
+/**
+ * @typedef {Object} CoastalShallowWaterOptions
+ * @property {ShallowEntity} [owner]
+ * @property {ShallowEntity} [dog]
+ * @property {WaterSplashParticleSystem} [particleSystem]
+ * @property {number} [dt]
+ * @property {number} [randomValue]
+ */
+
+/**
+ * @typedef {Object} CoastalShallowWaterResult
+ * @property {boolean} emitted
+ * @property {boolean} usedFallback
+ * @property {boolean} zoomiesIncremented
+ */
 
 const SHALLOW_WATER_Y = 1820;
 const SPLASH_PROBABILITY = 0.25;
 const ZOOMIES_RATE = 12;
 const ZOOMIES_MAX = 100;
 
+/**
+ * @param {ShallowEntity | null | undefined} entity
+ * @returns {boolean}
+ */
 function isShallow(entity) {
-  return Boolean(entity) && Number.isFinite(entity?.y) && entity.y > SHALLOW_WATER_Y;
+  if (!entity) return false;
+  return Number.isFinite(entity.y) && /** @type {number} */ (entity.y) > SHALLOW_WATER_Y;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -33866,12 +38629,12 @@ function isPlainObject(value) {
  *   applyCoastalShallowWaterInteraction({ owner, dog, particleSystem, dt, randomValue })
  *   applyCoastalShallowWaterInteraction(owner, dog, particleSystem, dt, randomValue)
  *
- * @param {Object|Object} [optionsOrOwner]
- * @param {Object} [dogArg]
- * @param {Object} [particleSystemArg]
+ * @param {CoastalShallowWaterOptions | ShallowEntity} [optionsOrOwner]
+ * @param {ShallowEntity} [dogArg]
+ * @param {WaterSplashParticleSystem} [particleSystemArg]
  * @param {number} [dtArg]
  * @param {number} [randomValueArg]
- * @returns {{ emitted: boolean, usedFallback: boolean, zoomiesIncremented: boolean }}
+ * @returns {CoastalShallowWaterResult}
  */
 export function applyCoastalShallowWaterInteraction(
   optionsOrOwner,
@@ -33880,6 +38643,7 @@ export function applyCoastalShallowWaterInteraction(
   dtArg,
   randomValueArg,
 ) {
+  /** @type {CoastalShallowWaterResult} */
   const result = {
     emitted: false,
     usedFallback: false,
@@ -33889,10 +38653,15 @@ export function applyCoastalShallowWaterInteraction(
   // Top-level guard: throwing getters/proxies must never escape the helper.
   try {
     // Resolve arguments: options object vs positional.
+    /** @type {WaterSplashParticleSystem | undefined} */
     let particleSystem;
+    /** @type {ShallowEntity | undefined} */
     let owner;
+    /** @type {ShallowEntity | undefined} */
     let dog;
+    /** @type {number | undefined} */
     let dt;
+    /** @type {number | undefined} */
     let randomValue;
 
     if (isPlainObject(optionsOrOwner) && (
@@ -33902,9 +38671,14 @@ export function applyCoastalShallowWaterInteraction(
       'dt' in optionsOrOwner ||
       'randomValue' in optionsOrOwner
     )) {
-      ({ particleSystem, owner, dog, dt, randomValue } = optionsOrOwner);
+      const opts = /** @type {CoastalShallowWaterOptions} */ (optionsOrOwner);
+      particleSystem = opts.particleSystem;
+      owner = opts.owner;
+      dog = opts.dog;
+      dt = opts.dt;
+      randomValue = opts.randomValue;
     } else {
-      owner = optionsOrOwner;
+      owner = /** @type {ShallowEntity | undefined} */ (optionsOrOwner);
       dog = dogArg;
       particleSystem = particleSystemArg;
       dt = dtArg;
@@ -33923,14 +38697,18 @@ export function applyCoastalShallowWaterInteraction(
     }
 
     // Choose splash coordinates: prefer dog when shallow.
+    /** @type {number} */
     let px;
+    /** @type {number} */
     let py;
-    if (dogShallow) {
-      px = dog.x;
-      py = dog.y;
+    if (dogShallow && dog) {
+      px = /** @type {number} */ (dog.x);
+      py = /** @type {number} */ (dog.y);
+    } else if (owner) {
+      px = /** @type {number} */ (owner.x);
+      py = /** @type {number} */ (owner.y);
     } else {
-      px = owner.x;
-      py = owner.y;
+      return result;
     }
 
     // Attempt splash emission (never propagate errors).
@@ -33955,17 +38733,19 @@ export function applyCoastalShallowWaterInteraction(
           }
         }
       } catch (_err) {
+        void _err;
         // Swallow particle errors; gameplay must continue.
       }
     }
 
     // Independently update zoomies when dog is shallow.
-    if (dogShallow && typeof dog?.zoomiesLevel === 'number' && Number.isFinite(dog.zoomiesLevel)) {
-      const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+    if (dogShallow && dog && typeof dog.zoomiesLevel === 'number' && Number.isFinite(dog.zoomiesLevel)) {
+      const safeDt = Number.isFinite(dt) ? Math.max(0, /** @type {number} */ (dt)) : 0;
       dog.zoomiesLevel = Math.min(ZOOMIES_MAX, dog.zoomiesLevel + ZOOMIES_RATE * safeDt);
       result.zoomiesIncremented = true;
     }
   } catch (_err) {
+    void _err;
     // Swallow any unexpected error (throwing getters, proxies, etc.).
   }
 
@@ -33978,8 +38758,42 @@ export default applyCoastalShallowWaterInteraction;
 ## FILE: src/systems/particles.js
 ```javascript
 // Particle FX System for The Downs - Nature Soundscape, Canine Actions & Visual Overlays
+// @ts-check
+
+/**
+ * @typedef {Object} ParticleConfig
+ * @property {number} [x] Spawn X position.
+ * @property {number} [y] Spawn Y position.
+ * @property {number} [vx] Initial X velocity.
+ * @property {number} [vy] Initial Y velocity.
+ * @property {number} [gravity] Downward acceleration (px/s^2).
+ * @property {number} [size] Particle radius (alias of `radius`).
+ * @property {number} [radius] Particle radius (alias of `size`).
+ * @property {number} [life] Lifetime in seconds.
+ * @property {string} [color] CSS color string.
+ */
+
+/**
+ * @typedef {Object} LeafClusterEntry
+ * @property {string} [color] Override leaf color.
+ * @property {number} [w] Leaf half-width.
+ * @property {number} [h] Leaf half-height.
+ * @property {number} [angle] Initial rotation angle (radians).
+ * @property {number} [dx] X offset from the cluster origin.
+ * @property {number} [dy] Y offset from the cluster origin.
+ */
 
 export class Particle {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} vx
+   * @param {number} vy
+   * @param {string} color
+   * @param {number} radius
+   * @param {number} maxLife
+   * @param {number} [gravity]
+   */
   constructor(x, y, vx, vy, color, radius, maxLife, gravity = 180) {
     this.x = x;
     this.y = y;
@@ -33993,6 +38807,10 @@ export class Particle {
     this.alpha = 1.0;
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     this.life -= dt;
     this.vy += this.gravity * dt;
@@ -34001,6 +38819,10 @@ export class Particle {
     this.alpha = Math.max(0, this.life / this.maxLife);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
     ctx.globalAlpha = this.alpha;
@@ -34013,6 +38835,18 @@ export class Particle {
 }
 
 export class LeafParticle extends Particle {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} vx
+   * @param {number} vy
+   * @param {string} color
+   * @param {number} [width]
+   * @param {number} [height]
+   * @param {number} [angle]
+   * @param {number} [rotSpeed]
+   * @param {number} [maxLife]
+   */
   constructor(x, y, vx, vy, color, width = 5, height = 3, angle = 0, rotSpeed = 2, maxLife = 1.8) {
     super(x, y, vx, vy, color, Math.max(width, height) / 2, maxLife, 35);
     this.w = width;
@@ -34023,6 +38857,10 @@ export class LeafParticle extends Particle {
     this.flutterSpeed = 5.0 + Math.random() * 4.0;
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     super.update(dt);
     this.angle += this.rotSpeed * dt;
@@ -34032,6 +38870,10 @@ export class LeafParticle extends Particle {
     this.vy *= 0.95;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
     ctx.globalAlpha = this.alpha * 0.95;
@@ -34054,12 +38896,25 @@ export class LeafParticle extends Particle {
 }
 
 export class SniffParticle extends Particle {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} vx
+   * @param {number} vy
+   * @param {string} [color]
+   * @param {number} [radius]
+   * @param {number} [maxLife]
+   */
   constructor(x, y, vx, vy, color = 'rgba(251, 191, 36, 0.85)', radius = 1.5, maxLife = 0.7) {
     super(x, y, vx, vy, color, radius, maxLife, -10); // gentle buoyant upward waft
     this.ringRadius = 1.0;
     this.expandSpeed = 7.0 + Math.random() * 5.0;
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     super.update(dt);
     this.ringRadius += dt * this.expandSpeed;
@@ -34067,6 +38922,10 @@ export class SniffParticle extends Particle {
     this.vy *= 0.92;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
     ctx.globalAlpha = this.alpha * 0.8;
@@ -34087,12 +38946,20 @@ export class SniffParticle extends Particle {
 
 export class ParticleSystem {
   constructor() {
+    /** @type {Particle[]} */
+    this.particles = [];
     if (!Array.isArray(this.particles)) {
       this.particles = [];
     }
   }
 
-  // Dirt & grass specks when running or jumping
+  /**
+   * Dirt & grass specks when running or jumping.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [facing]
+   * @returns {void}
+   */
   emitDust(x, y, facing = 1) {
     const colors = ['#855836', '#4a7c39', '#a67c52', '#3a632d'];
     for (let i = 0; i < 5; i++) {
@@ -34105,7 +38972,13 @@ export class ParticleSystem {
     }
   }
 
-  // Gallop turf kick-up puffs behind sprinting canine/owner paws
+  /**
+   * Gallop turf kick-up puffs behind sprinting canine/owner paws.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [angle]
+   * @returns {void}
+   */
   emitGallopPuff(x, y, angle = 0) {
     const colors = ['#3d682b', '#2e521e', '#593a20', '#422814', '#607d3b'];
     const oppAngle = angle + Math.PI;
@@ -34121,7 +38994,15 @@ export class ParticleSystem {
     }
   }
 
-  // Fallen autumn leaves scattering when sprinted through
+  /**
+   * Fallen autumn leaves scattering when sprinted through.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [impactVx]
+   * @param {number} [impactVy]
+   * @param {LeafClusterEntry[] | null} [clusterLeaves]
+   * @returns {void}
+   */
   emitFallenLeaves(x, y, impactVx = 0, impactVy = 0, clusterLeaves = null) {
     const leafColors = ['#b45309', '#c2410c', '#d97706', '#78350f', '#991b1b', '#ea580c', '#eab308'];
     const count = clusterLeaves && Array.isArray(clusterLeaves) ? clusterLeaves.length : 14;
@@ -34156,7 +39037,13 @@ export class ParticleSystem {
     }
   }
 
-  // Nose-twitching sniffing scent particles wafting toward or from snout
+  /**
+   * Nose-twitching sniffing scent particles wafting toward or from snout.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [angle]
+   * @returns {void}
+   */
   emitSniffParticles(x, y, angle = 0) {
     const colors = ['rgba(251, 191, 36, 0.75)', 'rgba(245, 158, 11, 0.75)', 'rgba(255, 255, 255, 0.85)', 'rgba(168, 85, 247, 0.65)'];
     for (let i = 0; i < 2; i++) {
@@ -34172,7 +39059,11 @@ export class ParticleSystem {
     }
   }
 
-  // Generic particle emitter. Safely handles malformed input.
+  /**
+   * Generic particle emitter. Safely handles malformed input.
+   * @param {ParticleConfig | null | undefined} config
+   * @returns {Particle | null}
+   */
   emit(config) {
     if (!Array.isArray(this.particles)) {
       this.particles = [];
@@ -34189,7 +39080,7 @@ export class ParticleSystem {
       try {
         const n = Number(value);
         return Number.isFinite(n) ? n : fallback;
-      } catch (_err) {
+      } catch {
         return fallback;
       }
     };
@@ -34215,7 +39106,7 @@ export class ParticleSystem {
       color = typeof config.color === 'string' && config.color
         ? config.color
         : '#ffffff';
-    } catch (_err) {
+    } catch {
       return null;
     }
 
@@ -34224,7 +39115,13 @@ export class ParticleSystem {
     return particle;
   }
 
-  // Water splash droplets (e.g. puddle / pond impacts)
+  /**
+   * Water splash droplets (e.g. puddle / pond impacts).
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [count]
+   * @returns {number} Number of particles actually emitted.
+   */
   emitWaterSplash(x, y, count = 6) {
     if (!Array.isArray(this.particles)) {
       this.particles = [];
@@ -34237,7 +39134,7 @@ export class ParticleSystem {
       }
       try {
         return Number(value);
-      } catch (_err) {
+      } catch {
         return NaN;
       }
     };
@@ -34290,7 +39187,12 @@ export class ParticleSystem {
     return emitted;
   }
 
-  // Shimmering golden stars when picking up bones
+  /**
+   * Shimmering golden stars when picking up bones.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
+   */
   emitSparkles(x, y) {
     const colors = ['#f3c948', '#ffffff', '#ffe082', '#ffd54f'];
     for (let i = 0; i < 14; i++) {
@@ -34305,7 +39207,12 @@ export class ParticleSystem {
     }
   }
 
-  // Confetti explosion at victory dog park gate
+  /**
+   * Confetti explosion at victory dog park gate.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
+   */
   emitConfetti(x, y) {
     const colors = ['#e04848', '#f3c948', '#22c55e', '#38bdf8', '#a855f7'];
     for (let i = 0; i < 40; i++) {
@@ -34318,6 +39225,10 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -34328,6 +39239,10 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     for (const p of this.particles) {
       p.draw(ctx);
@@ -34338,9 +39253,60 @@ export class ParticleSystem {
 
 ## FILE: src/systems/weather.js
 ```javascript
+// @ts-check
 // Clifton Downs Live Weather Client & Diurnal Simulation Fallback
 // Integrates with Open-Meteo API (Bristol/Clifton: 51.464, -2.628) with offline fallback.
 
+/**
+ * @typedef {'CLEAR' | 'OVERCAST' | 'DRIZZLE' | 'RAIN' | 'FOG'} WeatherTypeValue
+ */
+
+/**
+ * @typedef {Object} WeatherState
+ * @property {WeatherTypeValue} weather
+ * @property {number} temperature
+ * @property {number} windSpeed
+ */
+
+/**
+ * @typedef {Object} WeatherInfo
+ * @property {WeatherTypeValue} weather
+ * @property {WeatherTypeValue} rawWeather
+ * @property {number} temperature
+ * @property {number} windSpeed
+ * @property {boolean} isLive
+ * @property {number | null} lastUpdated
+ * @property {WeatherTypeValue | null} override
+ */
+
+/**
+ * @callback WeatherListener
+ * @param {WeatherTypeValue} weather
+ * @param {WeatherInfo} info
+ * @returns {void}
+ */
+
+/**
+ * @typedef {Object} WeatherClientOptions
+ * @property {number} [latitude]
+ * @property {number} [longitude]
+ * @property {string} [endpointUrl]
+ * @property {number} [fetchTimeoutMs]
+ */
+
+/**
+ * @typedef {Object} OpenMeteoCurrentWeather
+ * @property {number} [weathercode]
+ * @property {number} [temperature]
+ * @property {number} [windspeed]
+ */
+
+/**
+ * @typedef {Object} OpenMeteoResponse
+ * @property {OpenMeteoCurrentWeather} [current_weather]
+ */
+
+/** @type {Readonly<Record<string, WeatherTypeValue>>} */
 export const WeatherType = Object.freeze({
   CLEAR: 'CLEAR',
   OVERCAST: 'OVERCAST',
@@ -34352,7 +39318,7 @@ export const WeatherType = Object.freeze({
 /**
  * Maps WMO Weather Interpretation Codes (Open-Meteo) to domain WeatherType
  * @param {number|null|undefined} code - WMO code
- * @returns {string} WeatherType value
+ * @returns {WeatherTypeValue} WeatherType value
  */
 export function mapWmoCodeToWeatherType(code) {
   if (code === 0 || code === 1) {
@@ -34387,13 +39353,14 @@ export function mapWmoCodeToWeatherType(code) {
  *   Evening / Night (19:00 - 05:00): CLEAR or FOG
  *
  * @param {Date} [date] - Optional date reference (defaults to new Date())
- * @returns {{ weather: string, temperature: number, windSpeed: number }}
+ * @returns {WeatherState}
  */
 export function simulateDiurnalWeather(date = new Date()) {
   const hour = date.getHours();
   const minute = date.getMinutes();
   const pseudoSeed = (hour * 60 + minute) % 100;
 
+  /** @type {WeatherTypeValue} */
   let weather = WeatherType.CLEAR;
   let temperature = 14;
   let windSpeed = 12;
@@ -34428,20 +39395,28 @@ export function simulateDiurnalWeather(date = new Date()) {
 }
 
 export class WeatherClient {
+  /**
+   * @param {WeatherClientOptions} [options]
+   */
   constructor(options = {}) {
     this.latitude = options.latitude ?? 51.464;
     this.longitude = options.longitude ?? -2.628;
     this.endpointUrl = options.endpointUrl ??
       `https://api.open-meteo.com/v1/forecast?latitude=${this.latitude}&longitude=${this.longitude}&current_weather=true`;
 
+    /** @type {WeatherTypeValue} */
     this.currentWeather = WeatherType.CLEAR;
     this.temperature = 15;
     this.windSpeed = 10;
     this.isLive = false;
+    /** @type {number | null} */
     this.lastUpdated = null;
+    /** @type {WeatherTypeValue | null} */
     this.override = null;
 
+    /** @type {Set<WeatherListener>} */
     this.listeners = new Set();
+    /** @type {ReturnType<typeof setInterval> | null} */
     this.refreshTimer = null;
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 5000;
 
@@ -34451,7 +39426,7 @@ export class WeatherClient {
 
   /**
    * Returns the active weather state, accounting for any test/debug override.
-   * @returns {string} One of WeatherType
+   * @returns {WeatherTypeValue} One of WeatherType
    */
   getWeather() {
     return this.override || this.currentWeather;
@@ -34459,7 +39434,7 @@ export class WeatherClient {
 
   /**
    * Sets a forced weather override for testing/debug.
-   * @param {string} weatherType - A valid WeatherType
+   * @param {WeatherTypeValue} weatherType - A valid WeatherType
    */
   setWeatherOverride(weatherType) {
     if (weatherType && Object.values(WeatherType).includes(weatherType)) {
@@ -34478,7 +39453,7 @@ export class WeatherClient {
 
   /**
    * Adds an observer listener notified on weather state change.
-   * @param {Function} fn - (newWeather, info) => void
+   * @param {WeatherListener} fn - (newWeather, info) => void
    */
   addListener(fn) {
     if (typeof fn === 'function') {
@@ -34488,7 +39463,7 @@ export class WeatherClient {
 
   /**
    * Removes an observer listener.
-   * @param {Function} fn
+   * @param {WeatherListener} fn
    */
   removeListener(fn) {
     this.listeners.delete(fn);
@@ -34499,6 +39474,7 @@ export class WeatherClient {
    */
   notifyListeners() {
     const effectiveWeather = this.getWeather();
+    /** @type {WeatherInfo} */
     const info = {
       weather: effectiveWeather,
       rawWeather: this.currentWeather,
@@ -34534,7 +39510,7 @@ export class WeatherClient {
   /**
    * Asynchronously fetches live weather from Open-Meteo API.
    * Falls back to diurnal simulation if fetch fails, network is down, or response is invalid.
-   * @returns {Promise<string>} Effective weather type
+   * @returns {Promise<WeatherTypeValue>} Effective weather type
    */
   async fetchWeather() {
     // Check if fetch is available in environment
@@ -34550,7 +39526,9 @@ export class WeatherClient {
       return this.getWeather();
     }
 
+    /** @type {AbortController | null} */
     let controller = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
     let timeoutId = null;
 
     try {
@@ -34570,7 +39548,7 @@ export class WeatherClient {
         throw new Error(`Weather API HTTP error ${response.status}`);
       }
 
-      const data = await response.json();
+      const data = /** @type {OpenMeteoResponse} */ (await response.json());
       if (!data || !data.current_weather) {
         throw new Error('Invalid weather API response format');
       }
@@ -34581,7 +39559,7 @@ export class WeatherClient {
       this.windSpeed = typeof cw.windspeed === 'number' ? cw.windspeed : this.windSpeed;
       this.isLive = true;
       this.lastUpdated = Date.now();
-    } catch (err) {
+    } catch {
       if (timeoutId) clearTimeout(timeoutId);
       // Fallback to diurnal simulation
       this.applySimulation();
@@ -34613,8 +39591,332 @@ export class WeatherClient {
   }
 }
 
+/** @type {WeatherClient} */
 export const weatherClient = new WeatherClient();
 export default weatherClient;
+```
+
+## FILE: src/types/domain.d.ts
+```typescript
+/**
+ * Shared domain type contracts for the Virtual Dog Walker simulation.
+ *
+ * Declaration-only module: these types describe the structural shape of
+ * runtime objects exchanged between the JS engine, renderer, and UI layers.
+ * No runtime code lives here.
+ */
+
+/** Stable identifier for any simulated entity. */
+export type EntityId = string;
+
+/** Packed per-tick command bits emitted by input systems. */
+export type CommandFlags = number;
+
+/** Packed per-tick event bits emitted by the simulation. */
+export type EventBitmask = number;
+
+/** Two dimensional position/vector in world units. */
+export interface Vec2 {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Three dimensional vector; `Vec2` extended with an elevation component. */
+export interface Vec3 extends Vec2 {
+  readonly z: number;
+}
+
+/** Monotonic fixed-step simulation clock. */
+export interface GameClock {
+  /** Fixed-step tick counter. */
+  readonly tick: number;
+  /** Seconds elapsed since simulation start. */
+  readonly elapsedSeconds: number;
+  /** Length of a single simulation step in seconds. */
+  readonly fixedStepSeconds: number;
+}
+
+/** Fields shared by every simulated actor that occupies the world. */
+export interface EntityTransform {
+  readonly id: EntityId;
+  readonly position: Vec3;
+  readonly velocity: Vec3;
+}
+
+/** High-level emotional state of the player's dog. */
+export type DogMood = "calm" | "excited" | "anxious" | "tired";
+
+/** Current behaviour mode of the player's dog. */
+export type DogBehavior = "idle" | "walk" | "sniff" | "fetch" | "rest";
+
+/** State of the player's dog. */
+export interface DogState extends EntityTransform {
+  readonly name: string;
+  readonly ownerId: EntityId;
+  readonly mood: DogMood;
+  readonly behavior: DogBehavior;
+  /** Normalised [0, 1] hunger level. */
+  readonly hunger: number;
+  /** Normalised [0, 1] stamina level. */
+  readonly stamina: number;
+  readonly carryingToyId: EntityId | null;
+  readonly leashed: boolean;
+  readonly targetEntityId: EntityId | null;
+}
+
+/** State of the local player character walking the dog. */
+export interface OwnerState extends EntityTransform {
+  readonly name: string;
+  readonly dogId: EntityId;
+  readonly leashLength: number;
+  readonly facing: Vec2;
+  readonly isLocal: boolean;
+  /** Peer identifier when this owner is remote, `null` when local. */
+  readonly peerId: string | null;
+}
+
+/** Kind of ambient non-player character present in the world. */
+export type NpcKind = "walker" | "jogger" | "child" | "cyclist" | "vendor";
+
+/** State of an ambient non-player character. */
+export interface NpcState extends EntityTransform {
+  readonly kind: NpcKind;
+  /** Heading angle in radians. */
+  readonly heading: number;
+  readonly patrolWaypoint: Vec2 | null;
+  readonly speed: number;
+}
+
+/** Kind of throwable/fetchable toy. */
+export type ToyKind = "ball" | "frisbee" | "rope" | "bone";
+
+/** State of a toy in the world. */
+export interface ToyState extends EntityTransform {
+  readonly kind: ToyKind;
+  readonly ownerId: EntityId;
+  readonly inFlight: boolean;
+  /** Normalised [0, 1] durability remaining. */
+  readonly durability: number;
+}
+
+/** How fresh a piece of waste is. */
+export type WasteSeverity = "fresh" | "stale" | "decomposed";
+
+/** State of a waste entity left in the world. */
+export interface WasteState extends EntityTransform {
+  readonly severity: WasteSeverity;
+  readonly createdAtTick: number;
+  readonly cleaned: boolean;
+}
+
+/** Why an entity was despawned and recorded as a tombstone. */
+export type TombstoneReason = "despawned" | "error" | "expired" | "collected";
+
+/** Non-renderable record of a despawned entity. */
+export interface TombstoneState extends EntityTransform {
+  readonly entityId: EntityId;
+  readonly reason: TombstoneReason;
+  /** Tick at which the tombstone was created. */
+  readonly tick: number;
+}
+
+/** Complete immutable view of the simulation for a single tick. */
+export interface SimulationSnapshot {
+  readonly clock: GameClock;
+  readonly dog: DogState;
+  readonly owner: OwnerState;
+  readonly npcs: readonly NpcState[];
+  readonly toys: readonly ToyState[];
+  readonly waste: readonly WasteState[];
+  readonly tombstones: readonly TombstoneState[];
+  readonly commandFlags: CommandFlags;
+  readonly eventBits: EventBitmask;
+}
+```
+
+## FILE: src/types/globals.d.ts
+```typescript
+/**
+ * Ambient module declarations for the Wasm/browser boundary.
+ *
+ * Declaration-only module: no runtime code lives here. Only wildcard module
+ * declarations for asset URL imports are provided; DOM globals come from
+ * `lib: ["DOM", "DOM.Iterable"]` and must not be redeclared.
+ */
+
+/** Raw WebAssembly binary imported as a URL string (e.g. `?url` suffix). */
+declare module "*.wasm?url" {
+  const url: string;
+  export default url;
+}
+
+/** Raw WebAssembly binary imported directly. */
+declare module "*.wasm" {
+  const url: string;
+  export default url;
+}
+
+/** Generic asset imported as a URL string (e.g. `?url` suffix). */
+declare module "*?url" {
+  const url: string;
+  export default url;
+}
+```
+
+## FILE: src/types/network.d.ts
+```typescript
+/**
+ * Shared networking type contracts for the Virtual Dog Walker P2P transport.
+ *
+ * Declaration-only module: no runtime code lives here.
+ */
+
+import type { EntityId, Vec2, Vec3 } from "./domain";
+
+/** Stable identifier for a remote peer on the mesh. */
+export type PeerId = string;
+
+/** Realtime chat message payload. */
+export interface ChatPayload {
+  readonly id: string;
+  readonly authorId: PeerId;
+  readonly text: string;
+  /** Millisecond epoch timestamp supplied by the sender. */
+  readonly sentAt: number;
+  readonly channel: "local" | "global" | "system";
+}
+
+/** Coarse activity bucket advertised in presence beacons. */
+export type PresenceActivity = "idle" | "walking" | "playing" | "offline";
+
+/** Presence beacon describing a peer's current state. */
+export interface PresenceState {
+  readonly peerId: PeerId;
+  readonly displayName: string;
+  readonly activity: PresenceActivity;
+  /** Millisecond epoch timestamp of the last beacon. */
+  readonly lastSeen: number;
+  readonly position: Vec3 | null;
+  readonly dogId: EntityId | null;
+  readonly online: boolean;
+}
+
+/** Frame exchanged over the zero-mesh transport. */
+export interface ZeroMeshFrame {
+  readonly nodeId: PeerId;
+  readonly roomId: string;
+  readonly sequence: number;
+  /** Millisecond epoch timestamp of frame creation. */
+  readonly timestamp: number;
+  readonly payloadKind: "input" | "snapshot" | "event";
+  /** Opaque encoded payload; decoded by the mesh adapter. */
+  readonly payload: string;
+  readonly origin: Vec2 | null;
+}
+
+/** A chat message travelling over the network. */
+export interface ChatNetworkMessage {
+  readonly kind: "chat";
+  readonly chat: ChatPayload;
+}
+
+/** A presence update travelling over the network. */
+export interface PresenceNetworkMessage {
+  readonly kind: "presence";
+  readonly presence: PresenceState;
+}
+
+/** A raw zero-mesh frame travelling over the network. */
+export interface MeshFrameNetworkMessage {
+  readonly kind: "mesh-frame";
+  readonly frame: ZeroMeshFrame;
+}
+
+/** Discriminated union of every message kind carried by the protocol. */
+export type NetworkMessage =
+  | ChatNetworkMessage
+  | PresenceNetworkMessage
+  | MeshFrameNetworkMessage;
+
+/** Versioned wire envelope wrapping any `NetworkMessage`. */
+export interface ProtocolEnvelope {
+  readonly version: number;
+  readonly sender: PeerId;
+  readonly message: NetworkMessage;
+  /** Millisecond epoch timestamp of envelope creation. */
+  readonly sentAt: number;
+  readonly signature?: string;
+}
+```
+
+## FILE: src/types/wasm_contracts.d.ts
+```typescript
+/**
+ * Structural contracts for the generated WebAssembly simulation bridge.
+ *
+ * Declaration-only module: describes the shape of the JS wrapper around the
+ * wasm module without redeclaring anything under `src/wasm/` or
+ * `src/wasm_core/`. No runtime code lives here.
+ */
+
+/** Immutable configuration passed to the wasm simulation on init/reset. */
+export interface WasmSimConfig {
+  readonly seed: number;
+  readonly maxEntities: number;
+  readonly fixedStepSeconds: number;
+  readonly tickRate: number;
+  readonly worldWidth: number;
+  readonly worldHeight: number;
+  readonly debug: boolean;
+}
+
+/** Layout of the shared input buffer filled by JS before a step. */
+export interface WasmInputBuffer {
+  /** Byte offset of the buffer inside wasm linear memory. */
+  readonly pointer: number;
+  /** Total buffer length in bytes. */
+  readonly length: number;
+  /** Bytes per entity record. */
+  readonly stride: number;
+  readonly commandFlags: number;
+  readonly entityCount: number;
+}
+
+/** Layout of the shared output buffer produced by a simulation step. */
+export interface WasmOutputBuffer {
+  /** Byte offset of the buffer inside wasm linear memory. */
+  readonly pointer: number;
+  /** Total buffer length in bytes. */
+  readonly length: number;
+  /** Bytes per entity record. */
+  readonly stride: number;
+  readonly entityCount: number;
+  readonly tick: number;
+  readonly eventBits: number;
+}
+
+/** Bridge contract implemented by the JS wrapper around the wasm module. */
+export interface WasmSimBridgeContract {
+  readonly isReady: boolean;
+  init(config: WasmSimConfig): void;
+  /** Advance the simulation by one fixed step and return the new output. */
+  step(input: WasmInputBuffer): WasmOutputBuffer;
+  /** Read the most recent output buffer without advancing the simulation. */
+  output(): WasmOutputBuffer;
+  reset(config?: WasmSimConfig): void;
+  dispose(): void;
+}
+
+/** Constants exported by the generated wasm bindings. */
+export interface GeneratedWasmConstants {
+  readonly world: Readonly<Record<string, number>>;
+  readonly dog: Readonly<Record<string, number>>;
+  readonly owner: Readonly<Record<string, number>>;
+  readonly care: Readonly<Record<string, number>>;
+  readonly ball: Readonly<Record<string, number>>;
+  readonly npc: Readonly<Record<string, number>>;
+  readonly collision: Readonly<Record<string, number>>;
+}
 ```
 
 ## FILE: src/ui/home_feeding.js
@@ -49298,6 +54600,658 @@ export function registerZone(zoneConfig) {
 ## FILE: test/__init__.py
 ```python
 
+```
+
+## FILE: test/contracts/build_pages_prune.test.mjs
+```
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const PRUNE_SCRIPT = path.join(REPO_ROOT, "scripts", "prune_dist.sh");
+const BUILD_PAGES_SCRIPT = path.join(REPO_ROOT, "scripts", "build_pages.sh");
+
+function createPruneFixture() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "prune-dist-"));
+  const nestedDir = path.join(tmpDir, "nested dir", "deeper");
+  fs.mkdirSync(nestedDir, { recursive: true });
+
+  const prunedFiles = [
+    path.join(tmpDir, "top-level.d.ts"),
+    path.join(tmpDir, "tool.py"),
+    path.join(tmpDir, "README.md"),
+    path.join(tmpDir, "scratch.rs"),
+    path.join(tmpDir, "Cargo.toml"),
+    path.join(tmpDir, "Cargo.lock"),
+    path.join(nestedDir, "types.d.ts"),
+    path.join(nestedDir, "helper.py"),
+    path.join(nestedDir, "notes.md"),
+    path.join(nestedDir, "lib.rs"),
+  ];
+  const keptFiles = [
+    path.join(tmpDir, "index.html"),
+    path.join(tmpDir, "main.js"),
+    path.join(tmpDir, "style.css"),
+    path.join(nestedDir, "module.js"),
+    path.join(nestedDir, "core_bg.wasm"),
+  ];
+
+  for (const file of [...prunedFiles, ...keptFiles]) {
+    fs.writeFileSync(file, "content\n");
+  }
+
+  return { tmpDir, prunedFiles, keptFiles };
+}
+
+test("prune_dist.sh recursively removes non-runtime files and keeps runtime files", () => {
+  const { tmpDir, prunedFiles, keptFiles } = createPruneFixture();
+  try {
+    execFileSync("bash", [PRUNE_SCRIPT, tmpDir], {
+      cwd: REPO_ROOT,
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+
+    for (const file of prunedFiles) {
+      assert.equal(
+        fs.existsSync(file),
+        false,
+        `${path.relative(tmpDir, file)} should have been pruned`,
+      );
+    }
+    for (const file of keptFiles) {
+      assert.equal(
+        fs.existsSync(file),
+        true,
+        `${path.relative(tmpDir, file)} should have been preserved`,
+      );
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("build_pages.sh prunes $DIST_DIR after copying src", () => {
+  const contents = fs.readFileSync(BUILD_PAGES_SCRIPT, "utf8");
+
+  const copySrcIndex = contents.indexOf(
+    'cp -r "${PROJECT_ROOT}/src" "${DIST_DIR}/"',
+  );
+  assert.notEqual(
+    copySrcIndex,
+    -1,
+    'build_pages.sh should copy src into dist with `cp -r "${PROJECT_ROOT}/src" "${DIST_DIR}/"`',
+  );
+
+  const pruneRegex =
+    /"\$\{PROJECT_ROOT\}\/scripts\/prune_dist\.sh"\s+"\$\{DIST_DIR\}"/;
+  const pruneMatch = pruneRegex.exec(contents);
+  assert.ok(
+    pruneMatch,
+    'build_pages.sh should invoke scripts/prune_dist.sh with "${DIST_DIR}"',
+  );
+  assert.ok(
+    pruneMatch.index > copySrcIndex,
+    "prune_dist.sh must be invoked after copying src into dist",
+  );
+});
+```
+
+## FILE: test/contracts/type_contracts.test.mjs
+```
+/**
+ * Contract tests for the TypeScript configuration and declaration surface.
+ *
+ * Run with: node --test test/contracts/type_contracts.test.mjs
+ *
+ * These tests are read-only: they never write files, mutate the repository,
+ * require network access, or depend on a bundler.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+/** Project root resolved from this test file, not the current working dir. */
+const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
+
+const ROOT_TSCONFIG = path.join(PROJECT_ROOT, "tsconfig.json");
+const PACKAGE_JSON = path.join(PROJECT_ROOT, "package.json");
+
+/** Track configs that must extend the root config. */
+const TRACK_CONFIGS = [
+  "tsconfig.engine.json",
+  "tsconfig.entities.json",
+  "tsconfig.net-systems.json",
+  "tsconfig.world.json",
+  "tsconfig.ui-entry.json",
+  "tsconfig.zero-chat-widget.json",
+];
+
+/** Shared declaration scopes every track config must include. */
+const SHARED_DECLARATION_INCLUDES = [
+  "src/types/**/*.d.ts",
+  "src/wasm/**/*.d.ts",
+  "src/wasm_core/**/*.d.ts",
+];
+
+/**
+ * Exact `include` arrays each track config must declare. These mirror the
+ * actual `tsconfig.*.json` files and are asserted with `deepEqual` so that
+ * accidental additions or removals are caught.
+ */
+const TRACK_INCLUDES = {
+  "tsconfig.engine.json": [
+    "src/engine/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts",
+  ],
+  "tsconfig.entities.json": [
+    "src/entities/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts",
+  ],
+  "tsconfig.net-systems.json": [
+    "src/net/**/*.js",
+    "src/systems/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts",
+  ],
+  "tsconfig.world.json": [
+    "src/world/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts",
+  ],
+  "tsconfig.ui-entry.json": [
+    "src/ui/**/*.js",
+    "src/main.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts",
+  ],
+  "tsconfig.zero-chat-widget.json": [
+    "../zero_chat/zero_client/widget/zero_chat_widget.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts",
+  ],
+};
+
+/** Compiler options locked by the root config that tracks must not override. */
+const LOCKED_COMPILER_OPTIONS = [
+  "allowJs",
+  "checkJs",
+  "noEmit",
+  "strict",
+  "strictNullChecks",
+  "target",
+  "module",
+  "moduleResolution",
+  "lib",
+  "forceConsistentCasingInFileNames",
+  "skipLibCheck",
+];
+
+/** Bundlers that must not appear as dependencies. */
+const FORBIDDEN_BUNDLERS = [
+  "vite",
+  "esbuild",
+  "webpack",
+  "rollup",
+  "babel",
+  "parcel",
+  "snowpack",
+];
+
+/**
+ * Read and parse a JSON file, stripping comments and trailing commas so that
+ * tsconfig-style JSONC files parse cleanly.
+ *
+ * @param {string} filePath
+ * @returns {any}
+ */
+function readJsonc(filePath) {
+  const raw = fs.readFileSync(filePath, "utf8");
+  const { config, error } = ts.parseConfigFileTextToJson(filePath, raw);
+  assert.equal(error, undefined, `Failed to parse ${filePath}`);
+  return config;
+}
+
+/**
+ * Recursively collect files under `dir` matching `predicate`.
+ *
+ * @param {string} dir
+ * @param {(name: string) => boolean} predicate
+ * @returns {string[]}
+ */
+function walk(dir, predicate) {
+  /** @type {string[]} */
+  const results = [];
+  if (!fs.existsSync(dir)) {
+    return results;
+  }
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walk(full, predicate));
+    } else if (entry.isFile() && predicate(entry.name)) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
+test("required root and track config files exist", () => {
+  assert.ok(fs.existsSync(ROOT_TSCONFIG), "tsconfig.json must exist");
+  assert.ok(fs.existsSync(PACKAGE_JSON), "package.json must exist");
+  for (const track of TRACK_CONFIGS) {
+    const full = path.join(PROJECT_ROOT, track);
+    assert.ok(fs.existsSync(full), `${track} must exist`);
+  }
+});
+
+test("root config contains locked compiler options", () => {
+  const config = readJsonc(ROOT_TSCONFIG);
+  const options = config.compilerOptions ?? {};
+
+  assert.equal(options.allowJs, true, "allowJs must be true");
+  assert.equal(options.checkJs, true, "checkJs must be true");
+  assert.equal(options.noEmit, true, "noEmit must be true");
+  assert.equal(options.strict, false, "strict must be false");
+  assert.equal(
+    options.strictNullChecks,
+    true,
+    "strictNullChecks must be true",
+  );
+  assert.equal(options.target, "ES2022", 'target must be "ES2022"');
+  assert.equal(options.module, "ESNext", 'module must be "ESNext"');
+  assert.equal(
+    options.moduleResolution,
+    "Bundler",
+    'moduleResolution must be "Bundler"',
+  );
+  assert.equal(
+    options.forceConsistentCasingInFileNames,
+    true,
+    "forceConsistentCasingInFileNames must be true",
+  );
+  assert.equal(options.skipLibCheck, false, "skipLibCheck must be false");
+
+  assert.ok(Array.isArray(options.lib), "lib must be an array");
+  for (const required of [
+    "ES2022",
+    "ESNext.Disposable",
+    "DOM",
+    "DOM.Iterable",
+  ]) {
+    assert.ok(
+      options.lib.includes(required),
+      `lib must include "${required}"`,
+    );
+  }
+});
+
+test("root config excludes build and vendor directories", () => {
+  const config = readJsonc(ROOT_TSCONFIG);
+  const exclude = config.exclude ?? [];
+  assert.ok(Array.isArray(exclude), "exclude must be an array");
+  for (const required of ["dist", "node_modules", "target", "crates"]) {
+    assert.ok(
+      exclude.includes(required),
+      `exclude must include "${required}"`,
+    );
+  }
+});
+
+test("root include is limited to declaration scopes", () => {
+  const config = readJsonc(ROOT_TSCONFIG);
+  const include = config.include ?? [];
+  assert.ok(Array.isArray(include), "include must be an array");
+
+  const expected = [
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts",
+  ];
+  assert.deepEqual(
+    [...include].sort(),
+    [...expected].sort(),
+    "include must be limited to the declaration scopes",
+  );
+});
+
+test("every track config extends root and has expected includes", () => {
+  for (const track of TRACK_CONFIGS) {
+    const full = path.join(PROJECT_ROOT, track);
+    const config = readJsonc(full);
+
+    assert.equal(
+      config.extends,
+      "./tsconfig.json",
+      `${track} must extend "./tsconfig.json"`,
+    );
+
+    const include = config.include ?? [];
+    assert.ok(Array.isArray(include), `${track} include must be an array`);
+
+    assert.deepEqual(
+      include,
+      TRACK_INCLUDES[track],
+      `${track} include must exactly match the expected list`,
+    );
+
+    for (const pattern of SHARED_DECLARATION_INCLUDES) {
+      assert.ok(
+        include.includes(pattern),
+        `${track} include must contain shared declaration scope "${pattern}"`,
+      );
+    }
+  }
+});
+
+test("track configs do not override locked root compiler options", () => {
+  for (const track of TRACK_CONFIGS) {
+    const full = path.join(PROJECT_ROOT, track);
+    const config = readJsonc(full);
+    const options = config.compilerOptions ?? {};
+
+    for (const key of LOCKED_COMPILER_OPTIONS) {
+      assert.equal(
+        Object.prototype.hasOwnProperty.call(options, key),
+        false,
+        `${track} must not override locked compiler option "${key}"`,
+      );
+    }
+  }
+});
+
+test("shared .d.ts files compile under the root config with zero diagnostics", () => {
+  const parsed = ts.getParsedCommandLineOfConfigFile(
+    ROOT_TSCONFIG,
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+        const message = ts.flattenDiagnosticMessageText(
+          diagnostic.messageText,
+          "\n",
+        );
+        assert.fail(`Unrecoverable config diagnostic: ${message}`);
+      },
+    },
+  );
+
+  assert.ok(parsed, "root config must parse");
+  assert.deepEqual(
+    parsed.errors,
+    [],
+    "root config must parse without errors",
+  );
+
+  const program = ts.createProgram({
+    rootNames: parsed.fileNames,
+    options: parsed.options,
+  });
+
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  const formatted = diagnostics.map((diagnostic) => {
+    const message = ts.flattenDiagnosticMessageText(
+      diagnostic.messageText,
+      "\n",
+    );
+    if (diagnostic.file && typeof diagnostic.start === "number") {
+      const { line, character } = diagnostic.file.getLineAndCharacterOfPosition(
+        diagnostic.start,
+      );
+      return `${diagnostic.file.fileName}:${line + 1}:${character + 1} ${message}`;
+    }
+    return message;
+  });
+
+  assert.deepEqual(
+    formatted,
+    [],
+    `Declaration files must compile cleanly:\n${formatted.join("\n")}`,
+  );
+});
+
+test("no .ts application source files exist under src/", () => {
+  const srcDir = path.join(PROJECT_ROOT, "src");
+  const tsFiles = walk(
+    srcDir,
+    (name) =>
+      (name.endsWith(".ts") && !name.endsWith(".d.ts")) ||
+      name.endsWith(".tsx") ||
+      name.endsWith(".mts") ||
+      name.endsWith(".cts"),
+  );
+  assert.deepEqual(
+    tsFiles.map((file) => path.relative(PROJECT_ROOT, file)),
+    [],
+    "Only .d.ts declaration files are allowed under src/",
+  );
+});
+
+test("package-lock.json exists and pins typescript and oxlint", () => {
+  const lockPath = path.join(PROJECT_ROOT, "package-lock.json");
+  assert.ok(fs.existsSync(lockPath), "package-lock.json must exist");
+
+  const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+  assert.ok(
+    typeof lock.lockfileVersion === "number" &&
+      lock.lockfileVersion >= 2,
+    "package-lock.json lockfileVersion must be >= 2",
+  );
+
+  const packages = lock.packages ?? {};
+  assert.ok(
+    Object.prototype.hasOwnProperty.call(
+      packages,
+      "node_modules/typescript",
+    ),
+    "package-lock.json must contain a resolved entry for typescript",
+  );
+  assert.ok(
+    Object.prototype.hasOwnProperty.call(packages, "node_modules/oxlint"),
+    "package-lock.json must contain a resolved entry for oxlint",
+  );
+});
+
+test("package.json declares no bundler dependencies", () => {
+  const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, "utf8"));
+  const deps = {
+    ...(pkg.dependencies ?? {}),
+    ...(pkg.devDependencies ?? {}),
+  };
+  for (const bundler of FORBIDDEN_BUNDLERS) {
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(deps, bundler),
+      false,
+      `package.json must not depend on "${bundler}"`,
+    );
+  }
+});
+```
+
+## FILE: test/contracts/wasm_constants_parity.test.mjs
+```
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const WASM_CONSTANTS_PATH = path.join(
+  REPO_ROOT,
+  "src",
+  "engine",
+  "wasm_constants.js",
+);
+
+const EXPECTED_NAMESPACES = [
+  "world",
+  "dog",
+  "owner",
+  "care",
+  "ball",
+  "npc",
+  "collision",
+];
+
+function runRustExport() {
+  const stdout = execFileSync(
+    "cargo",
+    [
+      "run",
+      "--quiet",
+      "--bin",
+      "export_wasm_constants",
+      "--manifest-path",
+      "crates/dog_walker_core/Cargo.toml",
+      "--",
+      "--format",
+      "json",
+    ],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+  return JSON.parse(stdout);
+}
+
+function runRustExportJs() {
+  return execFileSync(
+    "cargo",
+    [
+      "run",
+      "--quiet",
+      "--bin",
+      "export_wasm_constants",
+      "--manifest-path",
+      "crates/dog_walker_core/Cargo.toml",
+      "--",
+      "--format",
+      "js",
+    ],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
+}
+
+function describeMismatch(rust, js) {
+  const lines = [];
+  const rustKeys = Object.keys(rust);
+  const jsKeys = Object.keys(js);
+
+  for (const ns of rustKeys) {
+    if (!(ns in js)) {
+      lines.push(`namespace "${ns}" present in Rust but missing in JS`);
+      continue;
+    }
+    const rustNs = rust[ns] ?? {};
+    const jsNs = js[ns] ?? {};
+    const allKeys = new Set([...Object.keys(rustNs), ...Object.keys(jsNs)]);
+    for (const key of allKeys) {
+      const inRust = key in rustNs;
+      const inJs = key in jsNs;
+      if (inRust && !inJs) {
+        lines.push(`[${ns}] key "${key}" present in Rust but missing in JS`);
+      } else if (!inRust && inJs) {
+        lines.push(`[${ns}] key "${key}" present in JS but missing in Rust`);
+      } else if (rustNs[key] !== jsNs[key]) {
+        lines.push(
+          `[${ns}] key "${key}" differs: Rust=${JSON.stringify(
+            rustNs[key],
+          )} JS=${JSON.stringify(jsNs[key])}`,
+        );
+      }
+    }
+  }
+  for (const ns of jsKeys) {
+    if (!(ns in rust)) {
+      lines.push(`namespace "${ns}" present in JS but missing in Rust`);
+    }
+  }
+  return lines.join("\n");
+}
+
+test("WASM_CONSTANTS matches Rust export_wasm_constants output", async () => {
+  const rust = runRustExport();
+  const { WASM_CONSTANTS } = await import("../../src/engine/wasm_constants.js");
+
+  try {
+    assert.deepStrictEqual(rust, WASM_CONSTANTS);
+  } catch (err) {
+    const detail = describeMismatch(rust, WASM_CONSTANTS);
+    assert.fail(
+      `WASM constants parity broken between Rust and JS:\n${detail}\n\n${err.message}`,
+    );
+  }
+});
+
+test("WASM_CONSTANTS exposes exactly the expected namespaces", async () => {
+  const { WASM_CONSTANTS } = await import("../../src/engine/wasm_constants.js");
+  const namespaces = Object.keys(WASM_CONSTANTS).sort();
+  assert.deepStrictEqual(namespaces, [...EXPECTED_NAMESPACES].sort());
+});
+
+test("WASM_CONSTANTS and its namespaces are frozen", async () => {
+  const { WASM_CONSTANTS } = await import("../../src/engine/wasm_constants.js");
+  assert.ok(Object.isFrozen(WASM_CONSTANTS), "WASM_CONSTANTS must be frozen");
+  for (const ns of EXPECTED_NAMESPACES) {
+    assert.ok(
+      Object.isFrozen(WASM_CONSTANTS[ns]),
+      `namespace "${ns}" must be frozen`,
+    );
+  }
+});
+
+test("committed wasm_constants.js matches fresh exporter output byte-for-byte", () => {
+  const fresh = runRustExportJs();
+  const committed = fs.readFileSync(WASM_CONSTANTS_PATH, "utf8");
+
+  assert.ok(
+    !fresh.endsWith("\n\n"),
+    "exporter output must not end with a blank line at EOF",
+  );
+
+  if (committed !== fresh) {
+    const max = Math.min(committed.length, fresh.length);
+    let offset = 0;
+    while (offset < max && committed[offset] === fresh[offset]) {
+      offset += 1;
+    }
+    assert.fail(
+      `src/engine/wasm_constants.js is stale (first difference at offset ${offset}); ` +
+        "regenerate it with scripts/build_wasm.sh",
+    );
+  }
+});
 ```
 
 ## FILE: test/e2e/__init__.py
@@ -72442,7 +78396,7 @@ class TestCompanionDogPhase3Mechanics(unittest.TestCase):
         self.assertIn("DOG_EVENT_SCENT_DEPOSITED", self.utility_ai_code)
         self.assertIn("DOG_BUF_NOSE_TWITCH", self.utility_ai_code)
         # Bridge hydrates the nose twitch output slot onto the dog.
-        self.assertIn("dog.noseTwitch = outBuf[114]", self.bridge_code)
+        self.assertIn("dog.noseTwitch = outBuf[WASM_CONSTANTS.dog.DOG_BUF_NOSE_TWITCH]", self.bridge_code)
         # JS executes the SCENT_DEPOSITED event by depositing a scent trail.
         self.assertIn("DogEventBit.SCENT_DEPOSITED", self.dog_code)
         self.assertIn("field?.addScent?.(this.x, this.y, 'dog', this)", self.dog_code)
@@ -72482,8 +78436,8 @@ class TestCompanionDogPhase3Mechanics(unittest.TestCase):
         self.assertIn("GaitModeId::Walk", self.utility_ai_code)
         self.assertIn("DOG_EVENT_GALLOP_PUFF", self.utility_ai_code)
         # Bridge hydrates gait mode/phase output slots onto the dog.
-        self.assertIn("dog.gaitMode = gaitModeIdToMode(outBuf[72])", self.bridge_code)
-        self.assertIn("dog.gaitPhase = outBuf[73]", self.bridge_code)
+        self.assertIn("dog.gaitMode = gaitModeIdToMode(outBuf[WASM_CONSTANTS.dog.DOG_BUF_GAIT_MODE_ID])", self.bridge_code)
+        self.assertIn("dog.gaitPhase = outBuf[WASM_CONSTANTS.dog.DOG_BUF_GAIT_PHASE]", self.bridge_code)
         # JS renders the gait and executes the GALLOP_PUFF event.
         self.assertIn("this.gaitMode", self.dog_code)
         self.assertIn("this.gaitPhase", self.dog_code)
@@ -78179,6 +84133,116 @@ describe('HomeHungerAnimator', () => {
     expect(dog.playHungryAnimation).toHaveBeenCalledTimes(1);
   });
 });
+```
+
+## FILE: tsconfig.engine.json
+```json
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/engine/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts"
+  ]
+}
+```
+
+## FILE: tsconfig.entities.json
+```json
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/entities/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts"
+  ]
+}
+```
+
+## FILE: tsconfig.json
+```json
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "strictNullChecks": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"],
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": false
+  },
+  "include": [
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "target",
+    "crates"
+  ]
+}
+```
+
+## FILE: tsconfig.net-systems.json
+```json
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/net/**/*.js",
+    "src/systems/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts"
+  ]
+}
+```
+
+## FILE: tsconfig.ui-entry.json
+```json
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/ui/**/*.js",
+    "src/main.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts"
+  ]
+}
+```
+
+## FILE: tsconfig.world.json
+```json
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/world/**/*.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts"
+  ]
+}
+```
+
+## FILE: tsconfig.zero-chat-widget.json
+```json
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "../zero_chat/zero_client/widget/zero_chat_widget.js",
+    "src/types/**/*.d.ts",
+    "src/wasm/**/*.d.ts",
+    "src/wasm_core/**/*.d.ts"
+  ]
+}
 ```
 
 ## FILE: virtual_dog_walker/test/test_care_loop_ui.py

@@ -163,7 +163,18 @@
   var lastFeedAt = null;
   /** @type {(() => void) | null} */
   var pendingResolve = null;
-  /** @type {Object | null} */
+  /**
+   * Structural view of the shared DogStateStore used by this module.
+   * @typedef {Object} DogStateStoreLike
+   * @property {() => void} [feed]
+   * @property {() => void} [groom]
+   * @property {() => void} [rest]
+   * @property {() => boolean} [isHungry]
+   * @property {() => boolean} [needsGrooming]
+   * @property {() => boolean} [isTired]
+   * @property {(cb: () => void) => (() => void)} [subscribe]
+   */
+  /** @type {DogStateStoreLike | null} */
   var dogStateStore = null;
   // Per-feed token: guarantees store.feed() and playFeedReaction() run at
   // most once per feed action, even if multiple completion paths fire.
@@ -190,13 +201,13 @@
   function resolveDogStateStore() {
     if (dogStateStore) return dogStateStore;
     if (root.__vdwDogStateStore) {
-      dogStateStore = root.__vdwDogStateStore;
+      dogStateStore = /** @type {DogStateStoreLike} */ (root.__vdwDogStateStore);
       return dogStateStore;
     }
     try {
       const DogStateStoreCtor = /** @type {any} */ (root).DogStateStore;
       if (typeof DogStateStoreCtor === 'function') {
-        dogStateStore = new DogStateStoreCtor();
+        dogStateStore = /** @type {DogStateStoreLike} */ (new DogStateStoreCtor());
         // Publish so HomeSanctuary shares the exact same instance.
         root.__vdwDogStateStore = dogStateStore;
         return dogStateStore;
@@ -216,7 +227,7 @@
    * @returns {Object | null}
    */
   function setDogStateStore(store) {
-    dogStateStore = store || null;
+    dogStateStore = /** @type {DogStateStoreLike | null} */ (store || null);
     if (dogStateStore) {
       root.__vdwDogStateStore = dogStateStore;
     }
@@ -243,6 +254,11 @@
     timers = [];
   }
 
+  /**
+   * @param {() => void} fn
+   * @param {number} ms
+   * @returns {ReturnType<typeof setTimeout>}
+   */
   function schedule(fn, ms) {
     var id = setTimeout(fn, ms);
     timers.push(id);
@@ -351,8 +367,9 @@
       try { root.HomeSanctuary[methodName](); return true; } catch (e) { /* fall through */ }
     }
     var dog = resolveCompanionDog();
-    if (dog && typeof dog[methodName] === 'function') {
-      try { dog[methodName](); return true; } catch (e) { /* ignore */ }
+    var dogRecord = dog ? /** @type {Record<string, any>} */ (/** @type {any} */ (dog)) : null;
+    if (dogRecord && typeof dogRecord[methodName] === 'function') {
+      try { dogRecord[methodName](); return true; } catch (e) { /* ignore */ }
     }
     return false;
   }

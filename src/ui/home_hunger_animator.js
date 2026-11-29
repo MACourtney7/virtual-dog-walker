@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * HomeHungerAnimator
  *
@@ -22,18 +23,71 @@ export { DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS };
 // default timer wrappers always target the correct receiver.
 const timerRoot = typeof window !== 'undefined' ? window : globalThis;
 
+/**
+ * Hunger snapshot returned by the state store.
+ * @typedef {Object} HungerInfo
+ * @property {boolean} [isHungry]
+ */
+
+/**
+ * Grooming snapshot returned by the state store.
+ * @typedef {Object} GroomingInfo
+ * @property {boolean} [needsGrooming]
+ */
+
+/**
+ * Tiredness snapshot returned by the state store.
+ * @typedef {Object} TirednessInfo
+ * @property {boolean} [isTired]
+ */
+
+/**
+ * Minimal store contract consumed by the animator.
+ * @typedef {Object} HungerAnimatorStore
+ * @property {(nowMs?: number) => HungerInfo} getHunger
+ * @property {(nowMs?: number) => GroomingInfo} [getGrooming]
+ * @property {(nowMs?: number) => TirednessInfo} [getTiredness]
+ */
+
+/**
+ * Optional animation hooks invoked on the injected dog.
+ * @typedef {Object} HungerAnimatorDog
+ * @property {(info: HungerInfo | undefined) => void} [setHunger]
+ * @property {(info: GroomingInfo | undefined) => void} [setGroomingState]
+ * @property {(info: GroomingInfo | undefined) => void} [setGrooming]
+ * @property {(info: TirednessInfo | undefined) => void} [setTirednessState]
+ * @property {(info: TirednessInfo | undefined) => void} [setTiredness]
+ * @property {() => void} [playHungryAnimation]
+ * @property {() => void} [playNeedGroomingAnimation]
+ * @property {() => void} [playNeedRestAnimation]
+ * @property {() => number} [getEmoteTimer]
+ * @property {number} [emoteTimer]
+ */
+
+/**
+ * @typedef {Object} HomeHungerAnimatorOptions
+ * @property {HungerAnimatorStore} [dogStateStore] - Store exposing getHunger(nowMs).
+ * @property {HungerAnimatorDog} [dog] - Dog instance exposing optional
+ *   setHunger(hungerInfo) and playHungryAnimation() hooks.
+ * @property {number} [tickIntervalMs=1000] - How often to poll hunger.
+ * @property {number} [animationIntervalMs] - Minimum gap between hungry
+ *   animation triggers while the dog stays hungry.
+ * @property {() => number} [now] - Clock returning epoch ms.
+ * @property {(...args: any[]) => any} [setIntervalFn] - setInterval-compatible fn.
+ * @property {(...args: any[]) => any} [clearIntervalFn] - clearInterval-compatible fn.
+ */
+
+/**
+ * A single due-need animation descriptor.
+ * @typedef {Object} DueAnimation
+ * @property {'hungry'|'grooming'|'rest'} kind
+ * @property {'playHungryAnimation'|'playNeedGroomingAnimation'|'playNeedRestAnimation'} fn
+ * @property {boolean} due
+ */
+
 export class HomeHungerAnimator {
   /**
-   * @param {Object} options
-   * @param {Object} options.dogStateStore - Store exposing getHunger(nowMs).
-   * @param {Object} options.dog - Dog instance exposing optional
-   *   setHunger(hungerInfo) and playHungryAnimation() hooks.
-   * @param {number} [options.tickIntervalMs=1000] - How often to poll hunger.
-   * @param {number} [options.animationIntervalMs] - Minimum gap between hungry
-   *   animation triggers while the dog stays hungry.
-   * @param {Function} [options.now] - Clock returning epoch ms.
-   * @param {Function} [options.setIntervalFn] - setInterval-compatible fn.
-   * @param {Function} [options.clearIntervalFn] - clearInterval-compatible fn.
+   * @param {HomeHungerAnimatorOptions} [options]
    */
   constructor({
     dogStateStore,
@@ -65,9 +119,12 @@ export class HomeHungerAnimator {
         : (...args) => clearIntervalFn(...args))
       : null;
 
+    /** @type {ReturnType<typeof setInterval> | null} */
     this._intervalId = null;
+    /** @type {number | null} */
     this._lastAnimationAt = null;
     // Persistent rotation index across due needs (hungry / grooming / rest).
+    /** @type {number} */
     this._emoteIndex = 0;
   }
 
@@ -106,6 +163,7 @@ export class HomeHungerAnimator {
 
     // Defensive: a malformed or throwing injected store must never crash the
     // animation loop.
+    /** @type {HungerInfo | undefined} */
     let hungerInfo;
     try {
       hungerInfo = store.getHunger(nowMs);
@@ -113,6 +171,7 @@ export class HomeHungerAnimator {
       return;
     }
 
+    /** @type {GroomingInfo | undefined} */
     let groomingInfo;
     if (typeof store.getGrooming === 'function') {
       try {
@@ -122,6 +181,7 @@ export class HomeHungerAnimator {
       }
     }
 
+    /** @type {TirednessInfo | undefined} */
     let tirednessInfo;
     if (typeof store.getTiredness === 'function') {
       try {
@@ -175,6 +235,7 @@ export class HomeHungerAnimator {
     // Ordered list of every need that is currently due. Rotation happens
     // across this list so all due needs get a turn instead of the first one
     // starving the others.
+    /** @type {DueAnimation[]} */
     const dueAnimations = [
       { kind: 'hungry', fn: 'playHungryAnimation', due: isHungry },
       { kind: 'grooming', fn: 'playNeedGroomingAnimation', due: needsGrooming },
@@ -210,7 +271,7 @@ export class HomeHungerAnimator {
   }
 
   /**
-   * @param {Object} dog
+   * @param {HungerAnimatorDog | null | undefined} dog
    * @returns {boolean} True when the dog currently has an active emote.
    */
   _hasActiveEmote(dog) {

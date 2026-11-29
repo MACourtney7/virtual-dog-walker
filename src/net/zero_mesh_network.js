@@ -35,7 +35,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {string} [accessory]
  * @property {string} [skinTone]
  * @property {string} [collarColor]
- * @property {import('./protocol.js').Personality | null} [personality]
+ * @property {import('./protocol.js').Personality} [personality]
  */
 
 /**
@@ -242,7 +242,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
 
 /**
  * @callback GetLocalStateFn
- * @returns {{ owner: Record<string, unknown>, dog: Record<string, unknown> }|null}
+ * @returns {{ owner: import('./protocol.js').OwnerSnapshot, dog: import('./protocol.js').DogSnapshot }|null}
  */
 
 /**
@@ -265,6 +265,12 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {PeerId} [assigned_peer_id]
  * @property {boolean} [__takeover]
  * @property {string|null} [roomSecret]
+ */
+
+/**
+ * @typedef {Object} TakeoverInvite
+ * @property {true} __takeover
+ * @property {string|null} roomSecret
  */
 
 const FALLBACK_MANIFEST = [
@@ -1223,10 +1229,12 @@ export class ZeroMeshNetworkManager {
           if (body && body.status === 'host') {
             // Previous host lease expired and this client was elected as host.
             // Signal takeover to the caller via a sentinel object.
-            return {
+            /** @type {InvitePayload} */
+            const takeoverInvite = {
               __takeover: true,
               roomSecret: typeof body.room_secret === 'string' ? body.room_secret : null
             };
+            return takeoverInvite;
           }
           if (body && body.invite && typeof body.invite === 'object') {
             return /** @type {InvitePayload} */ (body.invite);
@@ -1965,7 +1973,7 @@ export class ZeroMeshNetworkManager {
    */
   broadcast(packet) {
     if (!packet) return;
-    if (!packet.senderId) packet.senderId = this.peerId;
+    if (!packet.senderId) packet.senderId = this.peerId ?? undefined;
     if (this.gameMesh && typeof this.gameMesh.broadcast_state === 'function') {
       try {
         const json = typeof packet === 'string' ? packet : JSON.stringify(packet);
@@ -1988,7 +1996,7 @@ export class ZeroMeshNetworkManager {
    */
   sendTo(targetPeerId, packet) {
     if (!packet) return;
-    if (!packet.senderId) packet.senderId = this.peerId;
+    if (!packet.senderId) packet.senderId = this.peerId ?? undefined;
     if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
       try {
         const json = typeof packet === 'string' ? packet : JSON.stringify(packet);

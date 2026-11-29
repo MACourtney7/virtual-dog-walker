@@ -20,7 +20,7 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} [accessory]
  * @property {string} [skinTone]
  * @property {string} [collarColor]
- * @property {import('./protocol.js').Personality | null} [personality]
+ * @property {import('./protocol.js').Personality} [personality]
  */
 
 /**
@@ -181,7 +181,7 @@ import { PacketType, Protocol } from './protocol.js';
 
 /**
  * @callback GetLocalStateFn
- * @returns {{ owner: Record<string, unknown>, dog: Record<string, unknown> }|null}
+ * @returns {{ owner: import('./protocol.js').OwnerSnapshot, dog: import('./protocol.js').DogSnapshot }|null}
  */
 
 /**

@@ -1670,7 +1670,7 @@
     // Idempotent + self-healing: re-mounting with a new canvas or slot
     // refreshes the internal state instead of bailing out early.
     var canvasChanged = (canvas !== el);
-    canvas = el;
+    canvas = /** @type {HTMLCanvasElement} */ (el);
     ctx = canvas.getContext ? canvas.getContext('2d') : null;
     if (!ctx) {
       canvas = null;

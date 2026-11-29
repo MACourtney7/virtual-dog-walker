@@ -259,11 +259,11 @@ export class ProximityChat {
       }
     });
 
-    this.header = this.widget.header || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('.zero-chat-header') : null);
+    this.header = /** @type {HTMLElement | null} */ (this.widget.header || (this.panel ? this.panel.querySelector('.zero-chat-header') : null));
     if (this.header && !this.header.id) {
       this.header.id = 'proximity-chat-header';
     }
-    this.pillsContainer = this.widget.statusEl || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-status') : null);
+    this.pillsContainer = /** @type {HTMLElement | null} */ (this.widget.statusEl || (this.panel ? this.panel.querySelector('#proximity-chat-status') : null));
     this.messagesContainer = this.widget.messagesContainer || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null);
     this.inputContainer = this.widget.form || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-form') : null);
     this.input = this.widget.input || /** @type {HTMLInputElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-input') : null);
@@ -313,7 +313,7 @@ export class ProximityChat {
   initViewportHandling() {
     if (typeof window === 'undefined' || !window.visualViewport) return;
 
-    /** @type {() => void} */
+    /** @type {(() => void) | null} */
     this.updateViewport = () => {
       if (typeof window === 'undefined' || !window.visualViewport) return;
       const vh = window.visualViewport.height;
@@ -429,7 +429,7 @@ export class ProximityChat {
   receiveMessage(msg) {
     if (!msg) return null;
     /** @type {ChatMessage} */
-    const msgObj = typeof msg === 'object' ? { ...msg } : { text: String(msg) };
+    const msgObj = /** @type {ChatMessage} */ (typeof msg === 'object' ? { ...msg } : { text: String(msg) });
     if (!msgObj.senderId) msgObj.senderId = msgObj.isLocal || msgObj.isSelf ? 'local' : 'peer';
     if (!msgObj.name) msgObj.name = msgObj.senderName || (msgObj.isLocal || msgObj.isSelf ? 'You' : 'Walker');
     if (!msgObj.senderName) msgObj.senderName = msgObj.name;

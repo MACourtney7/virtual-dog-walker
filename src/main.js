@@ -31,7 +31,7 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * mirrors the delegated surface actually used by the orchestrator.
  *
  * @typedef {Object} NetSurface
- * @property {string|null} peerId
+ * @property {string} peerId
  * @property {string} status
  * @property {boolean} isHost
  * @property {boolean} isDedicatedServer
@@ -40,16 +40,17 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * @property {Map<string, any>} activeNpcs
  * @property {Map<string, any>} remotePeers
  * @property {(packet: any) => void} broadcast
- * @property {(packet: any) => void} relayToOthers
+ * @property {(senderId: any, packet: any) => void} relayToOthers
  * @property {(peerId: string, packet: any) => void} sendTo
- * @property {(text: string) => void} sendProximityChat
+ * @property {(text: string, peers?: any) => void} sendProximityChat
+ * @property {() => void} autoConnect
  * @property {(msg: any) => void} burnProximityMessage
  * @property {(session: any) => void} burnProximitySession
- * @property {() => void} syncProximityCluster
+ * @property {(peerIds?: any) => void} syncProximityCluster
  * @property {(meta: any) => void} setLocalMeta
  * @property {(room: string) => void} joinRoom
  * @property {(room: string) => void} switchRoom
- * @property {() => void} startSyncLoop
+ * @property {(cb?: any) => void} startSyncLoop
  * @property {() => number} getServerTime
  * @property {(cb: any) => void} onStatusChange
  * @property {(cb: any) => void} onPeerJoin
@@ -63,7 +64,7 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * @property {(cb: any) => void} onWhistle
  * @property {(cb: any) => void} onEmote
  * @property {(cb: any) => void} onChatMessage
- * @property {(cb: any) => void} onProfileUpdate
+ * @property {any} onProfileUpdate
  * @property {(cb: any) => void} onProximityChat
  * @property {(cb: any) => void} onProximityBurnMessage
  * @property {(cb: any) => void} onProximityBurnSession
@@ -83,7 +84,7 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * @property {boolean} isLeashed
  * @property {boolean} isMoving
  * @property {string} gait
- * @property {string} wanderMode
+ * @property {boolean} wanderMode
  * @property {number} wanderPhase
  * @property {number} wanderBaseHeading
  * @property {string} hairStyle
@@ -101,10 +102,10 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * @property {(gait: string) => void} setGait
  * @property {(heading: number) => void} setTargetHeading
  * @property {(dt: number) => void} stepGait
- * @property {() => void} syncPositionToWasm
- * @property {() => void} triggerBrakeLight
+ * @property {(x: number, y: number) => void} syncPositionToWasm
+ * @property {(now?: number) => void} triggerBrakeLight
  * @property {(amount?: number) => void} triggerPet
- * @property {() => void} triggerPickup
+ * @property {(amount?: number) => void} triggerPickup
  * @property {(x: number, y: number) => boolean} isPointOnPlayer
  * @property {(x: number, y: number) => boolean} isPointOnRearBrakeArc
  * @property {(dt: number, world?: any) => void} update
@@ -114,19 +115,30 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 /**
  * Structural view of the members `main.js` reads on the shared `sound` singleton.
  *
+ * `main.js` probes several optional audio hooks with `typeof sound.x === 'function'`
+ * guards, so every member is declared optional. This keeps the guards meaningful while
+ * still type-checking the calls that do fire.
+ *
  * @typedef {Object} SoundSurface
- * @property {() => void} unlockAudio
- * @property {() => void} playChat
- * @property {() => void} playChatChime
- * @property {() => void} playBallBounce
- * @property {() => void} playBallPickup
- * @property {() => void} playFootstep
- * @property {() => void} playLeadClip
- * @property {() => void} playPet
- * @property {() => void} playWhistle
- * @property {(tod: string) => void} setTimeOfDay
- * @property {(weather: string) => void} setWeather
- * @property {() => void} startAmbientBreeze
+ * @property {() => void} [unlockAudio]
+ * @property {() => void} [playChat]
+ * @property {() => void} [playChatChime]
+ * @property {() => void} [playBallBounce]
+ * @property {() => void} [playBallPickup]
+ * @property {() => void} [playFootstep]
+ * @property {() => void} [playLeadClip]
+ * @property {() => void} [playPet]
+ * @property {() => void} [playWhistle]
+ * @property {() => void} [playBark]
+ * @property {() => void} [playSniff]
+ * @property {() => void} [playWhine]
+ * @property {() => void} [playPant]
+ * @property {() => void} [playBirdChirp]
+ * @property {() => void} [playThunderRumble]
+ * @property {() => void} [playWindGust]
+ * @property {(tod: string) => void} [setTimeOfDay]
+ * @property {(weather: string) => void} [setWeather]
+ * @property {() => void} [startAmbientBreeze]
  */
 
 /**
@@ -135,9 +147,14 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * @typedef {Object} HudSurface
  * @property {boolean} isHomeLocked
  * @property {any} dogSlot
+ * @property {any} proximityChat
  * @property {(msg: string) => void} showToast
  * @property {(ok: boolean) => void} updateInventory
  * @property {() => void} closeModal
+ * @property {() => void} toggleChatInput
+ * @property {(status: string, msg?: string) => void} updateNetworkState
+ * @property {(count: number) => void} updatePlayerCount
+ * @property {(title: string) => void} setZoneTitle
  */
 
 // Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
@@ -427,7 +444,7 @@ export class CliftonDownGame {
         zoom = 1.0;
       }
 
-      this.camera.resize(width, height, zoom);
+      this.camera.resize(width, height, /** @type {number} */ (zoom));
     };
 
     if (typeof window !== 'undefined') {
@@ -758,14 +775,19 @@ export class CliftonDownGame {
     window.addEventListener('pointerdown', handleAudioInteraction, { passive: true });
 
     // Suppress browser context menu on the game canvas (right-click is a game gesture)
-    this.canvas.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-    });
+    if (this.canvas) {
+      this.canvas.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+    }
 
     // Direct In-World Canvas Tap Gestures
     // Single vs double click disambiguation: < 280ms and < 24px between clicks.
+    /** @type {number} */
     this._lastClickTime = 0;
+    /** @type {number} */
     this._lastClickX = 0;
+    /** @type {number} */
     this._lastClickY = 0;
     this._pendingGestureTimer = null;
 
@@ -858,6 +880,7 @@ export class CliftonDownGame {
       }
     };
 
+    if (!this.canvas) return;
     this.canvas.addEventListener('pointerdown', (e) => {
       handleAudioInteraction();
 
@@ -1539,7 +1562,7 @@ export class CliftonDownGame {
 
     // 0. Update Environment System & Audio Diurnal Sync
     if (this.environment) {
-      this.environment.update(dt, this.weatherClient ? this.weatherClient.getWeather() : null);
+      this.environment.update(dt, this.weatherClient ? /** @type {any} */ (this.weatherClient.getWeather()) : null);
       if (sound && typeof sound.setTimeOfDay === 'function') {
         sound.setTimeOfDay(this.environment.getTimeOfDay());
       }
@@ -1586,13 +1609,13 @@ export class CliftonDownGame {
     // 3. Update Local Entities
     // Speed badges are spawned via the Owner.onGaitChange hook (see constructor),
     // so no fragile frame-polling is required here.
-    this.owner.update(dt, this.field);
+    this.owner.update(dt, /** @type {any} */ (this.field));
 
     // Collision resolution is handled inside Owner.update() via resolveCollisionWithResult.
 
     // this.dog.update(dt, this.field, allDogs, this.ball, this.npcs);
-    this.dog.update(dt, this.field, allDogs, this.ball, Array.from(this.npcs.values()));
-    this.ball.update(dt, this.field);
+    this.dog.update(dt, /** @type {any} */ (this.field), allDogs, this.ball, Array.from(this.npcs.values()));
+    this.ball.update(dt, /** @type {any} */ (this.field));
 
     // Direct Owner Ball Pickup Safeguard
     if (this.ball && this.owner && !this.ball.inOwnerPossession && !this.ball.isCarried) {
@@ -1936,13 +1959,16 @@ export class CliftonDownGame {
       },
 
       getObstacles() {
-        if (game.field && typeof game.field.getObstacleCircles === 'function') {
-          return game.field.getObstacleCircles().map((o) => ({ x: o.x, y: o.y, r: o.r }));
+        if (game.field && typeof game.field.getWorldObstacles === 'function') {
+          return game.field
+            .getWorldObstacles()
+            .filter((o) => o.kind === 'circle')
+            .map((o) => ({ x: o.x, y: o.y, r: o.r }));
         }
         return [];
       },
 
-      triggerZoomies() {
+      triggerZoomiesLegacy() {
         if (!game.dog) return;
         if (game.owner && game.owner.isLeashed) {
           game.toggleLeash();
@@ -2270,7 +2296,7 @@ export class CliftonDownGame {
   }
 
   render() {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.canvas) return;
 
     this.ctx.save();
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);

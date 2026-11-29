@@ -570,7 +570,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
         with open(net_js_path, "r", encoding="utf-8") as f:
             net_code = f.read()
 
-        self.assertIn("this.proximityMesh.set_on_message((senderPeerId, plaintext) => {", net_code)
+        self.assertIn("this.proximityMesh.set_on_message((/** @type {any} */ senderPeerId, /** @type {any} */ plaintext) => {", net_code)
         self.assertIn("const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');", net_code)
         self.assertIn("this.pendingProximityEngines = new Map();", net_code)
         self.assertIn("this.proximityCrypto = new this.wasmMod.WasmCryptoSession();", net_code)

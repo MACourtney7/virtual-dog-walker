@@ -148,7 +148,7 @@ export class ZeroChatWidget {
       });
     }
 
-    if (this.container) {
+    if (this.container && typeof this.container !== 'string') {
       this.container.appendChild(widgetEl);
     }
   }

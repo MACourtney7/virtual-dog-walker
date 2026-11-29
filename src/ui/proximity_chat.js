@@ -942,7 +942,7 @@ export class ProximityChat {
           if (dist <= effectiveThreshold) {
             visited.add(rem.id);
             connectedRemoteNodes.push(rem);
-            queue.push(/** @type {ChatParticipant & { x: number, y: number }} */ (rem));
+            queue.push(/** @type {ChatParticipant & { x: number, y: number }} */ (/** @type {unknown} */ (rem)));
           }
         }
       }

@@ -156,9 +156,9 @@ export class SocialHUD {
     let slot = this.dogSlot;
     if (typeof requestedView === 'object' && requestedView !== null) {
       req = requestedView.requestedView;
-      if ('dogSlot' in requestedView) slot = requestedView.dogSlot;
+      if ('dogSlot' in requestedView) slot = requestedView.dogSlot ?? null;
     } else if (opts && 'dogSlot' in opts) {
-      slot = opts.dogSlot;
+      slot = opts.dogSlot ?? null;
     }
     if (!slot) return 'settings';
     if (req === 'settings') return 'settings';

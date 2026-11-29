@@ -982,7 +982,7 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   buf[WASM_CONSTANTS.dog.DOG_BUF_PEER_COUNT] = peerCount;
   for (let i = 0; i < 4; i++) {
     const p = i < peerCount ? peers[i] : null;
-    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_PEER0_X + i * 2, p ? p.x : NaN, p ? p.y : NaN);
+    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_PEER0_X + i * 2, p ? /** @type {number} */ (p.x) : NaN, p ? /** @type {number} */ (p.y) : NaN);
   }
 
   const npcList = Array.isArray(npcs) ? npcs : [];
@@ -990,7 +990,7 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   buf[WASM_CONSTANTS.dog.DOG_BUF_NPC_COUNT] = npcCount;
   for (let i = 0; i < 4; i++) {
     const n = i < npcCount ? npcList[i] : null;
-    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_NPC0_X + i * 2, n ? n.x : NaN, n ? n.y : NaN);
+    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_NPC0_X + i * 2, n ? /** @type {number} */ (n.x) : NaN, n ? /** @type {number} */ (n.y) : NaN);
   }
 
   const scents = (dog && Array.isArray(dog.scents)) ? dog.scents : [];

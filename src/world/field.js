@@ -37,6 +37,13 @@ export class Camera {
     this.lerpSpeed = 0.08;
   }
 
+  /**
+   * Resize the camera viewport, optionally updating the zoom factor.
+   * @param {number} width Viewport width in CSS pixels.
+   * @param {number} height Viewport height in CSS pixels.
+   * @param {number | null} [zoom] Optional zoom factor; ignored unless > 0.
+   * @returns {void}
+   */
   resize(width, height, zoom = null) {
     this.viewportWidth = width;
     this.viewportHeight = height;

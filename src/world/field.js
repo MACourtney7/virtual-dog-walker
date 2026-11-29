@@ -25,6 +25,9 @@ import {
  * @property {string} type
  * @property {number} trunkRadius
  * @property {number} depthY
+ * @property {number} [r]
+ * @property {string} [variant]
+ * @property {boolean} [isAncient]
  */
 
 /**
@@ -67,7 +70,7 @@ import {
  * @property {number} w
  * @property {number} h
  * @property {number} depthY
- * @property {number} r
+ * @property {number} [r]
  */
 
 /**
@@ -464,7 +467,7 @@ export class Field {
     this.zoneConfig = getZoneConfig(zoneId);
     this.zoneId = this.zoneConfig.id;
     this.warpGates = (this.zoneConfig.warpGates || []).map(g => ({ ...g }));
-    initBiomeScenery(this, this.zoneConfig.biome || 'parkland');
+    initBiomeScenery(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), this.zoneConfig.biome || 'parkland');
     this.bakeGround();
   }
 
@@ -583,12 +586,12 @@ export class Field {
    */
   bakeGround() {
     if (!this.bakedCanvas) return;
-    const ctx = this.bakedCanvas.getContext('2d');
+    const ctx = /** @type {CanvasRenderingContext2D} */ (/** @type {unknown} */ (this.bakedCanvas.getContext('2d')));
     if (!ctx) return;
 
     const biome = this.zoneConfig?.biome || 'parkland';
     if (biome !== 'parkland') {
-      bakeBiomeGround(this, ctx, biome);
+      bakeBiomeGround(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx, biome);
       return;
     }
 
@@ -1281,7 +1284,7 @@ export class Field {
    * @param {number} x
    * @param {number} y
    * @param {string} [type]
-   * @param {DynamicEntity|null} [source]
+   * @param {{ id?: string, name?: string } | null} [source]
    * @returns {void}
    */
   addScent(x, y, type = 'dog', source = null) {
@@ -1532,6 +1535,7 @@ export class Field {
 
     let nx = x;
     let ny = y;
+    /** @type {'none'|'boundary'|'warp'|'obstacle'} */
     let kind = 'none';
     let deflectedHeading;
 
@@ -1574,7 +1578,12 @@ export class Field {
     const hasHeading = typeof targetHeading === 'number' && isFinite(targetHeading);
 
     // Helper: push out of a circular obstacle and compute tangent deflection
-    const pushCircle = (ox, oy, orad) => {
+    /**
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} [orad]
+     */
+    const pushCircle = (ox, oy, orad = 0) => {
       const dx = nx - ox;
       const dy = ny - oy;
       const dist = Math.hypot(dx, dy);
@@ -1895,7 +1904,7 @@ export class Field {
 
       // If the owner is on-leash and facing towards the camera (South),
       // give the owner depth priority so their arm/hand renders over the dog's back
-      if (ent.isLocal && ent.isLeashed && Math.sin(ent.angle) > 0.1) {
+      if (ent.isLocal && ent.isLeashed && Math.sin(ent.angle || 0) > 0.1) {
         ey += 48; // Push depth in front of the leading dog
       }
 
@@ -1908,7 +1917,7 @@ export class Field {
     }
 
     // Sort ascending by base Y / depthY coordinate (back to front)
-    renderList.sort((a, b) => (a.depthY !== undefined ? a.depthY : a.y) - (b.depthY !== undefined ? b.depthY : b.y));
+    renderList.sort((a, b) => (a.depthY !== undefined ? a.depthY : (a.y || 0)) - (b.depthY !== undefined ? b.depthY : (b.y || 0)));
 
     return renderList;
   }
@@ -1921,28 +1930,30 @@ export class Field {
   drawSceneryItem(ctx, item) {
     if (!item) return;
     if (item.type === 'tree') {
-      this.renderTree(ctx, item.data);
+      this.renderTree(ctx, /** @type {Tree} */ (item.data));
     } else if (item.type === 'bench') {
-      this.renderBench(ctx, item.data);
+      this.renderBench(ctx, /** @type {Bench} */ (item.data));
     } else if (item.type === 'bin') {
-      this.renderBin(ctx, item.data);
+      this.renderBin(ctx, /** @type {Bin} */ (item.data));
     } else if (item.type === 'poop') {
-      if (typeof item.data.draw === 'function') {
-        item.data.draw(ctx);
+      const poop = /** @type {PoopPile} */ (item.data);
+      if (typeof poop.draw === 'function') {
+        poop.draw(ctx);
       }
     } else if (item.type === 'water_tower') {
-      this.renderWaterTower(ctx, item.data);
+      this.renderWaterTower(ctx, /** @type {WaterTower} */ (item.data));
     } else if (item.type === 'rock') {
-      this.renderRock(ctx, item.data);
+      this.renderRock(ctx, /** @type {RockOutcrop} */ (item.data));
     } else if (item.type === 'streetlamp') {
-      this.renderStreetlamp(ctx, item.data);
+      this.renderStreetlamp(ctx, /** @type {Streetlamp} */ (item.data));
     } else if (item.type === 'warp_gate') {
-      renderWarpSignpost(this, ctx, item.data);
+      renderWarpSignpost(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx, /** @type {import('./zones.js').ZoneWarpGate} */ (item.data));
     } else if (item.type === 'landmark') {
-      renderLandmark(this, ctx, item.data);
+      renderLandmark(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx, /** @type {import('./zones.js').ZoneLandmark} */ (/** @type {unknown} */ (item.data)));
     } else if (item.type === 'entity') {
-      if (typeof item.data.draw === 'function') {
-        item.data.draw(ctx);
+      const ent = /** @type {DynamicEntity} */ (item.data);
+      if (typeof ent.draw === 'function') {
+        ent.draw(ctx);
       }
     }
   }
@@ -1965,7 +1976,7 @@ export class Field {
 
     // 1a. Coastal surf animation along the tide line
     if (this.zoneConfig?.biome === 'coastal') {
-      renderCoastalSurf(this, ctx);
+      renderCoastalSurf(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx);
     }
 
     // 1b. Ground Layers: Scent Trails, Woodland Sticks & Autumn Leaf Clusters
@@ -2027,7 +2038,7 @@ export class Field {
       const sh = Math.max(0, Math.min(this.height - sy, Math.ceil(bottomPos - sy)));
 
       if (sw > 0 && sh > 0) {
-        ctx.drawImage(this.bakedCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+        ctx.drawImage(/** @type {CanvasImageSource} */ (this.bakedCanvas), sx, sy, sw, sh, sx, sy, sw, sh);
       }
       return;
     }

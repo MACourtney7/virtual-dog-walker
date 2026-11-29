@@ -33,7 +33,7 @@
  * @property {string} [pathDetail]
  * @property {string} [dirtPathColor]
  * @property {string} [dirtPathEdge]
- * @property {Array<{ x: number, y: number, radius?: number }>} [trees]
+ * @property {Array<{ id?: string, x: number, y: number, radius?: number, variant?: string, isAncient?: boolean, r?: number, trunkRadius?: number, depthY?: number }>} [trees]
  * @property {Array<{ id: string, x: number, y: number, angle?: number, variant?: string }>} [benches]
  * @property {Array<{ id: string, x: number, y: number }>} [bins]
  * @property {object|null} [waterTower]
@@ -242,7 +242,7 @@ function initWoodlandScenery(field) {
   ];
   benchSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, WOODLAND_KEEPOUT, 80)) return;
-    field.benches.push({
+    /** @type {NonNullable<typeof field.benches>} */ (field.benches).push({
       id: `bench-woodland-${i}`,
       x: spot.x,
       y: spot.y,
@@ -260,7 +260,7 @@ function initWoodlandScenery(field) {
   ];
   binSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, WOODLAND_KEEPOUT, 80)) return;
-    field.bins.push({
+    /** @type {NonNullable<typeof field.bins>} */ (field.bins).push({
       id: `bin-woodland-${i}`,
       x: spot.x,
       y: spot.y,
@@ -278,7 +278,7 @@ function initWoodlandScenery(field) {
   ];
   rockSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, WOODLAND_KEEPOUT, 80)) return;
-    field.rockOutcrops.push({
+    /** @type {NonNullable<typeof field.rockOutcrops>} */ (field.rockOutcrops).push({
       id: `rock-woodland-${i}`,
       x: spot.x,
       y: spot.y,
@@ -295,7 +295,7 @@ function initWoodlandScenery(field) {
     const x = margin + rng() * (width - margin * 2);
     const y = margin + rng() * (height - margin * 2);
     if (!isClearOfKeepouts(x, y, WOODLAND_KEEPOUT, 80)) continue;
-    field.sticks.push({
+    /** @type {NonNullable<typeof field.sticks>} */ (field.sticks).push({
       id: `stick-woodland-${stickCount}`,
       x,
       y,
@@ -363,7 +363,7 @@ function initCoastalScenery(field) {
   ];
   benchSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, COASTAL_KEEPOUT, 80)) return;
-    field.benches.push({
+    /** @type {NonNullable<typeof field.benches>} */ (field.benches).push({
       id: `bench-coastal-${i}`,
       x: spot.x,
       y: spot.y,
@@ -380,7 +380,7 @@ function initCoastalScenery(field) {
   ];
   binSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, COASTAL_KEEPOUT, 80)) return;
-    field.bins.push({
+    /** @type {NonNullable<typeof field.bins>} */ (field.bins).push({
       id: `bin-coastal-${i}`,
       x: spot.x,
       y: spot.y,
@@ -396,7 +396,7 @@ function initCoastalScenery(field) {
   ];
   rockSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, COASTAL_KEEPOUT, 80)) return;
-    field.rockOutcrops.push({
+    /** @type {NonNullable<typeof field.rockOutcrops>} */ (field.rockOutcrops).push({
       id: `rock-coastal-${i}`,
       x: spot.x,
       y: spot.y,
@@ -415,7 +415,7 @@ function initCoastalScenery(field) {
       // Nudge away from keepouts deterministically.
       continue;
     }
-    field.sticks.push({
+    /** @type {NonNullable<typeof field.sticks>} */ (field.sticks).push({
       id: `stick-coastal-${i}`,
       x,
       y,

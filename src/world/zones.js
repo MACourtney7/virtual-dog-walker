@@ -16,12 +16,12 @@
  * @property {string} base
  * @property {string} dark
  * @property {string} light
- * @property {string} mown
- * @property {string} path
- * @property {string} pathEdge
- * @property {string} pathDetail
- * @property {string} dirt
- * @property {string} dirtEdge
+ * @property {string} [mown]
+ * @property {string} [path]
+ * @property {string} [pathEdge]
+ * @property {string} [pathDetail]
+ * @property {string} [dirt]
+ * @property {string} [dirtEdge]
  * @property {string} [dune]
  * @property {string} [duneGrass]
  * @property {string} [waterShallow]

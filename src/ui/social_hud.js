@@ -1,7 +1,6 @@
 // @ts-check
 // Social HUD Component - Room Status, One-Click Share, Chat Input, and Character Customizer
 import { Protocol } from '../net/protocol.js';
-import { TouchControls } from './touch_controls.js';
 import { WSStatus } from '../net/network.js';
 import { NetStatus } from '../net/network.js';
 import { PUBLIC_ZONE_IDS, isPublicZoneId } from '../world/zones.js';
@@ -152,17 +151,17 @@ export class SocialHUD {
   //   resolveHomeView({ dogSlot, requestedView, currentTab })
   /**
    * @param {HomeView | ResolveHomeViewOptions} [requestedView]
-   * @param {ResolveHomeViewOptions} [opts]
+   * @param {ResolveHomeViewOptions} [_opts]
    * @returns {HomeView}
    */
-  resolveHomeView(requestedView, opts = {}) {
+  resolveHomeView(requestedView, _opts = {}) {
     let req = requestedView;
     let slot = this.dogSlot;
     if (typeof requestedView === 'object' && requestedView !== null) {
       req = requestedView.requestedView;
       if ('dogSlot' in requestedView) slot = requestedView.dogSlot ?? null;
-    } else if (opts && 'dogSlot' in opts) {
-      slot = opts.dogSlot ?? null;
+    } else if (_opts && 'dogSlot' in _opts) {
+      slot = _opts.dogSlot ?? null;
     }
     if (!slot) return 'settings';
     if (req === 'settings') return 'settings';
@@ -1160,7 +1159,7 @@ export class SocialHUD {
       let saved;
       try {
         saved = JSON.parse(savedStr);
-      } catch (parseErr) {
+      } catch {
         saved = null;
       }
       if (!saved || typeof saved !== 'object') {
@@ -1722,10 +1721,10 @@ export class SocialHUD {
 
   /**
    * @param {string} status
-   * @param {string} [message]
+   * @param {string} [_message]
    * @returns {void}
    */
-  updateNetworkState(status, message) {
+  updateNetworkState(status, _message) {
     const badge = document.getElementById('hud-mode-badge');
     const label = document.getElementById('btn-room-label');
 

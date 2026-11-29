@@ -841,18 +841,14 @@ export class ProximityChat {
    * @returns {void}
    */
   update(dtOrLocalOwner, localOwnerOrRemote, remotePlayersMap) {
-    /** @type {number} */
-    let dt;
     /** @type {LocalOwnerLike | undefined} */
     let localOwner;
     /** @type {Map<any, any> | Array<any> | Object | undefined} */
     let remotes;
     if (typeof dtOrLocalOwner === 'object' && dtOrLocalOwner !== null && ('x' in dtOrLocalOwner || 'id' in dtOrLocalOwner)) {
-      dt = 0;
       localOwner = dtOrLocalOwner;
       remotes = /** @type {Map<any, any> | Array<any> | Object | undefined} */ (localOwnerOrRemote);
     } else {
-      dt = dtOrLocalOwner;
       localOwner = /** @type {LocalOwnerLike | undefined} */ (localOwnerOrRemote);
       remotes = remotePlayersMap;
     }

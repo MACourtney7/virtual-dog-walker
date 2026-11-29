@@ -24,20 +24,6 @@ function generateUuid() {
   return 'msg-' + Math.random().toString(36).substring(2, 10) + '-' + Date.now().toString(36);
 }
 
-/**
- * @param {*} str
- * @returns {string}
- */
-function escapeHTML(str) {
-  if (typeof str !== 'string') return String(str ?? '');
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
 export class ZeroChatWidget {
   /**
    * @param {Object} [options={}]
@@ -554,7 +540,7 @@ export class ZeroChatWidget {
    * Cleans up all timers and DOM nodes.
    */
   destroy() {
-    for (const [uuid, record] of this.messagesMap.entries()) {
+    for (const record of this.messagesMap.values()) {
       if (record.agingTimer) clearTimeout(record.agingTimer);
       if (record.dissolveTimer) clearTimeout(record.dissolveTimer);
     }

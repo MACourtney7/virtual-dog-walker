@@ -368,8 +368,7 @@ export class ZeroMeshNetworkManager {
       hairColor: '#4a3728',
       pantsColor: '#1e293b',
       skinTone: '#f3cbb1',
-      collarColor: '#dc2626',
-      personality: null
+      collarColor: '#dc2626'
     };
 
     this.workerOrigin = (typeof window !== 'undefined' && /** @type {ZeroMeshWindow} */ (window).WORKER_HTTP_ORIGIN)
@@ -673,6 +672,7 @@ export class ZeroMeshNetworkManager {
       const negotiation = await this._negotiateIdentity();
       const hostSecretHex = this.hostSecret;
       if (negotiation.role === 'joiner' || negotiation.role === 'waiting') {
+        /** @type {InvitePayload | null} */
         let invite = negotiation.invite;
         if (!invite) {
           invite = await this._fetchInviteForJoiner();
@@ -1142,6 +1142,7 @@ export class ZeroMeshNetworkManager {
       if (role === 'joiner') {
         // Joiner flow: Accept offer, generate SDP answer, seal drop payload, and POST /drop.
         // If /match did not return an inline invite, fetch one from the invite endpoint.
+        /** @type {InvitePayload | null} */
         let invite = negotiation.invite;
         if (!invite) {
           invite = await this._fetchInviteForJoiner();
@@ -2125,7 +2126,7 @@ export class ZeroMeshNetworkManager {
           }));
 
         this.sendTo(senderId, Protocol.createWelcome(
-          this.peerId,
+          this.peerId || '',
           this.localMeta,
           peersList
         ));
@@ -2526,7 +2527,7 @@ export class ZeroMeshNetworkManager {
 
     if (!_sentLive) {
       if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function' && Array.isArray(peers) && peers.length > 0) {
-        const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers);
+        const chatPacket = Protocol.createProximityChat(this.peerId || '', this.localMeta.name, text, 0, 0, peers);
         const bytes = new TextEncoder().encode(JSON.stringify(chatPacket));
         for (const peerId of peers) {
           try {

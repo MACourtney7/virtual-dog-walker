@@ -445,7 +445,7 @@ export class CliftonDownGame {
         zoom = 1.0;
       }
 
-      this.camera.resize(width, height, /** @type {any} */ (zoom));
+      this.camera.resize(width, height, zoom);
     };
 
     if (typeof window !== 'undefined') {

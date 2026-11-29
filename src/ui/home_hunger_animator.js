@@ -95,8 +95,8 @@ export class HomeHungerAnimator {
     tickIntervalMs = 1000,
     animationIntervalMs = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS,
     now = () => Date.now(),
-    setIntervalFn = (...args) => timerRoot.setInterval(...args),
-    clearIntervalFn = (...args) => timerRoot.clearInterval(...args)
+    setIntervalFn = (/** @type {any[]} */ ...args) => timerRoot.setInterval(...args),
+    clearIntervalFn = (/** @type {any[]} */ ...args) => timerRoot.clearInterval(...args)
   } = {}) {
     this._dogStateStore = dogStateStore;
     this._dog = dog;
@@ -236,11 +236,13 @@ export class HomeHungerAnimator {
     // across this list so all due needs get a turn instead of the first one
     // starving the others.
     /** @type {DueAnimation[]} */
-    const dueAnimations = [
+    const allAnimations = [
       { kind: 'hungry', fn: 'playHungryAnimation', due: isHungry },
       { kind: 'grooming', fn: 'playNeedGroomingAnimation', due: needsGrooming },
       { kind: 'rest', fn: 'playNeedRestAnimation', due: isTired }
-    ].filter((x) => x.due);
+    ];
+    /** @type {DueAnimation[]} */
+    const dueAnimations = allAnimations.filter((x) => x.due);
 
     if (dueAnimations.length === 0) {
       this._lastAnimationAt = null;
@@ -260,11 +262,14 @@ export class HomeHungerAnimator {
     const next = dueAnimations[this._emoteIndex % dueAnimations.length];
     this._emoteIndex = (this._emoteIndex + 1) % dueAnimations.length;
 
-    if (dog && next && typeof dog[next.fn] === 'function') {
-      try {
-        dog[next.fn]();
-      } catch (_err) {
-        // Swallow: a throwing hook must not break the interval loop.
+    if (dog && next) {
+      const fn = dog[next.fn];
+      if (typeof fn === 'function') {
+        try {
+          fn.call(dog);
+        } catch (_err) {
+          // Swallow: a throwing hook must not break the interval loop.
+        }
       }
     }
     this._lastAnimationAt = nowMs;

@@ -20,6 +20,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
  * @property {number} lastFedAt Epoch ms of the last feed (or initial creation).
  * @property {number} lastCompletedAt Epoch ms mirror of `lastFedAt`.
  * @property {number} durationMs Hunger timer duration in ms.
+ * @property {boolean} [isHungry] Derived hunger flag (never persisted).
  */
 
 /**
@@ -27,6 +28,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
  * @typedef {object} GroomingNeedState
  * @property {number | null} lastGroomedAt Epoch ms of the last groom, or null.
  * @property {number} durationMs Grooming timer duration in ms.
+ * @property {boolean} [needsGrooming] Derived grooming flag (never persisted).
  */
 
 /**
@@ -34,6 +36,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
  * @typedef {object} TirednessNeedState
  * @property {number | null} lastRestedAt Epoch ms of the last rest, or null.
  * @property {number} durationMs Tiredness timer duration in ms.
+ * @property {boolean} [isTired] Derived tiredness flag (never persisted).
  */
 
 /**
@@ -590,6 +593,12 @@ function defaultStorage() {
 }
 
 /**
+ * @typedef {object} PersistedDogState
+ * @property {number} version
+ * @property {DogNeedsState} needs
+ */
+
+/**
  * Type guard for a persisted v1 dog state.
  * @param {unknown} state
  * @returns {state is DogState}
@@ -597,16 +606,21 @@ function defaultStorage() {
 function isValidState(state) {
   if (!(
     state &&
-    typeof state === 'object' &&
-    state.version === 1 &&
-    state.needs &&
-    typeof state.needs === 'object' &&
-    state.needs.hunger &&
-    typeof state.needs.hunger === 'object'
+    typeof state === 'object'
   )) {
     return false;
   }
-  const hunger = state.needs.hunger;
+  const candidate = /** @type {PersistedDogState} */ (state);
+  if (!(
+    candidate.version === 1 &&
+    candidate.needs &&
+    typeof candidate.needs === 'object' &&
+    candidate.needs.hunger &&
+    typeof candidate.needs.hunger === 'object'
+  )) {
+    return false;
+  }
+  const hunger = candidate.needs.hunger;
   const hasLastFedAt = typeof hunger.lastFedAt === 'number' && Number.isFinite(hunger.lastFedAt);
   const hasLastCompletedAt = typeof hunger.lastCompletedAt === 'number' && Number.isFinite(hunger.lastCompletedAt);
   return hasLastFedAt || hasLastCompletedAt;
@@ -622,7 +636,21 @@ function isValidState(state) {
 function backfillNeeds(state) {
   if (!state || typeof state !== 'object') return state;
   if (!state.needs || typeof state.needs !== 'object') {
-    state.needs = {};
+    state.needs = /** @type {DogNeedsState} */ ({
+      hunger: {
+        lastFedAt: Date.now(),
+        lastCompletedAt: Date.now(),
+        durationMs: DEFAULT_HUNGER_DURATION_MS
+      },
+      grooming: {
+        lastGroomedAt: null,
+        durationMs: DEFAULT_GROOMING_DURATION_MS
+      },
+      tiredness: {
+        lastRestedAt: null,
+        durationMs: DEFAULT_TIREDNESS_DURATION_MS
+      }
+    });
   }
   var needs = state.needs;
 

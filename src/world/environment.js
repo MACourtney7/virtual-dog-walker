@@ -65,7 +65,7 @@
 
 /**
  * @typedef {Object} FieldLike
- * @property {() => LightSource[]} [getLightSources]
+ * @property {(() => LightSource[])} [getLightSources]
  * @property {LightSource[]} [streetlamps]
  * @property {RenderableEntity[]} [dynamicEntities]
  */
@@ -136,6 +136,10 @@
  * @property {number} life
  * @property {number} maxLife
  * @property {number} alpha
+ */
+
+/**
+ * @typedef {String & { r: number, g: number, b: number, a: number, string: string }} AmbientTintString
  */
 
 /**
@@ -325,14 +329,14 @@ export class EnvironmentSystem {
 
   /**
    * @param {boolean} [asObject]
-   * @returns {AmbientColor|String}
+   * @returns {AmbientColor|AmbientTintString}
    */
   getAmbientTint(asObject = false) {
     const color = this.getAmbientColor();
     if (asObject) {
       return color;
     }
-    const strObj = new String(color.string);
+    const strObj = /** @type {AmbientTintString} */ (new String(color.string));
     strObj.r = color.r;
     strObj.g = color.g;
     strObj.b = color.b;
@@ -566,7 +570,7 @@ export class EnvironmentSystem {
 
   /**
    * @param {number} dt
-   * @param {string|{getWeather: () => string}|{currentWeather: string}|{type: string}|null} [weatherState]
+   * @param {string|{ getWeather?: () => string, currentWeather?: string, type?: string }|null} [weatherState]
    * @returns {void}
    */
   update(dt, weatherState = null) {
@@ -725,8 +729,8 @@ export class EnvironmentSystem {
    */
   render(ctx, camera, field, width, height, playerEntities = []) {
     if (!ctx) return;
-    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? camera.viewportWidth : this.viewportWidth));
-    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? camera.viewportHeight : this.viewportHeight));
+    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? (camera.viewportWidth || 0) : (this.viewportWidth || 0)));
+    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? (camera.viewportHeight || 0) : (this.viewportHeight || 0)));
     this.resize(w, h);
 
     // Extract light sources from field
@@ -777,8 +781,8 @@ export class EnvironmentSystem {
    */
   renderLighting(ctx, camera, lightSources = [], width, height, playerEntities = []) {
     if (!ctx) return;
-    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? camera.viewportWidth : this.viewportWidth));
-    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? camera.viewportHeight : this.viewportHeight));
+    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? (camera.viewportWidth || 0) : (this.viewportWidth || 0)));
+    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? (camera.viewportHeight || 0) : (this.viewportHeight || 0)));
     this.resize(w, h);
 
     const tod = this.getTimeOfDay();
@@ -832,7 +836,9 @@ export class EnvironmentSystem {
     }
 
     const offCanvas = this._getOffscreenCanvas(w, h);
-    const offCtx = offCanvas && typeof offCanvas.getContext === 'function' ? offCanvas.getContext('2d') : null;
+    const offCtx = offCanvas && typeof offCanvas.getContext === 'function'
+      ? /** @type {CanvasRenderingContext2D} */ (/** @type {unknown} */ (offCanvas.getContext('2d')))
+      : null;
 
     if (offCtx) {
       offCtx.clearRect(0, 0, w, h);
@@ -909,7 +915,7 @@ export class EnvironmentSystem {
       offCtx.restore();
 
       // Composite offscreen ambient mask onto scene
-      ctx.drawImage(offCanvas, 0, 0);
+      ctx.drawImage(/** @type {CanvasImageSource} */ (offCanvas), 0, 0);
 
       // Render subtle warm incandescent glow core for active lamps in lighter blend mode
       ctx.save();
@@ -964,8 +970,8 @@ export class EnvironmentSystem {
    */
   renderParticles(ctx, camera, width, height) {
     if (!ctx) return;
-    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? camera.viewportWidth : this.viewportWidth));
-    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? camera.viewportHeight : this.viewportHeight));
+    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? (camera.viewportWidth || 0) : (this.viewportWidth || 0)));
+    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? (camera.viewportHeight || 0) : (this.viewportHeight || 0)));
     this.resize(w, h);
 
     if (this.currentWeather === WeatherType.RAIN) {

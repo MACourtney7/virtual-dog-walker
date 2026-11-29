@@ -1097,7 +1097,7 @@ export class ZeroMeshNetworkManager {
       // to the simulated mesh, which would silently mask key/scalar mismatches.
       try {
         this._constructMesh(negotiation.assignedPeerId, roomSecret);
-      } catch (cryptoErr) {
+      } catch (/** @type {any} */ cryptoErr) {
         console.error('[ZeroMesh] Fatal cryptographic initialization error:', cryptoErr);
         this._state = 'error';
         this._logPhase('error', { error: String(cryptoErr && cryptoErr.message || cryptoErr) });
@@ -1107,7 +1107,7 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      if (this.proximityMesh) this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {any} */ senderPeerId, /** @type {any} */ plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
         const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
         try {

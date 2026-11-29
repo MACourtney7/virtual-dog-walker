@@ -577,7 +577,7 @@ export class CliftonDownGame {
       /** @type {SoundSurface} */ (sound).playBallPickup?.();
     };
 
-    this.net.onBark = (/** @type {string} */ peerId, /** @type {any} */ data) => {
+    this.net.onBark = (/** @type {string} */ peerId, /** @type {any} */ _data) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
         p.dog.bark(sound);

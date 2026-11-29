@@ -367,7 +367,8 @@
       try { root.HomeSanctuary[methodName](); return true; } catch { /* fall through */ }
     }
     var dog = resolveCompanionDog();
-    var dogRecord = dog ? /** @type {Record<string, any>} */ (/** @type {any} */ (dog)) : null;
+    /** @type {Record<string, any> | null} */
+    var dogRecord = /** @type {any} */ (dog) || null;
     if (dogRecord && typeof dogRecord[methodName] === 'function') {
       try { dogRecord[methodName](); return true; } catch { /* ignore */ }
     }

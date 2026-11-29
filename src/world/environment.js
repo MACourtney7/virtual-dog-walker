@@ -1111,11 +1111,11 @@ export class EnvironmentSystem {
 
   /**
    * @param {CanvasRenderingContext2D} ctx
-   * @param {number} w
+   * @param {number} _w
    * @param {number} _h
    * @returns {void}
    */
-  _renderDustMotes(ctx, w, _h) {
+  _renderDustMotes(ctx, _w, _h) {
     ctx.save();
     ctx.fillStyle = 'rgba(255, 225, 140, 0.32)';
     for (let i = 0; i < this.dustMotes.length; i++) {

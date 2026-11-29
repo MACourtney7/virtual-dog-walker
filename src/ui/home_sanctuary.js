@@ -2129,7 +2129,7 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * @returns {Object | null}
+   * @returns {DogStateStoreLike | null}
    */
   function resolveHungerStore() {
     if (hungerStore) return hungerStore;
@@ -2347,9 +2347,11 @@
     if (typeof store.subscribe === 'function') {
       try {
         var storeRef = /** @type {DogStateStoreLike} */ (store);
-        hungerUnsubscribe = store.subscribe(function () {
+        var subscribeFn = /** @type {(cb: () => void) => (() => void)} */ (storeRef.subscribe);
+        hungerUnsubscribe = subscribeFn(function () {
           try {
-            applyHungerToDog(storeRef.getHunger());
+            var getHungerFn = /** @type {() => number} */ (storeRef.getHunger);
+            applyHungerToDog(/** @type {any} */ (getHungerFn()));
           } catch (e) {
             /* ignore */
           }
@@ -2389,10 +2391,12 @@
         }));
         var animator = /** @type {HungerAnimatorLike} */ (hungerAnimator);
         if (typeof animator.start === 'function') {
-          animator.start();
+          var startFn = /** @type {() => void} */ (animator.start);
+          startFn();
         } else if (typeof animator.tick === 'function') {
+          var tickFn = /** @type {() => void} */ (animator.tick);
           hungerIntervalId = global.setInterval(function () {
-            try { animator.tick(); } catch (e) { /* ignore */ }
+            try { tickFn(); } catch (e) { /* ignore */ }
           }, 1000);
         }
       } catch (e) {

@@ -23,12 +23,131 @@ import { environmentSystem, TimeOfDay } from './world/environment.js';
 import { initWasmSim, getWasmSim, syncWorldObstacles, syncDogPositionToWasm, syncDogLeashToWasm } from './engine/wasm_sim_bridge.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
+/**
+ * Structural view of the members `main.js` reads/writes on `NetworkManager`.
+ *
+ * `NetworkManager`'s constructor returns a `Proxy` that forwards unknown members
+ * to its underlying adapter, which TypeScript cannot see through. This typedef
+ * mirrors the delegated surface actually used by the orchestrator.
+ *
+ * @typedef {Object} NetSurface
+ * @property {string|null} peerId
+ * @property {string} status
+ * @property {boolean} isHost
+ * @property {boolean} isDedicatedServer
+ * @property {boolean} isPartyKit
+ * @property {any} adapter
+ * @property {Map<string, any>} activeNpcs
+ * @property {Map<string, any>} remotePeers
+ * @property {(packet: any) => void} broadcast
+ * @property {(packet: any) => void} relayToOthers
+ * @property {(peerId: string, packet: any) => void} sendTo
+ * @property {(text: string) => void} sendProximityChat
+ * @property {(msg: any) => void} burnProximityMessage
+ * @property {(session: any) => void} burnProximitySession
+ * @property {() => void} syncProximityCluster
+ * @property {(meta: any) => void} setLocalMeta
+ * @property {(room: string) => void} joinRoom
+ * @property {(room: string) => void} switchRoom
+ * @property {() => void} startSyncLoop
+ * @property {() => number} getServerTime
+ * @property {(cb: any) => void} onStatusChange
+ * @property {(cb: any) => void} onPeerJoin
+ * @property {(cb: any) => void} onPeerLeave
+ * @property {(cb: any) => void} onNpcSpawn
+ * @property {(cb: any) => void} onNpcSnapshot
+ * @property {(cb: any) => void} onNpcDespawn
+ * @property {(cb: any) => void} onBallThrown
+ * @property {(cb: any) => void} onBark
+ * @property {(cb: any) => void} onPet
+ * @property {(cb: any) => void} onWhistle
+ * @property {(cb: any) => void} onEmote
+ * @property {(cb: any) => void} onChatMessage
+ * @property {(cb: any) => void} onProfileUpdate
+ * @property {(cb: any) => void} onProximityChat
+ * @property {(cb: any) => void} onProximityBurnMessage
+ * @property {(cb: any) => void} onProximityBurnSession
+ */
+
+/**
+ * Structural view of the members `main.js` reads/writes on `Owner`.
+ *
+ * @typedef {Object} OwnerSurface
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} angle
+ * @property {string} id
+ * @property {string} name
+ * @property {boolean} isLeashed
+ * @property {boolean} isMoving
+ * @property {string} gait
+ * @property {string} wanderMode
+ * @property {number} wanderPhase
+ * @property {number} wanderBaseHeading
+ * @property {string} hairStyle
+ * @property {string} hairColor
+ * @property {string} skinTone
+ * @property {string} jacketColor
+ * @property {string} pantsColor
+ * @property {string} accessory
+ * @property {any} dog
+ * @property {any} camera
+ * @property {any} emoteBubble
+ * @property {number} emoteTimer
+ * @property {any} keys
+ * @property {string|null} lastArrivedFromZoneId
+ * @property {(gait: string) => void} setGait
+ * @property {(heading: number) => void} setTargetHeading
+ * @property {(dt: number) => void} stepGait
+ * @property {() => void} syncPositionToWasm
+ * @property {() => void} triggerBrakeLight
+ * @property {(amount?: number) => void} triggerPet
+ * @property {() => void} triggerPickup
+ * @property {(x: number, y: number) => boolean} isPointOnPlayer
+ * @property {(x: number, y: number) => boolean} isPointOnRearBrakeArc
+ * @property {(dt: number, world?: any) => void} update
+ * @property {(cb: any) => void} onGaitChange
+ */
+
+/**
+ * Structural view of the members `main.js` reads on the shared `sound` singleton.
+ *
+ * @typedef {Object} SoundSurface
+ * @property {() => void} unlockAudio
+ * @property {() => void} playChat
+ * @property {() => void} playChatChime
+ * @property {() => void} playBallBounce
+ * @property {() => void} playBallPickup
+ * @property {() => void} playFootstep
+ * @property {() => void} playLeadClip
+ * @property {() => void} playPet
+ * @property {() => void} playWhistle
+ * @property {(tod: string) => void} setTimeOfDay
+ * @property {(weather: string) => void} setWeather
+ * @property {() => void} startAmbientBreeze
+ */
+
+/**
+ * Structural view of the members `main.js` reads/writes on `SocialHUD`.
+ *
+ * @typedef {Object} HudSurface
+ * @property {boolean} isHomeLocked
+ * @property {any} dogSlot
+ * @property {(msg: string) => void} showToast
+ * @property {(ok: boolean) => void} updateInventory
+ * @property {() => void} closeModal
+ */
+
 // Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
 export const SPEED_BADGE_DURATION_MS = 450;
 
 export class CliftonDownGame {
   constructor() {
-    this.canvas = document.getElementById('game-canvas');
+    /** @type {HTMLCanvasElement | null} */
+    this.canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game-canvas'));
+    /** @type {CanvasRenderingContext2D | null} */
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
 
     // World & Viewport
@@ -43,7 +162,8 @@ export class CliftonDownGame {
     // Local Entities
     const startX = 1350;
     const startY = 1000;
-    this.owner = new Owner(startX, startY, 'Walker', true);
+    /** @type {OwnerSurface} */
+    this.owner = /** @type {any} */ (new Owner(startX, startY, 'Walker', true));
     this.dog = new CompanionDog(startX + 40, startY + 20, this.owner, CoatPreset.CHOCOLATE_TAN);
     // Wire the owner -> dog back-reference so Owner.update() can resolve the
     // leash dog (taut-limit stop, leash clamping).
@@ -83,7 +203,8 @@ export class CliftonDownGame {
     this.remotePlayers = new Map();
 
     // Networking
-    this.net = new NetworkManager();
+    /** @type {NetSurface} */
+    this.net = /** @type {any} */ (new NetworkManager());
 
     this.net.onNpcSpawn = (npcData) => {
       this.handleNpcSpawn(npcData);
@@ -104,9 +225,11 @@ export class CliftonDownGame {
     // Shared dog state store (hunger timer) + periodic hungry animator.
     // Published globally so the home view modules can resolve the same
     // instance without a hard import cycle.
+    /** @type {SoundSurface} */
+    this.sound = /** @type {any} */ (sound);
     this.dogStateStore = new DogStateStore();
     if (typeof window !== 'undefined') {
-      window.__vdwDogStateStore = this.dogStateStore;
+      /** @type {any} */ (window).__vdwDogStateStore = this.dogStateStore;
     }
     // Wire the shared store into the dog so it can reflect hunger state.
     // The home-view hungry animator is owned by HomeSanctuary's lifecycle.
@@ -115,7 +238,8 @@ export class CliftonDownGame {
     }
 
     // UI HUD
-    this.hud = new SocialHUD(this.net, this.owner, this.dog, CoatPreset);
+    /** @type {HudSurface} */
+    this.hud = /** @type {any} */ (new SocialHUD(this.net, this.owner, this.dog, CoatPreset));
 
     // Directional Navigation Compass Arrow & Waste Management State
     this.navArrow = new NavigationArrow();
@@ -2030,7 +2154,7 @@ export class CliftonDownGame {
       }
     };
 
-    window.__vdwDebug = hook;
+    /** @type {any} */ (window).__vdwDebug = hook;
   }
 
   /**

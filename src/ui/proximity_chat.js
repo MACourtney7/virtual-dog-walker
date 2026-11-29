@@ -266,10 +266,10 @@ export class ProximityChat {
       this.header.id = 'proximity-chat-header';
     }
     this.pillsContainer = /** @type {HTMLElement | null} */ (this.widget.statusEl || (this.panel ? this.panel.querySelector('#proximity-chat-status') : null));
-    this.messagesContainer = this.widget.messagesContainer || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null);
-    this.inputContainer = this.widget.form || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-form') : null);
-    this.input = this.widget.input || /** @type {HTMLInputElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-input') : null);
-    this.sendBtn = this.widget.sendBtn || /** @type {HTMLButtonElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-send') : null);
+    this.messagesContainer = /** @type {HTMLElement | null} */ (this.widget.messagesContainer || (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null));
+    this.inputContainer = /** @type {HTMLElement | null} */ (this.widget.form || (this.panel ? this.panel.querySelector('#proximity-chat-form') : null));
+    this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
+    this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
     this.emojiBtns = [];
 
     // Check and clean up existing #chat-toggle-btn
@@ -738,7 +738,7 @@ export class ProximityChat {
         }
       }
       if (peerMeta && Object.keys(peerMeta).length > 0) {
-        this.widget.setPeers(activePeers, activePeers.length, peerMeta);
+        this.widget.setPeers(activePeers, activePeers.length, /** @type {Record<string, import('./zero_chat_widget.js').ZeroChatPeerMeta>} */ (peerMeta));
       } else {
         this.widget.setPeers(activePeers, activePeers.length);
       }

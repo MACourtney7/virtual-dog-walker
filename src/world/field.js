@@ -519,7 +519,7 @@ export class Field {
   getWorldObstacles() {
     /** @type {WorldObstacle[]} */
     const out = [];
-    /** @param {...number} v */
+    /** @param {...unknown} v */
     const fin = (...v) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
     for (const t of (this.trees || [])) {
       if (fin(t.x, t.depthY, t.trunkRadius)) out.push({ kind: 'circle', x: t.x, y: t.depthY, r: t.trunkRadius });
@@ -540,7 +540,7 @@ export class Field {
       if (fin(r.x, r.depthY)) out.push({ kind: 'circle', x: r.x, y: r.depthY - 8, r: r.r || 24 });
     }
     for (const l of (this.landmarks || [])) {
-      if (l && l.id !== 'water-tower' && fin(l.x, l.depthY || l.y, /** @type {number} */ (l.radius))) {
+      if (l && l.id !== 'water-tower' && fin(l.x, l.depthY || l.y, l.radius)) {
         out.push({ kind: 'circle', x: l.x, y: l.depthY || l.y, r: l.radius });
       }
     }

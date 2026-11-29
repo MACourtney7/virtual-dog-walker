@@ -87,6 +87,11 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * @property {boolean} wanderMode
  * @property {number} wanderPhase
  * @property {number} wanderBaseHeading
+ * @property {number} speed
+ * @property {number} walkPhase
+ * @property {number} jogTimer
+ * @property {number} jogCooldown
+ * @property {number} leashArmTension
  * @property {string} hairStyle
  * @property {string} hairColor
  * @property {string} skinTone
@@ -2310,16 +2315,16 @@ export class CliftonDownGame {
         y: /** @type {any} */ (owner).y,
         vx: /** @type {any} */ (owner).vx,
         vy: /** @type {any} */ (owner).vy,
-        speed: /** @type {any} */ (owner).speed,
+        speed: owner.speed,
         angle: /** @type {any} */ (owner).angle,
         gait: /** @type {any} */ (owner).gait,
-        walkPhase: /** @type {any} */ (owner).walkPhase,
+        walkPhase: owner.walkPhase,
         isLeashed: !! /** @type {any} */ (owner).isLeashed,
         isMoving: !! /** @type {any} */ (owner).isMoving,
-        jogTimer: /** @type {any} */ (owner).jogTimer || 0,
-        jogCooldown: /** @type {any} */ (owner).jogCooldown || 0,
+        jogTimer: owner.jogTimer || 0,
+        jogCooldown: owner.jogCooldown || 0,
         wanderMode: Boolean(/** @type {any} */ (owner).wanderMode),
-        leashArmTension: /** @type {any} */ (owner).leashArmTension || 0
+        leashArmTension: owner.leashArmTension || 0
       },
       dog: {
         x: /** @type {any} */ (dog).x,

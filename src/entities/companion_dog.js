@@ -198,6 +198,12 @@ export const DogState = {
   PACK_PLAY: 'PACK_PLAY'
 };
 
+/**
+ * @param {number} a
+ * @param {number} b
+ * @param {number} t
+ * @returns {number}
+ */
 function _lerpAngle(a, b, t) {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
   return a + d * Math.min(1, Math.max(0, t));
@@ -596,13 +602,16 @@ export class CompanionDog {
     this.roamCurrentSpeed = 135;
 
     // Canine Social Interactions
+    /** @type {any} */
     this.socialTargetDog = null;
 
     // Sustained multi-dog pack play (coordinated romping)
+    /** @type {any} */
     this.packPlayPartner = null;
     this.packPlayRole = 'LEAD'; // 'LEAD' | 'CHASE'
     this.packPlayRoleTimer = 0;
     this.packPlayEmoteTimer = 0;
+    /** @type {any} */
     this.packPlayWaypoint = null;
     this.packPlayWaypointTimer = 0;
 
@@ -918,7 +927,7 @@ export class CompanionDog {
    */
   setPersonality(p) {
     if (!p || typeof p !== 'object') return;
-    const clampTrait = (val, def) => {
+    const clampTrait = (/** @type {any} */ val, /** @type {number} */ def) => {
       if (val === undefined || val === null) return def;
       const num = Number(val);
       if (isNaN(num)) return def;
@@ -1536,7 +1545,7 @@ export class CompanionDog {
    */
   executeDogEventBitmask(bitmask, field = null, activeBall = null) {
     if (!bitmask) return;
-    const run = (fn) => {
+    const run = (/** @type {() => void} */ fn) => {
       try {
         fn();
       } catch (err) {
@@ -1705,6 +1714,7 @@ export class CompanionDog {
    * @returns {FieldObstacle[]}
    */
   _getFieldObstacles(field) {
+    /** @type {FieldObstacle[]} */
     const out = [];
     if (!field) return out;
 
@@ -1864,7 +1874,7 @@ export class CompanionDog {
     const speeds = (w && w.Owner && w.Owner.GAIT_SPEEDS)
       ? w.Owner.GAIT_SPEEDS
       : null;
-    const speedFor = (g, fallback) => (speeds && speeds[g] !== undefined) ? speeds[g] : fallback;
+    const speedFor = (/** @type {string} */ g, /** @type {number} */ fallback) => (speeds && speeds[g] !== undefined) ? speeds[g] : fallback;
 
     // distance = base + k * speed, with base chosen so STAND gives the at-heel gap.
     // Follow distance is strictly monotonic with gait speed:

@@ -1,3 +1,4 @@
+// @ts-check
 // Social HUD Component - Room Status, One-Click Share, Chat Input, and Character Customizer
 import { Protocol } from '../net/protocol.js';
 import { TouchControls } from './touch_controls.js';
@@ -6,18 +7,71 @@ import { NetStatus } from '../net/network.js';
 import { PUBLIC_ZONE_IDS, isPublicZoneId } from '../world/zones.js';
 import { resolveCoatPresetByName } from '../entities/companion_dog.js';
 
+/**
+ * @typedef {Object} Personality
+ * @property {number} curiosity
+ * @property {number} energy
+ * @property {number} stubbornness
+ * @property {number} loyalty
+ */
+
+/**
+ * @typedef {Object} DogSlot
+ * @property {string} name
+ * @property {string} coatKey
+ * @property {string} collarColor
+ * @property {Personality} personality
+ */
+
+/**
+ * @typedef {'sanctuary' | 'settings'} HomeView
+ */
+
+/**
+ * @typedef {'walker' | 'dog'} HomeTab
+ */
+
+/**
+ * @typedef {Object} RemoteDogPresenceMeta
+ * @property {boolean} [hasDog]
+ * @property {string} [dogName]
+ */
+
+/**
+ * @typedef {Object} RemotePlayerEntry
+ * @property {any} owner
+ * @property {any} dog
+ * @property {boolean} [hasDog]
+ */
+
+/**
+ * @typedef {Object} ResolveHomeViewOptions
+ * @property {DogSlot | null} [dogSlot]
+ * @property {HomeView} [requestedView]
+ * @property {HomeTab} [currentTab]
+ */
+
 // Canonical 4-trait personality model (single source of truth).
 export const CANONICAL_TRAITS = ['curiosity', 'energy', 'stubbornness', 'loyalty'];
 export const DEFAULT_PERSONALITY = { curiosity: 3, energy: 3, stubbornness: 2, loyalty: 4 };
 
-// Clamp an arbitrary value to an integer in 1..=5, falling back to `def`.
+/**
+ * Clamp an arbitrary value to an integer in 1..=5, falling back to `def`.
+ * @param {unknown} value
+ * @param {number} def
+ * @returns {number}
+ */
 function normalizeTraitValue(value, def) {
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n)) return def;
   return Math.min(5, Math.max(1, Math.round(n)));
 }
 
-// Normalize any personality object (legacy or partial) to the canonical shape.
+/**
+ * Normalize any personality object (legacy or partial) to the canonical shape.
+ * @param {unknown} raw
+ * @returns {Personality}
+ */
 export function normalizePersonality(raw) {
   const out = { ...DEFAULT_PERSONALITY };
   if (raw && typeof raw === 'object') {
@@ -31,27 +85,45 @@ export function normalizePersonality(raw) {
 }
 
 export class SocialHUD {
+  /**
+   * @param {any} networkManager
+   * @param {any} localOwner
+   * @param {any} localDog
+   * @param {any} coatPresets
+   */
   constructor(networkManager, localOwner, localDog, coatPresets) {
     this.net = networkManager;
     this.owner = localOwner;
     this.dog = localDog;
     this.coatPresets = coatPresets;
+    /** @type {any} */
     this.proximityChat = null;
 
     // Single-slot immutable kennel state
+    /** @type {DogSlot | null} */
     this.dogSlot = null;
+    /** @type {boolean} */
     this.isHomeLocked = false;
 
     // Home modal view state machine: 'sanctuary' | 'settings'
+    /** @type {HomeView} */
     this.currentHomeView = 'sanctuary';
 
+    /** @type {HomeTab | undefined} */
+    this.activeTab = undefined;
+
     // Stage preview animation loop handle
+    /** @type {number | null} */
     this.stageAnimId = null;
 
+    /** @type {HTMLElement | null} */
     this.container = document.getElementById('game-container');
+    /** @type {HTMLElement | null} */
     this.hudOverlay = document.getElementById('hud-overlay');
+    /** @type {HTMLElement | null} */
     this.controlsHint = document.getElementById('controls-hint');
 
+    /** @type {ReturnType<typeof setTimeout> | null} */
     this.toastTimer = null;
     this.initHUD();
     this.exposeTestHooks();
@@ -61,6 +133,11 @@ export class SocialHUD {
   // Supports both signatures:
   //   resolveHomeView('settings' | 'sanctuary')
   //   resolveHomeView({ dogSlot, requestedView, currentTab })
+  /**
+   * @param {HomeView | ResolveHomeViewOptions} [requestedView]
+   * @param {ResolveHomeViewOptions} [opts]
+   * @returns {HomeView}
+   */
   resolveHomeView(requestedView, opts = {}) {
     let req = requestedView;
     let slot = this.dogSlot;
@@ -77,12 +154,19 @@ export class SocialHUD {
   }
 
   // Whether the walker may leave Home and walk in the park.
+  /**
+   * @returns {boolean}
+   */
   canWalkInPark() {
     return this.dogSlot !== null && !this.isHomeLocked;
   }
 
   // Determine whether the Home modal is currently visible, accounting for
   // both inline `display: block` and class-based visibility toggles.
+  /**
+   * @param {HTMLElement | null} [modalEl]
+   * @returns {boolean}
+   */
   _isModalVisible(modalEl) {
     const el = modalEl || (typeof document !== 'undefined' ? document.getElementById('customizer-modal') : null);
     if (!el) return false;
@@ -92,15 +176,25 @@ export class SocialHUD {
   }
 
   // Alias: open the Home modal (used by tests and external callers).
+  /**
+   * @returns {void}
+   */
   openHome() {
     return this.openModal();
   }
 
   // Alias: draw the stage preview (used by tests and external callers).
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   drawStagePreview(ctx) {
     return this.renderHomeStage(ctx);
   }
 
+  /**
+   * @returns {void}
+   */
   exposeTestHooks() {
     if (typeof window === 'undefined') return;
     window.__vdwHomeTestHooks = {
@@ -109,6 +203,9 @@ export class SocialHUD {
     };
   }
 
+  /**
+   * @returns {void}
+   */
   initHUD() {
     // 1. Build Glassmorphic Top Overlay
     if (this.hudOverlay) {
@@ -307,6 +404,11 @@ export class SocialHUD {
   }
 
   // Transition the Home modal between 'sanctuary' and 'settings'.
+  /**
+   * @param {HomeView} view
+   * @param {{ force?: boolean }} [opts]
+   * @returns {void}
+   */
   setHomeView(view, opts = {}) {
     const target = view === 'settings' ? 'settings' : 'sanctuary';
     const prev = this.currentHomeView;
@@ -345,6 +447,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   _applyHomeViewDom() {
     const sanctuary = document.getElementById('home-view-sanctuary');
     const settings = document.getElementById('home-view-settings');
@@ -378,15 +483,24 @@ export class SocialHUD {
   }
 
   // Read-only lock accessor (used by main.js to gate movement).
+  /**
+   * @returns {boolean}
+   */
   get isLocked() {
     return Boolean(this.isHomeLocked);
   }
 
   // Home view accessor (maps to currentHomeView).
+  /**
+   * @returns {HomeView}
+   */
   get homeView() {
     return this.currentHomeView;
   }
 
+  /**
+   * @param {HomeView} v
+   */
   set homeView(v) {
     this.currentHomeView = v;
   }
@@ -395,6 +509,11 @@ export class SocialHUD {
    * Apply a peer's dog-presence metadata to a remote player entry.
    * Mirrors CliftonDownGame.applyRemoteDogPresence so the same semantics are
    * available on the HUD (and testable in isolation).
+   */
+  /**
+   * @param {RemotePlayerEntry | null | undefined} entry
+   * @param {RemoteDogPresenceMeta | null | undefined} meta
+   * @returns {void}
    */
   applyRemoteDogPresence(entry, meta) {
     if (!entry || !entry.dog) return;
@@ -414,6 +533,10 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @param {string} coatKey
+   * @returns {string}
+   */
   getBreedLabel(coatKey) {
     const labels = {
       CHOCOLATE_TAN: 'Chocolate & Tan Cocker Spaniel',
@@ -425,6 +548,9 @@ export class SocialHUD {
     return labels[coatKey] || 'Chocolate & Tan Cocker Spaniel';
   }
 
+  /**
+   * @returns {void}
+   */
   renderDogSlot() {
     const container = document.getElementById('dog-slot-container');
     if (!container) return;
@@ -605,6 +731,9 @@ export class SocialHUD {
   }
 
   // Remove the current dog: clear the slot, lock Home, persist & broadcast.
+  /**
+   * @returns {void}
+   */
   removeDog() {
     this.dogSlot = null;
     this.isHomeLocked = true;
@@ -651,6 +780,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   adoptDogFromForm() {
     const nameInput = document.getElementById('cust-dog-name');
     const coatSelect = document.getElementById('cust-dog-coat');
@@ -697,6 +829,10 @@ export class SocialHUD {
   }
 
   // Switch the active settings tab ('walker' | 'dog') and sync the DOM.
+  /**
+   * @param {HomeTab} tab
+   * @returns {void}
+   */
   switchTab(tab) {
     const target = tab === 'dog' ? 'dog' : 'walker';
     this.activeTab = target;
@@ -712,6 +848,9 @@ export class SocialHUD {
     this.renderHomeStage();
   }
 
+  /**
+   * @returns {void}
+   */
   updateCloseButtonState() {
     const closeBtn = document.getElementById('btn-close-customizer') || document.getElementById('close-modal');
     if (closeBtn) {
@@ -727,6 +866,9 @@ export class SocialHUD {
   }
 
   // Build a preview dog descriptor from the empty-slot creation form.
+  /**
+   * @returns {DogSlot}
+   */
   _readEmptySlotPreview() {
     const nameInput = document.getElementById('cust-dog-name');
     const coatSelect = document.getElementById('cust-dog-coat');
@@ -748,6 +890,9 @@ export class SocialHUD {
     };
   }
 
+  /**
+   * @returns {void}
+   */
   startStageAnimation() {
     if (this.stageAnimId !== null) return;
     if (typeof requestAnimationFrame === 'undefined') return;
@@ -758,6 +903,9 @@ export class SocialHUD {
     this.stageAnimId = requestAnimationFrame(loop);
   }
 
+  /**
+   * @returns {void}
+   */
   stopStageAnimation() {
     if (this.stageAnimId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(this.stageAnimId);
@@ -765,6 +913,11 @@ export class SocialHUD {
     this.stageAnimId = null;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D | DogSlot | null} [ctxOrPreview]
+   * @param {DogSlot | null} [previewDogData]
+   * @returns {void}
+   */
   renderHomeStage(ctxOrPreview = null, previewDogData = null) {
     let ctx = null;
     let previewData = previewDogData;
@@ -887,6 +1040,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   persistProfile() {
     if (typeof localStorage === 'undefined') return;
     try {
@@ -914,6 +1070,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   broadcastProfile() {
     if (!this.net || typeof this.net.setLocalMeta !== 'function') return;
     const personality = this.dogSlot
@@ -948,6 +1107,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   loadSavedProfile() {
     if (typeof localStorage === 'undefined') return;
     try {
@@ -1119,6 +1281,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   updateModalActiveSelections() {
     // Update swatch active classes
     const swatches = document.querySelectorAll('.color-swatch');
@@ -1184,6 +1349,10 @@ export class SocialHUD {
     });
   }
 
+  /**
+   * @param {string} text
+   * @returns {void}
+   */
   showToast(text) {
     const toast = document.getElementById('hud-toast');
     if (!toast) return;
@@ -1196,6 +1365,9 @@ export class SocialHUD {
     }, 2800);
   }
 
+  /**
+   * @returns {void}
+   */
   openModal() {
     const modal = document.getElementById('customizer-modal');
     if (!modal) return;
@@ -1240,6 +1412,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   _forceDogTab() {
     this.activeTab = 'dog';
     const tabBtns = document.querySelectorAll('.customizer-tab-btn');
@@ -1253,6 +1428,9 @@ export class SocialHUD {
     if (dogPane) dogPane.classList.add('active');
   }
 
+  /**
+   * @returns {void}
+   */
   closeModal() {
     const modal = document.getElementById('customizer-modal');
     if (!modal) return;
@@ -1268,6 +1446,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   bindEvents() {
     // 1. Room Button action
     const btnRoomAction = document.getElementById('btn-room-action');
@@ -1490,6 +1671,10 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @param {string} title
+   * @returns {void}
+   */
   setZoneTitle(title) {
     const el = document.getElementById('hud-title') || document.querySelector('.hud-title');
     if (el && title) {
@@ -1497,6 +1682,10 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @param {number} count
+   * @returns {void}
+   */
   updatePlayerCount(count) {
     const pill = document.getElementById('hud-player-count');
     if (pill) {
@@ -1504,6 +1693,11 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @param {string} status
+   * @param {string} [message]
+   * @returns {void}
+   */
   updateNetworkState(status, message) {
     const badge = document.getElementById('hud-mode-badge');
     const label = document.getElementById('btn-room-label');
@@ -1565,6 +1759,9 @@ export class SocialHUD {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   toggleChatInput() {
     const chatContainer = document.getElementById('chat-container');
     const chatInput = document.getElementById('chat-input');

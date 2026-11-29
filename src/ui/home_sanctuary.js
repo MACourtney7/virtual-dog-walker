@@ -82,9 +82,56 @@
    * @property {string} [coatSecondary]
    * @property {string} [color]
    * @property {string} [collar]
-   * @property {Object} [appearance]
+   * @property {ProfileSlot} [appearance]
    * @property {string} [dogName]
    * @property {Object | null} [dogSlot]
+   */
+
+  /**
+   * Loose coat palette bag read by the articulated renderer.
+   * @typedef {Object} CoatBag
+   * @property {string} [bodyColor]
+   * @property {string} [bodyShade]
+   * @property {string} [darkColor]
+   * @property {string} [tanColor]
+   * @property {string} [tanHighlight]
+   * @property {string} [earRoot]
+   * @property {string} [earHighlight]
+   * @property {string} [noseColor]
+   * @property {string} [bibColor]
+   * @property {boolean} [hasEyePatch]
+   */
+
+  /**
+   * Structural view of the shared DogStateStore used by this module.
+   * @typedef {Object} DogStateStoreLike
+   * @property {() => number} [getHunger]
+   * @property {() => void} [feed]
+   * @property {() => void} [groom]
+   * @property {() => void} [rest]
+   * @property {() => boolean} [isHungry]
+   * @property {() => boolean} [needsGrooming]
+   * @property {() => boolean} [isTired]
+   * @property {(cb: () => void) => (() => void)} [subscribe]
+   */
+
+  /**
+   * Structural view of HomeHungerAnimator.
+   * @typedef {Object} HungerAnimatorLike
+   * @property {() => void} [start]
+   * @property {() => void} [tick]
+   * @property {() => void} [stop]
+   */
+
+  /**
+   * Dog-like object that care animations mirror state onto.
+   * @typedef {Object} MirrorableDog
+   * @property {boolean} [beingGroomed]
+   * @property {number} [groomTimer]
+   * @property {boolean} [sleeping]
+   * @property {number} [sleepTimer]
+   * @property {string | null} [emoteBubble]
+   * @property {number} [emoteTimer]
    */
 
   /**
@@ -150,7 +197,7 @@
    * @property {number} groomTimer
    * @property {boolean} sleeping
    * @property {number} sleepTimer
-   * @property {Object} coat
+   * @property {CoatBag | string} coat
    * @property {string} coatColor
    * @property {string} coatColorDark
    * @property {string} coatDark
@@ -351,11 +398,11 @@
   var restCompleteHandler = null;
 
   // Hunger integration state.
-  /** @type {Object | null} */
+  /** @type {DogStateStoreLike | null} */
   var hungerStore = null;
-  /** @type {Object | null} */
+  /** @type {HungerAnimatorLike | null} */
   var hungerAnimator = null;
-  /** {(() => void) | null} */
+  /** @type {(() => void) | null} */
   var hungerUnsubscribe = null;
   /** @type {ReturnType<typeof setInterval> | null} */
   var hungerIntervalId = null;
@@ -624,7 +671,11 @@
 
     // Breed coat-key mapping takes precedence so breed choices render
     // accurately regardless of any stale explicit color fields.
-    var mapped = appearance.coatKey ? COAT_KEY_COLORS[appearance.coatKey] : null;
+    var mapped = appearance.coatKey
+      ? /** @type {CoatPalette | undefined} */ (
+          /** @type {Record<string, CoatPalette>} */ (COAT_KEY_COLORS)[appearance.coatKey]
+        )
+      : null;
     if (mapped) {
       appearance.coat = mapped.primary;
       appearance.coatDark = mapped.dark;
@@ -1099,7 +1150,9 @@
    */
   function drawArticulatedDog(entity) {
     if (!ctx) return;
-    var coatObj = entity.coat && typeof entity.coat === 'object' ? entity.coat : null;
+    var coatObj = entity.coat && typeof entity.coat === 'object'
+      ? /** @type {CoatBag} */ (entity.coat)
+      : null;
     var bodyColor = entity.coatColor || (coatObj && coatObj.bodyColor) ||
       (typeof entity.coat === 'string' ? entity.coat : null) || DEFAULT_COAT;
     var bodyShade = entity.coatColorDark || entity.coatDark ||
@@ -1649,6 +1702,7 @@
     }
   }
 
+  /** @type {(() => void) | null} */
   var resizeHandler = null;
 
   // ---------------------------------------------------------------------------
@@ -2080,12 +2134,12 @@
   function resolveHungerStore() {
     if (hungerStore) return hungerStore;
     if (global.__vdwDogStateStore) {
-      hungerStore = global.__vdwDogStateStore;
+      hungerStore = /** @type {DogStateStoreLike} */ (global.__vdwDogStateStore);
       return hungerStore;
     }
     try {
       if (typeof DogStateStore === 'function') {
-        hungerStore = new DogStateStore();
+        hungerStore = /** @type {DogStateStoreLike} */ (new DogStateStore());
         // Publish so HomeFeeding shares the exact same instance.
         global.__vdwDogStateStore = hungerStore;
         return hungerStore;
@@ -2173,10 +2227,12 @@
   /**
    * @param {any} arg1
    * @param {any} [arg2]
-   * @returns {{ opts: CareAnimationOptions, dogArg: Object | null }}
+   * @returns {{ opts: { onComplete?: () => void }, dogArg: MirrorableDog | null }}
    */
   function normalizeCareArgs(arg1, arg2) {
+    /** @type {{ onComplete?: () => void }} */
     var opts = {};
+    /** @type {MirrorableDog | null} */
     var dogArg = null;
     if (arg1 && typeof arg1 === 'object' && typeof arg1.onComplete === 'function') {
       opts = arg1;
@@ -2215,10 +2271,11 @@
     }
     // Mirror state onto an externally supplied dog-like object.
     if (dogArg && typeof dogArg === 'object') {
-      dogArg.beingGroomed = true;
-      dogArg.groomTimer = 3.0;
-      dogArg.emoteBubble = '🧼';
-      dogArg.emoteTimer = 3.0;
+      var mirror = /** @type {MirrorableDog} */ (dogArg);
+      mirror.beingGroomed = true;
+      mirror.groomTimer = 3.0;
+      mirror.emoteBubble = '🧼';
+      mirror.emoteTimer = 3.0;
     }
     return true;
   }
@@ -2253,10 +2310,11 @@
     }
     // Mirror state onto an externally supplied dog-like object.
     if (dogArg && typeof dogArg === 'object') {
-      dogArg.sleeping = true;
-      dogArg.sleepTimer = 4.0;
-      dogArg.emoteBubble = '💤';
-      dogArg.emoteTimer = 4.0;
+      var mirror = /** @type {MirrorableDog} */ (dogArg);
+      mirror.sleeping = true;
+      mirror.sleepTimer = 4.0;
+      mirror.emoteBubble = '💤';
+      mirror.emoteTimer = 4.0;
     }
     return true;
   }
@@ -2288,9 +2346,10 @@
     // Subscribe to store updates so the dog reflects feed events.
     if (typeof store.subscribe === 'function') {
       try {
+        var storeRef = /** @type {DogStateStoreLike} */ (store);
         hungerUnsubscribe = store.subscribe(function () {
           try {
-            applyHungerToDog(store.getHunger());
+            applyHungerToDog(storeRef.getHunger());
           } catch (e) {
             /* ignore */
           }
@@ -2306,7 +2365,7 @@
       : (global.HomeHungerAnimator || null);
     if (AnimatorClass) {
       try {
-        hungerAnimator = new AnimatorClass({
+        hungerAnimator = /** @type {HungerAnimatorLike} */ (new AnimatorClass({
           dogStateStore: store,
           dog: {
             setHunger: dogSetHunger,
@@ -2314,25 +2373,26 @@
             playNeedGroomingAnimation: playNeedGroomingAnimation,
             playNeedRestAnimation: playNeedRestAnimation,
             getEmoteTimer: function () { return dog ? dog.emoteTimer : 0; },
-            setGroomingState: function (info) {
+            setGroomingState: function (/** @type {any} */ info) {
               if (!dog) return false;
               dog.grooming = info || null;
               dog.needsGrooming = Boolean(info && info.needsGrooming);
               return true;
             },
-            setTirednessState: function (info) {
+            setTirednessState: function (/** @type {any} */ info) {
               if (!dog) return false;
               dog.tiredness = info || null;
               dog.isTired = Boolean(info && info.isTired);
               return true;
             }
           }
-        });
-        if (typeof hungerAnimator.start === 'function') {
-          hungerAnimator.start();
-        } else if (typeof hungerAnimator.tick === 'function') {
+        }));
+        var animator = /** @type {HungerAnimatorLike} */ (hungerAnimator);
+        if (typeof animator.start === 'function') {
+          animator.start();
+        } else if (typeof animator.tick === 'function') {
           hungerIntervalId = global.setInterval(function () {
-            try { hungerAnimator.tick(); } catch (e) { /* ignore */ }
+            try { animator.tick(); } catch (e) { /* ignore */ }
           }, 1000);
         }
       } catch (e) {
@@ -2346,8 +2406,11 @@
       try { global.clearInterval(hungerIntervalId); } catch (e) { /* ignore */ }
       hungerIntervalId = null;
     }
-    if (hungerAnimator && typeof hungerAnimator.stop === 'function') {
-      try { hungerAnimator.stop(); } catch (e) { /* ignore */ }
+    if (hungerAnimator) {
+      var animator = /** @type {HungerAnimatorLike} */ (hungerAnimator);
+      if (typeof animator.stop === 'function') {
+        try { animator.stop(); } catch (e) { /* ignore */ }
+      }
     }
     hungerAnimator = null;
     if (typeof hungerUnsubscribe === 'function') {
@@ -2427,12 +2490,12 @@
       restCompleteHandler = typeof fn === 'function' ? fn : null;
     },
     __testHooks: {
-      frame: function (ts) { frame(ts || 0); },
+      frame: function (/** @type {number} */ ts) { frame(ts || 0); },
       getParticles: function () { return particles; },
       spawnParticles: spawnParticles,
       getForcedState: function () { return forcedState; },
       getPose: function () { return pose; },
-      updateDog: function (dt) { updateDog(dt); },
+      updateDog: function (/** @type {number} */ dt) { updateDog(dt); },
       render: function () { render(); },
       getDog: function () { return dog; },
       isHungerIntegrationActive: function () { return hungerIntegrationActive; },
@@ -2440,7 +2503,7 @@
       getHungerAnimator: function () { return hungerAnimator; },
       setHunger: dogSetHunger,
       playHungryAnimation: dogPlayHungryAnimation,
-      setWanderTarget: function (x, y) {
+      setWanderTarget: function (/** @type {number} */ x, /** @type {number} */ y) {
         if (!dog) return;
         dog.targetX = x;
         dog.targetY = y;

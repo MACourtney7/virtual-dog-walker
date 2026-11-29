@@ -203,7 +203,7 @@ export class CliftonDownGame {
 
     // Wire gait-change hook at the transition source (Owner.setGait).
     // spawnSpeedBadge() is now a safe no-op.
-    this.owner.onGaitChange = (prevGait, nextGait) => {
+    this.owner.onGaitChange = (/** @type {string} */ prevGait, /** @type {string} */ nextGait) => {
       this.spawnSpeedBadge(prevGait, nextGait);
     };
 
@@ -371,6 +371,7 @@ export class CliftonDownGame {
     this.lastFootstepTime = 0;
 
     // Click feedback markers (unified single 'x' reticle)
+    /** @type {any[]} */
     this.clickFeedback = [];
 
     // Environment & Weather Systems
@@ -481,7 +482,7 @@ export class CliftonDownGame {
       personality: this.dog.personality || null
     });
 
-    this.net.onStatusChange = (status, msg) => {
+    this.net.onStatusChange = (/** @type {string} */ status, /** @type {string} */ msg) => {
       this.hud.updateNetworkState(status, msg);
     };
 
@@ -498,13 +499,13 @@ export class CliftonDownGame {
 
     // Helper to resolve CoatPreset from coatName or coatKey. Delegates to the
     // shared resolveCoatPresetByName so legacy labels resolve consistently.
-    const resolveCoat = (coatName) => {
+    const resolveCoat = (/** @type {string} */ coatName) => {
       if (!coatName) return CoatPreset.CHOCOLATE_TAN;
       return resolveCoatPresetByName(coatName) || CoatPreset.CHOCOLATE_TAN;
     };
 
     // When a peer connects or updates appearance
-    this.net.onPeerJoin = (peerId, meta) => {
+    this.net.onPeerJoin = (/** @type {string} */ peerId, /** @type {any} */ meta) => {
       if (peerId === this.net.peerId) return;
 
       const coat = resolveCoat(meta && meta.coatName);
@@ -576,7 +577,7 @@ export class CliftonDownGame {
       /** @type {SoundSurface} */ (sound).playBallPickup?.();
     };
 
-    this.net.onBark = (peerId, data) => {
+    this.net.onBark = (/** @type {string} */ peerId, /** @type {any} */ data) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
         p.dog.bark(sound);
@@ -593,7 +594,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onWhistle = (peerId, packet) => {
+    this.net.onWhistle = (/** @type {string} */ peerId, /** @type {any} */ packet) => {
       sound.playWhistle();
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -606,7 +607,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onChatMessage = (peerId, text) => {
+    this.net.onChatMessage = (/** @type {string} */ peerId, /** @type {string} */ text) => {
       const p = this.remotePlayers.get(peerId);
       if (this.proximityChat && this.proximityChat.getActivePeers().includes(peerId)) {
         this.proximityChat.addMessage(peerId, (p && p.owner && p.owner.name) || 'Walker', text, false);
@@ -617,7 +618,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onEmote = (peerId, emote) => {
+    this.net.onEmote = (/** @type {string} */ peerId, /** @type {string} */ emote) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
         p.owner.setEmote(emote);
@@ -625,7 +626,7 @@ export class CliftonDownGame {
     };
 
     // Explicit profile_update broadcasts (e.g. dog removal) clear ghost dogs.
-    this.net.onProfileUpdate = (peerId, data) => {
+    this.net.onProfileUpdate = (/** @type {string} */ peerId, /** @type {any} */ data) => {
       const p = this.remotePlayers.get(peerId);
       if (p && data) {
         this.applyRemoteDogPresence(p, data);
@@ -660,7 +661,7 @@ export class CliftonDownGame {
     // Intercept packets on underlying network adapter if adapter lacks native dispatch
     if (this.net.adapter && typeof this.net.adapter.handlePacket === 'function') {
       const originalHandlePacket = this.net.adapter.handlePacket.bind(this.net.adapter);
-      this.net.adapter.handlePacket = (...args) => {
+      this.net.adapter.handlePacket = (/** @type {...any} */ ...args) => {
         const packet = args.length > 1 ? args[1] : args[0];
         const senderId = args.length > 1 ? args[0] : (packet ? packet.senderId : null);
         if (packet) {
@@ -806,7 +807,7 @@ export class CliftonDownGame {
     };
 
     // Resolve a captured press (hit type + heading captured at press time).
-    const resolveCapturedPress = (captured, isDouble) => {
+    const resolveCapturedPress = (/** @type {any} */ captured, /** @type {boolean} */ isDouble) => {
       if (!captured) return;
 
       if (captured.type === 'brake') {
@@ -1572,7 +1573,7 @@ export class CliftonDownGame {
     if (this.warpCooldown <= 0 && this.field && typeof this.field.checkWarpGate === 'function') {
       const gate = this.field.checkWarpGate(this.owner.x, this.owner.y);
       if (gate) {
-        this.warpToZone(gate.targetZoneId, gate.targetX, gate.targetY);
+        this.warpToZone(/** @type {string} */ (gate.targetZoneId), gate.targetX, gate.targetY);
       }
     }
 

@@ -2115,7 +2115,12 @@ class TestGaitChangeHook(unittest.TestCase):
         self.assertIn("this.onGaitChange(prevGait, this.gait);", block)
 
     def test_main_wires_hook(self):
-        self.assertIn("this.owner.onGaitChange = (prevGait, nextGait) => {", self.main_src)
+        # Tolerate inline JSDoc annotations on the callback parameters, e.g.
+        #   this.owner.onGaitChange = (/** @type {string} */ prevGait, /** @type {string} */ nextGait) => {
+        self.assertRegex(
+            self.main_src,
+            r"this\.owner\.onGaitChange\s*=\s*\([^)]*prevGait[^)]*nextGait[^)]*\)\s*=>\s*\{",
+        )
         self.assertIn("this.spawnSpeedBadge(prevGait, nextGait);", self.main_src)
 
     def test_no_frame_polling_in_update(self):

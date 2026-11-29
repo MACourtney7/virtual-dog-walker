@@ -1347,9 +1347,6 @@ export class ZeroMeshNetworkManager {
     );
 
     const myPeerId = this.peerId || '';
-    const inviteToken = typeof invite.token === 'string'
-      ? invite.token
-      : (typeof invite.hmac_token === 'string' ? invite.hmac_token : '');
     const dropPayload = {
       invite_uuid: invite.invite_uuid,
       token: invite.token,
@@ -1366,7 +1363,7 @@ export class ZeroMeshNetworkManager {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + inviteToken
+        'Authorization': 'Bearer ' + (invite.token || invite.hmac_token)
       },
       body: JSON.stringify(dropPayload)
     });
@@ -2195,7 +2192,7 @@ export class ZeroMeshNetworkManager {
         }
 
         /** @type {import('./network.js').InterpolatorSnapshot} */
-        const ownerSnap = /** @type {import('./network.js').InterpolatorSnapshot} */ (packet.owner) || {
+        const ownerSnap = packet.owner || {
           x: Number(packet.ownerX) || 0,
           y: Number(packet.ownerY) || 0,
           vx: Number(packet.ownerVx) || 0,
@@ -2206,7 +2203,7 @@ export class ZeroMeshNetworkManager {
         };
 
         /** @type {import('./network.js').InterpolatorSnapshot} */
-        const dogSnap = /** @type {import('./network.js').InterpolatorSnapshot} */ (packet.dog) || {
+        const dogSnap = packet.dog || {
           x: Number(packet.dogX) || 0,
           y: Number(packet.dogY) || 0,
           vx: Number(packet.dogVx) || 0,
@@ -2343,6 +2340,7 @@ export class ZeroMeshNetworkManager {
    * @returns {Promise<void>}
    */
   async syncProximityCluster(clusterPeerIds) {
+    if (!this.wasmMod) return;
     const nextSet = new Set(clusterPeerIds || []);
     const joined = [...nextSet].filter(id => !this.activeClusterPeerIds.has(id));
     const left = [...this.activeClusterPeerIds].filter(id => !nextSet.has(id));
@@ -2355,7 +2353,7 @@ export class ZeroMeshNetworkManager {
         const proximityMesh = this.proximityMesh;
         if (wasmMod && proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
           try {
-            const engine = new wasmMod.WasmWebRtcEngine();
+            const engine = new this.wasmMod.WasmWebRtcEngine();
             const bridge = this._attachBrowserWebRtc(engine, true, this.iceServers);
             if (this.pendingProximityEngines) {
               this.pendingProximityEngines.set(remoteId, { engine, bridge });

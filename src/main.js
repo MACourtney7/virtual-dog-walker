@@ -45,11 +45,11 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
  * @property {(text: string, peers?: any) => void} sendProximityChat
  * @property {() => void} autoConnect
  * @property {(msg: any) => void} burnProximityMessage
- * @property {(session: any) => void} burnProximitySession
+ * @property {(session?: any) => void} burnProximitySession
  * @property {(peerIds?: any) => void} syncProximityCluster
  * @property {(meta: any) => void} setLocalMeta
  * @property {(room: string) => void} joinRoom
- * @property {(room: string) => void} switchRoom
+ * @property {(room: string | null | undefined) => void} switchRoom
  * @property {(cb?: any) => void} startSyncLoop
  * @property {() => number} getServerTime
  * @property {(cb: any) => void} onStatusChange
@@ -306,10 +306,11 @@ export class CliftonDownGame {
             this.net.broadcast(Protocol.createChatMessage(this.net.peerId, text));
           }
         }
-        if (sound && typeof sound.playChatChime === 'function') {
-          sound.playChatChime();
-        } else if (sound && typeof sound.playChat === 'function') {
-          sound.playChat();
+        const soundSurface = /** @type {SoundSurface} */ (sound);
+        if (soundSurface && typeof soundSurface.playChatChime === 'function') {
+          soundSurface.playChatChime();
+        } else if (soundSurface && typeof soundSurface.playChat === 'function') {
+          soundSurface.playChat();
         }
       },
       onClusterChanged: (activePeerIds) => {
@@ -572,7 +573,10 @@ export class CliftonDownGame {
     // Handle Network Events
     this.net.onBallThrown = (data) => {
       this.ball.throw(data.fromX, data.fromY, data.dirX, data.dirY, data.speed);
-      sound.playBallPickup();
+      const soundSurface = /** @type {SoundSurface} */ (sound);
+      if (soundSurface && typeof soundSurface.playBallPickup === 'function') {
+        soundSurface.playBallPickup();
+      }
     };
 
     this.net.onBark = (peerId, data) => {
@@ -1672,7 +1676,9 @@ export class CliftonDownGame {
     }
 
     // 4. Update Remote Peers via Interpolators
-    for (const [peerId, interpolatorData] of this.net.remotePeers) {
+    const remotePeers = this.net.remotePeers;
+    if (!remotePeers) return;
+    for (const [peerId, interpolatorData] of remotePeers) {
       if (peerId === this.net.peerId) continue;
 
       let remote = this.remotePlayers.get(peerId);

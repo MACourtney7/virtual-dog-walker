@@ -1573,7 +1573,11 @@ export class CliftonDownGame {
     if (this.warpCooldown <= 0 && this.field && typeof this.field.checkWarpGate === 'function') {
       const gate = this.field.checkWarpGate(this.owner.x, this.owner.y);
       if (gate) {
-        this.warpToZone(/** @type {string} */ (gate.targetZoneId), gate.targetX, gate.targetY);
+        this.warpToZone(
+          /** @type {string} */ (gate.targetZoneId),
+          /** @type {number} */ (gate.targetX),
+          /** @type {number} */ (gate.targetY),
+        );
       }
     }
 

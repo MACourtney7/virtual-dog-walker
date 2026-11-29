@@ -893,7 +893,12 @@ class TestParkNPCs(unittest.TestCase):
         self.assertIn("this.spawnNetworkNpc(npcData);", self.main_code)
         self.assertIn("this.net.onNpcDespawn = (npcId) => {", self.main_code)
         self.assertIn("this.removeNpc(npcId);", self.main_code)
-        self.assertIn("this.net.onNpcSnapshot = (snapshotNpcs, serverTime) => {", self.main_code)
+        # Tolerate inline JSDoc annotations on the callback parameters, e.g.
+        #   this.net.onNpcSnapshot = (/** @type {any} */ snapshotNpcs, /** @type {number} */ serverTime) => {
+        self.assertRegex(
+            self.main_code,
+            r"this\.net\.onNpcSnapshot\s*=\s*\([^)]*snapshotNpcs[^)]*serverTime[^)]*\)\s*=>\s*\{",
+        )
         self.assertIn("this.handleNpcSnapshot(snapshotNpcs, serverTime);", self.main_code)
 
     def test_main_js_solo_spawner_fallback(self):

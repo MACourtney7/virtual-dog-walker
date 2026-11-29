@@ -11,6 +11,21 @@ import {
   isClearOfKeepouts
 } from './zone_biomes.js';
 
+/**
+ * @typedef {Object} WarpGate
+ * @property {string} [id]
+ * @property {string} [label]
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [radius]
+ * @property {string} [targetZone]
+ * @property {string} [targetZoneId]
+ * @property {number} [targetX]
+ * @property {number} [targetY]
+ * @property {string} [icon]
+ * @property {string} [facing]
+ */
+
 // Shortest-arc wrapped delta from a to b (radians)
 function angleDeltaLocal(a, b) {
   let delta = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -175,7 +190,7 @@ export class Field {
    *
    * @param {number} x
    * @param {number} y
-   * @returns {object|null}
+   * @returns {WarpGate|null}
    */
   checkWarpGate(x, y) {
     if (!this.warpGates || this.warpGates.length === 0) return null;

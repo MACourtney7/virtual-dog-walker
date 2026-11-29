@@ -276,7 +276,7 @@ export function validatePersonality(personality) {
     if (!Object.prototype.hasOwnProperty.call(personality, key)) {
       throw new Error(`invalid personality: missing key "${key}"`);
     }
-    const value = personality[key];
+    const value = /** @type {Record<string, unknown>} */ (personality)[key];
     if (typeof value !== 'number' || !Number.isInteger(value) || Number.isNaN(value)) {
       throw new Error(`invalid personality: "${key}" must be an integer`);
     }

@@ -2311,19 +2311,19 @@ export class CliftonDownGame {
         height: (this.field && this.field.height) || 0
       },
       owner: {
-        x: /** @type {any} */ (owner).x,
-        y: /** @type {any} */ (owner).y,
-        vx: /** @type {any} */ (owner).vx,
-        vy: /** @type {any} */ (owner).vy,
+        x: owner.x,
+        y: owner.y,
+        vx: owner.vx,
+        vy: owner.vy,
         speed: owner.speed,
-        angle: /** @type {any} */ (owner).angle,
-        gait: /** @type {any} */ (owner).gait,
+        angle: owner.angle,
+        gait: owner.gait,
         walkPhase: owner.walkPhase,
-        isLeashed: !! /** @type {any} */ (owner).isLeashed,
-        isMoving: !! /** @type {any} */ (owner).isMoving,
+        isLeashed: !!owner.isLeashed,
+        isMoving: !!owner.isMoving,
         jogTimer: owner.jogTimer || 0,
         jogCooldown: owner.jogCooldown || 0,
-        wanderMode: Boolean(/** @type {any} */ (owner).wanderMode),
+        wanderMode: Boolean(owner.wanderMode),
         leashArmTension: owner.leashArmTension || 0
       },
       dog: {

@@ -180,7 +180,7 @@ export class CliftonDownGame {
     const startX = 1350;
     const startY = 1000;
     /** @type {OwnerSurface} */
-    this.owner = /** @type {any} */ (new Owner(startX, startY, 'Walker', true));
+    this.owner = /** @type {OwnerSurface} */ (/** @type {unknown} */ (new Owner(startX, startY, 'Walker', true)));
     this.dog = new CompanionDog(startX + 40, startY + 20, this.owner, CoatPreset.CHOCOLATE_TAN);
     // Wire the owner -> dog back-reference so Owner.update() can resolve the
     // leash dog (taut-limit stop, leash clamping).
@@ -256,7 +256,7 @@ export class CliftonDownGame {
 
     // UI HUD
     /** @type {HudSurface} */
-    this.hud = /** @type {any} */ (new SocialHUD(this.net, this.owner, this.dog, CoatPreset));
+    this.hud = /** @type {HudSurface} */ (/** @type {unknown} */ (new SocialHUD(this.net, this.owner, this.dog, CoatPreset)));
 
     // Directional Navigation Compass Arrow & Waste Management State
     this.navArrow = new NavigationArrow();
@@ -573,10 +573,7 @@ export class CliftonDownGame {
     // Handle Network Events
     this.net.onBallThrown = (data) => {
       this.ball.throw(data.fromX, data.fromY, data.dirX, data.dirY, data.speed);
-      const soundSurface = /** @type {SoundSurface} */ (sound);
-      if (soundSurface && typeof soundSurface.playBallPickup === 'function') {
-        soundSurface.playBallPickup();
-      }
+      /** @type {SoundSurface} */ (sound).playBallPickup?.();
     };
 
     this.net.onBark = (peerId, data) => {
@@ -884,12 +881,12 @@ export class CliftonDownGame {
       }
     };
 
-    if (!this.canvas) return;
-    this.canvas.addEventListener('pointerdown', (e) => {
+    const canvasEl = /** @type {HTMLCanvasElement} */ (this.canvas);
+    canvasEl.addEventListener('pointerdown', (e) => {
       handleAudioInteraction();
 
       // Only handle if directly clicking/tapping the game canvas
-      if (e.target !== this.canvas) return;
+      if (e.target !== canvasEl) return;
 
       // Right-click: throw ball toward world coordinate without changing gait
       if (e.button === 2) {
@@ -1679,8 +1676,7 @@ export class CliftonDownGame {
     }
 
     // 4. Update Remote Peers via Interpolators
-    const remotePeers = this.net.remotePeers;
-    if (!remotePeers) return;
+    const remotePeers = /** @type {Map<string, any>} */ (this.net.remotePeers);
     for (const [peerId, interpolatorData] of remotePeers) {
       if (peerId === this.net.peerId) continue;
 
@@ -1720,8 +1716,9 @@ export class CliftonDownGame {
         }
       }
 
-      if (!interpolatorData.ownerInterpolator || !interpolatorData.dogInterpolator) continue;
-      const ownerState = interpolatorData.ownerInterpolator.update(dt);
+      const ownerInterpolator = /** @type {{ update: (dt: number) => any }} */ (interpolatorData.ownerInterpolator);
+      const dogInterpolator = /** @type {{ update: (dt: number) => any }} */ (interpolatorData.dogInterpolator);
+      const ownerState = ownerInterpolator.update(dt);
       if (ownerState) {
         remote.owner.x = ownerState.x;
         remote.owner.y = ownerState.y;
@@ -1733,7 +1730,7 @@ export class CliftonDownGame {
         remote.owner.depthY = remote.owner.y + 12;
       }
 
-      const dogState = interpolatorData.dogInterpolator.update(dt);
+      const dogState = dogInterpolator.update(dt);
       if (dogState) {
         remote.dog.x = dogState.x;
         remote.dog.y = dogState.y;
@@ -1969,16 +1966,14 @@ export class CliftonDownGame {
       },
 
       getObstacles() {
-        if (game.field && typeof game.field.getWorldObstacles === 'function') {
-          return game.field
-            .getWorldObstacles()
-            .filter((o) => o.kind === 'circle')
-            .map((o) => ({ x: o.x, y: o.y, r: o.r }));
+        const field = /** @type {{ getObstacleCircles?: () => Array<{ x: number, y: number, r: number }> }} */ (game.field);
+        if (field && typeof field.getObstacleCircles === 'function') {
+          return field.getObstacleCircles().map((o) => ({ x: o.x, y: o.y, r: o.r }));
         }
         return [];
       },
 
-      triggerZoomiesLegacy() {
+      triggerZoomiesNoArgs() {
         if (!game.dog) return;
         if (game.owner && game.owner.isLeashed) {
           game.toggleLeash();

@@ -191,7 +191,7 @@ export function getBristolHour() {
     }
     h = h % 24;
     return h + m / 60 + s / 3600;
-  } catch (e) {
+  } catch {
     const now = new Date();
     return now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
   }
@@ -1074,10 +1074,10 @@ export class EnvironmentSystem {
   /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} w
-   * @param {number} h
+   * @param {number} _h
    * @returns {void}
    */
-  _renderFog(ctx, w, h) {
+  _renderFog(ctx, w, _h) {
     ctx.save();
     for (let i = 0; i < this.fogSheets.length; i++) {
       const s = this.fogSheets[i];
@@ -1112,10 +1112,10 @@ export class EnvironmentSystem {
   /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} w
-   * @param {number} h
+   * @param {number} _h
    * @returns {void}
    */
-  _renderDustMotes(ctx, w, h) {
+  _renderDustMotes(ctx, w, _h) {
     ctx.save();
     ctx.fillStyle = 'rgba(255, 225, 140, 0.32)';
     for (let i = 0; i < this.dustMotes.length; i++) {

@@ -423,10 +423,10 @@ export class SocialHUD {
   // Transition the Home modal between 'sanctuary' and 'settings'.
   /**
    * @param {HomeView} view
-   * @param {{ force?: boolean }} [opts]
+   * @param {{ force?: boolean }} [_opts]
    * @returns {void}
    */
-  setHomeView(view, opts = {}) {
+  setHomeView(view, _opts = {}) {
     const target = view === 'settings' ? 'settings' : 'sanctuary';
     const prev = this.currentHomeView;
 

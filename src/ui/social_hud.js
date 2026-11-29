@@ -1721,10 +1721,11 @@ export class SocialHUD {
 
   /**
    * @param {string} status
-   * @param {string} [_message]
+   * @param {string} [message]
    * @returns {void}
    */
-  updateNetworkState(status, _message) {
+  updateNetworkState(status, message) {
+    void message;
     const badge = document.getElementById('hud-mode-badge');
     const label = document.getElementById('btn-room-label');
 

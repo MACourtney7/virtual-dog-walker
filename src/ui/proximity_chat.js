@@ -1,3 +1,4 @@
+// @ts-check
 // Spatial Proximity Clustering & Prominent Glassmorphic Conversation HUD
 import { ZeroChatWidget } from './zero_chat_widget.js';
 
@@ -6,30 +7,126 @@ export const PROXIMITY_JOIN_RADIUS = 160;
 export const RETENTION_DURATION_MS = 5 * 60 * 1000; // 300,000 ms (5 minutes)
 export const PLAYER_PALETTE = ['#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#c084fc', '#2dd4bf', '#f97316', '#60a5fa'];
 
+/**
+ * @typedef {Object} ChatParticipant
+ * @property {string} id
+ * @property {string} name
+ * @property {boolean} isLocal
+ * @property {() => string} [toString]
+ */
+
+/**
+ * @typedef {Object} ChatMessage
+ * @property {string} senderId
+ * @property {string} [senderName]
+ * @property {string} [name]
+ * @property {string} text
+ * @property {boolean} [isLocal]
+ * @property {boolean} [isSelf]
+ * @property {string} [messageUuid]
+ * @property {string} [uuid]
+ * @property {string} [id]
+ * @property {number} [timestamp]
+ * @property {string} [color]
+ * @property {() => string} [toString]
+ */
+
+/**
+ * @typedef {Object} PartingContext
+ * @property {number} x
+ * @property {number} y
+ * @property {ChatParticipant[]} participants
+ * @property {ChatMessage | null} lastMessage
+ * @property {string} snippet
+ */
+
+/**
+ * @typedef {Object} RemotePlayerNode
+ * @property {string} id
+ * @property {string} name
+ * @property {number} x
+ * @property {number} y
+ * @property {any} raw
+ */
+
+/**
+ * @typedef {Object} LocalOwnerLike
+ * @property {string} [id]
+ * @property {string} [name]
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * @callback OnClusterFormed
+ * @param {ChatParticipant[]} participants
+ * @returns {void}
+ */
+
+/**
+ * @callback OnClusterDissolved
+ * @param {PartingContext} partingContext
+ * @returns {void}
+ */
+
+/**
+ * @callback OnClusterChanged
+ * @param {string[]} activePeerIds
+ * @returns {void}
+ */
+
+/**
+ * @callback OnSendMessage
+ * @param {string} text
+ * @param {string[]} activePeers
+ * @returns {void}
+ */
+
+/**
+ * @callback OnBurnMessage
+ * @param {string} messageUuid
+ * @returns {void}
+ */
+
+/**
+ * @callback OnBurnSession
+ * @returns {void}
+ */
+
+/**
+ * @typedef {Object} ProximityChatOptions
+ * @property {number} [radius] - Leave proximity threshold in pixels
+ * @property {number} [joinRadius] - Join proximity threshold in pixels (defaults to options.radius if omitted)
+ * @property {number} [retentionDuration] - Message retention duration in ms
+ * @property {HTMLElement} [container] - Parent DOM container
+ * @property {OnClusterFormed} [onClusterFormed] - Callback when cluster forms (participants)
+ * @property {OnClusterDissolved} [onClusterDissolved] - Callback when cluster dissolves (partingContext)
+ * @property {OnClusterChanged} [onClusterChanged] - Callback when cluster membership updates (activePeerIds)
+ * @property {OnSendMessage} [onSendMessage] - Callback when local player sends message (text, activePeers)
+ * @property {OnBurnMessage} [onBurnMessage] - Callback when message is burned across network (messageUuid)
+ * @property {OnBurnSession} [onBurnSession] - Callback when session is burned across network ()
+ */
+
 export class ProximityChat {
   /**
-   * @param {Object} options
-   * @param {number} [options.radius=200] - Leave proximity threshold in pixels
-   * @param {number} [options.joinRadius] - Join proximity threshold in pixels (defaults to options.radius if omitted)
-   * @param {number} [options.retentionDuration=300000] - Message retention duration in ms
-   * @param {HTMLElement} [options.container] - Parent DOM container
-   * @param {Function} [options.onClusterFormed] - Callback when cluster forms (participants)
-   * @param {Function} [options.onClusterDissolved] - Callback when cluster dissolves (partingContext)
-   * @param {Function} [options.onClusterChanged] - Callback when cluster membership updates (activePeerIds)
-   * @param {Function} [options.onSendMessage] - Callback when local player sends message (text, activePeers)
-   * @param {Function} [options.onBurnMessage] - Callback when message is burned across network (messageUuid)
-   * @param {Function} [options.onBurnSession] - Callback when session is burned across network ()
+   * @param {ProximityChatOptions} [options]
    */
   constructor(options = {}) {
     this.radius = typeof options.radius === 'number' ? options.radius : PROXIMITY_RADIUS;
     this.joinRadius = typeof options.joinRadius === 'number' ? options.joinRadius : this.radius;
     this.retentionDuration = typeof options.retentionDuration === 'number' ? options.retentionDuration : RETENTION_DURATION_MS;
     this.retentionTimer = this.retentionDuration;
+    /** @type {Map<string, number>} */
     this.departureTimers = new Map(); // peerId -> departureTimestamp (ms)
+    /** @type {Map<string, string>} */
     this.playerColors = new Map(); // senderId -> colorHex
+    /** @type {Set<string> | null} */
     this.activeCluster = null; // null when solo, or Set of active peer IDs
+    /** @type {ChatParticipant[]} */
     this.participants = []; // array of participant objects { id, name, isLocal, toString() }
+    /** @type {ChatMessage[]} */
     this.messages = [];
+    /** @type {ChatMessage | null} */
     this.lastMessage = null;
     this.onClusterFormed = options.onClusterFormed || null;
     this.onClusterDissolved = options.onClusterDissolved || null;
@@ -38,30 +135,51 @@ export class ProximityChat {
     this.onBurnMessage = options.onBurnMessage || null;
     this.onBurnSession = options.onBurnSession || null;
 
+    /** @type {HTMLElement | null} */
     this.container = options.container ||
       (typeof document !== 'undefined' ? (document.getElementById('game-container') || document.body) : null);
 
+    /** @type {HTMLElement | null} */
     this.panel = null;
+    /** @type {ZeroChatWidget | null} */
     this.widget = null;
+    /** @type {HTMLElement | null} */
     this.header = null;
+    /** @type {HTMLElement | null} */
     this.pillsContainer = null;
+    /** @type {HTMLElement | null} */
     this.messagesContainer = null;
+    /** @type {HTMLElement | null} */
     this.inputContainer = null;
+    /** @type {HTMLInputElement | null} */
     this.input = null;
+    /** @type {HTMLButtonElement | null} */
     this.sendBtn = null;
+    /** @type {HTMLElement[]} */
     this.emojiBtns = [];
 
+    /** @type {boolean} */
     this.isManuallyHidden = false;
+    /** @type {HTMLButtonElement | null} */
     this.toggleBtn = null;
+    /** @type {HTMLElement | null} */
     this.unreadBadgeEl = null;
+    /** @type {number} */
     this.unreadCount = 0;
+    /** @type {((e: MouseEvent) => void) | null} */
     this._boundOnToggleClick = null;
+    /** @type {((e: Event) => void) | null} */
     this._boundViewportHandler = null;
+    /** @type {((e: FocusEvent) => void) | null} */
     this._boundInputFocus = null;
 
+    /** @type {((e: KeyboardEvent) => void) | null} */
     this._boundOnKeyDown = null;
+    /** @type {((e: MouseEvent) => void) | null} */
     this._boundOnSendClick = null;
+    /** @type {Array<{ btn: HTMLElement, handler: (e: MouseEvent) => void }>} */
     this._boundEmojiClicks = [];
+    /** @type {boolean} */
     this._isClearing = false;
 
     this.initHUD();
@@ -69,6 +187,7 @@ export class ProximityChat {
 
   /**
    * Initializes HUD DOM elements and mounts ZeroChatWidget.
+   * @returns {void}
    */
   initHUD() {
     if (typeof document === 'undefined') return;
@@ -174,7 +293,7 @@ export class ProximityChat {
     this.unreadBadgeEl = toggleBtn.querySelector('#chat-toggle-badge');
 
     // Toggle button click handler
-    this._boundOnToggleClick = (e) => {
+    this._boundOnToggleClick = (/** @type {MouseEvent} */ e) => {
       e.preventDefault();
       e.stopPropagation();
       this.toggleVisibility();
@@ -186,10 +305,12 @@ export class ProximityChat {
 
   /**
    * Binds visualViewport event listeners to adapt proximity chat layout for mobile virtual keyboards.
+   * @returns {void}
    */
   initViewportHandling() {
     if (typeof window === 'undefined' || !window.visualViewport) return;
 
+    /** @type {() => void} */
     this.updateViewport = () => {
       if (typeof window === 'undefined' || !window.visualViewport) return;
       const vh = window.visualViewport.height;
@@ -208,7 +329,7 @@ export class ProximityChat {
     window.visualViewport.addEventListener('scroll', this._boundViewportHandler);
 
     if (this.input) {
-      this._boundInputFocus = () => {
+      this._boundInputFocus = (/** @type {FocusEvent} */ _e) => {
         setTimeout(() => {
           if (typeof this.updateViewport === 'function') {
             this.updateViewport();
@@ -224,6 +345,9 @@ export class ProximityChat {
     this.updateViewport();
   }
 
+  /**
+   * @returns {void}
+   */
   _handleInputSubmit() {
     if (!this.input) return;
     const text = this.input.value.trim();
@@ -237,13 +361,14 @@ export class ProximityChat {
   /**
    * Submits a message from the local player (sendMessage implementation).
    * @param {string} text
+   * @returns {HTMLElement | ChatMessage | null}
    */
   sendMessage(text) {
     if (!text) return null;
     const trimmed = String(text).trim();
     if (!trimmed) return null;
 
-    const localP = (this.participants && this.participants.find(p => p.isLocal)) || { id: 'local', name: 'You' };
+    const localP = (this.participants && this.participants.find(p => p.isLocal)) || { id: 'local', name: 'You', isLocal: true };
     const sId = localP.id;
     const sName = localP.name;
 
@@ -254,6 +379,7 @@ export class ProximityChat {
     const assignedColor = this.playerColors.get(sId);
     const messageUuid = 'msg-' + Math.random().toString(36).substring(2, 10);
 
+    /** @type {ChatMessage} */
     const msg = {
       senderId: sId,
       senderName: sName,
@@ -294,10 +420,12 @@ export class ProximityChat {
 
   /**
    * Receives incoming remote message or appends message object.
-   * @param {Object|string} msg
+   * @param {ChatMessage | string} msg
+   * @returns {HTMLElement | ChatMessage | null}
    */
   receiveMessage(msg) {
     if (!msg) return null;
+    /** @type {ChatMessage} */
     const msgObj = typeof msg === 'object' ? { ...msg } : { text: String(msg) };
     if (!msgObj.senderId) msgObj.senderId = msgObj.isLocal || msgObj.isSelf ? 'local' : 'peer';
     if (!msgObj.name) msgObj.name = msgObj.senderName || (msgObj.isLocal || msgObj.isSelf ? 'You' : 'Walker');
@@ -343,6 +471,11 @@ export class ProximityChat {
 
   /**
    * Public API: Backward-compatible message addition.
+   * @param {string} senderId
+   * @param {string} senderName
+   * @param {string} text
+   * @param {boolean} [isLocal=false]
+   * @returns {HTMLElement | ChatMessage | null}
    */
   addMessage(senderId, senderName, text, isLocal = false) {
     if (isLocal) {
@@ -361,6 +494,7 @@ export class ProximityChat {
   /**
    * Submits a message programmatically.
    * @param {string} text
+   * @returns {HTMLElement | ChatMessage | null}
    */
   submitMessage(text) {
     return this.sendMessage(text);
@@ -369,6 +503,7 @@ export class ProximityChat {
   /**
    * Adds an in-thread notification message.
    * @param {string} text
+   * @returns {void}
    */
   addSystemMessage(text) {
     if (!text) return;
@@ -385,6 +520,7 @@ export class ProximityChat {
   /**
    * Burns a specific message by its UUID.
    * @param {string} messageUuid
+   * @returns {void}
    */
   burnMessage(messageUuid) {
     if (!messageUuid) return;
@@ -399,6 +535,7 @@ export class ProximityChat {
 
   /**
    * Clears all messages from state and delegates to widget.burnAllMessages().
+   * @returns {void}
    */
   clearMessages() {
     this.messages = [];
@@ -416,6 +553,7 @@ export class ProximityChat {
 
   /**
    * Public API: Returns most recent message object or string.
+   * @returns {ChatMessage | null}
    */
   getLastMessage() {
     return this.lastMessage;
@@ -423,7 +561,7 @@ export class ProximityChat {
 
   /**
    * Public API: Returns list of messages.
-   * @returns {Array<Object>}
+   * @returns {ChatMessage[]}
    */
   getMessages() {
     return this.messages;
@@ -431,6 +569,7 @@ export class ProximityChat {
 
   /**
    * Public API: Returns short summary string of the conversation.
+   * @returns {string}
    */
   getSnippet() {
     if (this.lastMessage) {
@@ -450,6 +589,7 @@ export class ProximityChat {
 
   /**
    * Public API: Whether a conversation cluster is currently active.
+   * @returns {boolean}
    */
   isClusterActive() {
     return this.activeCluster !== null;
@@ -457,6 +597,7 @@ export class ProximityChat {
 
   /**
    * Public API: Returns array of connected remote peer IDs.
+   * @returns {string[]}
    */
   getActivePeers() {
     if (!this.activeCluster) return [];
@@ -480,6 +621,7 @@ export class ProximityChat {
   /**
    * Public API: Toggles visibility between shown and hidden.
    * @param {boolean} [force] - Optional force state
+   * @returns {void}
    */
   toggleVisibility(force) {
     const shouldShow = typeof force === 'boolean' ? force : !this.isVisible();
@@ -498,6 +640,7 @@ export class ProximityChat {
   /**
    * Updates unread badge on #chat-toggle-btn.
    * @param {number} count
+   * @returns {void}
    */
   setUnreadBadge(count) {
     this.unreadCount = Math.max(0, count || 0);
@@ -513,6 +656,7 @@ export class ProximityChat {
 
   /**
    * Slides in HUD panel.
+   * @returns {void}
    */
   showHUD() {
     if (this.panel) {
@@ -533,16 +677,23 @@ export class ProximityChat {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   show() {
     this.showHUD();
   }
 
+  /**
+   * @returns {void}
+   */
   openHUD() {
     this.showHUD();
   }
 
   /**
    * Slides out HUD panel.
+   * @returns {void}
    */
   hideHUD() {
     if (this.panel) {
@@ -555,12 +706,16 @@ export class ProximityChat {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   closeHUD() {
     this.hideHUD();
   }
 
   /**
    * Refreshes participant pills in the header and updates widget peer counter.
+   * @returns {void}
    */
   updateParticipantsBadge() {
     if (this.widget && typeof this.widget.setPeers === 'function') {
@@ -594,11 +749,18 @@ export class ProximityChat {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   scrollToBottom() {
     if (!this.messagesContainer) return;
     this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
   }
 
+  /**
+   * @param {string | null | undefined} str
+   * @returns {string}
+   */
   escapeHTML(str) {
     if (str === null || str === undefined) return '';
     return String(str)
@@ -612,11 +774,19 @@ export class ProximityChat {
   /**
    * Normalizes remote players map/array into uniform node array.
    * @private
+   * @param {Map<any, any> | Array<any> | Object | null | undefined} remotePlayersMap
+   * @returns {RemotePlayerNode[]}
    */
   _extractRemotePlayers(remotePlayersMap) {
     if (!remotePlayersMap) return [];
+    /** @type {RemotePlayerNode[]} */
     const list = [];
 
+    /**
+     * @param {any} key
+     * @param {any} val
+     * @returns {void}
+     */
     const processEntry = (key, val) => {
       if (val === undefined && key === undefined) return;
       const item = val !== undefined ? val : key;
@@ -659,19 +829,25 @@ export class ProximityChat {
   /**
    * Evaluates spatial proximity clustering and updates HUD lifecycle.
    * Supports both update(dt, localOwner, remotePlayers) and update(localOwner, remotePlayers).
-   * @param {number|Object} dtOrLocalOwner
-   * @param {Object} [localOwnerOrRemote]
-   * @param {Map|Array|Object} [remotePlayersMap]
+   * @param {number | LocalOwnerLike} dtOrLocalOwner
+   * @param {LocalOwnerLike | Map<any, any> | Array<any> | Object} [localOwnerOrRemote]
+   * @param {Map<any, any> | Array<any> | Object} [remotePlayersMap]
+   * @returns {void}
    */
   update(dtOrLocalOwner, localOwnerOrRemote, remotePlayersMap) {
-    let dt, localOwner, remotes;
+    /** @type {number} */
+    let dt;
+    /** @type {LocalOwnerLike | undefined} */
+    let localOwner;
+    /** @type {Map<any, any> | Array<any> | Object | undefined} */
+    let remotes;
     if (typeof dtOrLocalOwner === 'object' && dtOrLocalOwner !== null && ('x' in dtOrLocalOwner || 'id' in dtOrLocalOwner)) {
       dt = 0;
       localOwner = dtOrLocalOwner;
-      remotes = localOwnerOrRemote;
+      remotes = /** @type {Map<any, any> | Array<any> | Object | undefined} */ (localOwnerOrRemote);
     } else {
       dt = dtOrLocalOwner;
-      localOwner = localOwnerOrRemote;
+      localOwner = /** @type {LocalOwnerLike | undefined} */ (localOwnerOrRemote);
       remotes = remotePlayersMap;
     }
 
@@ -692,6 +868,7 @@ export class ProximityChat {
             this.departureTimers.set(peerId, Date.now());
           }
         }
+        /** @type {PartingContext} */
         const partingContext = {
           x: 0,
           y: 0,
@@ -719,6 +896,7 @@ export class ProximityChat {
 
     const localId = String(localOwner.id || 'local');
     const localName = localOwner.name || 'You';
+    /** @type {ChatParticipant & { x: number, y: number }} */
     const localNode = {
       id: localId,
       name: localName,
@@ -733,10 +911,14 @@ export class ProximityChat {
 
     // Multi-player transitive clustering via BFS from local player
     // Uses joinRadius for newcomer discovery, and leaveRadius (this.radius) for active members
+    /** @type {RemotePlayerNode[]} */
     const connectedRemoteNodes = [];
+    /** @type {Set<string>} */
     const visited = new Set();
+    /** @type {Array<ChatParticipant & { x: number, y: number }>} */
     const queue = [localNode];
 
+    /** @type {Set<string>} */
     const prevActiveIds = this.activeCluster instanceof Set
       ? this.activeCluster
       : (Array.isArray(this.activeCluster) ? new Set(this.activeCluster) : new Set());
@@ -763,17 +945,20 @@ export class ProximityChat {
     }
 
     if (connectedRemoteNodes.length > 0) {
+      /** @type {Set<string>} */
       const currentPeerIds = new Set(connectedRemoteNodes.map(r => r.id));
       Object.defineProperty(currentPeerIds, 'length', {
         get() { return this.size; },
         configurable: true
       });
+      /** @type {ChatParticipant[]} */
       const remoteParticipants = connectedRemoteNodes.map(r => ({
         id: r.id,
         name: r.name,
         isLocal: false,
         toString() { return this.name; }
       }));
+      /** @type {ChatParticipant[]} */
       const newParticipants = [localNode, ...remoteParticipants];
 
       // Reconnection / Join:
@@ -799,6 +984,7 @@ export class ProximityChat {
         }
       } else {
         // Cluster remains ACTIVE: check if active participants changed
+        /** @type {Set<string>} */
         const prevPeerIds = this.activeCluster || new Set();
         const joined = connectedRemoteNodes.filter(r => !prevPeerIds.has(r.id));
         const leftIds = [...prevPeerIds].filter(id => !currentPeerIds.has(id));
@@ -840,6 +1026,7 @@ export class ProximityChat {
           }
         }
         // Cluster DISSOLVES: close/slide-out HUD
+        /** @type {PartingContext} */
         const partingContext = {
           x: localOwner.x,
           y: localOwner.y,
@@ -876,6 +1063,7 @@ export class ProximityChat {
   /**
    * Purges messages sent by a departed peer after retention expiration.
    * @param {string} peerId
+   * @returns {void}
    */
   purgePeerMessages(peerId) {
     this.messages = this.messages.filter(m => m.senderId !== peerId);
@@ -894,6 +1082,7 @@ export class ProximityChat {
 
   /**
    * Public API: Cleans up DOM elements and event listeners.
+   * @returns {void}
    */
   destroy() {
     if (this.widget && typeof this.widget.destroy === 'function') {
@@ -905,7 +1094,7 @@ export class ProximityChat {
       this.input.removeEventListener('keydown', this._boundOnKeyDown);
     }
     if (this.input && this._boundInputFocus) {
-      this.input.removeEventListener('focus', this._boundInputFocus);
+      this.input.removeEventListener('focus', /** @type {EventListener} */ (this._boundInputFocus));
     }
     this._boundInputFocus = null;
 

@@ -1521,8 +1521,8 @@ export class CliftonDownGame {
     return npc;
   }
 
-  /** @param {number} dt */
-  updateLocalSpawner(dt) {
+  /** @param {number} _dt */
+  updateLocalSpawner(_dt) {
     if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
     const targetCount = 8;
     while (this.npcs.size < targetCount) {

@@ -2462,4 +2462,4 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = HomeSanctuary;
   }
-})(typeof window !== 'undefined' ? window : this);
+})(/** @type {Window & typeof globalThis} */ (typeof window !== 'undefined' ? window : this));

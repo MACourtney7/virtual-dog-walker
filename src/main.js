@@ -1717,6 +1717,7 @@ export class CliftonDownGame {
         }
       }
 
+      if (!interpolatorData.ownerInterpolator || !interpolatorData.dogInterpolator) continue;
       const ownerState = interpolatorData.ownerInterpolator.update(dt);
       if (ownerState) {
         remote.owner.x = ownerState.x;

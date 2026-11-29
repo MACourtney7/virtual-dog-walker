@@ -212,7 +212,7 @@
         root.__vdwDogStateStore = dogStateStore;
         return dogStateStore;
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -242,7 +242,7 @@
       // Call with no args so DogStateStore uses its own epoch clock
       // (Date.now() or an injected test clock), not performance.now().
       store.feed();
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }
@@ -279,7 +279,7 @@
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
       try {
         return root.HomeSanctuary.getDogSlot();
-      } catch (e) {
+      } catch {
         return null;
       }
     }
@@ -303,7 +303,7 @@
           }
         }
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -316,7 +316,7 @@
     if (root.HomeSanctuary && typeof root.HomeSanctuary.setDogPose === 'function') {
       try {
         root.HomeSanctuary.setDogPose(pose);
-      } catch (e) {
+      } catch {
         /* ignore */
       }
     }
@@ -329,7 +329,7 @@
     if (root.HomeSanctuary && typeof root.HomeSanctuary.setDogState === 'function') {
       try {
         root.HomeSanctuary.setDogState(dogState);
-      } catch (e) {
+      } catch {
         /* ignore */
       }
     }
@@ -343,7 +343,7 @@
   function resolveCompanionDog() {
     if (injectedDog) return injectedDog;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getCompanionDog === 'function') {
-      try { return root.HomeSanctuary.getCompanionDog(); } catch (e) { return null; }
+      try { return root.HomeSanctuary.getCompanionDog(); } catch { return null; }
     }
     return null;
   }
@@ -352,7 +352,7 @@
   function triggerFeedReaction() {
     var dog = resolveCompanionDog();
     if (dog && typeof dog.playFeedReaction === 'function') {
-      try { dog.playFeedReaction(); } catch (e) { /* ignore */ }
+      try { dog.playFeedReaction(); } catch { /* ignore */ }
     }
   }
 
@@ -364,12 +364,12 @@
    */
   function invokeSanctuaryOrDog(methodName) {
     if (root.HomeSanctuary && typeof root.HomeSanctuary[methodName] === 'function') {
-      try { root.HomeSanctuary[methodName](); return true; } catch (e) { /* fall through */ }
+      try { root.HomeSanctuary[methodName](); return true; } catch { /* fall through */ }
     }
     var dog = resolveCompanionDog();
     var dogRecord = dog ? /** @type {Record<string, any>} */ (/** @type {any} */ (dog)) : null;
     if (dogRecord && typeof dogRecord[methodName] === 'function') {
-      try { dogRecord[methodName](); return true; } catch (e) { /* ignore */ }
+      try { dogRecord[methodName](); return true; } catch { /* ignore */ }
     }
     return false;
   }
@@ -404,7 +404,7 @@
   function resolveDogName() {
     var dogSlot = null;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
-      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch (e) { /* ignore */ }
+      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch { /* ignore */ }
     }
     var dog = resolveCompanionDog();
     return (dogSlot && dogSlot.name) || (dog && dog.name) || 'Ziggy';
@@ -420,7 +420,7 @@
     committedGroomToken = token;
     var store = resolveDogStateStore();
     if (store && typeof store.groom === 'function') {
-      try { store.groom(); } catch (e) { /* ignore */ }
+      try { store.groom(); } catch { /* ignore */ }
     }
     var dogName = resolveDogName();
     var onComplete = function () {
@@ -433,7 +433,7 @@
       try {
         var res = root.HomeSanctuary.playGroomingAnimation(resolveCompanionDog(), { onComplete: onComplete });
         wired = res !== false;
-      } catch (e) { /* fall through */ }
+      } catch { /* fall through */ }
     }
     if (!wired) {
       var handlerRegistered = false;
@@ -441,7 +441,7 @@
         try {
           root.HomeSanctuary.setGroomCompleteHandler(onComplete);
           handlerRegistered = true;
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
       }
       invokeSanctuaryOrDog('playGroomingAnimation');
       // Only toast immediately when nothing else will fire onComplete.
@@ -463,7 +463,7 @@
     committedRestToken = token;
     var store = resolveDogStateStore();
     if (store && typeof store.rest === 'function') {
-      try { store.rest(); } catch (e) { /* ignore */ }
+      try { store.rest(); } catch { /* ignore */ }
     }
     var dogName = resolveDogName();
     var onComplete = function () {
@@ -474,7 +474,7 @@
       try {
         var res = root.HomeSanctuary.playSleepingAnimation(resolveCompanionDog(), { onComplete: onComplete });
         wired = res !== false;
-      } catch (e) { /* fall through */ }
+      } catch { /* fall through */ }
     }
     if (!wired) {
       var handlerRegistered = false;
@@ -482,7 +482,7 @@
         try {
           root.HomeSanctuary.setRestCompleteHandler(onComplete);
           handlerRegistered = true;
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
       }
       invokeSanctuaryOrDog('playSleepingAnimation');
       // Only toast immediately when nothing else will fire onComplete.
@@ -502,7 +502,7 @@
       try {
         root.HomeSanctuary.toast(message);
         return;
-      } catch (e) {
+      } catch {
         /* fall through */
       }
     }
@@ -510,7 +510,7 @@
       try {
         root.showToast(message);
         return;
-      } catch (e) {
+      } catch {
         /* fall through */
       }
     }
@@ -533,7 +533,7 @@
       if (typeof localStorage !== 'undefined' && localStorage) {
         localStorage.setItem(STORAGE_KEY, value);
       }
-    } catch (e) {
+    } catch {
       /* storage may be unavailable; ignore */
     }
     lastFeedAt = value;
@@ -548,7 +548,7 @@
       if (typeof localStorage !== 'undefined' && localStorage) {
         return localStorage.getItem(STORAGE_KEY);
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -737,14 +737,14 @@
       } else {
         storeUnsubscribe = function () {};
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }
 
   function unsubscribeFromStore() {
     if (storeUnsubscribe) {
-      try { storeUnsubscribe(); } catch (e) { /* ignore */ }
+      try { storeUnsubscribe(); } catch { /* ignore */ }
       storeUnsubscribe = null;
     }
   }
@@ -763,7 +763,7 @@
 
   function stopRefreshInterval() {
     if (refreshIntervalId !== null) {
-      try { clearInterval(refreshIntervalId); } catch (e) { /* ignore */ }
+      try { clearInterval(refreshIntervalId); } catch { /* ignore */ }
       refreshIntervalId = null;
     }
   }
@@ -777,7 +777,7 @@
   function clearBowl() {
     // Notify the sanctuary so any state-driven bowl rendering is cleared too.
     if (root.HomeSanctuary && typeof root.HomeSanctuary.clearBowl === 'function') {
-      try { root.HomeSanctuary.clearBowl(); } catch (e) { /* ignore */ }
+      try { root.HomeSanctuary.clearBowl(); } catch { /* ignore */ }
     }
   }
 
@@ -849,7 +849,7 @@
               setDogPose('auto');
               setDogState('wander');
               if (root.HomeSanctuary && typeof root.HomeSanctuary.resumeRoaming === 'function') {
-                try { root.HomeSanctuary.resumeRoaming(); } catch (e) {}
+                try { root.HomeSanctuary.resumeRoaming(); } catch {}
               }
               updateDisabledState();
               pendingResolve = null;
@@ -865,7 +865,7 @@
     if (feeding) return;
     var dogSlot = null;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
-      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch (e) {}
+      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch {}
     }
     var dog = resolveCompanionDog();
     var name = (dogSlot && dogSlot.name) || (dog && dog.name) || 'Ziggy';
@@ -905,7 +905,7 @@
       return true;
     }
     if (sanctuary && typeof sanctuary.playRejection === 'function') {
-      try { sanctuary.playRejection(); } catch (e) { /* ignore */ }
+      try { sanctuary.playRejection(); } catch { /* ignore */ }
     }
     updateDisabledState();
     return false;
@@ -968,7 +968,7 @@
     if (pendingResolve) {
       var r = pendingResolve;
       pendingResolve = null;
-      try { r(); } catch (e) { /* ignore */ }
+      try { r(); } catch { /* ignore */ }
     }
     unsubscribeFromStore();
     stopRefreshInterval();

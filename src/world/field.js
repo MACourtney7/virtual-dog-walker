@@ -268,7 +268,7 @@ export class Field {
 
     const biome = this.zoneConfig?.biome || 'parkland';
     if (biome !== 'parkland') {
-      bakeBiomeGround(this, ctx, biome);
+      bakeBiomeGround(this, /** @type {CanvasRenderingContext2D} */ (ctx), biome);
       return;
     }
 
@@ -926,18 +926,26 @@ export class Field {
     }
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {string} [type='dog']
+   * @param {{ id?: string, name?: string } | null} [source=null]
+   * @returns {void}
+   */
   addScent(x, y, type = 'dog', source = null) {
     if (!Array.isArray(this.scentTrails)) this.scentTrails = [];
     if (this.scentTrails.length >= 100) {
       this.scentTrails.shift();
     }
     const maxLife = type === 'squirrel' ? 35.0 : 22.0;
+    const src = /** @type {{ id?: string, name?: string } | null} */ (source);
     this.scentTrails.push({
       id: 'scent-' + Math.random().toString(36).substr(2, 9),
       x,
       y,
       type,
-      sourceId: source ? (source.id || source.name || 'entity') : null,
+      sourceId: src ? (src.id || src.name || 'entity') : null,
       life: maxLife,
       maxLife
     });

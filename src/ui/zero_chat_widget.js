@@ -42,6 +42,7 @@ export class ZeroChatWidget {
    * @param {Function} [options.onSendMessage] Callback invoked when message is submitted (text)
    * @param {Function} [options.onBurnMessage] Callback invoked when per-message flame button is clicked (messageUuid)
    * @param {Function} [options.onBurnSession] Callback invoked when header burn button is clicked ()
+   * @param {(count: number) => void} [options.onUnreadCountChange] Callback invoked when unread count changes
    * @param {number} [options.agingMs=70000] Duration before message starts aging (ms)
    * @param {number} [options.dissolveMs=90000] Duration before message dissolves and is removed (ms)
    */
@@ -118,10 +119,10 @@ export class ZeroChatWidget {
     this.peerCountEl = widgetEl.querySelector('#peer-count');
     this.peerStripEl = widgetEl.querySelector('#peer-strip');
     this.burnHeaderBtn = widgetEl.querySelector('.btn-header-burn');
-    this.messagesContainer = widgetEl.querySelector('#proximity-chat-messages');
-    this.form = widgetEl.querySelector('#proximity-chat-form');
-    this.input = widgetEl.querySelector('#proximity-chat-input');
-    this.sendBtn = widgetEl.querySelector('#proximity-chat-send');
+    this.messagesContainer = /** @type {HTMLElement | null} */ (widgetEl.querySelector('#proximity-chat-messages'));
+    this.form = /** @type {HTMLFormElement | null} */ (widgetEl.querySelector('#proximity-chat-form'));
+    this.input = /** @type {HTMLInputElement | null} */ (widgetEl.querySelector('#proximity-chat-input'));
+    this.sendBtn = /** @type {HTMLButtonElement | null} */ (widgetEl.querySelector('#proximity-chat-send'));
 
     if (this.burnHeaderBtn) {
       this.burnHeaderBtn.addEventListener('click', (e) => {
@@ -188,6 +189,8 @@ export class ZeroChatWidget {
    * @param {boolean} [options.isSelf] Whether message was sent by local user
    * @param {boolean} [options.isLocal] Fallback for isSelf
    * @param {string} [options.messageUuid] Unique message ID (generated if omitted)
+   * @param {string} [options.uuid] Fallback unique message ID
+   * @param {string} [options.id] Fallback unique message ID
    * @param {number} [options.timestamp] Timestamp in ms
    * @returns {HTMLElement|Object} Created bubble DOM element
    */
@@ -262,6 +265,7 @@ export class ZeroChatWidget {
       this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
     }
 
+    /** @type {{ senderId: string, name: string, text: string, isSelf: boolean, messageUuid: string, timestamp: number, element: HTMLElement | null, agingTimer: ReturnType<typeof setTimeout> | null, dissolveTimer: ReturnType<typeof setTimeout> | null, isDissolving: boolean }} */
     const record = {
       senderId,
       name,

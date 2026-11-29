@@ -17,6 +17,23 @@ export const WeatherType = Object.freeze({
 });
 
 /**
+ * @typedef {Object} AmbientTint
+ * @property {number} r
+ * @property {number} g
+ * @property {number} b
+ * @property {number} a
+ * @property {string} string
+ */
+
+/**
+ * @typedef {Object} FieldLike
+ * @property {() => any[]} [getLightSources]
+ * @property {() => any} [getWeather]
+ * @property {string | { type: string }} [currentWeather]
+ * @property {string} [type]
+ */
+
+/**
  * Calculates Bristol (Europe/London) local hour (float 0.0 - 24.0),
  * automatically respecting GMT (UTC+0) and BST (UTC+1).
  */
@@ -141,12 +158,16 @@ export class EnvironmentSystem {
     };
   }
 
+  /**
+   * @param {boolean} [asObject=false]
+   * @returns {AmbientTint | String}
+   */
   getAmbientTint(asObject = false) {
     const color = this.getAmbientColor();
     if (asObject) {
       return color;
     }
-    const strObj = new String(color.string);
+    const strObj = /** @type {AmbientTint & String} */ (new String(color.string));
     strObj.r = color.r;
     strObj.g = color.g;
     strObj.b = color.b;
@@ -355,16 +376,24 @@ export class EnvironmentSystem {
 
   // --- Simulation Update Loop ---
 
+  /**
+   * @param {number} dt
+   * @param {string | FieldLike | null} [weatherState=null]
+   * @returns {void}
+   */
   update(dt, weatherState = null) {
     if (weatherState) {
       if (typeof weatherState === 'string') {
         this.currentWeather = weatherState.toUpperCase();
-      } else if (typeof weatherState.getWeather === 'function') {
-        this.currentWeather = weatherState.getWeather().toUpperCase();
-      } else if (weatherState.currentWeather) {
-        this.currentWeather = String(weatherState.currentWeather).toUpperCase();
-      } else if (weatherState.type) {
-        this.currentWeather = String(weatherState.type).toUpperCase();
+      } else {
+        const f = /** @type {FieldLike} */ (weatherState);
+        if (typeof f.getWeather === 'function') {
+          this.currentWeather = String(f.getWeather()).toUpperCase();
+        } else if (f.currentWeather) {
+          this.currentWeather = String(f.currentWeather).toUpperCase();
+        } else if (f.type) {
+          this.currentWeather = String(f.type).toUpperCase();
+        }
       }
     }
 

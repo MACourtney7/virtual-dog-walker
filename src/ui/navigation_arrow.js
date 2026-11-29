@@ -226,6 +226,7 @@ export class NavigationArrow {
    * @returns {void}
    */
   drawCloseBeacon(ctx, x, y) {
+    if (!ctx) return;
     const pulse = 1.0 + 0.15 * Math.sin(this.pulseTimer * 5);
     const targetColor = this.target.color || '#f59e0b';
     const icon = this.getTargetIcon(this.target.type);
@@ -261,6 +262,7 @@ export class NavigationArrow {
    * @returns {void}
    */
   drawCompassIndicator(ctx, x, y, angle, dist) {
+    if (!ctx) return;
     const pulseScale = 1.0 + 0.08 * Math.sin(this.pulseTimer * 4);
     const targetColor = this.target.color || '#f59e0b';
     const icon = this.getTargetIcon(this.target.type);

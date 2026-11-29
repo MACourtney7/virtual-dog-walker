@@ -682,10 +682,10 @@ export class EnvironmentSystem {
   /**
    * @param {number} dt
    * @param {number} w
-   * @param {number} h
+   * @param {number} _h
    * @returns {void}
    */
-  _updateFog(dt, w, h) {
+  _updateFog(dt, w, _h) {
     for (let i = 0; i < this.fogSheets.length; i++) {
       const s = this.fogSheets[i];
       s.x += s.vx * dt;

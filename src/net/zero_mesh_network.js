@@ -1229,9 +1229,11 @@ export class ZeroMeshNetworkManager {
         /** @type {RequestInit} */
         const fetchOpts = { headers };
         if (signal) fetchOpts.signal = signal;
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const resp = await fetch(`${this.workerOrigin}/invite/${encodeURIComponent(doId)}`, fetchOpts);
         if (resp.ok) {
           /** @type {Record<string, unknown>} */
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           const body = await resp.json();
           if (body && body.status === 'host') {
             // Previous host lease expired and this client was elected as host.
@@ -1287,6 +1289,7 @@ export class ZeroMeshNetworkManager {
       // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
       const invite = await this._fetchInviteForJoiner();
       if (invite && invite.__takeover) {
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
         return;
       }

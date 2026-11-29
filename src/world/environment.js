@@ -736,12 +736,16 @@ export class EnvironmentSystem {
     // Extract light sources from field
     /** @type {LightSource[]} */
     let lightSources = [];
-    if (field && typeof field.getLightSources === 'function') {
-      lightSources = field.getLightSources();
-    } else if (field && Array.isArray(field.streetlamps)) {
-      lightSources = field.streetlamps;
-    } else if (Array.isArray(field)) {
+    /** @type {FieldLike|null} */
+    const fieldObj = (field && !Array.isArray(field)) ? field : null;
+    if (Array.isArray(field)) {
       lightSources = field;
+    } else if (fieldObj) {
+      if (typeof fieldObj.getLightSources === 'function') {
+        lightSources = fieldObj.getLightSources();
+      } else if (Array.isArray(fieldObj.streetlamps)) {
+        lightSources = fieldObj.streetlamps;
+      }
     }
 
     // Extract player entities
@@ -750,8 +754,8 @@ export class EnvironmentSystem {
     if (camera && camera.target) {
       players.push(camera.target);
     }
-    if (field && Array.isArray(field.dynamicEntities)) {
-      for (const ent of field.dynamicEntities) {
+    if (fieldObj && Array.isArray(fieldObj.dynamicEntities)) {
+      for (const ent of fieldObj.dynamicEntities) {
         if (ent && (ent.isOwner || ent.isDog || ent.isLocal)) {
           players.push(ent);
         }

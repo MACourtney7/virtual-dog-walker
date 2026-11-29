@@ -703,7 +703,7 @@
         if (kind === 'rest' && typeof store.isTired === 'function') {
           return Boolean(store.isTired());
         }
-      } catch (e) {
+      } catch {
         /* fall through to dog entity getters */
       }
     }

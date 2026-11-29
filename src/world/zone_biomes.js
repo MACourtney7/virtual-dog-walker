@@ -36,7 +36,7 @@
  * @property {Array<{ id?: string, x: number, y: number, radius?: number, variant?: string, isAncient?: boolean, r?: number, trunkRadius?: number, depthY?: number }>} [trees]
  * @property {Array<{ id: string, x: number, y: number, angle?: number, variant?: string }>} [benches]
  * @property {Array<{ id: string, x: number, y: number }>} [bins]
- * @property {object|null} [waterTower]
+ * @property {ZoneLandmark|null} [waterTower]
  * @property {Array<{ id: string, x: number, y: number, radius?: number, mossy?: boolean }>} [rockOutcrops]
  * @property {Array<ZoneLandmark & { isLandmark?: boolean }>} [landmarks]
  * @property {Array<{ id: string, x: number, y: number, angle?: number, length?: number, radius?: number, isStick?: boolean, driftwood?: boolean }>} [sticks]
@@ -158,7 +158,9 @@ export function initBiomeScenery(field, biome) {
     field.initScenery();
   }
   // Ensure biome landmarks do not leak back into parkland.
-  field.landmarks = /** @type {any} */ (field.waterTower ? [field.waterTower] : []);
+  /** @type {any} */
+  const parklandLandmarks = field.waterTower ? [field.waterTower] : [];
+  field.landmarks = parklandLandmarks;
 }
 
 /**

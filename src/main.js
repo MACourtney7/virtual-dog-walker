@@ -231,7 +231,7 @@ export class CliftonDownGame {
       this.removeNpc(npcId);
     };
 
-    this.net.onNpcSnapshot = (snapshotNpcs, serverTime) => {
+    this.net.onNpcSnapshot = (/** @type {any} */ snapshotNpcs, /** @type {number} */ serverTime) => {
       this.handleNpcSnapshot(snapshotNpcs, serverTime);
     };
 
@@ -650,7 +650,7 @@ export class CliftonDownGame {
       this.removeNpc(npcId);
     };
 
-    this.net.onNpcSnapshot = (snapshotNpcs, serverTime) => {
+    this.net.onNpcSnapshot = (/** @type {any} */ snapshotNpcs, /** @type {number} */ serverTime) => {
       this.handleNpcSnapshot(snapshotNpcs, serverTime);
     };
 

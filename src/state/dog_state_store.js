@@ -638,8 +638,8 @@ function backfillNeeds(state) {
   if (!state.needs || typeof state.needs !== 'object') {
     state.needs = /** @type {DogNeedsState} */ ({
       hunger: {
-        lastFedAt: this && typeof this._now === 'function' ? this._now() : Date.now(),
-        lastCompletedAt: this && typeof this._now === 'function' ? this._now() : Date.now(),
+        lastFedAt: Date.now(),
+        lastCompletedAt: Date.now(),
         durationMs: DEFAULT_HUNGER_DURATION_MS
       },
       grooming: {

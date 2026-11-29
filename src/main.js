@@ -1845,6 +1845,10 @@ export class CliftonDownGame {
   // Retired (unification-023): walking speed increase chevrons were too small
   // to be legible. Kept as a safe no-op so the Owner.onGaitChange hook and any
   // external callers remain valid.
+  /**
+   * @param {string} _prevGait
+   * @param {string} _nextGait
+   */
   spawnSpeedBadge(_prevGait, _nextGait) {
     // Intentionally empty.
   }
@@ -1906,18 +1910,23 @@ export class CliftonDownGame {
         return { totalMs, maxFrameMs, snapshot: game.snapshot() };
       },
 
+      /** @param {string} gait */
       setGait(gait) {
         if (game.owner && typeof game.owner.setGait === 'function') {
           game.owner.setGait(gait);
         }
       },
 
+      /** @param {number} radians */
       setHeading(radians) {
         if (game.owner && typeof game.owner.setTargetHeading === 'function') {
           game.owner.setTargetHeading(radians);
         }
       },
 
+      /**
+       * @param {{ up?: boolean, down?: boolean, left?: boolean, right?: boolean }} [keys]
+       */
       setKeys(keys = {}) {
         if (!game.owner) return;
         if (!game.owner.keys) game.owner.keys = {};
@@ -1941,6 +1950,7 @@ export class CliftonDownGame {
         }
       },
 
+      /** @param {boolean} isLeashed */
       setLeash(isLeashed) {
         if (!game.owner) return false;
         if (Boolean(game.owner.isLeashed) !== Boolean(isLeashed)) {
@@ -1976,6 +1986,11 @@ export class CliftonDownGame {
         }
       },
 
+      /**
+       * @param {string} zoneId
+       * @param {number} targetX
+       * @param {number} targetY
+       */
       warpTo(zoneId, targetX, targetY) {
         game.warpToZone(zoneId, targetX, targetY);
       },
@@ -2014,6 +2029,7 @@ export class CliftonDownGame {
         }
       },
 
+      /** @param {number} ms */
       advanceCareClock(ms) {
         const store = game.dogStateStore;
         if (!store) return;
@@ -2051,12 +2067,14 @@ export class CliftonDownGame {
         if (typeof store.rest === 'function') store.rest();
       },
 
+      /** @param {boolean} locked */
       setHomeLocked(locked) {
         if (game.hud) {
           game.hud.isHomeLocked = Boolean(locked);
         }
       },
 
+      /** @param {string} code */
       pressKey(code) {
         if (typeof window === 'undefined') return;
         window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
@@ -2137,6 +2155,10 @@ export class CliftonDownGame {
         game.disposePoopBag();
       },
 
+      /**
+       * @param {number} x
+       * @param {number} y
+       */
       setDogPosition(x, y) {
         if (!game.dog) return;
         game.dog.x = x;
@@ -2279,42 +2301,42 @@ export class CliftonDownGame {
         height: (this.field && this.field.height) || 0
       },
       owner: {
-        x: owner.x,
-        y: owner.y,
-        vx: owner.vx,
-        vy: owner.vy,
-        speed: owner.speed,
-        angle: owner.angle,
-        gait: owner.gait,
-        walkPhase: owner.walkPhase,
-        isLeashed: !!owner.isLeashed,
-        isMoving: !!owner.isMoving,
-        jogTimer: owner.jogTimer || 0,
-        jogCooldown: owner.jogCooldown || 0,
-        wanderMode: Boolean(owner.wanderMode),
-        leashArmTension: owner.leashArmTension || 0
+        x: /** @type {any} */ (owner).x,
+        y: /** @type {any} */ (owner).y,
+        vx: /** @type {any} */ (owner).vx,
+        vy: /** @type {any} */ (owner).vy,
+        speed: /** @type {any} */ (owner).speed,
+        angle: /** @type {any} */ (owner).angle,
+        gait: /** @type {any} */ (owner).gait,
+        walkPhase: /** @type {any} */ (owner).walkPhase,
+        isLeashed: !! /** @type {any} */ (owner).isLeashed,
+        isMoving: !! /** @type {any} */ (owner).isMoving,
+        jogTimer: /** @type {any} */ (owner).jogTimer || 0,
+        jogCooldown: /** @type {any} */ (owner).jogCooldown || 0,
+        wanderMode: Boolean(/** @type {any} */ (owner).wanderMode),
+        leashArmTension: /** @type {any} */ (owner).leashArmTension || 0
       },
       dog: {
-        x: dog.x,
-        y: dog.y,
-        vx: dog.vx,
-        vy: dog.vy,
-        speed: Math.hypot(dog.vx || 0, dog.vy || 0),
-        angle: dog.angle,
-        state: dog.state,
-        gaitMode: dog.gaitMode,
-        gaitPhase: dog.gaitPhase,
-        isLeashed: !!owner.isLeashed,
-        zoomiesTimer: dog.zoomiesTimer,
-        sniffTime: dog.sniffTime,
-        poopTimer: dog.poopTimer,
-        isStray: !!dog.isStray,
-        isLost: !!dog.isLost,
-        hasBall: Boolean(dog.hasBall),
-        zoomiesPath: dog.zoomiesPath || null,
-        emoteBubble: dog.emoteBubble || null,
-        stateTimer: dog.stateTimer || 0,
-        noseTwitch: dog.noseTwitch || 0
+        x: /** @type {any} */ (dog).x,
+        y: /** @type {any} */ (dog).y,
+        vx: /** @type {any} */ (dog).vx,
+        vy: /** @type {any} */ (dog).vy,
+        speed: Math.hypot(/** @type {any} */ (dog).vx || 0, /** @type {any} */ (dog).vy || 0),
+        angle: /** @type {any} */ (dog).angle,
+        state: /** @type {any} */ (dog).state,
+        gaitMode: /** @type {any} */ (dog).gaitMode,
+        gaitPhase: /** @type {any} */ (dog).gaitPhase,
+        isLeashed: !! /** @type {any} */ (owner).isLeashed,
+        zoomiesTimer: /** @type {any} */ (dog).zoomiesTimer,
+        sniffTime: /** @type {any} */ (dog).sniffTime,
+        poopTimer: /** @type {any} */ (dog).poopTimer,
+        isStray: !! /** @type {any} */ (dog).isStray,
+        isLost: !! /** @type {any} */ (dog).isLost,
+        hasBall: Boolean(/** @type {any} */ (dog).hasBall),
+        zoomiesPath: /** @type {any} */ (dog).zoomiesPath || null,
+        emoteBubble: /** @type {any} */ (dog).emoteBubble || null,
+        stateTimer: /** @type {any} */ (dog).stateTimer || 0,
+        noseTwitch: /** @type {any} */ (dog).noseTwitch || 0
       },
       ball: this.ball ? {
         x: this.ball.x, y: this.ball.y, z: this.ball.z || 0,
@@ -2444,6 +2466,12 @@ export class CliftonDownGame {
     this.ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} worldX
+   * @param {number} worldY
+   * @param {string} text
+   */
   drawInteractionPrompt(ctx, worldX, worldY, text) {
     ctx.save();
     ctx.font = '600 12px system-ui, -apple-system, sans-serif';

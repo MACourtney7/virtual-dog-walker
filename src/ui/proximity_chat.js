@@ -725,20 +725,20 @@ export class ProximityChat {
   updateParticipantsBadge() {
     if (this.widget && typeof this.widget.setPeers === 'function') {
       const activePeers = this.getActivePeers();
-      /** @type {Record<string, { name: string, color: string | null }>} */
+      /** @type {Record<string, { name: string, color: string | undefined }>} */
       const peerMeta = {};
       if (this.participants && Array.isArray(this.participants)) {
         for (const p of this.participants) {
           if (!p.isLocal) {
             peerMeta[p.id] = {
               name: p.name,
-              color: this.playerColors.get(p.id) || null
+              color: this.playerColors.get(p.id) || undefined
             };
           }
         }
       }
       if (peerMeta && Object.keys(peerMeta).length > 0) {
-        this.widget.setPeers(activePeers, activePeers.length, /** @type {Record<string, import('./zero_chat_widget.js').ZeroChatPeerMeta>} */ (peerMeta));
+        this.widget.setPeers(activePeers, activePeers.length, peerMeta);
       } else {
         this.widget.setPeers(activePeers, activePeers.length);
       }

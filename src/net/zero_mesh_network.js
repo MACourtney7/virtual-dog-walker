@@ -1107,7 +1107,7 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      if (this.proximityMesh) this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {PeerId} */ senderPeerId, /** @type {string} */ plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
         const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
         try {

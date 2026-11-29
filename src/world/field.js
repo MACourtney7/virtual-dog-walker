@@ -2038,7 +2038,7 @@ export class Field {
       const sh = Math.max(0, Math.min(this.height - sy, Math.ceil(bottomPos - sy)));
 
       if (sw > 0 && sh > 0) {
-        ctx.drawImage(/** @type {CanvasImageSource} */ (this.bakedCanvas), sx, sy, sw, sh, sx, sy, sw, sh);
+        ctx.drawImage(this.bakedCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
       }
       return;
     }

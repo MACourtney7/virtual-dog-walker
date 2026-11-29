@@ -24,6 +24,10 @@ function generateUuid() {
   return 'msg-' + Math.random().toString(36).substring(2, 10) + '-' + Date.now().toString(36);
 }
 
+/**
+ * @param {*} str
+ * @returns {string}
+ */
 function escapeHTML(str) {
   if (typeof str !== 'string') return String(str ?? '');
   return str
@@ -69,6 +73,7 @@ export class ZeroChatWidget {
     this.peerColorMap = new Map();
     this.peerMetaMap = new Map(); // peerId -> { name, color }
     this.messagesMap = new Map(); // messageUuid -> record
+    /** @type {Array<string>} */
     this.currentPeers = [];
     this.currentPeerCount = 0;
     this.unreadCount = 0;
@@ -435,7 +440,7 @@ export class ZeroChatWidget {
    * and renders participant name pills/peer dots when 2+ peers are present.
    * @param {Array<string>|Set<string>} peerIds
    * @param {number} [peerCount]
-   * @param {Map|Object} [peerMeta] Map or object mapping peerId -> { name, color }
+   * @param {Map<string, { name?: string, color?: string }>|Object} [peerMeta] Map or object mapping peerId -> { name, color }
    */
   setPeers(peerIds, peerCount, peerMeta) {
     let count = 0;

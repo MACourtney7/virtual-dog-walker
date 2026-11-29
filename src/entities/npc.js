@@ -105,7 +105,7 @@ function allocateNpcSlot() {
 /**
  * @typedef {Object} NpcPath
  * @property {string} id
- * @property {NpcWaypoint[]} waypoints
+ * @property {readonly NpcWaypoint[]} waypoints
  */
 
 /**

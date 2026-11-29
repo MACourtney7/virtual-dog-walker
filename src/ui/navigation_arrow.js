@@ -1,15 +1,43 @@
+// @ts-check
 // Directional Navigation Compass Arrow HUD Component
 // Renders glassmorphic off-screen directional indicator pointing to active targets (DOG, BIN, etc.)
 
+/**
+ * @typedef {Object} NavigationTarget
+ * @property {number} x World-space X coordinate
+ * @property {number} y World-space Y coordinate
+ * @property {string} type Target kind ('DOG' | 'BIN' | 'BALL' | 'PLAYER' | string)
+ * @property {string} label Display label
+ * @property {string} color Hex color used for the indicator
+ */
+
+/**
+ * @typedef {Object} NavigationArrowOptions
+ * @property {number} [padding] Distance in pixels from viewport edge to clamp arrow indicator
+ */
+
+/**
+ * @typedef {Object} CameraLike
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {number} [viewportWidth]
+ * @property {number} [viewportHeight]
+ */
+
 export class NavigationArrow {
   /**
-   * @param {Object} [options]
-   * @param {number} [options.padding=45] Distance in pixels from viewport edge to clamp arrow indicator
+   * @param {NavigationArrowOptions} [options]
    */
   constructor(options = {}) {
+    /** @type {NavigationTarget | null} */
     this.target = null;
+    /** @type {number} */
     this.pulseTimer = 0;
+    /** @type {boolean} */
     this.active = false;
+    /** @type {number} */
     this.padding = typeof options.padding === 'number' ? options.padding : 45;
   }
 
@@ -42,7 +70,7 @@ export class NavigationArrow {
 
   /**
    * Return current target object or null
-   * @returns {Object|null}
+   * @returns {NavigationTarget | null}
    */
   getTarget() {
     return this.target;
@@ -72,9 +100,10 @@ export class NavigationArrow {
   /**
    * Draw directional arrow HUD
    * @param {CanvasRenderingContext2D} ctx
-   * @param {Object} camera Camera object with x, y, width/viewportWidth, height/viewportHeight
+   * @param {CameraLike} camera Camera object with x, y, width/viewportWidth, height/viewportHeight
    * @param {number} playerX
    * @param {number} playerY
+   * @returns {void}
    */
   draw(ctx, camera, playerX, playerY) {
     if (!this.active || !this.target || !ctx) {
@@ -144,6 +173,14 @@ export class NavigationArrow {
 
   /**
    * Clamps a ray starting from (cx, cy) along angle to the rectangle [minX, maxX] x [minY, maxY]
+   * @param {number} cx
+   * @param {number} cy
+   * @param {number} angle
+   * @param {number} minX
+   * @param {number} maxX
+   * @param {number} minY
+   * @param {number} maxY
+   * @returns {{ x: number, y: number }}
    */
   clampRayToBox(cx, cy, angle, minX, maxX, minY, maxY) {
     const cos = Math.cos(angle);
@@ -183,6 +220,10 @@ export class NavigationArrow {
 
   /**
    * Draw subtle beacon when player is within immediate proximity (<80px) and on screen
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
    */
   drawCloseBeacon(ctx, x, y) {
     const pulse = 1.0 + 0.15 * Math.sin(this.pulseTimer * 5);
@@ -212,6 +253,12 @@ export class NavigationArrow {
 
   /**
    * Draw glassmorphic circular backdrop disc, chevron arrow, icon, and distance pill badge
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} x
+   * @param {number} y
+   * @param {number} angle
+   * @param {number} dist
+   * @returns {void}
    */
   drawCompassIndicator(ctx, x, y, angle, dist) {
     const pulseScale = 1.0 + 0.08 * Math.sin(this.pulseTimer * 4);

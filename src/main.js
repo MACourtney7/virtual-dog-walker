@@ -1061,6 +1061,10 @@ export class CliftonDownGame {
    * entity is hidden (name cleared + hasDog flag) so no ghost dog or name
    * tag renders. When a dog is present, its name is restored.
    */
+  /**
+   * @param {any} entry
+   * @param {any} meta
+   */
   applyRemoteDogPresence(entry, meta) {
     if (!entry || !entry.dog) return;
     const hasDogFlag = meta ? meta.hasDog : undefined;
@@ -1079,6 +1083,7 @@ export class CliftonDownGame {
     }
   }
 
+  /** @param {any} vec */
   handleJoystickMove(vec) {
     if (vec.active) {
       this.joystickActive = true;
@@ -1097,6 +1102,11 @@ export class CliftonDownGame {
     }
   }
 
+  /**
+   * @param {string} targetZoneId
+   * @param {number} targetX
+   * @param {number} targetY
+   */
   warpToZone(targetZoneId, targetX, targetY) {
     // Record the zone we are departing so wander mode can avoid immediately
     // routing back through the gate we just arrived from.
@@ -1356,6 +1366,12 @@ export class CliftonDownGame {
     this.throwBallAt(this.owner.x + dirX * 320, this.owner.y + dirY * 320, dirX, dirY);
   }
 
+  /**
+   * @param {number} targetX
+   * @param {number} targetY
+   * @param {number} dirX
+   * @param {number} dirY
+   */
   throwBallAt(targetX, targetY, dirX, dirY) {
     if (!this.canThrowBall()) {
       if (this.hud && typeof this.hud.showToast === 'function') {
@@ -1390,10 +1406,12 @@ export class CliftonDownGame {
     return now > 1e10 ? now / 1000 : now;
   }
 
+  /** @param {any} data */
   handleNpcSpawn(data) {
     return this.spawnNetworkNpc(data);
   }
 
+  /** @param {any} data */
   spawnNetworkNpc(data) {
     const raw = (data && data.npc) ? data.npc : data;
     if (!data || (!data.id && (!raw || !raw.id))) return null;
@@ -1420,12 +1438,17 @@ export class CliftonDownGame {
     return npc;
   }
 
+  /** @param {string} id */
   removeNpc(id) {
     if (this.npcs.has(id)) {
       this.npcs.delete(id);
     }
   }
 
+  /**
+   * @param {any} snapshotNpcs
+   * @param {number} serverTime
+   */
   handleNpcSnapshot(snapshotNpcs, serverTime) {
     this.npcs.clear();
     const effectiveNow = (serverTime !== undefined && serverTime !== null)
@@ -1497,6 +1520,7 @@ export class CliftonDownGame {
     return npc;
   }
 
+  /** @param {number} dt */
   updateLocalSpawner(dt) {
     if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
     const targetCount = 8;
@@ -1508,6 +1532,7 @@ export class CliftonDownGame {
     }
   }
 
+  /** @param {number} timestamp */
   gameLoop(timestamp) {
     if (this._debugPaused) return;
     const dt = Math.min((timestamp - this.lastTime) / 1000, 0.1);
@@ -1519,6 +1544,7 @@ export class CliftonDownGame {
     requestAnimationFrame((t) => this.gameLoop(t));
   }
 
+  /** @param {number} dt */
   update(dt) {
     // Home lock: strictly freeze the player in place until a dog is added.
     if (this.hud && this.hud.isHomeLocked) {

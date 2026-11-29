@@ -16,7 +16,7 @@
     "typecheck:world": "tsc -p tsconfig.world.json --noEmit",
     "typecheck:ui-entry": "tsc -p tsconfig.ui-entry.json --noEmit",
     "typecheck:zero-chat-widget": "tsc -p tsconfig.zero-chat-widget.json --noEmit",
-    "lint": "oxlint --config .oxlintrc.json src ../zero_chat/zero_client/widget/zero_chat_widget.js"
+    "lint": "cd .. && ./virtual_dog_walker/node_modules/.bin/oxlint --config virtual_dog_walker/.oxlintrc.json --ignore-pattern 'virtual_dog_walker/src/wasm_core/dog_walker_core.js' --ignore-pattern 'virtual_dog_walker/src/wasm/zero_mesh.js' virtual_dog_walker/src zero_chat/zero_client/widget/zero_chat_widget.js"
   },
   "devDependencies": {
     "oxlint": "0.15.15",

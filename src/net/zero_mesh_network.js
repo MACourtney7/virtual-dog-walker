@@ -654,7 +654,7 @@ export class ZeroMeshNetworkManager {
           }
         } catch {}
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       if (err && err.name === 'AbortError') return;
       if (this._debug) console.warn('[ZeroMesh] Host heartbeat error:', err);
     }
@@ -690,7 +690,7 @@ export class ZeroMeshNetworkManager {
           this._pollForInvite(hostSecretHex);
         }
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       if (err && err.name === 'AbortError') {
         // Expected when a newer lifecycle superseded this demotion attempt.
         return;
@@ -946,6 +946,7 @@ export class ZeroMeshNetworkManager {
         if (signal) fetchOpts.signal = signal;
         const matchUrl = new URL(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`);
         matchUrl.searchParams.set('peer_id', this.peerId || '');
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const resp = await fetch(matchUrl.toString(), fetchOpts);
         if (resp.status === 404 || resp.status === 401) {
           // Terminal: the room/endpoint does not exist or we are unauthorized.
@@ -962,8 +963,9 @@ export class ZeroMeshNetworkManager {
           throw terminalErr;
         }
         if (!resp.ok) throw new Error(`match ${resp.status}`);
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         body = await resp.json();
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') throw err;
         if (err && err.name === 'TerminalMatchError') throw err;
         if (this._debug) console.warn('[ZeroMesh] /match error:', err);
@@ -1002,8 +1004,9 @@ export class ZeroMeshNetworkManager {
       if (i < backoff.length) {
         this._matchRetries++;
         try {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await this._sleep(backoff[i], signal);
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           if (err && err.name === 'AbortError') throw err;
           throw err;
         }
@@ -1060,7 +1063,7 @@ export class ZeroMeshNetworkManager {
     }
     try {
       this.cryptoSession = wasmMod.WasmCryptoSession.from_private_key(privKey);
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       throw new Error(`[ZeroMesh] Failed to construct crypto session from private key: ${err && err.message ? err.message : err}`);
     }
     if (!this.cryptoSession) {
@@ -1097,7 +1100,7 @@ export class ZeroMeshNetworkManager {
       // to the simulated mesh, which would silently mask key/scalar mismatches.
       try {
         this._constructMesh(negotiation.assignedPeerId, roomSecret);
-      } catch (cryptoErr) {
+      } catch (/** @type {any} */ cryptoErr) {
         console.error('[ZeroMesh] Fatal cryptographic initialization error:', cryptoErr);
         this._state = 'error';
         this._logPhase('error', { error: String(cryptoErr && cryptoErr.message || cryptoErr) });
@@ -1107,7 +1110,7 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {PeerId} */ senderPeerId, /** @type {string} */ plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {any} */ senderPeerId, /** @type {any} */ plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
         const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
         try {
@@ -1186,7 +1189,7 @@ export class ZeroMeshNetworkManager {
       } else {
         throw new Error(`[ZeroMesh] Unhandled negotiation role: ${role}`);
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       const aborted = err && (
         err.name === 'AbortError' ||
         this._isAborted ||
@@ -1228,9 +1231,11 @@ export class ZeroMeshNetworkManager {
         /** @type {RequestInit} */
         const fetchOpts = { headers };
         if (signal) fetchOpts.signal = signal;
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const resp = await fetch(`${this.workerOrigin}/invite/${encodeURIComponent(doId)}`, fetchOpts);
         if (resp.ok) {
           /** @type {Record<string, unknown>} */
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           const body = await resp.json();
           if (body && body.status === 'host') {
             // Previous host lease expired and this client was elected as host.
@@ -1249,7 +1254,7 @@ export class ZeroMeshNetworkManager {
             return /** @type {InvitePayload} */ (body);
           }
         }
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') return null;
         if (this._debug) console.warn('[ZeroMesh] /invite error:', err);
       }
@@ -1257,8 +1262,9 @@ export class ZeroMeshNetworkManager {
       if (i < backoff.length) {
         this._matchRetries++;
         try {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await this._sleep(backoff[i], signal);
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           if (err && err.name === 'AbortError') return null;
           throw err;
         }
@@ -1275,19 +1281,23 @@ export class ZeroMeshNetworkManager {
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
     while (!(signal && signal.aborted) && !this.isHost) {
       try {
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         await this._sleep(2000, signal);
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') return;
         return;
       }
       if (signal && signal.aborted) return;
+      // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
       const invite = await this._fetchInviteForJoiner();
       if (invite && invite.__takeover) {
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
         return;
       }
       if (invite) {
         try {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await this._joinWithInvite(invite, hostSecretHex);
         } catch (e) {
           console.warn('[ZeroMesh] Join with polled invite failed:', e);
@@ -1345,6 +1355,7 @@ export class ZeroMeshNetworkManager {
 
     const engine = new wasmMod.WasmWebRtcEngine();
     const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
+    // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
     const hostPubX = new Uint8Array(Array.isArray(invite.host_public_key) ? invite.host_public_key : []);
@@ -1373,6 +1384,7 @@ export class ZeroMeshNetworkManager {
     };
 
     const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid || '')}`;
+    // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
     await fetch(dropUrl, {
       method: 'POST',
       headers: {
@@ -1624,6 +1636,7 @@ export class ZeroMeshNetworkManager {
       this.pendingEngine = pendingEngine;
       const bridge = this._attachBrowserWebRtc(pendingEngine, true, this.iceServers);
       this.pendingBridge = bridge;
+      // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
       const sdpOffer = await bridge.createOfferSdp();
       const myPeerId = this.peerId || '';
       const inviteUuid = `inv-${myPeerId}-${Date.now().toString(36)}`;
@@ -1680,6 +1693,7 @@ export class ZeroMeshNetworkManager {
       this.hostWs = new WebSocket(wsUrl);
 
       this.hostWs.addEventListener('open', async () => {
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         await this._stageNewInvite(secretHex);
       });
 
@@ -1697,11 +1711,13 @@ export class ZeroMeshNetworkManager {
               JSON.stringify(drop.sealed_sdp_answer)
             );
             if (this.pendingBridge) {
+              // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
               await this.pendingBridge.applyAnswerSdp(answerSdp);
               if (this.activeBridges) {
                 this.activeBridges.set(drop.joiner_peer_id, this.pendingBridge);
               }
             } else {
+              // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
               await pendingEngine.apply_answer(answerSdp);
             }
             if (this.gameMesh) {
@@ -1721,6 +1737,7 @@ export class ZeroMeshNetworkManager {
             ));
 
             // Replenish slot in dead drop pool for the next joiner
+            // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
             await this._stageNewInvite(secretHex);
           }
         } catch (err) {
@@ -2371,6 +2388,7 @@ export class ZeroMeshNetworkManager {
             if (this.pendingProximityEngines) {
               this.pendingProximityEngines.set(remoteId, { engine, bridge });
             }
+            // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
             const sdpOffer = await bridge.createOfferSdp();
             const myPeerId = this.peerId || '';
             const inviteBytes = new TextEncoder().encode(JSON.stringify({
@@ -2441,6 +2459,7 @@ export class ZeroMeshNetworkManager {
       try {
         const engine = new wasmMod.WasmWebRtcEngine();
         const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(payload.sdpOffer);
         const pubKeyBytes = Array.isArray(payload.pubKey) ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
         proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
@@ -2494,11 +2513,13 @@ export class ZeroMeshNetworkManager {
         const engine = /** @type {WasmWebRtcEngine | null | undefined} */ (pending && pending.engine ? pending.engine : pending);
         const bridge = pending && pending.bridge ? pending.bridge : null;
         if (bridge) {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await bridge.applyAnswerSdp(payload.sdpAnswer);
           if (this.activeBridges) {
             this.activeBridges.set(originPeerId, bridge);
           }
         } else if (engine && typeof engine.apply_answer === 'function') {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await engine.apply_answer(payload.sdpAnswer);
         }
         if (this.proximityMesh && engine) {

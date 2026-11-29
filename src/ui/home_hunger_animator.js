@@ -111,12 +111,12 @@ export class HomeHungerAnimator {
     this._setIntervalFn = typeof setIntervalFn === 'function'
       ? (setIntervalFn === timerRoot.setInterval
         ? setIntervalFn.bind(timerRoot)
-        : (...args) => setIntervalFn(...args))
+        : (/** @param {...*} args */ (...args) => setIntervalFn(...args)))
       : null;
     this._clearIntervalFn = typeof clearIntervalFn === 'function'
       ? (clearIntervalFn === timerRoot.clearInterval
         ? clearIntervalFn.bind(timerRoot)
-        : (...args) => clearIntervalFn(...args))
+        : (/** @param {...*} args */ (...args) => clearIntervalFn(...args)))
       : null;
 
     /** @type {ReturnType<typeof setInterval> | null} */
@@ -167,7 +167,7 @@ export class HomeHungerAnimator {
     let hungerInfo;
     try {
       hungerInfo = store.getHunger(nowMs);
-    } catch (_err) {
+    } catch {
       return;
     }
 
@@ -176,7 +176,7 @@ export class HomeHungerAnimator {
     if (typeof store.getGrooming === 'function') {
       try {
         groomingInfo = store.getGrooming(nowMs);
-      } catch (_err) {
+      } catch {
         groomingInfo = undefined;
       }
     }
@@ -186,7 +186,7 @@ export class HomeHungerAnimator {
     if (typeof store.getTiredness === 'function') {
       try {
         tirednessInfo = store.getTiredness(nowMs);
-      } catch (_err) {
+      } catch {
         tirednessInfo = undefined;
       }
     }
@@ -196,33 +196,33 @@ export class HomeHungerAnimator {
       if (typeof dog.setHunger === 'function') {
         try {
           dog.setHunger(hungerInfo);
-        } catch (_err) {
+        } catch {
           // A throwing dog hook must never break the animation loop.
         }
       }
       if (typeof dog.setGroomingState === 'function') {
         try {
           dog.setGroomingState(groomingInfo);
-        } catch (_err) {
+        } catch {
           // A throwing dog hook must never break the animation loop.
         }
       } else if (typeof dog.setGrooming === 'function') {
         try {
           dog.setGrooming(groomingInfo);
-        } catch (_err) {
+        } catch {
           // A throwing dog hook must never break the animation loop.
         }
       }
       if (typeof dog.setTirednessState === 'function') {
         try {
           dog.setTirednessState(tirednessInfo);
-        } catch (_err) {
+        } catch {
           // A throwing dog hook must never break the animation loop.
         }
       } else if (typeof dog.setTiredness === 'function') {
         try {
           dog.setTiredness(tirednessInfo);
-        } catch (_err) {
+        } catch {
           // A throwing dog hook must never break the animation loop.
         }
       }
@@ -267,7 +267,7 @@ export class HomeHungerAnimator {
       if (typeof fn === 'function') {
         try {
           fn.call(dog);
-        } catch (_err) {
+        } catch {
           // Swallow: a throwing hook must not break the interval loop.
         }
       }
@@ -284,7 +284,7 @@ export class HomeHungerAnimator {
     if (typeof dog.getEmoteTimer === 'function') {
       try {
         return Number(dog.getEmoteTimer()) > 0;
-      } catch (_err) {
+      } catch {
         return false;
       }
     }
@@ -297,6 +297,7 @@ export default HomeHungerAnimator;
 // Expose on globalThis so non-module / IIFE consumers (e.g. home_sanctuary.js)
 // can resolve `global.HomeHungerAnimator` without a hard import cycle.
 if (typeof globalThis !== 'undefined') {
-  globalThis.HomeHungerAnimator = HomeHungerAnimator;
-  globalThis.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
+  const g = /** @type {any} */ (globalThis);
+  g.HomeHungerAnimator = HomeHungerAnimator;
+  g.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
 }

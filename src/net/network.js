@@ -247,7 +247,7 @@ export class EntityInterpolator {
     }
     for (const key of Object.keys(snapshot)) {
       if (key !== 'x' && key !== 'y' && key !== 'angle') {
-        this.current[key] = snapshot[key];
+        /** @type {any} */ (this.current)[key] = /** @type {any} */ (snapshot)[key];
       }
     }
     this.target = { ...snapshot };
@@ -262,7 +262,7 @@ export class EntityInterpolator {
 
     for (const key of Object.keys(this.target)) {
       if (key !== 'x' && key !== 'y' && key !== 'angle') {
-        this.current[key] = this.target[key];
+        /** @type {any} */ (this.current)[key] = /** @type {any} */ (this.target)[key];
       }
     }
 
@@ -1043,6 +1043,7 @@ export class NetworkManager {
    */
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
+    /** @type {string} */
     this.roomId = newRoomId;
     if (this.adapter && typeof this.adapter.switchRoom === 'function') {
       return await this.adapter.switchRoom(newRoomId);

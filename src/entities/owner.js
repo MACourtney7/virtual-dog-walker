@@ -206,7 +206,7 @@ const ID_TO_GAIT = Object.freeze({
  * @returns {number}
  */
 function gaitToId(gait) {
-  const id = GAIT_TO_ID[gait];
+  const id = /** @type {Record<string, number>} */ (GAIT_TO_ID)[gait];
   return typeof id === 'number' ? id : OWNER_GAIT_STAND;
 }
 
@@ -215,7 +215,7 @@ function gaitToId(gait) {
  * @returns {string}
  */
 function idToGait(id) {
-  const gait = ID_TO_GAIT[id | 0];
+  const gait = /** @type {Record<number, string>} */ (ID_TO_GAIT)[id | 0];
   return gait || Gait.STAND;
 }
 
@@ -373,6 +373,7 @@ export class Owner {
     this.wanderTargetHeading = this.angle;
     // Zone id the owner most recently arrived from (used to avoid immediately
     // re-targeting the warp gate we just came through).
+    /** @type {string | null} */
     this.lastArrivedFromZoneId = null;
 
     // Brake-light feedback pulse (rear brake sector flash)
@@ -1287,7 +1288,7 @@ export class Owner {
     const absDelta = Math.abs(delta);
 
     // Determine max turn rate
-    let maxRate = GAIT_TURN_RATES[this.gait] || GAIT_TURN_RATES[Gait.WALK];
+    let maxRate = /** @type {Record<string, number>} */ (GAIT_TURN_RATES)[this.gait] || GAIT_TURN_RATES[Gait.WALK];
     // The 300 deg/s step-off rate applies strictly to the STAND -> STROLL transition.
     if (this.stepOffActive && this.gait === Gait.STROLL) {
       if (absDelta <= STEP_OFF_ALIGN_TOLERANCE || this.stepOffTimer <= 0) {
@@ -1698,6 +1699,13 @@ export class Owner {
     const torsoY = this.y - 3 + kneelDrop;
 
     // Helper for legs
+    /**
+     * @param {number} hipX
+     * @param {number} hipY
+     * @param {number} swing
+     * @param {boolean} isFar
+     * @returns {void}
+     */
     const drawLeg = (hipX, hipY, swing, isFar) => {
       ctx.save();
       const strideX = cosA * swing * 0.45;
@@ -1734,6 +1742,14 @@ export class Owner {
     };
 
     // Helper for arms
+    /**
+     * @param {number} shX
+     * @param {number} shY
+     * @param {number} swing
+     * @param {boolean} isFar
+     * @param {boolean} [isLeashArm]
+     * @returns {void}
+     */
     const drawArm = (shX, shY, swing, isFar, isLeashArm = false) => {
       ctx.save();
       const ax = torsoX + shX;

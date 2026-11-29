@@ -274,7 +274,7 @@ export class TouchControls {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(duration);
       }
-    } catch (_) {
+    } catch {
       // Haptic vibration silently ignored if restricted
     }
   }

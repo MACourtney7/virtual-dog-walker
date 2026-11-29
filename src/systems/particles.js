@@ -313,6 +313,11 @@ export class ParticleSystem {
       return null;
     }
 
+    /**
+     * @param {*} value
+     * @param {*} fallback
+     * @returns {*}
+     */
     const num = (value, fallback) => {
       const t = typeof value;
       if (t !== 'number' && t !== 'string' && t !== 'boolean') {
@@ -368,6 +373,10 @@ export class ParticleSystem {
       this.particles = [];
     }
 
+    /**
+     * @param {*} value
+     * @returns {number}
+     */
     const safeNumber = (value) => {
       const t = typeof value;
       if (t !== 'number' && t !== 'string' && t !== 'boolean') {

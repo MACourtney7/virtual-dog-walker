@@ -399,15 +399,31 @@ export const NPC_STATE_WALKING = 0;
 export const NPC_STATE_RUNNING = 1;
 export const NPC_STATE_PAUSED = 2;
 
+/**
+ * @param {Float32Array} buf
+ * @param {number} index
+ * @returns {number}
+ */
 function npcSlotGetU32(buf, index) {
   const v = buf[index];
   return (Number.isFinite(v) && v > 0) ? (Math.round(v) >>> 0) : 0;
 }
 
+/**
+ * @param {Float32Array} buf
+ * @param {number} index
+ * @param {number} value
+ * @returns {void}
+ */
 function npcSlotSetU32(buf, index, value) {
   buf[index] = value >>> 0;
 }
 
+/**
+ * @param {Float32Array} buf
+ * @param {number} index
+ * @returns {number}
+ */
 function npcSlotGetBits(buf, index) {
   const f32 = new Float32Array(1);
   const u32 = new Uint32Array(f32.buffer);
@@ -415,6 +431,12 @@ function npcSlotGetBits(buf, index) {
   return u32[0];
 }
 
+/**
+ * @param {Float32Array} buf
+ * @param {number} index
+ * @param {number} value
+ * @returns {void}
+ */
 function npcSlotSetBits(buf, index, value) {
   const f32 = new Float32Array(1);
   const u32 = new Uint32Array(f32.buffer);
@@ -422,6 +444,10 @@ function npcSlotSetBits(buf, index, value) {
   buf[index] = f32[0];
 }
 
+/**
+ * @param {number} state
+ * @returns {{ value: number, nextState: number }}
+ */
 function npcMulberry32Next(state) {
   // Mirror crate::math::Mulberry32 (single draw) and advance the state.
   let t = (state + 0x6D2B79F5) >>> 0;
@@ -432,6 +458,10 @@ function npcMulberry32Next(state) {
   return { value, nextState };
 }
 
+/**
+ * @param {ArrayLike<number>} flat
+ * @returns {number}
+ */
 function npcComputePathTotalLength(flat) {
   const n = Math.floor(flat.length / 2);
   let total = 0;
@@ -446,6 +476,13 @@ function npcComputePathTotalLength(flat) {
 /**
  * JS fallback for `step_npc_buffer` (exact port of crates/dog_walker_core/src/npc_sim.rs).
  * Mutates `buf` (Float32Array of NPC_BUFFER_SLOTS) and returns the event bitmask.
+ */
+/**
+ * @param {Float32Array} buf
+ * @param {ArrayLike<number>} flat
+ * @param {number} phraseCount
+ * @param {number} dt
+ * @returns {number}
  */
 function stepNpcBufferJs(buf, flat, phraseCount, dt) {
   if (!(dt > 0) || !Number.isFinite(dt)) return NPC_EVENT_CMD_REJECTED;
@@ -796,12 +833,23 @@ function finiteOrZero(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
 
+/**
+ * @param {any} v
+ * @returns {number}
+ */
 function normalizeTrait(v) {
   const n = (Number(v) - 1) / 4;
   if (!Number.isFinite(n)) return 0;
   return Math.max(0, Math.min(1, n));
 }
 
+/**
+ * @param {Float32Array} buf
+ * @param {number} base
+ * @param {number} x
+ * @param {number} y
+ * @returns {void}
+ */
 function writePoint(buf, base, x, y) {
   buf[base] = Number.isFinite(x) ? x : NaN;
   buf[base + 1] = Number.isFinite(y) ? y : NaN;
@@ -821,12 +869,16 @@ const OWNER_GAIT_IDS = {
  * `owner.gait`, then maps the string `owner.gait` ('STAND'|'STROLL'|'WALK'|'JOG'|'WANDER').
  * Defaults to 0 (STAND) when unknown.
  */
+/**
+ * @param {any} owner
+ * @returns {number}
+ */
 function ownerGaitToId(owner) {
   if (!owner) return 0;
   if (Number.isFinite(owner.gaitId)) return owner.gaitId;
   if (Number.isFinite(owner.gait)) return owner.gait;
   if (typeof owner.gait === 'string') {
-    const id = OWNER_GAIT_IDS[owner.gait.toUpperCase()];
+    const id = /** @type {Record<string, number>} */ (OWNER_GAIT_IDS)[owner.gait.toUpperCase()];
     if (Number.isFinite(id)) return id;
   }
   return 0;
@@ -930,7 +982,7 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   buf[WASM_CONSTANTS.dog.DOG_BUF_PEER_COUNT] = peerCount;
   for (let i = 0; i < 4; i++) {
     const p = i < peerCount ? peers[i] : null;
-    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_PEER0_X + i * 2, p ? p.x : NaN, p ? p.y : NaN);
+    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_PEER0_X + i * 2, p ? /** @type {number} */ (p.x) : NaN, p ? /** @type {number} */ (p.y) : NaN);
   }
 
   const npcList = Array.isArray(npcs) ? npcs : [];
@@ -938,7 +990,7 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   buf[WASM_CONSTANTS.dog.DOG_BUF_NPC_COUNT] = npcCount;
   for (let i = 0; i < 4; i++) {
     const n = i < npcCount ? npcList[i] : null;
-    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_NPC0_X + i * 2, n ? n.x : NaN, n ? n.y : NaN);
+    writePoint(buf, WASM_CONSTANTS.dog.DOG_BUF_NPC0_X + i * 2, n ? /** @type {number} */ (n.x) : NaN, n ? /** @type {number} */ (n.y) : NaN);
   }
 
   const scents = (dog && Array.isArray(dog.scents)) ? dog.scents : [];

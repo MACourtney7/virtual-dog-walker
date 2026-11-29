@@ -12,7 +12,19 @@
   'use strict';
 
   // SSR / non-browser safe module root.
-  var root = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
+  /**
+   * Loose bag of optional globals published on the module root.
+   * @typedef {Object} HomeFeedingGlobals
+   * @property {any} [HomeSanctuary]
+   * @property {any} [HomeFeeding]
+   * @property {any} [DogStateStore]
+   * @property {any} [__vdwDogStateStore]
+   * @property {any} [__vdwActiveDogSlot]
+   * @property {((message: string) => void)} [showToast]
+   */
+  var root = /** @type {HomeFeedingGlobals} */ (
+    typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {})
+  );
 
   var STORAGE_KEY = 'virtual_dog_walker.last_feed_at';
 
@@ -151,7 +163,18 @@
   var lastFeedAt = null;
   /** @type {(() => void) | null} */
   var pendingResolve = null;
-  /** @type {Object | null} */
+  /**
+   * Structural view of the shared DogStateStore used by this module.
+   * @typedef {Object} DogStateStoreLike
+   * @property {() => void} [feed]
+   * @property {() => void} [groom]
+   * @property {() => void} [rest]
+   * @property {() => boolean} [isHungry]
+   * @property {() => boolean} [needsGrooming]
+   * @property {() => boolean} [isTired]
+   * @property {(cb: () => void) => (() => void)} [subscribe]
+   */
+  /** @type {DogStateStoreLike | null} */
   var dogStateStore = null;
   // Per-feed token: guarantees store.feed() and playFeedReaction() run at
   // most once per feed action, even if multiple completion paths fire.
@@ -178,18 +201,18 @@
   function resolveDogStateStore() {
     if (dogStateStore) return dogStateStore;
     if (root.__vdwDogStateStore) {
-      dogStateStore = root.__vdwDogStateStore;
+      dogStateStore = /** @type {DogStateStoreLike} */ (root.__vdwDogStateStore);
       return dogStateStore;
     }
     try {
       const DogStateStoreCtor = /** @type {any} */ (root).DogStateStore;
       if (typeof DogStateStoreCtor === 'function') {
-        dogStateStore = new DogStateStoreCtor();
+        dogStateStore = /** @type {DogStateStoreLike} */ (new DogStateStoreCtor());
         // Publish so HomeSanctuary shares the exact same instance.
         root.__vdwDogStateStore = dogStateStore;
         return dogStateStore;
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -204,7 +227,7 @@
    * @returns {Object | null}
    */
   function setDogStateStore(store) {
-    dogStateStore = store || null;
+    dogStateStore = /** @type {DogStateStoreLike | null} */ (store || null);
     if (dogStateStore) {
       root.__vdwDogStateStore = dogStateStore;
     }
@@ -219,7 +242,7 @@
       // Call with no args so DogStateStore uses its own epoch clock
       // (Date.now() or an injected test clock), not performance.now().
       store.feed();
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }
@@ -231,6 +254,11 @@
     timers = [];
   }
 
+  /**
+   * @param {() => void} fn
+   * @param {number} ms
+   * @returns {ReturnType<typeof setTimeout>}
+   */
   function schedule(fn, ms) {
     var id = setTimeout(fn, ms);
     timers.push(id);
@@ -251,7 +279,7 @@
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
       try {
         return root.HomeSanctuary.getDogSlot();
-      } catch (e) {
+      } catch {
         return null;
       }
     }
@@ -275,7 +303,7 @@
           }
         }
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -288,7 +316,7 @@
     if (root.HomeSanctuary && typeof root.HomeSanctuary.setDogPose === 'function') {
       try {
         root.HomeSanctuary.setDogPose(pose);
-      } catch (e) {
+      } catch {
         /* ignore */
       }
     }
@@ -301,7 +329,7 @@
     if (root.HomeSanctuary && typeof root.HomeSanctuary.setDogState === 'function') {
       try {
         root.HomeSanctuary.setDogState(dogState);
-      } catch (e) {
+      } catch {
         /* ignore */
       }
     }
@@ -315,7 +343,7 @@
   function resolveCompanionDog() {
     if (injectedDog) return injectedDog;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getCompanionDog === 'function') {
-      try { return root.HomeSanctuary.getCompanionDog(); } catch (e) { return null; }
+      try { return root.HomeSanctuary.getCompanionDog(); } catch { return null; }
     }
     return null;
   }
@@ -324,7 +352,7 @@
   function triggerFeedReaction() {
     var dog = resolveCompanionDog();
     if (dog && typeof dog.playFeedReaction === 'function') {
-      try { dog.playFeedReaction(); } catch (e) { /* ignore */ }
+      try { dog.playFeedReaction(); } catch { /* ignore */ }
     }
   }
 
@@ -336,11 +364,13 @@
    */
   function invokeSanctuaryOrDog(methodName) {
     if (root.HomeSanctuary && typeof root.HomeSanctuary[methodName] === 'function') {
-      try { root.HomeSanctuary[methodName](); return true; } catch (e) { /* fall through */ }
+      try { root.HomeSanctuary[methodName](); return true; } catch { /* fall through */ }
     }
     var dog = resolveCompanionDog();
-    if (dog && typeof dog[methodName] === 'function') {
-      try { dog[methodName](); return true; } catch (e) { /* ignore */ }
+    /** @type {Record<string, any> | null} */
+    var dogRecord = /** @type {any} */ (dog) || null;
+    if (dogRecord && typeof dogRecord[methodName] === 'function') {
+      try { dogRecord[methodName](); return true; } catch { /* ignore */ }
     }
     return false;
   }
@@ -375,7 +405,7 @@
   function resolveDogName() {
     var dogSlot = null;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
-      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch (e) { /* ignore */ }
+      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch { /* ignore */ }
     }
     var dog = resolveCompanionDog();
     return (dogSlot && dogSlot.name) || (dog && dog.name) || 'Ziggy';
@@ -391,7 +421,7 @@
     committedGroomToken = token;
     var store = resolveDogStateStore();
     if (store && typeof store.groom === 'function') {
-      try { store.groom(); } catch (e) { /* ignore */ }
+      try { store.groom(); } catch { /* ignore */ }
     }
     var dogName = resolveDogName();
     var onComplete = function () {
@@ -404,7 +434,7 @@
       try {
         var res = root.HomeSanctuary.playGroomingAnimation(resolveCompanionDog(), { onComplete: onComplete });
         wired = res !== false;
-      } catch (e) { /* fall through */ }
+      } catch { /* fall through */ }
     }
     if (!wired) {
       var handlerRegistered = false;
@@ -412,7 +442,7 @@
         try {
           root.HomeSanctuary.setGroomCompleteHandler(onComplete);
           handlerRegistered = true;
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
       }
       invokeSanctuaryOrDog('playGroomingAnimation');
       // Only toast immediately when nothing else will fire onComplete.
@@ -434,7 +464,7 @@
     committedRestToken = token;
     var store = resolveDogStateStore();
     if (store && typeof store.rest === 'function') {
-      try { store.rest(); } catch (e) { /* ignore */ }
+      try { store.rest(); } catch { /* ignore */ }
     }
     var dogName = resolveDogName();
     var onComplete = function () {
@@ -445,7 +475,7 @@
       try {
         var res = root.HomeSanctuary.playSleepingAnimation(resolveCompanionDog(), { onComplete: onComplete });
         wired = res !== false;
-      } catch (e) { /* fall through */ }
+      } catch { /* fall through */ }
     }
     if (!wired) {
       var handlerRegistered = false;
@@ -453,7 +483,7 @@
         try {
           root.HomeSanctuary.setRestCompleteHandler(onComplete);
           handlerRegistered = true;
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
       }
       invokeSanctuaryOrDog('playSleepingAnimation');
       // Only toast immediately when nothing else will fire onComplete.
@@ -473,7 +503,7 @@
       try {
         root.HomeSanctuary.toast(message);
         return;
-      } catch (e) {
+      } catch {
         /* fall through */
       }
     }
@@ -481,15 +511,13 @@
       try {
         root.showToast(message);
         return;
-      } catch (e) {
+      } catch {
         /* fall through */
       }
     }
     // Last resort: no-op (toast is best-effort).
   }
 
-  // Backwards-compatible alias.
-  var emitToast = showToast;
 
   /**
    * @param {string} dogId
@@ -504,7 +532,7 @@
       if (typeof localStorage !== 'undefined' && localStorage) {
         localStorage.setItem(STORAGE_KEY, value);
       }
-    } catch (e) {
+    } catch {
       /* storage may be unavailable; ignore */
     }
     lastFeedAt = value;
@@ -519,7 +547,7 @@
       if (typeof localStorage !== 'undefined' && localStorage) {
         return localStorage.getItem(STORAGE_KEY);
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -674,7 +702,7 @@
         if (kind === 'rest' && typeof store.isTired === 'function') {
           return Boolean(store.isTired());
         }
-      } catch (e) {
+      } catch {
         /* fall through to dog entity getters */
       }
     }
@@ -708,14 +736,14 @@
       } else {
         storeUnsubscribe = function () {};
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }
 
   function unsubscribeFromStore() {
     if (storeUnsubscribe) {
-      try { storeUnsubscribe(); } catch (e) { /* ignore */ }
+      try { storeUnsubscribe(); } catch { /* ignore */ }
       storeUnsubscribe = null;
     }
   }
@@ -734,7 +762,7 @@
 
   function stopRefreshInterval() {
     if (refreshIntervalId !== null) {
-      try { clearInterval(refreshIntervalId); } catch (e) { /* ignore */ }
+      try { clearInterval(refreshIntervalId); } catch { /* ignore */ }
       refreshIntervalId = null;
     }
   }
@@ -748,7 +776,7 @@
   function clearBowl() {
     // Notify the sanctuary so any state-driven bowl rendering is cleared too.
     if (root.HomeSanctuary && typeof root.HomeSanctuary.clearBowl === 'function') {
-      try { root.HomeSanctuary.clearBowl(); } catch (e) { /* ignore */ }
+      try { root.HomeSanctuary.clearBowl(); } catch { /* ignore */ }
     }
   }
 
@@ -820,7 +848,7 @@
               setDogPose('auto');
               setDogState('wander');
               if (root.HomeSanctuary && typeof root.HomeSanctuary.resumeRoaming === 'function') {
-                try { root.HomeSanctuary.resumeRoaming(); } catch (e) {}
+                try { root.HomeSanctuary.resumeRoaming(); } catch {}
               }
               updateDisabledState();
               pendingResolve = null;
@@ -836,7 +864,7 @@
     if (feeding) return;
     var dogSlot = null;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
-      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch (e) {}
+      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch {}
     }
     var dog = resolveCompanionDog();
     var name = (dogSlot && dogSlot.name) || (dog && dog.name) || 'Ziggy';
@@ -876,7 +904,7 @@
       return true;
     }
     if (sanctuary && typeof sanctuary.playRejection === 'function') {
-      try { sanctuary.playRejection(); } catch (e) { /* ignore */ }
+      try { sanctuary.playRejection(); } catch { /* ignore */ }
     }
     updateDisabledState();
     return false;
@@ -939,7 +967,7 @@
     if (pendingResolve) {
       var r = pendingResolve;
       pendingResolve = null;
-      try { r(); } catch (e) { /* ignore */ }
+      try { r(); } catch { /* ignore */ }
     }
     unsubscribeFromStore();
     stopRefreshInterval();

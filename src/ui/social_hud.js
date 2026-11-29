@@ -1,7 +1,6 @@
 // @ts-check
 // Social HUD Component - Room Status, One-Click Share, Chat Input, and Character Customizer
 import { Protocol } from '../net/protocol.js';
-import { TouchControls } from './touch_controls.js';
 import { WSStatus } from '../net/network.js';
 import { NetStatus } from '../net/network.js';
 import { PUBLIC_ZONE_IDS, isPublicZoneId } from '../world/zones.js';
@@ -86,11 +85,15 @@ function normalizeTraitValue(value, def) {
  * @returns {Personality}
  */
 export function normalizePersonality(raw) {
+  /** @type {Personality} */
   const out = { ...DEFAULT_PERSONALITY };
   if (raw && typeof raw === 'object') {
+    const src = /** @type {Record<string, any>} */ (raw);
+    const dst = /** @type {Record<string, number>} */ (out);
+    const defaults = /** @type {Record<string, number>} */ (DEFAULT_PERSONALITY);
     for (const trait of CANONICAL_TRAITS) {
-      if (raw[trait] !== undefined && raw[trait] !== null) {
-        out[trait] = normalizeTraitValue(raw[trait], DEFAULT_PERSONALITY[trait]);
+      if (src[trait] !== undefined && src[trait] !== null) {
+        dst[trait] = normalizeTraitValue(src[trait], defaults[trait]);
       }
     }
   }
@@ -148,17 +151,17 @@ export class SocialHUD {
   //   resolveHomeView({ dogSlot, requestedView, currentTab })
   /**
    * @param {HomeView | ResolveHomeViewOptions} [requestedView]
-   * @param {ResolveHomeViewOptions} [opts]
+   * @param {ResolveHomeViewOptions} [_opts]
    * @returns {HomeView}
    */
-  resolveHomeView(requestedView, opts = {}) {
+  resolveHomeView(requestedView, _opts = {}) {
     let req = requestedView;
     let slot = this.dogSlot;
     if (typeof requestedView === 'object' && requestedView !== null) {
       req = requestedView.requestedView;
       if ('dogSlot' in requestedView) slot = requestedView.dogSlot ?? null;
-    } else if (opts && 'dogSlot' in opts) {
-      slot = opts.dogSlot ?? null;
+    } else if (_opts && 'dogSlot' in _opts) {
+      slot = _opts.dogSlot ?? null;
     }
     if (!slot) return 'settings';
     if (req === 'settings') return 'settings';
@@ -211,7 +214,7 @@ export class SocialHUD {
   exposeTestHooks() {
     if (typeof window === 'undefined') return;
     vdwWindow.__vdwHomeTestHooks = {
-      resolveHomeView: (req, opts) => this.resolveHomeView(req, opts),
+      resolveHomeView: (/** @type {any} */ req, /** @type {any} */ opts) => this.resolveHomeView(req, opts),
       canWalkInPark: () => this.canWalkInPark()
     };
   }
@@ -420,10 +423,10 @@ export class SocialHUD {
   // Transition the Home modal between 'sanctuary' and 'settings'.
   /**
    * @param {HomeView} view
-   * @param {{ force?: boolean }} [opts]
+   * @param {{ force?: boolean }} [_opts]
    * @returns {void}
    */
-  setHomeView(view, opts = {}) {
+  setHomeView(view, _opts = {}) {
     const target = view === 'settings' ? 'settings' : 'sanctuary';
     const prev = this.currentHomeView;
 
@@ -559,7 +562,7 @@ export class SocialHUD {
       JACK_RUSSELL: 'Jack Russell Terrier',
       RED_SETTER: 'Irish Red Setter'
     };
-    return labels[coatKey] || 'Chocolate & Tan Cocker Spaniel';
+    return /** @type {Record<string, string>} */ (labels)[coatKey] || 'Chocolate & Tan Cocker Spaniel';
   }
 
   /**
@@ -890,7 +893,7 @@ export class SocialHUD {
     const nameInput = document.getElementById('cust-dog-name');
     const coatSelect = document.getElementById('cust-dog-coat');
     const activeCollar = document.querySelector('#collar-palette .color-swatch.active');
-    const readTrait = (trait) => {
+    const readTrait = (/** @type {string} */ trait) => {
       const el = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
       return el ? el.value : undefined;
     };
@@ -1156,7 +1159,7 @@ export class SocialHUD {
       let saved;
       try {
         saved = JSON.parse(savedStr);
-      } catch (parseErr) {
+      } catch {
         saved = null;
       }
       if (!saved || typeof saved !== 'object') {
@@ -1362,7 +1365,7 @@ export class SocialHUD {
     CANONICAL_TRAITS.forEach(trait => {
       const slider = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
       const badge = document.getElementById(`val-personality-${trait}`);
-      const val = personality[trait];
+      const val = /** @type {Record<string, number>} */ (personality)[trait];
       if (slider) slider.value = String(val);
       if (badge) badge.textContent = String(val);
     });
@@ -1616,7 +1619,8 @@ export class SocialHUD {
             ? this.dogSlot.personality
             : ((this.dog && this.dog.personality) ? this.dog.personality : DEFAULT_PERSONALITY)
         );
-        current[trait] = normalizeTraitValue(slider.value, DEFAULT_PERSONALITY[trait]);
+        /** @type {Record<string, number>} */ (current)[trait] =
+          normalizeTraitValue(slider.value, /** @type {Record<string, number>} */ (DEFAULT_PERSONALITY)[trait]);
         if (this.dogSlot) this.dogSlot.personality = current;
         if (this.dog) this.dog.personality = current;
         this.persistProfile();
@@ -1721,6 +1725,7 @@ export class SocialHUD {
    * @returns {void}
    */
   updateNetworkState(status, message) {
+    void message;
     const badge = document.getElementById('hud-mode-badge');
     const label = document.getElementById('btn-room-label');
 
@@ -1762,7 +1767,7 @@ export class SocialHUD {
       if (label) {
         label.textContent = 'Connecting...';
       }
-    } else if (status === WSStatus.OFFLINE || status === WSStatus.ERROR || status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
+    } else if (status === WSStatus.DISCONNECTED || status === WSStatus.ERROR || status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
       if (badge) {
         badge.textContent = 'Solo (Offline)';
         badge.style.background = '#64748b';

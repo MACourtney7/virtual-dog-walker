@@ -237,7 +237,9 @@ export class ProximityChat {
     this.widget = new ZeroChatWidget({
       container: this.panel,
       mode: 'embedded',
+      /** @type {(text: string) => any} */
       onSendMessage: (text) => this.sendMessage(text),
+      /** @type {(uuid: string) => void} */
       onBurnMessage: (uuid) => {
         this.messages = this.messages.filter(m => (m.messageUuid !== uuid && m.uuid !== uuid && m.id !== uuid));
         if (this.lastMessage && (this.lastMessage.messageUuid === uuid || this.lastMessage.uuid === uuid || this.lastMessage.id === uuid)) {
@@ -264,10 +266,10 @@ export class ProximityChat {
       this.header.id = 'proximity-chat-header';
     }
     this.pillsContainer = /** @type {HTMLElement | null} */ (this.widget.statusEl || (this.panel ? this.panel.querySelector('#proximity-chat-status') : null));
-    this.messagesContainer = this.widget.messagesContainer || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null);
-    this.inputContainer = this.widget.form || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-form') : null);
-    this.input = this.widget.input || /** @type {HTMLInputElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-input') : null);
-    this.sendBtn = this.widget.sendBtn || /** @type {HTMLButtonElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-send') : null);
+    this.messagesContainer = /** @type {HTMLElement | null} */ (this.widget.messagesContainer || (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null));
+    this.inputContainer = /** @type {HTMLElement | null} */ (this.widget.form || (this.panel ? this.panel.querySelector('#proximity-chat-form') : null));
+    this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
+    this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
     this.emojiBtns = [];
 
     // Check and clean up existing #chat-toggle-btn
@@ -415,7 +417,7 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      return this.widget.appendMessage(msg);
+      return /** @type {any} */ (this.widget.appendMessage(msg));
     }
 
     return msg;
@@ -467,7 +469,7 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      return this.widget.appendMessage(msgObj);
+      return /** @type {any} */ (this.widget.appendMessage(msgObj));
     }
     return msgObj;
   }
@@ -723,13 +725,14 @@ export class ProximityChat {
   updateParticipantsBadge() {
     if (this.widget && typeof this.widget.setPeers === 'function') {
       const activePeers = this.getActivePeers();
+      /** @type {Record<string, { name: string, color: string | undefined }>} */
       const peerMeta = {};
       if (this.participants && Array.isArray(this.participants)) {
         for (const p of this.participants) {
           if (!p.isLocal) {
             peerMeta[p.id] = {
               name: p.name,
-              color: this.playerColors.get(p.id) || null
+              color: this.playerColors.get(p.id) || undefined
             };
           }
         }
@@ -838,18 +841,14 @@ export class ProximityChat {
    * @returns {void}
    */
   update(dtOrLocalOwner, localOwnerOrRemote, remotePlayersMap) {
-    /** @type {number} */
-    let dt;
     /** @type {LocalOwnerLike | undefined} */
     let localOwner;
     /** @type {Map<any, any> | Array<any> | Object | undefined} */
     let remotes;
     if (typeof dtOrLocalOwner === 'object' && dtOrLocalOwner !== null && ('x' in dtOrLocalOwner || 'id' in dtOrLocalOwner)) {
-      dt = 0;
       localOwner = dtOrLocalOwner;
       remotes = /** @type {Map<any, any> | Array<any> | Object | undefined} */ (localOwnerOrRemote);
     } else {
-      dt = dtOrLocalOwner;
       localOwner = /** @type {LocalOwnerLike | undefined} */ (localOwnerOrRemote);
       remotes = remotePlayersMap;
     }

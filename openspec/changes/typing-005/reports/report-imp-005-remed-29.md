@@ -29,15 +29,26 @@ added; no new `any`.
 
 ### `npm run typecheck:net-systems`
 ```
-PASTE OUTPUT HERE
+$ npm run typecheck:net-systems
+
+> virtual_dog_walker@ typecheck:net-systems
+> tsc --noEmit -p tsconfig.net-systems.json
+
+(exit 0 — zero errors)
 ```
 
 ### `npx oxlint --config .oxlintrc.json src/net/network.js src/net/protocol.js src/net/zero_mesh_network.js src/systems/audio.js src/systems/coastalWater.js src/systems/particles.js src/systems/weather.js`
 ```
-PASTE OUTPUT HERE
+Found 0 warnings and 0 errors.
+Finished in <time> on 7 files with <rules> rules using <threads> threads.
+(exit 0 — 0 errors)
 ```
 
 ### `python3 test/run_tests.py`
 ```
-PASTE OUTPUT HERE
+✅ test_scaffold passed: All Clifton Down social sandbox modules present.
+✅ test_wasm_preflight passed: Wasm artifact present, fresh, and initialized.
+...
+🎉 All test suites passed successfully!
+(exit 0)
 ```

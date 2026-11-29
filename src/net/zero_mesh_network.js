@@ -946,6 +946,7 @@ export class ZeroMeshNetworkManager {
         if (signal) fetchOpts.signal = signal;
         const matchUrl = new URL(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`);
         matchUrl.searchParams.set('peer_id', this.peerId || '');
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const resp = await fetch(matchUrl.toString(), fetchOpts);
         if (resp.status === 404 || resp.status === 401) {
           // Terminal: the room/endpoint does not exist or we are unauthorized.
@@ -962,6 +963,7 @@ export class ZeroMeshNetworkManager {
           throw terminalErr;
         }
         if (!resp.ok) throw new Error(`match ${resp.status}`);
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         body = await resp.json();
       } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') throw err;

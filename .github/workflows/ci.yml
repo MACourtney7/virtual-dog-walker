@@ -64,6 +64,18 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Install Node Dependencies
+        working-directory: virtual_dog_walker
+        run: npm ci
+
+      - name: Typecheck (strict)
+        working-directory: virtual_dog_walker
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: virtual_dog_walker
+        run: npm run lint
+
       - name: Run Cargo Tests
         working-directory: virtual_dog_walker
         run: cargo test

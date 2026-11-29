@@ -234,11 +234,11 @@ export class ProximityChat {
     this.panel = panel;
 
     // Instantiate canonical ZeroChatWidget
-    this.widget = new ZeroChatWidget({
+    this.widget = new ZeroChatWidget(/** @type {any} */ ({
       container: this.panel,
       mode: 'embedded',
-      onSendMessage: (/** @type {string} */ text) => this.sendMessage(text),
-      onBurnMessage: (/** @type {string} */ uuid) => {
+      onSendMessage: (text) => this.sendMessage(text),
+      onBurnMessage: (uuid) => {
         this.messages = this.messages.filter(m => (m.messageUuid !== uuid && m.uuid !== uuid && m.id !== uuid));
         if (this.lastMessage && (this.lastMessage.messageUuid === uuid || this.lastMessage.uuid === uuid || this.lastMessage.id === uuid)) {
           this.lastMessage = this.messages.length > 0 ? this.messages[this.messages.length - 1] : null;
@@ -257,7 +257,7 @@ export class ProximityChat {
       onUnreadCountChange: (count) => {
         this.setUnreadBadge(count);
       }
-    });
+    }));
 
     this.header = /** @type {HTMLElement | null} */ (this.widget.header || (this.panel ? this.panel.querySelector('.zero-chat-header') : null));
     if (this.header && !this.header.id) {

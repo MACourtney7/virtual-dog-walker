@@ -62,6 +62,16 @@
    */
 
   /**
+   * HTMLButtonElement augmented with the internal click-binding flag.
+   * @typedef {HTMLButtonElement & { __homeFeedingBound?: boolean }} FeedingButton
+   */
+
+  /**
+   * runFeed function augmented with the last-duration test hook.
+   * @typedef {((opts?: FeedOptions) => Promise<void>) & { __lastDuration?: number }} FeedFn
+   */
+
+  /**
    * Result returned by the simulateFeed test hook.
    * @typedef {Object} SimulatedFeedResult
    * @property {boolean} ate
@@ -172,8 +182,9 @@
       return dogStateStore;
     }
     try {
-      if (typeof DogStateStore === 'function') {
-        dogStateStore = new DogStateStore();
+      const DogStateStoreCtor = /** @type {any} */ (root).DogStateStore;
+      if (typeof DogStateStoreCtor === 'function') {
+        dogStateStore = new DogStateStoreCtor();
         // Publish so HomeSanctuary shares the exact same instance.
         root.__vdwDogStateStore = dogStateStore;
         return dogStateStore;
@@ -580,9 +591,9 @@
       // Enforce the shared className on newly created buttons.
       btn.className = ACTION_BUTTON_CLASS;
     }
-    if (!btn.__homeFeedingBound) {
+    if (!/** @type {FeedingButton} */ (btn).__homeFeedingBound) {
       btn.addEventListener('click', onClick);
-      btn.__homeFeedingBound = true;
+      /** @type {FeedingButton} */ (btn).__homeFeedingBound = true;
     }
     return btn;
   }
@@ -800,7 +811,7 @@
             commitFeed(token, dogId);
 
             // Expose duration for test hooks via closure variable.
-            runFeed.__lastDuration = Math.round(now() - start);
+            /** @type {FeedFn} */ (runFeed).__lastDuration = Math.round(now() - start);
 
             // Phase 5: resume autonomous roaming after a short delay.
             schedule(function () {
@@ -932,17 +943,17 @@
     }
     unsubscribeFromStore();
     stopRefreshInterval();
-    if (feedBtnEl && feedBtnEl.__homeFeedingBound) {
+    if (feedBtnEl && /** @type {FeedingButton} */ (feedBtnEl).__homeFeedingBound) {
       feedBtnEl.removeEventListener('click', onFeedClick);
-      feedBtnEl.__homeFeedingBound = false;
+      /** @type {FeedingButton} */ (feedBtnEl).__homeFeedingBound = false;
     }
-    if (groomBtnEl && groomBtnEl.__homeFeedingBound) {
+    if (groomBtnEl && /** @type {FeedingButton} */ (groomBtnEl).__homeFeedingBound) {
       groomBtnEl.removeEventListener('click', onGroomClick);
-      groomBtnEl.__homeFeedingBound = false;
+      /** @type {FeedingButton} */ (groomBtnEl).__homeFeedingBound = false;
     }
-    if (restBtnEl && restBtnEl.__homeFeedingBound) {
+    if (restBtnEl && /** @type {FeedingButton} */ (restBtnEl).__homeFeedingBound) {
       restBtnEl.removeEventListener('click', onRestClick);
-      restBtnEl.__homeFeedingBound = false;
+      /** @type {FeedingButton} */ (restBtnEl).__homeFeedingBound = false;
     }
     // Preserve the #home-action-bar container in the DOM; only clear its
     // children so a subsequent mount() can re-populate it in place.

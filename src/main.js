@@ -2246,7 +2246,7 @@ export class CliftonDownGame {
    * Returns a plain-object snapshot of the current game state for E2E tests.
    */
   snapshot() {
-    const owner = this.owner || {};
+    const owner = /** @type {OwnerSurface} */ (this.owner || {});
     const dog = this.dog || {};
     const store = this.dogStateStore;
     const care = {

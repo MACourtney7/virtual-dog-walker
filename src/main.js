@@ -4,7 +4,7 @@ import { Field, Camera } from './world/field.js';
 import { Owner, Gait } from './entities/owner.js';
 import { CompanionDog, CoatPreset, DogState, resolveCoatPresetByName } from './entities/companion_dog.js';
 import { TennisBall } from './entities/toy.js';
-import { NetworkManager, NetStatus } from './net/network.js';
+import { NetworkManager } from './net/network.js';
 import { Protocol, PacketType } from './net/protocol.js';
 import { SocialHUD } from './ui/social_hud.js';
 import './ui/home_sanctuary.js';
@@ -15,11 +15,11 @@ import { sound } from './systems/audio.js';
 import { TouchControls } from './ui/touch_controls.js';
 import { ProximityChat } from './ui/proximity_chat.js';
 // Legacy import for static inspection: import { WalkerNPC, JoggerNPC } from './entities/npc.js';
-import { ParkNPC, WalkerNPC, JoggerNPC } from './entities/npc.js';
-import { NPC_PATHS, getNpcPath } from './world/npc_paths.js';
+import { ParkNPC } from './entities/npc.js';
+import { NPC_PATHS } from './world/npc_paths.js';
 import { NavigationArrow } from './ui/navigation_arrow.js';
-import { weatherClient, WeatherType } from './systems/weather.js';
-import { environmentSystem, TimeOfDay } from './world/environment.js';
+import { weatherClient } from './systems/weather.js';
+import { environmentSystem } from './world/environment.js';
 import { initWasmSim, getWasmSim, syncWorldObstacles, syncDogPositionToWasm, syncDogLeashToWasm } from './engine/wasm_sim_bridge.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
@@ -270,7 +270,7 @@ export class CliftonDownGame {
       this.navArrow.setTarget(dog.x, dog.y, 'DOG', 'Find your dog!', '#f59e0b');
     };
 
-    this.dog.onStrayResolved = (dog) => {
+    this.dog.onStrayResolved = (_dog) => {
       if (this.navArrow.target && this.navArrow.target.type === 'DOG') {
         this.navArrow.clearTarget();
       }
@@ -318,7 +318,7 @@ export class CliftonDownGame {
           this.net.syncProximityCluster(activePeerIds);
         }
       },
-      onClusterDissolved: (partingContext) => {
+      onClusterDissolved: (_partingContext) => {
         // Parting no longer drops turf markers
         if (this.hud && typeof this.hud.showToast === 'function') {
           this.hud.showToast('💬 Conversation ended.');
@@ -594,7 +594,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onWhistle = (/** @type {string} */ peerId, /** @type {any} */ packet) => {
+    this.net.onWhistle = (/** @type {string} */ peerId, /** @type {any} */ _packet) => {
       sound.playWhistle();
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -1591,7 +1591,7 @@ export class CliftonDownGame {
           dt,
           randomValue: Math.random(),
         });
-      } catch (_err) {
+      } catch {
         // Never let coastal interaction break the animation frame loop.
       }
     }
@@ -1876,7 +1876,7 @@ export class CliftonDownGame {
         // polling before async Wasm init never throws.
         try {
           return Boolean(getWasmSim());
-        } catch (_e) {
+        } catch {
           return false;
         }
       },
@@ -2209,7 +2209,7 @@ export class CliftonDownGame {
         let data;
         try {
           data = ctx.getImageData(0, 0, width, height).data;
-        } catch (_e) {
+        } catch {
           return { width, height, nonZeroCount: 0, checksum: 0 };
         }
         const cols = 32;
@@ -2259,7 +2259,7 @@ export class CliftonDownGame {
         if (typeof store.isHungry === 'function') care.isHungry = !!store.isHungry();
         if (typeof store.needsGrooming === 'function') care.needsGrooming = !!store.needsGrooming();
         if (typeof store.isTired === 'function') care.isTired = !!store.isTired();
-      } catch (_e) {
+      } catch {
         // Never let a care read break the snapshot.
       }
     }
@@ -2287,7 +2287,7 @@ export class CliftonDownGame {
     let wasmReady = false;
     try {
       wasmReady = Boolean(getWasmSim());
-    } catch (_e) {
+    } catch {
       wasmReady = false;
     }
 
@@ -2513,7 +2513,8 @@ function timestampNow() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
-    new CliftonDownGame();
+    const _instance = new CliftonDownGame();
+    void _instance;
   });
 }
 

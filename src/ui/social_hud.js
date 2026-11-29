@@ -86,11 +86,15 @@ function normalizeTraitValue(value, def) {
  * @returns {Personality}
  */
 export function normalizePersonality(raw) {
+  /** @type {Personality} */
   const out = { ...DEFAULT_PERSONALITY };
   if (raw && typeof raw === 'object') {
+    const src = /** @type {Record<string, any>} */ (raw);
+    const dst = /** @type {Record<string, number>} */ (out);
+    const defaults = /** @type {Record<string, number>} */ (DEFAULT_PERSONALITY);
     for (const trait of CANONICAL_TRAITS) {
-      if (raw[trait] !== undefined && raw[trait] !== null) {
-        out[trait] = normalizeTraitValue(raw[trait], DEFAULT_PERSONALITY[trait]);
+      if (src[trait] !== undefined && src[trait] !== null) {
+        dst[trait] = normalizeTraitValue(src[trait], defaults[trait]);
       }
     }
   }
@@ -211,7 +215,7 @@ export class SocialHUD {
   exposeTestHooks() {
     if (typeof window === 'undefined') return;
     vdwWindow.__vdwHomeTestHooks = {
-      resolveHomeView: (req, opts) => this.resolveHomeView(req, opts),
+      resolveHomeView: (/** @type {any} */ req, /** @type {any} */ opts) => this.resolveHomeView(req, opts),
       canWalkInPark: () => this.canWalkInPark()
     };
   }
@@ -559,7 +563,7 @@ export class SocialHUD {
       JACK_RUSSELL: 'Jack Russell Terrier',
       RED_SETTER: 'Irish Red Setter'
     };
-    return labels[coatKey] || 'Chocolate & Tan Cocker Spaniel';
+    return /** @type {Record<string, string>} */ (labels)[coatKey] || 'Chocolate & Tan Cocker Spaniel';
   }
 
   /**
@@ -890,7 +894,7 @@ export class SocialHUD {
     const nameInput = document.getElementById('cust-dog-name');
     const coatSelect = document.getElementById('cust-dog-coat');
     const activeCollar = document.querySelector('#collar-palette .color-swatch.active');
-    const readTrait = (trait) => {
+    const readTrait = (/** @type {string} */ trait) => {
       const el = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
       return el ? el.value : undefined;
     };
@@ -1362,7 +1366,7 @@ export class SocialHUD {
     CANONICAL_TRAITS.forEach(trait => {
       const slider = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
       const badge = document.getElementById(`val-personality-${trait}`);
-      const val = personality[trait];
+      const val = /** @type {Record<string, number>} */ (personality)[trait];
       if (slider) slider.value = String(val);
       if (badge) badge.textContent = String(val);
     });
@@ -1616,7 +1620,8 @@ export class SocialHUD {
             ? this.dogSlot.personality
             : ((this.dog && this.dog.personality) ? this.dog.personality : DEFAULT_PERSONALITY)
         );
-        current[trait] = normalizeTraitValue(slider.value, DEFAULT_PERSONALITY[trait]);
+        /** @type {Record<string, number>} */ (current)[trait] =
+          normalizeTraitValue(slider.value, /** @type {Record<string, number>} */ (DEFAULT_PERSONALITY)[trait]);
         if (this.dogSlot) this.dogSlot.personality = current;
         if (this.dog) this.dog.personality = current;
         this.persistProfile();
@@ -1762,7 +1767,7 @@ export class SocialHUD {
       if (label) {
         label.textContent = 'Connecting...';
       }
-    } else if (status === WSStatus.OFFLINE || status === WSStatus.ERROR || status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
+    } else if (status === WSStatus.DISCONNECTED || status === WSStatus.ERROR || status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
       if (badge) {
         badge.textContent = 'Solo (Offline)';
         badge.style.background = '#64748b';

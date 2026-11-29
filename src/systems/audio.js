@@ -9,6 +9,10 @@
  * @typedef {'DAWN' | 'DAY' | 'GOLDEN_HOUR' | 'DUSK' | 'NIGHT' | string} TimeOfDay
  */
 
+/**
+ * @typedef {Window & { webkitAudioContext?: typeof AudioContext }} AudioWindow
+ */
+
 class SoundSynthesizer {
   constructor() {
     /** @type {AudioContext | null} */
@@ -48,7 +52,7 @@ class SoundSynthesizer {
   ensureContext() {
     if (!this.ctx) {
       // Fallback chain: window.AudioContext || window.webkitAudioContext
-      const AudioCtx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (/** @type {AudioWindow} */ (window)).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }

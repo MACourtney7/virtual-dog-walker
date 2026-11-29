@@ -5,11 +5,6 @@ import { PacketType, Protocol } from './protocol.js';
 
 /**
  * @typedef {import('../types/network').PeerId} PeerId
- * @typedef {import('../types/network').ChatPayload} ChatPayload
- * @typedef {import('../types/network').PresenceState} PresenceState
- * @typedef {import('../types/network').ZeroMeshFrame} ZeroMeshFrame
- * @typedef {import('../types/network').NetworkMessage} NetworkMessage
- * @typedef {import('../types/network').ProtocolEnvelope} ProtocolEnvelope
  */
 
 /**
@@ -25,7 +20,7 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} [accessory]
  * @property {string} [skinTone]
  * @property {string} [collarColor]
- * @property {Object|null} [personality]
+ * @property {import('./protocol.js').Personality} [personality]
  */
 
 /**
@@ -42,7 +37,8 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} [skinTone]
  * @property {string} [collarColor]
  * @property {string} [dogCoat]
- * @property {Object|null} personality
+ * @property {string} [dogCoatName]
+ * @property {import('./protocol.js').Personality | null} personality
  */
 
 /**
@@ -59,14 +55,37 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {number} [vx]
  * @property {number} [vy]
  * @property {number} angle
+ * @property {boolean} [isMoving]
+ * @property {boolean} [isLeashed]
+ * @property {string} [state]
  */
 
 /**
- * @typedef {{ id?: string; open?: boolean; destroyed?: boolean; disconnected?: boolean; on: (event: string, cb: (...args: any[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
+ * @typedef {{ id?: string; open?: boolean; destroyed?: boolean; disconnected?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
  */
 
 /**
- * @typedef {{ peer: string; open?: boolean; on: (event: string, cb: (...args: any[]) => void) => void; send: (data: unknown) => void; close: () => void }} PeerJsConnection
+ * @typedef {Record<string, unknown> & {
+ *   type?: string, peerId?: string, senderId?: string, name?: string,
+ *   jacketColor?: string, coatName?: string, dogCoatName?: string, dogName?: string,
+ *   hasDog?: boolean, hairStyle?: string, hairColor?: string, pantsColor?: string,
+ *   skinTone?: string, collarColor?: string,
+ *   personality?: import('./protocol.js').Personality | null,
+ *   extraMeta?: Record<string, unknown>, hostMeta?: Record<string, unknown>,
+ *   hostId?: string, peers?: Array<Record<string, unknown>>,
+ *   owner?: InterpolatorSnapshot, dog?: InterpolatorSnapshot,
+ *   peerName?: string, text?: string, x?: number, y?: number, z?: number,
+ *   vx?: number, vy?: number, vz?: number, throwerId?: string,
+ *   clusterPeers?: Array<string>, messageUuid?: string,
+ *   npcs?: Array<Record<string, unknown>>, serverTime?: number,
+ *   npc?: Record<string, unknown>, id?: string,
+ *   sessionId?: string, initiatorId?: string, targetId?: string,
+ *   initiatorName?: string, targetName?: string
+ * }} WirePacket
+ */
+
+/**
+ * @typedef {{ peer: string; open?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; send: (data: unknown) => void; close: () => void }} PeerJsConnection
  */
 
 /**
@@ -88,20 +107,20 @@ import { PacketType, Protocol } from './protocol.js';
 
 /**
  * @callback BallThrownCallback
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
 /**
  * @callback BallSyncCallback
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
 /**
  * @callback BarkCallback
  * @param {PeerId} senderId
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
@@ -114,7 +133,7 @@ import { PacketType, Protocol } from './protocol.js';
 /**
  * @callback WhistleCallback
  * @param {PeerId} senderId
- * @param {Object} packet
+ * @param {Record<string, unknown>} packet
  * @returns {void}
  */
 
@@ -141,32 +160,52 @@ import { PacketType, Protocol } from './protocol.js';
 
 /**
  * @callback NpcSpawnCallback
- * @param {Object} npc
+ * @param {Record<string, unknown>} npc
  * @returns {void}
  */
 
 /**
  * @callback NpcDespawnCallback
  * @param {string} id
- * @param {Object} [packet]
+ * @param {Record<string, unknown>} [packet]
  * @returns {void}
  */
 
 /**
  * @callback NpcSnapshotCallback
- * @param {Array<Object>} npcs
+ * @param {Array<Record<string, unknown>>} npcs
  * @param {number} serverTime
- * @param {Object} [packet]
+ * @param {Record<string, unknown>} [packet]
  * @returns {void}
  */
 
 /**
  * @callback GetLocalStateFn
- * @returns {{ owner: Object, dog: Object }|null}
+ * @returns {{ owner: import('./protocol.js').OwnerSnapshot, dog: import('./protocol.js').DogSnapshot }|null}
  */
 
 /**
- * @typedef {(ZeroMeshNetworkManager & { joinRoom?: (roomId: string) => unknown; isPartyKit?: boolean; connect?: (...args: unknown[]) => unknown }) | (PeerNetworkManager & { switchRoom?: (roomId: string) => Promise<void>; connect?: (...args: unknown[]) => unknown; joinRoom?: (roomId: string) => unknown; isPartyKit?: boolean })} NetworkAdapter
+ * @typedef {Object} NetworkAdapter
+ * @property {string} [status]
+ * @property {PeerId|null} [peerId]
+ * @property {string|null} [roomId]
+ * @property {boolean} [isHost]
+ * @property {boolean} [isDedicatedServer]
+ * @property {boolean} [isPartyKit]
+ * @property {number} [serverClockOffset]
+ * @property {LocalMeta} [localMeta]
+ * @property {NpcSpawnCallback|null} [onNpcSpawn]
+ * @property {NpcDespawnCallback|null} [onNpcDespawn]
+ * @property {NpcSnapshotCallback|null} [onNpcSnapshot]
+ * @property {(endpoint?: string, roomId?: string) => unknown} [connect]
+ * @property {(roomId: string) => unknown} [joinRoom]
+ * @property {(roomId: string) => Promise<void>} [switchRoom]
+ * @property {() => void} [disconnect]
+ * @property {() => void} [stop]
+ * @property {(packet: WirePacket) => void} [broadcast]
+ * @property {(peerId: PeerId, packet: WirePacket) => void} [sendTo]
+ * @property {(serverTime: number) => void} [updateServerClock]
+ * @property {() => number} [getServerTime]
  */
 export const WSStatus = {
   DISCONNECTED: 'DISCONNECTED',
@@ -449,20 +488,21 @@ export class PeerNetworkManager {
       this.peer = peer;
 
       peer.on('open', (id) => {
-        this.peerId = id;
+        this.peerId = /** @type {string} */ (id);
         this.setStatus(NetStatus.HOSTING, `Field hosted! Room: ${this.roomId}`);
       });
 
       peer.on('connection', (conn) => {
-        this.handleIncomingConnection(conn);
+        this.handleIncomingConnection(/** @type {PeerJsConnection} */ (conn));
       });
 
       peer.on('error', (err) => {
         console.warn('PeerJS Host Error:', err);
-        if (err.type === 'unavailable-id') {
+        const errObj = /** @type {{ type?: string; message?: string }} */ (err);
+        if (errObj.type === 'unavailable-id') {
           this.hostRoom(this.generateRoomId());
         } else {
-          this.setStatus(NetStatus.ERROR, err.message);
+          this.setStatus(NetStatus.ERROR, errObj.message);
         }
       });
     } catch (e) {
@@ -488,7 +528,7 @@ export class PeerNetworkManager {
       this.peer = peer;
 
       peer.on('open', (id) => {
-        this.peerId = id;
+        this.peerId = /** @type {string} */ (id);
         const conn = peer.connect(roomId, { reliable: true });
         this.hostConnection = conn;
 
@@ -504,7 +544,7 @@ export class PeerNetworkManager {
         });
 
         conn.on('data', (data) => {
-          this.handlePacket(conn.peer, data);
+          this.handlePacket(conn.peer, /** @type {WirePacket} */ (data));
         });
 
         conn.on('close', () => {
@@ -521,7 +561,8 @@ export class PeerNetworkManager {
 
       peer.on('error', (err) => {
         console.warn('PeerJS Client Error:', err);
-        this.setStatus(NetStatus.ERROR, err.message);
+        const errObj = /** @type {{ type?: string; message?: string }} */ (err);
+        this.setStatus(NetStatus.ERROR, errObj.message);
       });
     } catch (e) {
       console.error('Failed to join room:', e);
@@ -539,7 +580,7 @@ export class PeerNetworkManager {
     });
 
     conn.on('data', (data) => {
-      this.handlePacket(conn.peer, data);
+      this.handlePacket(conn.peer, /** @type {WirePacket} */ (data));
     });
 
     conn.on('close', () => {
@@ -554,7 +595,7 @@ export class PeerNetworkManager {
 
   /**
    * @param {PeerId} senderId
-   * @param {Record<string, any>} packet
+   * @param {WirePacket} packet
    * @returns {void}
    */
   handlePacket(senderId, packet) {
@@ -562,21 +603,22 @@ export class PeerNetworkManager {
 
     switch (packet.type) {
       case PacketType.HELLO: {
+        const extraMeta = /** @type {Partial<RemotePeerMeta> | undefined} */ (packet.extraMeta);
         const meta = {
-          name: packet.name || 'Visitor',
-          jacketColor: packet.jacketColor || '#14532d',
-          coatName: packet.dogCoatName || 'Chocolate & Tan (Ziggy)',
+          name: typeof packet.name === 'string' ? packet.name : 'Visitor',
+          jacketColor: typeof packet.jacketColor === 'string' ? packet.jacketColor : '#14532d',
+          coatName: typeof packet.dogCoatName === 'string' ? packet.dogCoatName : 'Chocolate & Tan (Ziggy)',
           dogName: (typeof packet.dogName === 'string')
             ? packet.dogName
-            : ((packet.extraMeta && typeof packet.extraMeta.dogName === 'string') ? packet.extraMeta.dogName : 'Ziggy'),
+            : ((extraMeta && typeof extraMeta.dogName === 'string') ? extraMeta.dogName : 'Ziggy'),
           hasDog: (typeof packet.hasDog === 'boolean')
             ? packet.hasDog
-            : ((typeof packet.dogName === 'string' && packet.dogName.length > 0) || Boolean(packet.dogCoatName)),
-          hairStyle: packet.hairStyle,
-          hairColor: packet.hairColor,
-          pantsColor: packet.pantsColor,
-          skinTone: packet.skinTone,
-          collarColor: packet.collarColor,
+            : ((typeof packet.dogName === 'string' && packet.dogName.length > 0) || typeof packet.dogCoatName === 'string'),
+          hairStyle: typeof packet.hairStyle === 'string' ? packet.hairStyle : undefined,
+          hairColor: typeof packet.hairColor === 'string' ? packet.hairColor : undefined,
+          pantsColor: typeof packet.pantsColor === 'string' ? packet.pantsColor : undefined,
+          skinTone: typeof packet.skinTone === 'string' ? packet.skinTone : undefined,
+          collarColor: typeof packet.collarColor === 'string' ? packet.collarColor : undefined,
           personality: packet.personality || null
         };
         this.ensureRemotePeer(senderId, meta);
@@ -599,21 +641,24 @@ export class PeerNetworkManager {
       }
 
       case PacketType.WELCOME: {
-        const hostId = packet.hostId || senderId;
-        const hostMeta = packet.hostMeta ? {
-          name: packet.hostMeta.name,
-          jacketColor: packet.hostMeta.jacketColor,
-          coatName: packet.hostMeta.coatName || packet.hostMeta.dogCoatName,
-          dogName: (typeof packet.hostMeta.dogName === 'string') ? packet.hostMeta.dogName : 'Ziggy',
-          hasDog: (typeof packet.hostMeta.hasDog === 'boolean')
-            ? packet.hostMeta.hasDog
-            : ((typeof packet.hostMeta.dogName === 'string' && packet.hostMeta.dogName.length > 0) || Boolean(packet.hostMeta.dogCoatName || packet.hostMeta.coatName)),
-          hairStyle: packet.hostMeta.hairStyle,
-          hairColor: packet.hostMeta.hairColor,
-          pantsColor: packet.hostMeta.pantsColor,
-          skinTone: packet.hostMeta.skinTone,
-          collarColor: packet.hostMeta.collarColor,
-          personality: packet.hostMeta.personality || null
+        const hostId = typeof packet.hostId === 'string' ? packet.hostId : senderId;
+        const rawHostMeta = /** @type {Partial<RemotePeerMeta> | undefined} */ (packet.hostMeta);
+        const hostMeta = rawHostMeta ? {
+          name: typeof rawHostMeta.name === 'string' ? rawHostMeta.name : 'Host Walker',
+          jacketColor: typeof rawHostMeta.jacketColor === 'string' ? rawHostMeta.jacketColor : '#1e3a8a',
+          coatName: typeof rawHostMeta.coatName === 'string'
+            ? rawHostMeta.coatName
+            : (typeof rawHostMeta.dogCoatName === 'string' ? rawHostMeta.dogCoatName : 'Chocolate & Tan (Ziggy)'),
+          dogName: (typeof rawHostMeta.dogName === 'string') ? rawHostMeta.dogName : 'Ziggy',
+          hasDog: (typeof rawHostMeta.hasDog === 'boolean')
+            ? rawHostMeta.hasDog
+            : ((typeof rawHostMeta.dogName === 'string' && rawHostMeta.dogName.length > 0) || typeof rawHostMeta.dogCoatName === 'string' || typeof rawHostMeta.coatName === 'string'),
+          hairStyle: typeof rawHostMeta.hairStyle === 'string' ? rawHostMeta.hairStyle : undefined,
+          hairColor: typeof rawHostMeta.hairColor === 'string' ? rawHostMeta.hairColor : undefined,
+          pantsColor: typeof rawHostMeta.pantsColor === 'string' ? rawHostMeta.pantsColor : undefined,
+          skinTone: typeof rawHostMeta.skinTone === 'string' ? rawHostMeta.skinTone : undefined,
+          collarColor: typeof rawHostMeta.collarColor === 'string' ? rawHostMeta.collarColor : undefined,
+          personality: rawHostMeta.personality || null
         } : {
           name: 'Host Walker',
           jacketColor: '#1e3a8a',
@@ -626,24 +671,27 @@ export class PeerNetworkManager {
 
         if (Array.isArray(packet.peers)) {
           for (const p of packet.peers) {
-            if (p.id && p.id !== this.peerId) {
-              const meta = typeof p === 'object' && p !== null ? {
-                name: p.name,
-                jacketColor: p.jacketColor,
-                coatName: p.coatName || p.dogCoatName,
+            const peerId = typeof p.id === 'string' ? p.id : '';
+            if (peerId && peerId !== this.peerId) {
+              const meta = {
+                name: typeof p.name === 'string' ? p.name : 'Player',
+                jacketColor: typeof p.jacketColor === 'string' ? p.jacketColor : '#14532d',
+                coatName: typeof p.coatName === 'string'
+                  ? p.coatName
+                  : (typeof p.dogCoatName === 'string' ? p.dogCoatName : 'Chocolate & Tan (Ziggy)'),
                 dogName: (typeof p.dogName === 'string') ? p.dogName : 'Ziggy',
                 hasDog: (typeof p.hasDog === 'boolean')
                   ? p.hasDog
-                  : ((typeof p.dogName === 'string' && p.dogName.length > 0) || Boolean(p.dogCoatName || p.coatName)),
-                hairStyle: p.hairStyle,
-                hairColor: p.hairColor,
-                pantsColor: p.pantsColor,
-                skinTone: p.skinTone,
-                collarColor: p.collarColor,
-                personality: p.personality || null
-              } : p;
-              this.ensureRemotePeer(p.id, meta);
-              if (this.onPeerJoin) this.onPeerJoin(p.id, meta);
+                  : ((typeof p.dogName === 'string' && p.dogName.length > 0) || typeof p.dogCoatName === 'string' || typeof p.coatName === 'string'),
+                hairStyle: typeof p.hairStyle === 'string' ? p.hairStyle : undefined,
+                hairColor: typeof p.hairColor === 'string' ? p.hairColor : undefined,
+                pantsColor: typeof p.pantsColor === 'string' ? p.pantsColor : undefined,
+                skinTone: typeof p.skinTone === 'string' ? p.skinTone : undefined,
+                collarColor: typeof p.collarColor === 'string' ? p.collarColor : undefined,
+                personality: /** @type {import('./protocol.js').Personality | null} */ (p.personality || null)
+              };
+              this.ensureRemotePeer(peerId, meta);
+              if (this.onPeerJoin) this.onPeerJoin(peerId, meta);
             }
           }
         }
@@ -657,8 +705,8 @@ export class PeerNetworkManager {
           if (this.onPeerJoin) this.onPeerJoin(senderId, peerData.meta);
         }
 
-        peerData.ownerInterpolator.setTarget(packet.owner);
-        peerData.dogInterpolator.setTarget(packet.dog);
+        if (packet.owner) peerData.ownerInterpolator.setTarget(/** @type {InterpolatorSnapshot} */ (packet.owner));
+        if (packet.dog) peerData.dogInterpolator.setTarget(/** @type {InterpolatorSnapshot} */ (packet.dog));
 
         if (this.isHost) {
           for (const [id, c] of this.connections) {
@@ -692,13 +740,13 @@ export class PeerNetworkManager {
       }
 
       case PacketType.CHAT_MESSAGE: {
-        if (this.onChatMessage) this.onChatMessage(senderId, packet.text);
+        if (this.onChatMessage) this.onChatMessage(senderId, typeof packet.text === 'string' ? packet.text : '');
         if (this.isHost) this.relayToOthers(senderId, packet);
         break;
       }
 
       case PacketType.EMOTE: {
-        if (this.onEmote) this.onEmote(senderId, packet.emote);
+        if (this.onEmote) this.onEmote(senderId, typeof packet.emote === 'string' ? packet.emote : '');
         if (this.isHost) this.relayToOthers(senderId, packet);
         break;
       }
@@ -710,7 +758,7 @@ export class PeerNetworkManager {
       }
 
       case PacketType.PEER_LEFT: {
-        const leftId = packet.peerId || senderId;
+        const leftId = typeof packet.peerId === 'string' ? packet.peerId : senderId;
         this.remotePeers.delete(leftId);
         if (this.onPeerLeave) this.onPeerLeave(leftId);
         break;
@@ -733,7 +781,7 @@ export class PeerNetworkManager {
         } else if (typeof packet.timestamp === 'number') {
           this.updateServerClock(packet.timestamp);
         }
-        if (this.onNpcDespawn) this.onNpcDespawn(packet.id, packet);
+        if (this.onNpcDespawn) this.onNpcDespawn(typeof packet.id === 'string' ? packet.id : '', packet);
         if (this.isHost) this.relayToOthers(senderId, packet);
         break;
       }
@@ -752,7 +800,7 @@ export class PeerNetworkManager {
 
   /**
    * @param {PeerId} excludePeerId
-   * @param {Record<string, any>} packet
+   * @param {WirePacket} packet
    * @returns {void}
    */
   relayToOthers(excludePeerId, packet) {
@@ -765,7 +813,7 @@ export class PeerNetworkManager {
   }
 
   /**
-   * @param {Record<string, any>} packet
+   * @param {WirePacket} packet
    * @returns {void}
    */
   broadcast(packet) {
@@ -849,7 +897,7 @@ export class NetworkManager {
       this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager());
       this.isDedicatedServer = true;
       this.isPartyKit = true;
-      /** @type {PeerNetworkManager & { isPartyKit?: boolean }} */ (this.adapter).isPartyKit = true;
+      this.adapter.isPartyKit = true;
     } else if (!isP2P && serverParam) {
       // 3. Local/Dedicated Python Microserver Mode
       let clean = serverParam.trim();
@@ -914,7 +962,7 @@ export class NetworkManager {
    * @returns {number}
    */
   get serverClockOffset() {
-    return this.adapter ? this.adapter.serverClockOffset : (this._serverClockOffset || 0);
+    return this.adapter ? (this.adapter.serverClockOffset ?? 0) : (this._serverClockOffset || 0);
   }
 
   /**
@@ -931,7 +979,7 @@ export class NetworkManager {
    * @returns {NpcSpawnCallback|null}
    */
   get onNpcSpawn() {
-    return this.adapter ? this.adapter.onNpcSpawn : this._onNpcSpawn;
+    return this.adapter ? (this.adapter.onNpcSpawn ?? null) : this._onNpcSpawn;
   }
 
   /**
@@ -948,7 +996,7 @@ export class NetworkManager {
    * @returns {NpcDespawnCallback|null}
    */
   get onNpcDespawn() {
-    return this.adapter ? this.adapter.onNpcDespawn : this._onNpcDespawn;
+    return this.adapter ? (this.adapter.onNpcDespawn ?? null) : this._onNpcDespawn;
   }
 
   /**
@@ -965,7 +1013,7 @@ export class NetworkManager {
    * @returns {NpcSnapshotCallback|null}
    */
   get onNpcSnapshot() {
-    return this.adapter ? this.adapter.onNpcSnapshot : this._onNpcSnapshot;
+    return this.adapter ? (this.adapter.onNpcSnapshot ?? null) : this._onNpcSnapshot;
   }
 
   /**
@@ -985,18 +1033,17 @@ export class NetworkManager {
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
     this.roomId = newRoomId;
-    const adapter = this.adapter;
     if (this.adapter && typeof this.adapter.switchRoom === 'function') {
       return await this.adapter.switchRoom(newRoomId);
     }
-    if (typeof (/** @type {any} */ (this)).disconnect === 'function') {
-      (/** @type {any} */ (this)).disconnect();
-    } else if (adapter && typeof adapter.stop === 'function') {
-      adapter.stop();
+    if (this.adapter && typeof this.adapter.disconnect === 'function') {
+      this.adapter.disconnect();
+    } else if (this.adapter && typeof this.adapter.stop === 'function') {
+      this.adapter.stop();
     }
     this.roomId = newRoomId;
-    if (adapter && typeof adapter.connect === 'function') {
-      await adapter.connect(newRoomId);
+    if (this.adapter && typeof this.adapter.connect === 'function') {
+      await this.adapter.connect(newRoomId);
     }
   }
 

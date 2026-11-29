@@ -69,8 +69,13 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  *   peerName?: string, text?: string, x?: number, y?: number,
  *   clusterPeers?: Array<string>, messageUuid?: string,
  *   npcs?: Array<Record<string, unknown>>, serverTime?: number,
- *   npc?: Record<string, unknown>, id?: string
- * }} WirePacket
+ *   npc?: Record<string, unknown>, id?: string,
+ *   dogId?: string, emote?: string, timestamp?: number,
+ *   ownerX?: number, ownerY?: number, ownerVx?: number, ownerVy?: number,
+ *   ownerAngle?: number, isMoving?: boolean, isLeashed?: boolean,
+ *   dogX?: number, dogY?: number, dogVx?: number, dogVy?: number,
+ *   dogAngle?: number, dogState?: string
+ * } & Record<string, unknown>} WirePacket
  */
 
 /**
@@ -1102,7 +1107,7 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      if (this.proximityMesh) this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {PeerId} */ senderPeerId, /** @type {string} */ plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
         const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
         try {
@@ -1477,13 +1482,13 @@ export class ZeroMeshNetworkManager {
     // Hook outbound tx callbacks immediately at engine creation so any frames
     // the Wasm engine emits before the DataChannel exists are buffered (not dropped).
     try {
-      wasmEngine.set_outbound_tx((text) => {
+      wasmEngine.set_outbound_tx((/** @type {string} */ text) => {
         sendOrQueue(text);
       });
     } catch {}
     try {
       if (typeof wasmEngine.set_outbound_binary_tx === 'function') {
-        wasmEngine.set_outbound_binary_tx((bytes) => {
+        wasmEngine.set_outbound_binary_tx((/** @type {Uint8Array} */ bytes) => {
           sendOrQueue(bytes);
         });
       }
@@ -1534,7 +1539,7 @@ export class ZeroMeshNetworkManager {
       channel.addEventListener('error', () => {
         pending.length = 0;
       });
-      channel.addEventListener('message', (ev) => {
+      channel.addEventListener('message', (/** @type {MessageEvent} */ ev) => {
         if (typeof ev.data === 'string') {
           try { wasmEngine.inject_incoming_text(ev.data); } catch {}
         } else if (ev.data instanceof ArrayBuffer) {
@@ -1547,7 +1552,7 @@ export class ZeroMeshNetworkManager {
       const channel = pc.createDataChannel('zero-mesh', { ordered: true });
       wireDataChannel(channel);
     } else {
-      pc.ondatachannel = (ev) => {
+      pc.ondatachannel = (/** @type {RTCDataChannelEvent} */ ev) => {
         wireDataChannel(ev.channel);
       };
     }
@@ -1678,7 +1683,7 @@ export class ZeroMeshNetworkManager {
         await this._stageNewInvite(secretHex);
       });
 
-      this.hostWs.addEventListener('message', async (event) => {
+      this.hostWs.addEventListener('message', async (/** @type {MessageEvent} */ event) => {
         try {
           const drop = JSON.parse(event.data);
           const pendingEngine = this.pendingEngine;
@@ -1734,7 +1739,7 @@ export class ZeroMeshNetworkManager {
   _wireMeshCallbacks(mesh) {
     if (!mesh) return;
 
-    mesh.set_on_state((originPeerId, topic, payloadBytes) => {
+    mesh.set_on_state((/** @type {PeerId} */ originPeerId, /** @type {string} */ topic, /** @type {Uint8Array} */ payloadBytes) => {
       if (topic === 'game_packet') {
         try {
           const str = new TextDecoder().decode(payloadBytes);
@@ -1750,7 +1755,7 @@ export class ZeroMeshNetworkManager {
       }
     });
 
-    mesh.set_on_peer_joined((peerId) => {
+    mesh.set_on_peer_joined((/** @type {PeerId} */ peerId) => {
       this.meshPeerIds.add(peerId);
       const myPeerId = this.peerId || '';
       this.broadcast(Protocol.createHello(
@@ -1762,7 +1767,7 @@ export class ZeroMeshNetworkManager {
       ));
     });
 
-    mesh.set_on_peer_left((peerId) => {
+    mesh.set_on_peer_left((/** @type {PeerId} */ peerId) => {
       this.meshPeerIds.delete(peerId);
       this.remotePeers.delete(peerId);
       if (typeof this.onPeerLeave === 'function') {
@@ -2125,11 +2130,11 @@ export class ZeroMeshNetworkManager {
             coatName: p.meta.coatName
           }));
 
-        this.sendTo(senderId, Protocol.createWelcome(
+        this.sendTo(senderId, /** @type {WirePacket} */ (/** @type {unknown} */ (Protocol.createWelcome(
           this.peerId,
           this.localMeta,
           peersList
-        ));
+        ))));
 
         // If coordinator, send NPC snapshot
         if (this.isNpcCoordinator() && this.activeNpcs.size > 0) {
@@ -2290,7 +2295,7 @@ export class ZeroMeshNetworkManager {
           if (typeof packet.x === 'number') payload.x = packet.x;
           if (typeof packet.y === 'number') payload.y = packet.y;
           if (Array.isArray(packet.clusterPeers)) {
-            payload.clusterPeers = packet.clusterPeers.filter((id) => typeof id === 'string');
+            payload.clusterPeers = packet.clusterPeers.filter((/** @type {unknown} */ id) => typeof id === 'string');
           }
           this.onProximityChat(payload);
         }

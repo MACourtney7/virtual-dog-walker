@@ -80,8 +80,9 @@ import { PacketType, Protocol } from './protocol.js';
  *   npcs?: Array<Record<string, unknown>>, serverTime?: number,
  *   npc?: Record<string, unknown>, id?: string,
  *   sessionId?: string, initiatorId?: string, targetId?: string,
- *   initiatorName?: string, targetName?: string
- * }} WirePacket
+ *   initiatorName?: string, targetName?: string,
+ *   emote?: string, timestamp?: number, dogId?: string
+ * } & Record<string, unknown>} WirePacket
  */
 
 /**
@@ -487,16 +488,16 @@ export class PeerNetworkManager {
       const peer = new PeerCtor(this.roomId, { debug: 1 });
       this.peer = peer;
 
-      peer.on('open', (id) => {
+      peer.on('open', (/** @type {unknown} */ id) => {
         this.peerId = /** @type {string} */ (id);
         this.setStatus(NetStatus.HOSTING, `Field hosted! Room: ${this.roomId}`);
       });
 
-      peer.on('connection', (conn) => {
+      peer.on('connection', (/** @type {unknown} */ conn) => {
         this.handleIncomingConnection(/** @type {PeerJsConnection} */ (conn));
       });
 
-      peer.on('error', (err) => {
+      peer.on('error', (/** @type {unknown} */ err) => {
         console.warn('PeerJS Host Error:', err);
         const errObj = /** @type {{ type?: string; message?: string }} */ (err);
         if (errObj.type === 'unavailable-id') {
@@ -527,7 +528,7 @@ export class PeerNetworkManager {
       const peer = new PeerCtor({ debug: 1 });
       this.peer = peer;
 
-      peer.on('open', (id) => {
+      peer.on('open', (/** @type {unknown} */ id) => {
         this.peerId = /** @type {string} */ (id);
         const conn = peer.connect(roomId, { reliable: true });
         this.hostConnection = conn;
@@ -543,7 +544,7 @@ export class PeerNetworkManager {
           ));
         });
 
-        conn.on('data', (data) => {
+        conn.on('data', (/** @type {unknown} */ data) => {
           this.handlePacket(conn.peer, /** @type {WirePacket} */ (data));
         });
 
@@ -553,13 +554,13 @@ export class PeerNetworkManager {
           if (this.onPeerLeave) this.onPeerLeave(roomId);
         });
 
-        conn.on('error', (err) => {
+        conn.on('error', (/** @type {unknown} */ err) => {
           console.warn('Connection error:', err);
           this.setStatus(NetStatus.ERROR, 'Connection failed');
         });
       });
 
-      peer.on('error', (err) => {
+      peer.on('error', (/** @type {unknown} */ err) => {
         console.warn('PeerJS Client Error:', err);
         const errObj = /** @type {{ type?: string; message?: string }} */ (err);
         this.setStatus(NetStatus.ERROR, errObj.message);
@@ -579,7 +580,7 @@ export class PeerNetworkManager {
       this.connections.set(conn.peer, conn);
     });
 
-    conn.on('data', (data) => {
+    conn.on('data', (/** @type {unknown} */ data) => {
       this.handlePacket(conn.peer, /** @type {WirePacket} */ (data));
     });
 
@@ -859,7 +860,17 @@ export class PeerNetworkManager {
 // Universal Network Manager Factory & Polymorphic Wrapper
 export class NetworkManager {
   constructor() {
+    /** @type {NetworkAdapter|undefined} */
+    this.adapter = undefined;
     this._serverClockOffset = 0;
+    /** @type {boolean} */
+    this.isDedicatedServer = false;
+    /** @type {boolean} */
+    this.isPartyKit = false;
+    /** @type {boolean} */
+    this.isZeroMesh = false;
+    /** @type {string|undefined} */
+    this.wsEndpoint = undefined;
     /** @type {NpcSpawnCallback|null} */
     this._onNpcSpawn = null;
     /** @type {NpcDespawnCallback|null} */
@@ -883,9 +894,9 @@ export class NetworkManager {
 
     if (isPagesHost || zeroMeshParam === '1') {
       // 1. ZeroMesh P2P + Dead-Drop Matchmaking Mode (Cloudflare Pages default)
-      this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager({
+      this.adapter = /** @type {NetworkAdapter} */ (/** @type {unknown} */ (new ZeroMeshNetworkManager({
         roomId: urlParams.get('room') || 'clifton-commons'
-      }));
+      })));
       this.isDedicatedServer = false;
       this.isPartyKit = false;
       this.isZeroMesh = true;
@@ -894,7 +905,7 @@ export class NetworkManager {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const targetHost = partyParam && partyParam !== '1' ? partyParam : window.location.host;
       this.wsEndpoint = `${proto}//${targetHost}`;
-      this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager());
+      this.adapter = /** @type {NetworkAdapter} */ (/** @type {unknown} */ (new ZeroMeshNetworkManager()));
       this.isDedicatedServer = true;
       this.isPartyKit = true;
       this.adapter.isPartyKit = true;
@@ -906,13 +917,13 @@ export class NetworkManager {
       else if (!clean.startsWith('ws://') && !clean.startsWith('wss://')) clean = `wss://${clean}`;
 
       if (!clean.endsWith('/ws')) clean = clean.replace(/\/+$/, '') + '/ws';
-      this.adapter = /** @type {NetworkAdapter} */ (new ZeroMeshNetworkManager());
+      this.adapter = /** @type {NetworkAdapter} */ (/** @type {unknown} */ (new ZeroMeshNetworkManager()));
       this.isDedicatedServer = true;
       this.isPartyKit = false;
       this.wsEndpoint = clean;
     } else {
       // 4. PeerJS P2P Fallback Mode
-      this.adapter = /** @type {NetworkAdapter} */ (new PeerNetworkManager());
+      this.adapter = /** @type {NetworkAdapter} */ (/** @type {unknown} */ (new PeerNetworkManager()));
       this.isDedicatedServer = false;
       this.isPartyKit = false;
     }
@@ -920,19 +931,19 @@ export class NetworkManager {
     // Proxy properties & methods
     return new Proxy(this, {
       get: (target, prop) => {
-        if (prop in target) return target[prop];
+        if (prop in target) return /** @type {Record<string|symbol, unknown>} */ (target)[prop];
         if (!target.adapter) return undefined;
-        const val = target.adapter[prop];
+        const val = /** @type {Record<string|symbol, unknown>} */ (target.adapter)[prop];
         if (typeof val === 'function') return val.bind(target.adapter);
         return val;
       },
       set: (target, prop, value) => {
         if (prop in target) {
-          target[prop] = value;
+          /** @type {Record<string|symbol, unknown>} */ (target)[prop] = value;
           return true;
         }
         if (target.adapter) {
-          target.adapter[prop] = value;
+          /** @type {Record<string|symbol, unknown>} */ (target.adapter)[prop] = value;
         }
         return true;
       }

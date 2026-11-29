@@ -111,12 +111,12 @@ export class HomeHungerAnimator {
     this._setIntervalFn = typeof setIntervalFn === 'function'
       ? (setIntervalFn === timerRoot.setInterval
         ? setIntervalFn.bind(timerRoot)
-        : (...args) => setIntervalFn(...args))
+        : (/** @param {...*} args */ (...args) => setIntervalFn(...args)))
       : null;
     this._clearIntervalFn = typeof clearIntervalFn === 'function'
       ? (clearIntervalFn === timerRoot.clearInterval
         ? clearIntervalFn.bind(timerRoot)
-        : (...args) => clearIntervalFn(...args))
+        : (/** @param {...*} args */ (...args) => clearIntervalFn(...args)))
       : null;
 
     /** @type {ReturnType<typeof setInterval> | null} */
@@ -297,6 +297,7 @@ export default HomeHungerAnimator;
 // Expose on globalThis so non-module / IIFE consumers (e.g. home_sanctuary.js)
 // can resolve `global.HomeHungerAnimator` without a hard import cycle.
 if (typeof globalThis !== 'undefined') {
-  globalThis.HomeHungerAnimator = HomeHungerAnimator;
-  globalThis.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
+  const g = /** @type {any} */ (globalThis);
+  g.HomeHungerAnimator = HomeHungerAnimator;
+  g.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
 }

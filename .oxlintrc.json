@@ -7,9 +7,5 @@
     "pedantic": "off",
     "restriction": "off",
     "nursery": "off"
-  },
-  "ignorePatterns": [
-    "virtual_dog_walker/src/wasm_core/dog_walker_core.js",
-    "virtual_dog_walker/src/wasm/zero_mesh.js"
-  ]
+  }
 }

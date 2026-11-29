@@ -35,7 +35,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {string} [accessory]
  * @property {string} [skinTone]
  * @property {string} [collarColor]
- * @property {import('./protocol.js').Personality} [personality]
+ * @property {import('./protocol.js').Personality | null} [personality]
  */
 
 /**
@@ -52,6 +52,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {string} [skinTone]
  * @property {string} [collarColor]
  * @property {string} [dogCoat]
+ * @property {string} [dogCoatName]
  * @property {import('./protocol.js').Personality | null} personality
  */
 
@@ -311,7 +312,7 @@ const WALKER_SPEED = 22; // px/s
 const JOGGER_SPEED = 48; // px/s
 const TARGET_NPC_COUNT = 5;
 
-/** @type {Promise<typeof import('../wasm/zero_mesh')>|null} */
+/** @type {Promise<typeof import('../wasm/zero_mesh') | null>|null} */
 let wasmModulePromise = null;
 
 /**
@@ -626,7 +627,7 @@ export class ZeroMeshNetworkManager {
       if (resp && resp.ok) {
         try {
           const body = await resp.json();
-          if (body && body.room_secret && !this.hostSecret) {
+          if (body && typeof body.room_secret === 'string' && !this.hostSecret) {
             const normalized = this._normalizeSecretHex(body.room_secret);
             if (normalized) this.hostSecret = normalized;
           }
@@ -1328,7 +1329,7 @@ export class ZeroMeshNetworkManager {
       ? (typeof invite.sdp_offer.sdp === 'string' ? invite.sdp_offer.sdp : '')
       : (typeof invite.sdp_offer === 'string' ? invite.sdp_offer : '');
 
-    const engine = new this.wasmMod.WasmWebRtcEngine();
+    const engine = new wasmMod.WasmWebRtcEngine();
     const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
@@ -1450,7 +1451,13 @@ export class ZeroMeshNetworkManager {
       }
       if (dc.readyState === 'open') {
         try {
-          dc.send(data);
+          if (typeof data === 'string') {
+            dc.send(data);
+          } else if (data instanceof ArrayBuffer) {
+            dc.send(data);
+          } else if (ArrayBuffer.isView(data)) {
+            dc.send(data);
+          }
         } catch (err) {
           // No future flush trigger exists for an open channel, so do not
           // enqueue; surface the failure instead.
@@ -1491,7 +1498,13 @@ export class ZeroMeshNetworkManager {
           const msg = pending.shift();
           if (msg === undefined) continue;
           try {
-            channel.send(msg);
+            if (typeof msg === 'string') {
+              channel.send(msg);
+            } else if (msg instanceof ArrayBuffer) {
+              channel.send(msg);
+            } else if (ArrayBuffer.isView(msg)) {
+              channel.send(msg);
+            }
           } catch (e) {
             const kind = typeof msg === 'string' ? 'text' : 'binary';
             const size = typeof msg === 'string'
@@ -2108,7 +2121,7 @@ export class ZeroMeshNetworkManager {
           }));
 
         this.sendTo(senderId, Protocol.createWelcome(
-          this.peerId,
+          this.peerId || '',
           this.localMeta,
           peersList
         ));
@@ -2182,7 +2195,7 @@ export class ZeroMeshNetworkManager {
         }
 
         /** @type {import('./network.js').InterpolatorSnapshot} */
-        const ownerSnap = packet.owner || {
+        const ownerSnap = /** @type {import('./network.js').InterpolatorSnapshot} */ (packet.owner) || {
           x: Number(packet.ownerX) || 0,
           y: Number(packet.ownerY) || 0,
           vx: Number(packet.ownerVx) || 0,
@@ -2193,7 +2206,7 @@ export class ZeroMeshNetworkManager {
         };
 
         /** @type {import('./network.js').InterpolatorSnapshot} */
-        const dogSnap = packet.dog || {
+        const dogSnap = /** @type {import('./network.js').InterpolatorSnapshot} */ (packet.dog) || {
           x: Number(packet.dogX) || 0,
           y: Number(packet.dogY) || 0,
           vx: Number(packet.dogVx) || 0,
@@ -2203,10 +2216,10 @@ export class ZeroMeshNetworkManager {
         };
 
         if (peerData.ownerInterpolator) {
-          peerData.ownerInterpolator.setTarget(ownerSnap);
+          peerData.ownerInterpolator.setTarget(/** @type {import('./network.js').InterpolatorSnapshot} */ (ownerSnap));
         }
         if (peerData.dogInterpolator) {
-          peerData.dogInterpolator.setTarget(dogSnap);
+          peerData.dogInterpolator.setTarget(/** @type {import('./network.js').InterpolatorSnapshot} */ (dogSnap));
         }
         break;
       }
@@ -2227,14 +2240,14 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.BARK: {
         if (typeof this.onBark === 'function') {
-          this.onBark(packet.dogId || senderId);
+          this.onBark(typeof packet.dogId === 'string' ? packet.dogId : senderId);
         }
         break;
       }
 
       case PacketType.PET: {
         if (typeof this.onPet === 'function') {
-          this.onPet(packet.dogId || senderId);
+          this.onPet(typeof packet.dogId === 'string' ? packet.dogId : senderId);
         }
         break;
       }
@@ -2248,14 +2261,14 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.EMOTE: {
         if (typeof this.onEmote === 'function') {
-          this.onEmote(senderId, packet.emote);
+          this.onEmote(senderId, typeof packet.emote === 'string' ? packet.emote : '');
         }
         break;
       }
 
       case PacketType.CHAT_MESSAGE: {
         if (typeof this.onChatMessage === 'function') {
-          this.onChatMessage(senderId, packet.text);
+          this.onChatMessage(senderId, typeof packet.text === 'string' ? packet.text : '');
         }
         break;
       }

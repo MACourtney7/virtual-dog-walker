@@ -20,7 +20,7 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} [accessory]
  * @property {string} [skinTone]
  * @property {string} [collarColor]
- * @property {import('./protocol.js').Personality} [personality]
+ * @property {import('./protocol.js').Personality | null} [personality]
  */
 
 /**
@@ -37,6 +37,7 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {string} [skinTone]
  * @property {string} [collarColor]
  * @property {string} [dogCoat]
+ * @property {string} [dogCoatName]
  * @property {import('./protocol.js').Personality | null} personality
  */
 
@@ -54,6 +55,9 @@ import { PacketType, Protocol } from './protocol.js';
  * @property {number} [vx]
  * @property {number} [vy]
  * @property {number} angle
+ * @property {boolean} [isMoving]
+ * @property {boolean} [isLeashed]
+ * @property {string} [state]
  */
 
 /**
@@ -701,8 +705,8 @@ export class PeerNetworkManager {
           if (this.onPeerJoin) this.onPeerJoin(senderId, peerData.meta);
         }
 
-        if (packet.owner) peerData.ownerInterpolator.setTarget(packet.owner);
-        if (packet.dog) peerData.dogInterpolator.setTarget(packet.dog);
+        if (packet.owner) peerData.ownerInterpolator.setTarget(/** @type {InterpolatorSnapshot} */ (packet.owner));
+        if (packet.dog) peerData.dogInterpolator.setTarget(/** @type {InterpolatorSnapshot} */ (packet.dog));
 
         if (this.isHost) {
           for (const [id, c] of this.connections) {
@@ -958,7 +962,7 @@ export class NetworkManager {
    * @returns {number}
    */
   get serverClockOffset() {
-    return this.adapter ? this.adapter.serverClockOffset : (this._serverClockOffset || 0);
+    return this.adapter ? (this.adapter.serverClockOffset ?? 0) : (this._serverClockOffset || 0);
   }
 
   /**
@@ -975,7 +979,7 @@ export class NetworkManager {
    * @returns {NpcSpawnCallback|null}
    */
   get onNpcSpawn() {
-    return this.adapter ? this.adapter.onNpcSpawn : this._onNpcSpawn;
+    return this.adapter ? (this.adapter.onNpcSpawn ?? null) : this._onNpcSpawn;
   }
 
   /**
@@ -992,7 +996,7 @@ export class NetworkManager {
    * @returns {NpcDespawnCallback|null}
    */
   get onNpcDespawn() {
-    return this.adapter ? this.adapter.onNpcDespawn : this._onNpcDespawn;
+    return this.adapter ? (this.adapter.onNpcDespawn ?? null) : this._onNpcDespawn;
   }
 
   /**
@@ -1009,7 +1013,7 @@ export class NetworkManager {
    * @returns {NpcSnapshotCallback|null}
    */
   get onNpcSnapshot() {
-    return this.adapter ? this.adapter.onNpcSnapshot : this._onNpcSnapshot;
+    return this.adapter ? (this.adapter.onNpcSnapshot ?? null) : this._onNpcSnapshot;
   }
 
   /**

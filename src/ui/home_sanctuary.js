@@ -15,7 +15,6 @@
   // ---------------------------------------------------------------------------
 
   var CANVAS_ID = 'home-field-canvas';
-  var SANCTUARY_ID = 'home-view-sanctuary';
 
   /**
    * Autonomous / forced dog behaviour state.
@@ -302,7 +301,6 @@
   var getDog = global.getDog;
 
   var STATES = ['wander', 'sniff', 'sit', 'wag', 'eating', 'bowl'];
-  var AUTONOMOUS_STATES = ['wander', 'sniff', 'sit', 'wag'];
 
   var FIELD_PADDING = 28; // soft padding from canvas edges (px)
   var DOG_RADIUS = 14;
@@ -450,7 +448,7 @@
   function safeParse(json) {
     try {
       return JSON.parse(json);
-    } catch (err) {
+    } catch {
       return null;
     }
   }
@@ -469,7 +467,7 @@
     var rawProfile = null;
     try {
       rawProfile = global.localStorage.getItem('clifton_walker_profile');
-    } catch (err) {
+    } catch {
       rawProfile = null;
     }
     if (rawProfile) {
@@ -511,7 +509,7 @@
       var raw = null;
       try {
         raw = global.localStorage.getItem(keys[i]);
-      } catch (err) {
+      } catch {
         raw = null;
       }
       if (!raw) continue;
@@ -525,7 +523,7 @@
         var activeId = null;
         try {
           activeId = global.localStorage.getItem('vdw.activeProfileId');
-        } catch (err) {
+        } catch {
           activeId = null;
         }
         if (activeId) {
@@ -821,7 +819,7 @@
         var groomCb = groomCompleteHandler;
         groomCompleteHandler = null;
         if (typeof groomCb === 'function') {
-          try { groomCb(); } catch (e) { /* ignore */ }
+          try { groomCb(); } catch { /* ignore */ }
         }
       }
     }
@@ -842,7 +840,7 @@
         var restCb = restCompleteHandler;
         restCompleteHandler = null;
         if (typeof restCb === 'function') {
-          try { restCb(); } catch (e) { /* ignore */ }
+          try { restCb(); } catch { /* ignore */ }
         }
       }
     }
@@ -1960,7 +1958,7 @@
         if (kind === 'rest' && typeof store.isTired === 'function') {
           return Boolean(store.isTired());
         }
-      } catch (e) {
+      } catch {
         /* fall through to entity getters */
       }
     }
@@ -2095,7 +2093,7 @@
         } else if (kind === 'rest' && typeof store.rest === 'function') {
           store.rest();
         }
-      } catch (e) {
+      } catch {
         /* ignore store mutation failures */
       }
     }
@@ -2144,7 +2142,7 @@
         global.__vdwDogStateStore = hungerStore;
         return hungerStore;
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -2339,7 +2337,7 @@
       if (typeof store.getHunger === 'function') {
         applyHungerToDog(/** @type {any} */ (store.getHunger()));
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
 
@@ -2350,11 +2348,11 @@
         hungerUnsubscribe = storeRef.subscribe(function () {
           try {
             applyHungerToDog(/** @type {any} */ (storeRef.getHunger()));
-          } catch (e) {
+          } catch {
             /* ignore */
           }
         });
-      } catch (e) {
+      } catch {
         hungerUnsubscribe = null;
       }
     }
@@ -2392,10 +2390,10 @@
           animator.start();
         } else if (typeof animator.tick === 'function') {
           hungerIntervalId = global.setInterval(function () {
-            try { animator.tick(); } catch (e) { /* ignore */ }
+            try { animator.tick(); } catch { /* ignore */ }
           }, 1000);
         }
-      } catch (e) {
+      } catch {
         hungerAnimator = null;
       }
     }
@@ -2403,18 +2401,18 @@
 
   function stopHungerIntegration() {
     if (hungerIntervalId != null) {
-      try { global.clearInterval(hungerIntervalId); } catch (e) { /* ignore */ }
+      try { global.clearInterval(hungerIntervalId); } catch { /* ignore */ }
       hungerIntervalId = null;
     }
     if (hungerAnimator) {
       var animator = /** @type {HungerAnimatorLike} */ (hungerAnimator);
       if (typeof animator.stop === 'function') {
-        try { animator.stop(); } catch (e) { /* ignore */ }
+        try { animator.stop(); } catch { /* ignore */ }
       }
     }
     hungerAnimator = null;
     if (typeof hungerUnsubscribe === 'function') {
-      try { hungerUnsubscribe(); } catch (e) { /* ignore */ }
+      try { hungerUnsubscribe(); } catch { /* ignore */ }
     }
     hungerUnsubscribe = null;
     hungerIntegrationActive = false;

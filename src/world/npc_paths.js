@@ -1,6 +1,26 @@
+// @ts-check
 // The Downs (Clifton & Durdham Downs) - Precomputed Obstacle-Free NPC Path Library
 // Generated offline by tools/generate_npc_paths.py (Ticket-025, Ticket-030, Ticket-033)
 
+/**
+ * A single waypoint along an NPC path.
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * Which NPC kinds may traverse a path.
+ * @typedef {"walker" | "jogger" | "both"} NpcPathType
+ */
+
+/**
+ * Precomputed obstacle-free NPC path descriptor.
+ * @typedef {object} NpcPath
+ * @property {string} id Stable path identifier.
+ * @property {NpcPathType} type NPC kinds permitted to use this path.
+ * @property {readonly Vec2[]} waypoints Ordered waypoints in world units.
+ */
+
+/** @type {readonly NpcPath[]} */
 export const NPC_PATHS = [
   {
     "id": "ladies-mile-loop",
@@ -200,8 +220,14 @@ export const NPC_PATHS = [
   }
 ];
 
+/** @type {readonly string[]} */
 export const NPC_PATH_IDS = NPC_PATHS.map(p => p.id);
 
+/**
+ * Look up an NPC path descriptor by its stable identifier.
+ * @param {string} id
+ * @returns {NpcPath | null}
+ */
 export function getNpcPath(id) {
   return NPC_PATHS.find(p => p.id === id) || null;
 }

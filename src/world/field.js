@@ -89,12 +89,16 @@ import {
 /**
  * @typedef {Object} WarpGate
  * @property {string} [id]
+ * @property {string} [label]
  * @property {number} x
  * @property {number} y
  * @property {number} [radius]
  * @property {string} [targetZone]
+ * @property {string} [targetZoneId]
  * @property {number} [targetX]
  * @property {number} [targetY]
+ * @property {string} [icon]
+ * @property {string} [facing]
  */
 
 /**

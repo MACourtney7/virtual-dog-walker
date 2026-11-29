@@ -23,12 +23,148 @@ import { environmentSystem, TimeOfDay } from './world/environment.js';
 import { initWasmSim, getWasmSim, syncWorldObstacles, syncDogPositionToWasm, syncDogLeashToWasm } from './engine/wasm_sim_bridge.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
+/**
+ * Structural view of the members `main.js` reads/writes on `NetworkManager`.
+ *
+ * `NetworkManager`'s constructor returns a `Proxy` that forwards unknown members
+ * to its underlying adapter, which TypeScript cannot see through. This typedef
+ * mirrors the delegated surface actually used by the orchestrator.
+ *
+ * @typedef {Object} NetSurface
+ * @property {string} peerId
+ * @property {string} status
+ * @property {boolean} isHost
+ * @property {boolean} isDedicatedServer
+ * @property {boolean} isPartyKit
+ * @property {any} adapter
+ * @property {Map<string, any>} activeNpcs
+ * @property {Map<string, any>} remotePeers
+ * @property {(packet: any) => void} broadcast
+ * @property {(senderId: any, packet: any) => void} relayToOthers
+ * @property {(peerId: string, packet: any) => void} sendTo
+ * @property {(text: string, peers?: any) => void} sendProximityChat
+ * @property {() => void} autoConnect
+ * @property {(msg: any) => void} burnProximityMessage
+ * @property {(session?: any) => void} burnProximitySession
+ * @property {(peerIds?: any) => void} syncProximityCluster
+ * @property {(meta: any) => void} setLocalMeta
+ * @property {(room: string) => void} joinRoom
+ * @property {(room: string | null | undefined) => void} switchRoom
+ * @property {(cb?: any) => void} startSyncLoop
+ * @property {() => number} getServerTime
+ * @property {(cb: any) => void} onStatusChange
+ * @property {(cb: any) => void} onPeerJoin
+ * @property {(cb: any) => void} onPeerLeave
+ * @property {(cb: any) => void} onNpcSpawn
+ * @property {(cb: any) => void} onNpcSnapshot
+ * @property {(cb: any) => void} onNpcDespawn
+ * @property {(cb: any) => void} onBallThrown
+ * @property {(cb: any) => void} onBark
+ * @property {(cb: any) => void} onPet
+ * @property {(cb: any) => void} onWhistle
+ * @property {(cb: any) => void} onEmote
+ * @property {(cb: any) => void} onChatMessage
+ * @property {any} onProfileUpdate
+ * @property {(cb: any) => void} onProximityChat
+ * @property {(cb: any) => void} onProximityBurnMessage
+ * @property {(cb: any) => void} onProximityBurnSession
+ */
+
+/**
+ * Structural view of the members `main.js` reads/writes on `Owner`.
+ *
+ * @typedef {Object} OwnerSurface
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} angle
+ * @property {string} id
+ * @property {string} name
+ * @property {boolean} isLeashed
+ * @property {boolean} isMoving
+ * @property {string} gait
+ * @property {boolean} wanderMode
+ * @property {number} wanderPhase
+ * @property {number} wanderBaseHeading
+ * @property {string} hairStyle
+ * @property {string} hairColor
+ * @property {string} skinTone
+ * @property {string} jacketColor
+ * @property {string} pantsColor
+ * @property {string} accessory
+ * @property {any} dog
+ * @property {any} camera
+ * @property {any} emoteBubble
+ * @property {number} emoteTimer
+ * @property {any} keys
+ * @property {string|null} lastArrivedFromZoneId
+ * @property {(gait: string) => void} setGait
+ * @property {(heading: number) => void} setTargetHeading
+ * @property {(dt: number) => void} stepGait
+ * @property {(x: number, y: number) => void} syncPositionToWasm
+ * @property {(now?: number) => void} triggerBrakeLight
+ * @property {(amount?: number) => void} triggerPet
+ * @property {(amount?: number) => void} triggerPickup
+ * @property {(x: number, y: number) => boolean} isPointOnPlayer
+ * @property {(x: number, y: number) => boolean} isPointOnRearBrakeArc
+ * @property {(dt: number, world?: any) => void} update
+ * @property {(cb: any) => void} onGaitChange
+ */
+
+/**
+ * Structural view of the members `main.js` reads on the shared `sound` singleton.
+ *
+ * `main.js` probes several optional audio hooks with `typeof sound.x === 'function'`
+ * guards, so every member is declared optional. This keeps the guards meaningful while
+ * still type-checking the calls that do fire.
+ *
+ * @typedef {Object} SoundSurface
+ * @property {() => void} [unlockAudio]
+ * @property {() => void} [playChat]
+ * @property {() => void} [playChatChime]
+ * @property {() => void} [playBallBounce]
+ * @property {() => void} [playBallPickup]
+ * @property {() => void} [playFootstep]
+ * @property {() => void} [playLeadClip]
+ * @property {() => void} [playPet]
+ * @property {() => void} [playWhistle]
+ * @property {() => void} [playBark]
+ * @property {() => void} [playSniff]
+ * @property {() => void} [playWhine]
+ * @property {() => void} [playPant]
+ * @property {() => void} [playBirdChirp]
+ * @property {() => void} [playThunderRumble]
+ * @property {() => void} [playWindGust]
+ * @property {(tod: string) => void} [setTimeOfDay]
+ * @property {(weather: string) => void} [setWeather]
+ * @property {() => void} [startAmbientBreeze]
+ */
+
+/**
+ * Structural view of the members `main.js` reads/writes on `SocialHUD`.
+ *
+ * @typedef {Object} HudSurface
+ * @property {boolean} isHomeLocked
+ * @property {any} dogSlot
+ * @property {any} proximityChat
+ * @property {(msg: string) => void} showToast
+ * @property {(ok: boolean) => void} updateInventory
+ * @property {() => void} closeModal
+ * @property {() => void} toggleChatInput
+ * @property {(status: string, msg?: string) => void} updateNetworkState
+ * @property {(count: number) => void} updatePlayerCount
+ * @property {(title: string) => void} setZoneTitle
+ */
+
 // Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
 export const SPEED_BADGE_DURATION_MS = 450;
 
 export class CliftonDownGame {
   constructor() {
-    this.canvas = document.getElementById('game-canvas');
+    /** @type {HTMLCanvasElement | null} */
+    this.canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game-canvas'));
+    /** @type {CanvasRenderingContext2D | null} */
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
 
     // World & Viewport
@@ -43,7 +179,8 @@ export class CliftonDownGame {
     // Local Entities
     const startX = 1350;
     const startY = 1000;
-    this.owner = new Owner(startX, startY, 'Walker', true);
+    /** @type {OwnerSurface} */
+    this.owner = /** @type {OwnerSurface} */ (/** @type {unknown} */ (new Owner(startX, startY, 'Walker', true)));
     this.dog = new CompanionDog(startX + 40, startY + 20, this.owner, CoatPreset.CHOCOLATE_TAN);
     // Wire the owner -> dog back-reference so Owner.update() can resolve the
     // leash dog (taut-limit stop, leash clamping).
@@ -83,7 +220,8 @@ export class CliftonDownGame {
     this.remotePlayers = new Map();
 
     // Networking
-    this.net = new NetworkManager();
+    /** @type {NetSurface} */
+    this.net = /** @type {any} */ (new NetworkManager());
 
     this.net.onNpcSpawn = (npcData) => {
       this.handleNpcSpawn(npcData);
@@ -104,9 +242,11 @@ export class CliftonDownGame {
     // Shared dog state store (hunger timer) + periodic hungry animator.
     // Published globally so the home view modules can resolve the same
     // instance without a hard import cycle.
+    /** @type {SoundSurface} */
+    this.sound = /** @type {any} */ (sound);
     this.dogStateStore = new DogStateStore();
     if (typeof window !== 'undefined') {
-      window.__vdwDogStateStore = this.dogStateStore;
+      /** @type {any} */ (window).__vdwDogStateStore = this.dogStateStore;
     }
     // Wire the shared store into the dog so it can reflect hunger state.
     // The home-view hungry animator is owned by HomeSanctuary's lifecycle.
@@ -115,7 +255,8 @@ export class CliftonDownGame {
     }
 
     // UI HUD
-    this.hud = new SocialHUD(this.net, this.owner, this.dog, CoatPreset);
+    /** @type {HudSurface} */
+    this.hud = /** @type {HudSurface} */ (/** @type {unknown} */ (new SocialHUD(this.net, this.owner, this.dog, CoatPreset)));
 
     // Directional Navigation Compass Arrow & Waste Management State
     this.navArrow = new NavigationArrow();
@@ -165,10 +306,11 @@ export class CliftonDownGame {
             this.net.broadcast(Protocol.createChatMessage(this.net.peerId, text));
           }
         }
-        if (sound && typeof sound.playChatChime === 'function') {
-          sound.playChatChime();
-        } else if (sound && typeof sound.playChat === 'function') {
-          sound.playChat();
+        const soundSurface = /** @type {SoundSurface} */ (sound);
+        if (soundSurface && typeof soundSurface.playChatChime === 'function') {
+          soundSurface.playChatChime();
+        } else if (soundSurface && typeof soundSurface.playChat === 'function') {
+          soundSurface.playChat();
         }
       },
       onClusterChanged: (activePeerIds) => {
@@ -257,7 +399,7 @@ export class CliftonDownGame {
             ? this.field.getColliders()
             : [];
           this.wasmSim.set_colliders(JSON.stringify(colliders));
-          syncWorldObstacles(this.field);
+          syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
         }
       })
       .catch(() => {});
@@ -322,7 +464,7 @@ export class CliftonDownGame {
         ? this.field.getColliders()
         : [];
       this.wasmSim.set_colliders(JSON.stringify(colliders));
-      syncWorldObstacles(this.field);
+      syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
     }
 
     // Set initial local profile metadata for networking
@@ -431,7 +573,7 @@ export class CliftonDownGame {
     // Handle Network Events
     this.net.onBallThrown = (data) => {
       this.ball.throw(data.fromX, data.fromY, data.dirX, data.dirY, data.speed);
-      sound.playBallPickup();
+      /** @type {SoundSurface} */ (sound).playBallPickup?.();
     };
 
     this.net.onBark = (peerId, data) => {
@@ -634,14 +776,19 @@ export class CliftonDownGame {
     window.addEventListener('pointerdown', handleAudioInteraction, { passive: true });
 
     // Suppress browser context menu on the game canvas (right-click is a game gesture)
-    this.canvas.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-    });
+    if (this.canvas) {
+      this.canvas.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+    }
 
     // Direct In-World Canvas Tap Gestures
     // Single vs double click disambiguation: < 280ms and < 24px between clicks.
+    /** @type {number} */
     this._lastClickTime = 0;
+    /** @type {number} */
     this._lastClickX = 0;
+    /** @type {number} */
     this._lastClickY = 0;
     this._pendingGestureTimer = null;
 
@@ -734,11 +881,12 @@ export class CliftonDownGame {
       }
     };
 
-    this.canvas.addEventListener('pointerdown', (e) => {
+    const canvasEl = /** @type {HTMLCanvasElement} */ (this.canvas);
+    canvasEl.addEventListener('pointerdown', (e) => {
       handleAudioInteraction();
 
       // Only handle if directly clicking/tapping the game canvas
-      if (e.target !== this.canvas) return;
+      if (e.target !== canvasEl) return;
 
       // Right-click: throw ball toward world coordinate without changing gait
       if (e.button === 2) {
@@ -866,8 +1014,11 @@ export class CliftonDownGame {
       };
 
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const dtSinceLast = now - this._lastClickTime;
-      const distSinceLast = Math.hypot(e.clientX - this._lastClickX, e.clientY - this._lastClickY);
+      const lastTime = this._lastClickTime ?? 0;
+      const lastX = this._lastClickX ?? 0;
+      const lastY = this._lastClickY ?? 0;
+      const dtSinceLast = now - lastTime;
+      const distSinceLast = Math.hypot(e.clientX - lastX, e.clientY - lastY);
       const isDouble = dtSinceLast < DOUBLE_CLICK_MS && distSinceLast <= DOUBLE_CLICK_PX;
 
       this._lastClickTime = now;
@@ -961,7 +1112,7 @@ export class CliftonDownGame {
       this.field.loadZone(targetZoneId);
     }
     this.currentZoneId = (this.field && this.field.zoneId) || targetZoneId;
-    syncWorldObstacles(this.field);
+    syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
 
     // Teleport the owner AND mirror the new position into the Wasm owner
     // buffer so the authoritative sim does not snap the owner back.
@@ -1149,7 +1300,7 @@ export class CliftonDownGame {
     if (this.field && typeof this.field.pickupPoop === 'function') {
       this.field.pickupPoop(pile.x, pile.y);
     } else if (this.field && typeof this.field.removePoopPile === 'function') {
-      this.field.removePoopPile(pile.id);
+      this.field.removePoopPile(pile.id || '');
     }
     this.hasPoopBag = true;
     this.activePoopPileNearPlayer = null;
@@ -1317,7 +1468,8 @@ export class CliftonDownGame {
     else type = Math.random() < 0.5 ? 'walker' : 'jogger';
 
     const speed = type === 'jogger' ? 48 : 22;
-    let pathLength = path.lengthPx;
+    /** @type {number | undefined} */
+    let pathLength = /** @type {{ lengthPx?: number }} */ (path).lengthPx;
     if (!pathLength && Array.isArray(path.waypoints) && path.waypoints.length > 1) {
       pathLength = 0;
       for (let i = 0; i < path.waypoints.length - 1; i++) {
@@ -1415,7 +1567,7 @@ export class CliftonDownGame {
 
     // 0. Update Environment System & Audio Diurnal Sync
     if (this.environment) {
-      this.environment.update(dt, this.weatherClient ? this.weatherClient.getWeather() : null);
+      this.environment.update(dt, this.weatherClient ? /** @type {any} */ (this.weatherClient.getWeather()) : null);
       if (sound && typeof sound.setTimeOfDay === 'function') {
         sound.setTimeOfDay(this.environment.getTimeOfDay());
       }
@@ -1462,13 +1614,13 @@ export class CliftonDownGame {
     // 3. Update Local Entities
     // Speed badges are spawned via the Owner.onGaitChange hook (see constructor),
     // so no fragile frame-polling is required here.
-    this.owner.update(dt, this.field);
+    this.owner.update(dt, /** @type {any} */ (this.field));
 
     // Collision resolution is handled inside Owner.update() via resolveCollisionWithResult.
 
     // this.dog.update(dt, this.field, allDogs, this.ball, this.npcs);
-    this.dog.update(dt, this.field, allDogs, this.ball, Array.from(this.npcs.values()));
-    this.ball.update(dt, this.field);
+    this.dog.update(dt, /** @type {any} */ (this.field), allDogs, this.ball, Array.from(this.npcs.values()));
+    this.ball.update(dt, /** @type {any} */ (this.field));
 
     // Direct Owner Ball Pickup Safeguard
     if (this.ball && this.owner && !this.ball.inOwnerPossession && !this.ball.isCarried) {
@@ -1525,7 +1677,8 @@ export class CliftonDownGame {
     }
 
     // 4. Update Remote Peers via Interpolators
-    for (const [peerId, interpolatorData] of this.net.remotePeers) {
+    const remotePeers = /** @type {Map<string, any>} */ (this.net.remotePeers);
+    for (const [peerId, interpolatorData] of remotePeers) {
       if (peerId === this.net.peerId) continue;
 
       let remote = this.remotePlayers.get(peerId);
@@ -1564,7 +1717,9 @@ export class CliftonDownGame {
         }
       }
 
-      const ownerState = interpolatorData.ownerInterpolator.update(dt);
+      const ownerInterpolator = /** @type {{ update: (dt: number) => any }} */ (interpolatorData.ownerInterpolator);
+      const dogInterpolator = /** @type {{ update: (dt: number) => any }} */ (interpolatorData.dogInterpolator);
+      const ownerState = ownerInterpolator.update(dt);
       if (ownerState) {
         remote.owner.x = ownerState.x;
         remote.owner.y = ownerState.y;
@@ -1576,7 +1731,7 @@ export class CliftonDownGame {
         remote.owner.depthY = remote.owner.y + 12;
       }
 
-      const dogState = interpolatorData.dogInterpolator.update(dt);
+      const dogState = dogInterpolator.update(dt);
       if (dogState) {
         remote.dog.x = dogState.x;
         remote.dog.y = dogState.y;
@@ -1812,13 +1967,14 @@ export class CliftonDownGame {
       },
 
       getObstacles() {
-        if (game.field && typeof game.field.getObstacleCircles === 'function') {
-          return game.field.getObstacleCircles().map((o) => ({ x: o.x, y: o.y, r: o.r }));
+        const field = /** @type {{ getObstacleCircles?: () => Array<{ x: number, y: number, r: number }> }} */ (game.field);
+        if (field && typeof field.getObstacleCircles === 'function') {
+          return field.getObstacleCircles().map((o) => ({ x: o.x, y: o.y, r: o.r }));
         }
         return [];
       },
 
-      triggerZoomies() {
+      triggerZoomiesNoArgs() {
         if (!game.dog) return;
         if (game.owner && game.owner.isLeashed) {
           game.toggleLeash();
@@ -2030,7 +2186,7 @@ export class CliftonDownGame {
       }
     };
 
-    window.__vdwDebug = hook;
+    /** @type {any} */ (window).__vdwDebug = hook;
   }
 
   /**
@@ -2146,7 +2302,7 @@ export class CliftonDownGame {
   }
 
   render() {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.canvas) return;
 
     this.ctx.save();
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);

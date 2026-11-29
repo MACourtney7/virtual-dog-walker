@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Home Sanctuary — grass field canvas + autonomous free-roaming companion dog.
  *
@@ -5,7 +6,8 @@
  * The module owns the `#home-field-canvas` element and drives a requestAnimationFrame
  * loop that renders a soft green lawn and a wandering dog.
  */
-(function (global) {
+// Record<string, any> covers __vdw* test globals
+(function (/** @type {Window & typeof globalThis & Record<string, any>} */ global) {
   'use strict';
 
   // ---------------------------------------------------------------------------
@@ -14,6 +16,243 @@
 
   var CANVAS_ID = 'home-field-canvas';
   var SANCTUARY_ID = 'home-view-sanctuary';
+
+  /**
+   * Autonomous / forced dog behaviour state.
+   * @typedef {'wander'|'sniff'|'sit'|'wag'|'eating'|'bowl'|'idle'} DogState
+   */
+
+  /**
+   * Care action kind routed through onCareAction.
+   * @typedef {'feed'|'groom'|'rest'} CareKind
+   */
+
+  /**
+   * Options accepted by onCareAction.
+   * @typedef {Object} CareActionOptions
+   * @property {boolean} [skipAnimation]
+   */
+
+  /**
+   * Options accepted by the care animation routines.
+   * @typedef {Object} CareAnimationOptions
+   * @property {() => void} [onComplete]
+   */
+
+  /**
+   * Breed coat palette consumed by the renderer.
+   * @typedef {Object} CoatPalette
+   * @property {string} primary
+   * @property {string} dark
+   * @property {string} secondary
+   * @property {string} bodyColor
+   * @property {string} bodyShade
+   * @property {string} tanColor
+   * @property {string} tanHighlight
+   * @property {string} earRoot
+   * @property {string} earHighlight
+   * @property {string} noseColor
+   * @property {string} bibColor
+   * @property {boolean} hasEyePatch
+   */
+
+  /**
+   * Resolved appearance for the sanctuary dog.
+   * @typedef {Object} DogAppearance
+   * @property {string} coat
+   * @property {string} coatDark
+   * @property {string} collar
+   * @property {string} name
+   * @property {string} id
+   * @property {string} [coatKey]
+   * @property {string} [coatSecondary]
+   * @property {CoatPalette} [palette]
+   */
+
+  /**
+   * Persisted walker profile / dog slot shape.
+   * @typedef {Object} ProfileSlot
+   * @property {string} [id]
+   * @property {string} [name]
+   * @property {string} [coatKey]
+   * @property {string} [collarColor]
+   * @property {string} [coatColor]
+   * @property {string} [coat]
+   * @property {string} [coatDark]
+   * @property {string} [coatSecondary]
+   * @property {string} [color]
+   * @property {string} [collar]
+   * @property {Object} [appearance]
+   * @property {string} [dogName]
+   * @property {Object | null} [dogSlot]
+   */
+
+  /**
+   * Hunger snapshot applied to the sanctuary dog.
+   * @typedef {Object} HungerInfo
+   * @property {boolean} [isHungry]
+   */
+
+  /**
+   * Mutable sanctuary dog model.
+   * @typedef {Object} SanctuaryDog
+   * @property {string} id
+   * @property {string} name
+   * @property {string} coat
+   * @property {string} coatDark
+   * @property {string} coatColor
+   * @property {string} coatColorDark
+   * @property {string} [coatSecondary]
+   * @property {string} [coatKey]
+   * @property {CoatPalette | null} palette
+   * @property {string} collar
+   * @property {number} x
+   * @property {number} y
+   * @property {number} facing
+   * @property {DogState} state
+   * @property {number} targetX
+   * @property {number} targetY
+   * @property {number} bob
+   * @property {string | null} emoteBubble
+   * @property {number} emoteTimer
+   * @property {boolean} beingGroomed
+   * @property {number} groomTimer
+   * @property {boolean} sleeping
+   * @property {number} sleepTimer
+   * @property {boolean} isLeashed
+   * @property {Object | null} leash
+   * @property {boolean} leashActive
+   * @property {boolean} [isHungry]
+   * @property {HungerInfo | null} [hunger]
+   * @property {boolean} [needsGrooming]
+   * @property {boolean} [isTired]
+   * @property {Object | null} [grooming]
+   * @property {Object | null} [tiredness]
+   * @property {string} [pose]
+   * @property {boolean} [rejectionActive]
+   * @property {number} [rejectionEndsAt]
+   * @property {number} [rejectionFrame]
+   */
+
+  /**
+   * Lightweight entity shaped like a CompanionDog for articulated drawing.
+   * @typedef {Object} DogEntity
+   * @property {string} id
+   * @property {string} name
+   * @property {DogState} state
+   * @property {number} x
+   * @property {number} y
+   * @property {number} angle
+   * @property {number} facing
+   * @property {string | null} emoteBubble
+   * @property {number} emoteTimer
+   * @property {boolean} beingGroomed
+   * @property {number} groomTimer
+   * @property {boolean} sleeping
+   * @property {number} sleepTimer
+   * @property {Object} coat
+   * @property {string} coatColor
+   * @property {string} coatColorDark
+   * @property {string} coatDark
+   * @property {string} [coatSecondary]
+   * @property {string} [coatKey]
+   * @property {string} collarColor
+   * @property {string} [collar]
+   * @property {{ angle: number, vel: number }} leftEar
+   * @property {{ angle: number, vel: number }} rightEar
+   * @property {Array<Object>} hearts
+   * @property {boolean} hasStick
+   * @property {boolean} isBarking
+   * @property {number} barkWaveAlpha
+   * @property {number} barkWaveRadius
+   * @property {Object | null} owner
+   * @property {boolean} isLeashed
+   * @property {Object | null} leash
+   * @property {boolean} leashTaut
+   * @property {number} leashTension
+   * @property {number} leashSagPx
+   * @property {number} leashVibrationPx
+   * @property {boolean} isPullingLeash
+   * @property {string} gaitMode
+   * @property {number} gaitPhase
+   * @property {number} legPhase
+   * @property {number} tailAngle
+   * @property {number} noseTwitch
+   * @property {boolean} isSitting
+   * @property {boolean} isSniffing
+   * @property {number} radius
+   */
+
+  /**
+   * Particle emitted during bowl/eating phases.
+   * @typedef {Object} Particle
+   * @property {number} x
+   * @property {number} y
+   * @property {number} [vx]
+   * @property {number} vy
+   * @property {number} alpha
+   * @property {'heart'|'crumb'} type
+   * @property {string} [text]
+   * @property {number} [size]
+   * @property {string} [color]
+   * @property {number} [radius]
+   */
+
+  /**
+   * Grass blade fleck.
+   * @typedef {Object} GrassBlade
+   * @property {number} x
+   * @property {number} y
+   * @property {number} h
+   * @property {number} lean
+   * @property {string} tone
+   */
+
+  /**
+   * Public companion-dog facade returned by getCompanionDog().
+   * @typedef {Object} CompanionDogFacade
+   * @property {string} id
+   * @property {string} name
+   * @property {number} x
+   * @property {number} y
+   * @property {number} facing
+   * @property {DogState} state
+   * @property {string} [coatColor]
+   * @property {string} [coatColorDark]
+   * @property {string} [coatKey]
+   * @property {string} [collar]
+   * @property {boolean} [isLeashed]
+   * @property {Object | null} [leash]
+   * @property {boolean} [isHungry]
+   * @property {HungerInfo | null} [hunger]
+   * @property {(info: HungerInfo) => boolean} [setHunger]
+   * @property {() => boolean} [playHungryAnimation]
+   * @property {() => boolean} [playFeedReaction]
+   * @property {() => boolean} [playNeedHungryAnimation]
+   * @property {() => boolean} [playNeedGroomingAnimation]
+   * @property {() => boolean} [playGroomingAnimation]
+   * @property {() => boolean} [playNeedRestAnimation]
+   * @property {() => boolean} [playSleepingAnimation]
+   * @property {() => boolean} [playNeedMetReaction]
+   */
+
+  /**
+   * Rejection animation visual offset.
+   * @typedef {Object} RejectionOffset
+   * @property {number} dx
+   * @property {number} dy
+   * @property {number} shake
+   */
+
+  // External globals, untyped sibling modules
+  /** @type {any} */
+  var CompanionDog = global.CompanionDog;
+  /** @type {any} */
+  var DogStateStore = global.DogStateStore;
+  /** @type {any} */
+  var HomeHungerAnimator = global.HomeHungerAnimator;
+  /** @type {(() => any) | undefined} */
+  var getDog = global.getDog;
 
   var STATES = ['wander', 'sniff', 'sit', 'wag', 'eating', 'bowl'];
   var AUTONOMOUS_STATES = ['wander', 'sniff', 'sit', 'wag'];
@@ -50,69 +289,117 @@
   // Module state
   // ---------------------------------------------------------------------------
 
+  /** @type {HTMLCanvasElement | null} */
   var canvas = null;
+  /** @type {CanvasRenderingContext2D | null} */
   var ctx = null;
+  /** @type {number | null} */
   var rafId = null;
+  /** @type {number} */
   var lastTimestamp = 0;
+  /** @type {boolean} */
   var mounted = false;
 
+  /** @type {number} */
   var fieldWidth = 0;
+  /** @type {number} */
   var fieldHeight = 0;
 
+  /** @type {SanctuaryDog | null} */
   var dog = null;
+  /** @type {ProfileSlot | null} */
   var activeDogSlot = null;
+  /** @type {'auto'|'camera'} */
   var pose = 'auto'; // 'auto' | 'camera'
+  /** @type {number} */
   var stateTimer = 0;
+  /** @type {DogState | null} */
   var forcedState = null; // when set via setDogState, holds until cleared
 
+  /** @type {GrassBlade[]} */
   var grassBlades = [];
+  /** @type {number} */
   var noiseSeed = 1337;
 
+  /** @type {Particle[]} */
   var particles = [];
+  /** @type {number} */
   var particleFrame = 0;
 
   // Rejection animation state (head-shake + hop-back when a care is not needed).
+  /** @type {boolean} */
   var rejectionActive = false;
+  /** @type {number} */
   var rejectionEndsAt = 0;
+  /** @type {number} */
   var rejectionFrame = 0;
+  /** @type {number} */
   var rejectionStartedAt = 0;
   // Visual offset applied to the rendered dog during a rejection.
+  /** @type {number} */
   var rejectionOffsetX = 0;
+  /** @type {number} */
   var rejectionOffsetY = 0;
+  /** @type {number} */
   var rejectionHeadShake = 0;
 
   // Care-action completion hooks (groom / rest). Invoked after the timer
   // completes, the timer id is cleared, and resumeRoaming() has run.
+  /** @type {(() => void) | null} */
   var groomCompleteHandler = null;
+  /** @type {(() => void) | null} */
   var restCompleteHandler = null;
 
   // Hunger integration state.
+  /** @type {Object | null} */
   var hungerStore = null;
+  /** @type {Object | null} */
   var hungerAnimator = null;
+  /** {(() => void) | null} */
   var hungerUnsubscribe = null;
+  /** @type {ReturnType<typeof setInterval> | null} */
   var hungerIntervalId = null;
+  /** @type {boolean} */
   var hungerIntegrationActive = false;
 
   // ---------------------------------------------------------------------------
   // Utilities
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {number} value
+   * @param {number} min
+   * @param {number} max
+   * @returns {number}
+   */
   function clamp(value, min, max) {
     if (value < min) return min;
     if (value > max) return max;
     return value;
   }
 
+  /**
+   * @param {number} min
+   * @param {number} max
+   * @returns {number}
+   */
   function rand(min, max) {
     return min + Math.random() * (max - min);
   }
 
   // Deterministic pseudo-random for grass placement so the lawn is stable.
+  /**
+   * @returns {number}
+   */
   function seededRandom() {
     noiseSeed = (noiseSeed * 9301 + 49297) % 233280;
     return noiseSeed / 233280;
   }
 
+  /**
+   * @param {string} json
+   * @returns {any}
+   */
   function safeParse(json) {
     try {
       return JSON.parse(json);
@@ -125,6 +412,9 @@
   // Profile / appearance resolution
   // ---------------------------------------------------------------------------
 
+  /**
+   * @returns {ProfileSlot | null}
+   */
   function readProfile() {
     if (typeof global.localStorage === 'undefined') return null;
 
@@ -312,7 +602,12 @@
     }
   };
 
+  /**
+   * @param {ProfileSlot | null} profile
+   * @returns {DogAppearance}
+   */
   function resolveAppearance(profile) {
+    /** @type {DogAppearance} */
     var appearance = {
       coat: DEFAULT_COAT,
       coatDark: DEFAULT_COAT_DARK,
@@ -363,6 +658,10 @@
   // Dog model
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {DogAppearance} appearance
+   * @returns {SanctuaryDog}
+   */
   function createDog(appearance) {
     return {
       id: appearance.id,
@@ -397,6 +696,7 @@
   }
 
   function pickWanderTarget() {
+    if (!dog) return;
     var minX = FIELD_PADDING;
     var maxX = Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING);
     var minY = FIELD_PADDING;
@@ -406,7 +706,11 @@
     dog.targetY = rand(minY, maxY);
   }
 
+  /**
+   * @param {DogState} nextState
+   */
   function enterState(nextState) {
+    if (!dog) return;
     if (STATES.indexOf(nextState) === -1) return;
     dog.state = nextState;
 
@@ -418,6 +722,9 @@
     }
   }
 
+  /**
+   * @returns {DogState}
+   */
   function chooseNextAutonomousState() {
     // Weighted: mostly wander, occasionally idle behaviours.
     var roll = Math.random();
@@ -431,6 +738,9 @@
   // Simulation
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {number} dt
+   */
   function updateDog(dt) {
     if (!dog) return;
 
@@ -554,6 +864,11 @@
   }
 
   // Deterministic hash for stable turf placement (no per-frame randomness).
+  /**
+   * @param {number} gx
+   * @param {number} gy
+   * @returns {number}
+   */
   function turfHash(gx, gy) {
     var v = Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453;
     return v - Math.floor(v);
@@ -666,6 +981,9 @@
   }
 
   // Resolve a CompanionDog constructor from the global/module scope, if present.
+  /**
+   * @returns {any}
+   */
   function getCompanionDogClass() {
     if (global.CompanionDog && (typeof global.CompanionDog === 'function' || (global.CompanionDog.prototype && typeof global.CompanionDog.prototype.draw === 'function'))) {
       return global.CompanionDog;
@@ -679,7 +997,14 @@
   // Build a lightweight entity shaped like a CompanionDog for articulated drawing.
   // `coat` is populated with the full palette so CompanionDog.prototype.draw
   // can consume it without throwing for every supported breed.
+  /**
+   * @returns {DogEntity}
+   */
   function buildDogEntity() {
+    if (!dog) {
+      // Defensive: callers guard on dog, but keep the type narrow.
+      return /** @type {DogEntity} */ ({});
+    }
     var palette = dog.palette || null;
     var bodyColor = (palette && palette.bodyColor) || dog.coatColor || dog.coat || DEFAULT_COAT;
     var bodyShade = (palette && palette.bodyShade) || dog.coatColorDark || dog.coatDark || DEFAULT_COAT_DARK;
@@ -769,7 +1094,11 @@
 
   // Draw the articulated top-down canine body mirroring CompanionDog geometry.
   // Head is oriented along +X (matching CompanionDog.prototype.draw).
+  /**
+   * @param {DogEntity} entity
+   */
   function drawArticulatedDog(entity) {
+    if (!ctx) return;
     var coatObj = entity.coat && typeof entity.coat === 'object' ? entity.coat : null;
     var bodyColor = entity.coatColor || (coatObj && coatObj.bodyColor) ||
       (typeof entity.coat === 'string' ? entity.coat : null) || DEFAULT_COAT;
@@ -1202,11 +1531,11 @@
       ctx.globalAlpha = p.alpha;
       if (p.type === 'heart') {
         ctx.font = (p.size || 14) + 'px sans-serif';
-        ctx.fillText(p.text, p.x, p.y);
+        ctx.fillText(p.text || '', p.x, p.y);
       } else if (p.type === 'crumb') {
-        ctx.fillStyle = p.color;
+        ctx.fillStyle = p.color || '#b45309';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.radius || 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1229,6 +1558,9 @@
   // Animation loop
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {number} timestamp
+   */
   function frame(timestamp) {
     if (!mounted) return;
 
@@ -1323,6 +1655,11 @@
   // Public API
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {HTMLCanvasElement | null} [canvasEl]
+   * @param {ProfileSlot | null} [explicitDogSlot]
+   * @returns {void}
+   */
   function mount(canvasEl, explicitDogSlot) {
     var el = canvasEl || (global.document && global.document.getElementById(CANVAS_ID));
     if (!el) {
@@ -1333,7 +1670,7 @@
     // Idempotent + self-healing: re-mounting with a new canvas or slot
     // refreshes the internal state instead of bailing out early.
     var canvasChanged = (canvas !== el);
-    canvas = el;
+    canvas = /** @type {HTMLCanvasElement} */ (el);
     ctx = canvas.getContext ? canvas.getContext('2d') : null;
     if (!ctx) {
       canvas = null;
@@ -1445,20 +1782,26 @@
     drawErrorLogged = false;
   }
 
+  /**
+   * @returns {ProfileSlot | null}
+   */
   function getDogSlot() {
     return activeDogSlot;
   }
 
+  /**
+   * @returns {CompanionDogFacade}
+   */
   function getCompanionDog() {
     if (!dog) {
-      return {
+      return /** @type {CompanionDogFacade} */ ({
         id: 'companion',
         name: 'Companion',
         x: 0,
         y: 0,
         facing: Math.PI / 2,
         state: 'wander'
-      };
+      });
     }
     return {
       id: dog.id,
@@ -1487,6 +1830,9 @@
     };
   }
 
+  /**
+   * @param {'auto'|'camera'} nextPose
+   */
   function setDogPose(nextPose) {
     if (nextPose !== 'camera' && nextPose !== 'auto') return;
     pose = nextPose;
@@ -1495,6 +1841,9 @@
     }
   }
 
+  /**
+   * @param {DogState | null} nextState
+   */
   function setDogState(nextState) {
     if (!dog) return;
 
@@ -1526,6 +1875,9 @@
   // Care actions & rejection animation
   // ---------------------------------------------------------------------------
 
+  /**
+   * @returns {number}
+   */
   function nowMs() {
     if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
       return performance.now();
@@ -1537,6 +1889,10 @@
   // Single source of truth: prefer the shared DogStateStore methods
   // (isHungry / needsGrooming / isTired) so this never diverges from
   // home_feeding.isCareNeeded(). Falls back to the dog entity getters.
+  /**
+   * @param {CareKind} kind
+   * @returns {boolean}
+   */
   function isCareReady(kind) {
     var store = resolveHungerStore();
     if (store) {
@@ -1607,6 +1963,9 @@
 
   // Compute the current visual rejection offset (head shake + hop-back).
   // Returns { dx, dy, shake } in CSS pixels / radians.
+  /**
+   * @returns {RejectionOffset}
+   */
   function computeRejectionOffset() {
     if (!rejectionActive) return { dx: 0, dy: 0, shake: 0 };
     var elapsed = nowMs() - rejectionStartedAt;
@@ -1646,6 +2005,11 @@
   // commitFeed) so we only clear rejection and report acceptance. This avoids
   // double-invoking playGroomingAnimation / playSleepingAnimation /
   // dogPlayFeedReaction.
+  /**
+   * @param {CareKind} kind
+   * @param {CareActionOptions} [opts]
+   * @returns {boolean}
+   */
   function onCareAction(kind, opts) {
     if (kind !== 'feed' && kind !== 'groom' && kind !== 'rest') return false;
 
@@ -1699,6 +2063,9 @@
     return false;
   }
 
+  /**
+   * @returns {{ width: number, height: number }}
+   */
   function getFieldSize() {
     return { width: fieldWidth, height: fieldHeight };
   }
@@ -1707,6 +2074,9 @@
   // Hunger integration
   // ---------------------------------------------------------------------------
 
+  /**
+   * @returns {Object | null}
+   */
   function resolveHungerStore() {
     if (hungerStore) return hungerStore;
     if (global.__vdwDogStateStore) {
@@ -1727,6 +2097,9 @@
   }
 
   // Apply a hunger snapshot to the sanctuary dog so renderers can react.
+  /**
+   * @param {HungerInfo | null | undefined} hungerInfo
+   */
   function applyHungerToDog(hungerInfo) {
     if (!dog) return;
     dog.hunger = hungerInfo || null;
@@ -1734,6 +2107,10 @@
   }
 
   // Dog-facing hooks consumed by HomeHungerAnimator.
+  /**
+   * @param {HungerInfo} hungerInfo
+   * @returns {boolean}
+   */
   function dogSetHunger(hungerInfo) {
     applyHungerToDog(hungerInfo);
     return Boolean(dog && dog.isHungry);
@@ -1793,6 +2170,11 @@
   // Normalise the flexible (options) / (dogArg, options) call contract.
   // Returns { opts, dogArg } where dogArg is only set when a distinct
   // non-options object was passed as the first argument.
+  /**
+   * @param {any} arg1
+   * @param {any} [arg2]
+   * @returns {{ opts: CareAnimationOptions, dogArg: Object | null }}
+   */
   function normalizeCareArgs(arg1, arg2) {
     var opts = {};
     var dogArg = null;
@@ -1809,6 +2191,11 @@
     return { opts: opts, dogArg: dogArg };
   }
 
+  /**
+   * @param {any} [arg1]
+   * @param {any} [arg2]
+   * @returns {boolean}
+   */
   function playGroomingAnimation(arg1, arg2) {
     // Backwards-compatible: playGroomingAnimation(dog) or (dog, { onComplete })
     // and forward-compatible: playGroomingAnimation({ onComplete }).
@@ -1843,6 +2230,11 @@
     return true;
   }
 
+  /**
+   * @param {any} [arg1]
+   * @param {any} [arg2]
+   * @returns {boolean}
+   */
   function playSleepingAnimation(arg1, arg2) {
     // Backwards-compatible: playSleepingAnimation(dog) or (dog, { onComplete })
     // and forward-compatible: playSleepingAnimation({ onComplete }).
@@ -1966,6 +2358,9 @@
   }
 
   // Clear any state-driven bowl rendering (called by HomeFeeding on completion).
+  /**
+   * @returns {void}
+   */
   function clearBowl() {
     if (dog && (dog.state === 'eating' || dog.state === 'bowl')) {
       dog.state = 'wander';
@@ -1973,6 +2368,36 @@
     forcedState = null;
   }
 
+  /**
+   * Public sanctuary controller surface.
+   * @typedef {Object} HomeSanctuaryController
+   * @property {(canvasEl?: HTMLCanvasElement | null, explicitDogSlot?: ProfileSlot | null) => void} mount
+   * @property {() => void} unmount
+   * @property {() => ProfileSlot | null} getDogSlot
+   * @property {() => SanctuaryDog | null} getDog
+   * @property {() => CompanionDogFacade} getCompanionDog
+   * @property {(nextPose: 'auto'|'camera') => void} setDogPose
+   * @property {(nextState: DogState | null) => void} setDogState
+   * @property {() => void} resumeRoaming
+   * @property {() => { width: number, height: number }} getFieldSize
+   * @property {() => void} clearBowl
+   * @property {(kind: CareKind, opts?: CareActionOptions) => boolean} onCareAction
+   * @property {() => boolean} playRejection
+   * @property {() => void} clearRejection
+   * @property {(kind: CareKind) => boolean} isCareReady
+   * @property {number} REJECTION_ANIM_MS
+   * @property {() => boolean} playNeedHungryAnimation
+   * @property {() => boolean} playNeedGroomingAnimation
+   * @property {(arg1?: any, arg2?: any) => boolean} playGroomingAnimation
+   * @property {() => boolean} playNeedRestAnimation
+   * @property {(arg1?: any, arg2?: any) => boolean} playSleepingAnimation
+   * @property {() => boolean} playNeedMetReaction
+   * @property {(fn: (() => void) | null) => void} setGroomCompleteHandler
+   * @property {(fn: (() => void) | null) => void} setRestCompleteHandler
+   * @property {Object} __testHooks
+   */
+
+  /** @type {HomeSanctuaryController} */
   var HomeSanctuary = {
     mount: mount,
     unmount: unmount,
@@ -2037,4 +2462,4 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = HomeSanctuary;
   }
-})(typeof window !== 'undefined' ? window : this);
+})(/** @type {Window & typeof globalThis} */ (typeof window !== 'undefined' ? window : this));

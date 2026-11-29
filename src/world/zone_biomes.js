@@ -158,7 +158,7 @@ export function initBiomeScenery(field, biome) {
     field.initScenery();
   }
   // Ensure biome landmarks do not leak back into parkland.
-  field.landmarks = /** @type {any} */ (field.waterTower ? [field.waterTower] : []);
+  field.landmarks = field.waterTower ? [field.waterTower] : [];
 }
 
 /**

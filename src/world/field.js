@@ -519,6 +519,7 @@ export class Field {
   getWorldObstacles() {
     /** @type {WorldObstacle[]} */
     const out = [];
+    /** @param {...number} v */
     const fin = (...v) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
     for (const t of (this.trees || [])) {
       if (fin(t.x, t.depthY, t.trunkRadius)) out.push({ kind: 'circle', x: t.x, y: t.depthY, r: t.trunkRadius });

@@ -517,8 +517,6 @@
     // Last resort: no-op (toast is best-effort).
   }
 
-  // Backwards-compatible alias.
-  var emitToast = showToast;
 
   /**
    * @param {string} dogId

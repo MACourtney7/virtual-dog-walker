@@ -2337,7 +2337,7 @@
     // Initial sync.
     try {
       if (typeof store.getHunger === 'function') {
-        applyHungerToDog(store.getHunger());
+        applyHungerToDog(/** @type {any} */ (store.getHunger()));
       }
     } catch (e) {
       /* ignore */

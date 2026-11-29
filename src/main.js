@@ -399,7 +399,7 @@ export class CliftonDownGame {
             ? this.field.getColliders()
             : [];
           this.wasmSim.set_colliders(JSON.stringify(colliders));
-          syncWorldObstacles(this.field);
+          syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
         }
       })
       .catch(() => {});
@@ -464,7 +464,7 @@ export class CliftonDownGame {
         ? this.field.getColliders()
         : [];
       this.wasmSim.set_colliders(JSON.stringify(colliders));
-      syncWorldObstacles(this.field);
+      syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
     }
 
     // Set initial local profile metadata for networking
@@ -1112,7 +1112,7 @@ export class CliftonDownGame {
       this.field.loadZone(targetZoneId);
     }
     this.currentZoneId = (this.field && this.field.zoneId) || targetZoneId;
-    syncWorldObstacles(this.field);
+    syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
 
     // Teleport the owner AND mirror the new position into the Wasm owner
     // buffer so the authoritative sim does not snap the owner back.
@@ -1300,7 +1300,7 @@ export class CliftonDownGame {
     if (this.field && typeof this.field.pickupPoop === 'function') {
       this.field.pickupPoop(pile.x, pile.y);
     } else if (this.field && typeof this.field.removePoopPile === 'function') {
-      this.field.removePoopPile(pile.id);
+      this.field.removePoopPile(pile.id || '');
     }
     this.hasPoopBag = true;
     this.activePoopPileNearPlayer = null;
@@ -1468,7 +1468,8 @@ export class CliftonDownGame {
     else type = Math.random() < 0.5 ? 'walker' : 'jogger';
 
     const speed = type === 'jogger' ? 48 : 22;
-    let pathLength = path.lengthPx;
+    /** @type {number | undefined} */
+    let pathLength = /** @type {{ lengthPx?: number }} */ (path).lengthPx;
     if (!pathLength && Array.isArray(path.waypoints) && path.waypoints.length > 1) {
       pathLength = 0;
       for (let i = 0; i < path.waypoints.length - 1; i++) {

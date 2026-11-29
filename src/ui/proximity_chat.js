@@ -237,7 +237,9 @@ export class ProximityChat {
     this.widget = new ZeroChatWidget({
       container: this.panel,
       mode: 'embedded',
+      /** @type {(text: string) => any} */
       onSendMessage: (text) => this.sendMessage(text),
+      /** @type {(uuid: string) => void} */
       onBurnMessage: (uuid) => {
         this.messages = this.messages.filter(m => (m.messageUuid !== uuid && m.uuid !== uuid && m.id !== uuid));
         if (this.lastMessage && (this.lastMessage.messageUuid === uuid || this.lastMessage.uuid === uuid || this.lastMessage.id === uuid)) {
@@ -415,7 +417,7 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      return this.widget.appendMessage(msg);
+      return /** @type {any} */ (this.widget.appendMessage(msg));
     }
 
     return msg;
@@ -467,7 +469,7 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      return this.widget.appendMessage(msgObj);
+      return /** @type {any} */ (this.widget.appendMessage(msgObj));
     }
     return msgObj;
   }
@@ -723,6 +725,7 @@ export class ProximityChat {
   updateParticipantsBadge() {
     if (this.widget && typeof this.widget.setPeers === 'function') {
       const activePeers = this.getActivePeers();
+      /** @type {Record<string, { name: string, color: string | null }>} */
       const peerMeta = {};
       if (this.participants && Array.isArray(this.participants)) {
         for (const p of this.participants) {

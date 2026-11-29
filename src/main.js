@@ -445,7 +445,7 @@ export class CliftonDownGame {
         zoom = 1.0;
       }
 
-      this.camera.resize(width, height, zoom);
+      this.camera.resize(width, height, /** @type {any} */ (zoom));
     };
 
     if (typeof window !== 'undefined') {
@@ -1017,8 +1017,11 @@ export class CliftonDownGame {
       };
 
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const dtSinceLast = now - this._lastClickTime;
-      const distSinceLast = Math.hypot(e.clientX - this._lastClickX, e.clientY - this._lastClickY);
+      const lastTime = this._lastClickTime ?? 0;
+      const lastX = this._lastClickX ?? 0;
+      const lastY = this._lastClickY ?? 0;
+      const dtSinceLast = now - lastTime;
+      const distSinceLast = Math.hypot(e.clientX - lastX, e.clientY - lastY);
       const isDouble = dtSinceLast < DOUBLE_CLICK_MS && distSinceLast <= DOUBLE_CLICK_PX;
 
       this._lastClickTime = now;

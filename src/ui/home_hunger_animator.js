@@ -95,8 +95,8 @@ export class HomeHungerAnimator {
     tickIntervalMs = 1000,
     animationIntervalMs = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS,
     now = () => Date.now(),
-    setIntervalFn = (/** @type {...any} */ ...args) => timerRoot.setInterval(...args),
-    clearIntervalFn = (/** @type {...any} */ ...args) => timerRoot.clearInterval(...args)
+    setIntervalFn = (...args) => /** @type {any} */ (timerRoot).setInterval(...args),
+    clearIntervalFn = (...args) => /** @type {any} */ (timerRoot).clearInterval(...args)
   } = {}) {
     this._dogStateStore = dogStateStore;
     this._dog = dog;

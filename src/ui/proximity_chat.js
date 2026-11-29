@@ -927,8 +927,7 @@ export class ProximityChat {
       : (Array.isArray(this.activeCluster) ? new Set(this.activeCluster) : new Set());
 
     while (queue.length > 0) {
-      const current = queue.shift();
-      if (!current) continue;
+      const current = /** @type {{ x: number, y: number, id: string }} */ (queue.shift());
       for (const rem of allRemotes) {
         if (!visited.has(rem.id)) {
           const dx = current.x - rem.x;

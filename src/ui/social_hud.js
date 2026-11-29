@@ -245,7 +245,7 @@ export class SocialHUD {
     }
 
     // 3. Build Chat Input Bar (without quick emotes)
-    if (!this.container) return;
+    const containerEl = /** @type {HTMLElement} */ (this.container);
     const chatBar = document.createElement('div');
     chatBar.id = 'chat-container';
     chatBar.innerHTML = `
@@ -253,7 +253,7 @@ export class SocialHUD {
         <input type="text" id="chat-input" placeholder="Say something in the park... (Enter to send)" maxlength="60" autocomplete="off" />
       </div>
     `;
-    this.container.appendChild(chatBar);
+    containerEl.appendChild(chatBar);
 
     // 4. Build Customizer Modal
     const modal = document.createElement('div');
@@ -371,7 +371,7 @@ export class SocialHUD {
         <button id="btn-save-cust" class="btn-primary-cust">Save & Walk</button>
       </div>
     `;
-    this.container.appendChild(modal);
+    containerEl.appendChild(modal);
 
     // Toast Container
     const toast = document.createElement('div');
@@ -391,7 +391,7 @@ export class SocialHUD {
       display: none;
       z-index: 200;
     `;
-    this.container.appendChild(toast);
+    containerEl.appendChild(toast);
 
     // Bridge a global toast helper so side-effect modules (HomeSanctuary,
     // HomeFeeding) can surface messages through the HUD.

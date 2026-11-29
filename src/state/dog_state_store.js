@@ -636,21 +636,7 @@ function isValidState(state) {
 function backfillNeeds(state) {
   if (!state || typeof state !== 'object') return state;
   if (!state.needs || typeof state.needs !== 'object') {
-    state.needs = /** @type {DogNeedsState} */ ({
-      hunger: {
-        lastFedAt: Date.now(),
-        lastCompletedAt: Date.now(),
-        durationMs: DEFAULT_HUNGER_DURATION_MS
-      },
-      grooming: {
-        lastGroomedAt: null,
-        durationMs: DEFAULT_GROOMING_DURATION_MS
-      },
-      tiredness: {
-        lastRestedAt: null,
-        durationMs: DEFAULT_TIREDNESS_DURATION_MS
-      }
-    });
+    state.needs = /** @type {DogNeedsState} */ ({});
   }
   var needs = state.needs;
 

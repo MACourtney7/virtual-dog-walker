@@ -6,7 +6,8 @@
  * The module owns the `#home-field-canvas` element and drives a requestAnimationFrame
  * loop that renders a soft green lawn and a wandering dog.
  */
-(function (global) {
+// Record<string, any> covers __vdw* test globals
+(function (/** @type {Window & typeof globalThis & Record<string, any>} */ global) {
   'use strict';
 
   // ---------------------------------------------------------------------------
@@ -156,6 +157,7 @@
    * @property {string} [coatSecondary]
    * @property {string} [coatKey]
    * @property {string} collarColor
+   * @property {string} [collar]
    * @property {{ angle: number, vel: number }} leftEar
    * @property {{ angle: number, vel: number }} rightEar
    * @property {Array<Object>} hearts
@@ -219,19 +221,19 @@
    * @property {string} [coatColorDark]
    * @property {string} [coatKey]
    * @property {string} [collar]
-   * @property {boolean} isLeashed
-   * @property {Object | null} leash
-   * @property {boolean} isHungry
-   * @property {HungerInfo | null} hunger
-   * @property {(info: HungerInfo) => boolean} setHunger
-   * @property {() => boolean} playHungryAnimation
-   * @property {() => boolean} playFeedReaction
-   * @property {() => boolean} playNeedHungryAnimation
-   * @property {() => boolean} playNeedGroomingAnimation
-   * @property {() => boolean} playGroomingAnimation
-   * @property {() => boolean} playNeedRestAnimation
-   * @property {() => boolean} playSleepingAnimation
-   * @property {() => boolean} playNeedMetReaction
+   * @property {boolean} [isLeashed]
+   * @property {Object | null} [leash]
+   * @property {boolean} [isHungry]
+   * @property {HungerInfo | null} [hunger]
+   * @property {(info: HungerInfo) => boolean} [setHunger]
+   * @property {() => boolean} [playHungryAnimation]
+   * @property {() => boolean} [playFeedReaction]
+   * @property {() => boolean} [playNeedHungryAnimation]
+   * @property {() => boolean} [playNeedGroomingAnimation]
+   * @property {() => boolean} [playGroomingAnimation]
+   * @property {() => boolean} [playNeedRestAnimation]
+   * @property {() => boolean} [playSleepingAnimation]
+   * @property {() => boolean} [playNeedMetReaction]
    */
 
   /**
@@ -241,6 +243,16 @@
    * @property {number} dy
    * @property {number} shake
    */
+
+  // External globals, untyped sibling modules
+  /** @type {any} */
+  var CompanionDog = global.CompanionDog;
+  /** @type {any} */
+  var DogStateStore = global.DogStateStore;
+  /** @type {any} */
+  var HomeHungerAnimator = global.HomeHungerAnimator;
+  /** @type {(() => any) | undefined} */
+  var getDog = global.getDog;
 
   var STATES = ['wander', 'sniff', 'sit', 'wag', 'eating', 'bowl'];
   var AUTONOMOUS_STATES = ['wander', 'sniff', 'sit', 'wag'];
@@ -684,6 +696,7 @@
   }
 
   function pickWanderTarget() {
+    if (!dog) return;
     var minX = FIELD_PADDING;
     var maxX = Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING);
     var minY = FIELD_PADDING;
@@ -697,6 +710,7 @@
    * @param {DogState} nextState
    */
   function enterState(nextState) {
+    if (!dog) return;
     if (STATES.indexOf(nextState) === -1) return;
     dog.state = nextState;
 
@@ -987,6 +1001,10 @@
    * @returns {DogEntity}
    */
   function buildDogEntity() {
+    if (!dog) {
+      // Defensive: callers guard on dog, but keep the type narrow.
+      return /** @type {DogEntity} */ ({});
+    }
     var palette = dog.palette || null;
     var bodyColor = (palette && palette.bodyColor) || dog.coatColor || dog.coat || DEFAULT_COAT;
     var bodyShade = (palette && palette.bodyShade) || dog.coatColorDark || dog.coatDark || DEFAULT_COAT_DARK;
@@ -1080,6 +1098,7 @@
    * @param {DogEntity} entity
    */
   function drawArticulatedDog(entity) {
+    if (!ctx) return;
     var coatObj = entity.coat && typeof entity.coat === 'object' ? entity.coat : null;
     var bodyColor = entity.coatColor || (coatObj && coatObj.bodyColor) ||
       (typeof entity.coat === 'string' ? entity.coat : null) || DEFAULT_COAT;
@@ -1512,11 +1531,11 @@
       ctx.globalAlpha = p.alpha;
       if (p.type === 'heart') {
         ctx.font = (p.size || 14) + 'px sans-serif';
-        ctx.fillText(p.text, p.x, p.y);
+        ctx.fillText(p.text || '', p.x, p.y);
       } else if (p.type === 'crumb') {
-        ctx.fillStyle = p.color;
+        ctx.fillStyle = p.color || '#b45309';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.radius || 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1775,14 +1794,14 @@
    */
   function getCompanionDog() {
     if (!dog) {
-      return {
+      return /** @type {CompanionDogFacade} */ ({
         id: 'companion',
         name: 'Companion',
         x: 0,
         y: 0,
         facing: Math.PI / 2,
         state: 'wander'
-      };
+      });
     }
     return {
       id: dog.id,

@@ -220,7 +220,6 @@ export const NPC_PATHS = [
   }
 ];
 
-/** @type {readonly string[]} */
 export const NPC_PATH_IDS = NPC_PATHS.map(p => p.id);
 
 /**

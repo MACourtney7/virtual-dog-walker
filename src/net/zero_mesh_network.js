@@ -654,7 +654,7 @@ export class ZeroMeshNetworkManager {
           }
         } catch {}
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       if (err && err.name === 'AbortError') return;
       if (this._debug) console.warn('[ZeroMesh] Host heartbeat error:', err);
     }
@@ -690,7 +690,7 @@ export class ZeroMeshNetworkManager {
           this._pollForInvite(hostSecretHex);
         }
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       if (err && err.name === 'AbortError') {
         // Expected when a newer lifecycle superseded this demotion attempt.
         return;
@@ -963,7 +963,7 @@ export class ZeroMeshNetworkManager {
         }
         if (!resp.ok) throw new Error(`match ${resp.status}`);
         body = await resp.json();
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') throw err;
         if (err && err.name === 'TerminalMatchError') throw err;
         if (this._debug) console.warn('[ZeroMesh] /match error:', err);
@@ -1003,7 +1003,7 @@ export class ZeroMeshNetworkManager {
         this._matchRetries++;
         try {
           await this._sleep(backoff[i], signal);
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           if (err && err.name === 'AbortError') throw err;
           throw err;
         }
@@ -1060,7 +1060,7 @@ export class ZeroMeshNetworkManager {
     }
     try {
       this.cryptoSession = wasmMod.WasmCryptoSession.from_private_key(privKey);
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       throw new Error(`[ZeroMesh] Failed to construct crypto session from private key: ${err && err.message ? err.message : err}`);
     }
     if (!this.cryptoSession) {
@@ -1107,7 +1107,7 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      if (this.proximityMesh) this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {any} */ senderPeerId, /** @type {any} */ plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
         const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
         try {
@@ -1186,7 +1186,7 @@ export class ZeroMeshNetworkManager {
       } else {
         throw new Error(`[ZeroMesh] Unhandled negotiation role: ${role}`);
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       const aborted = err && (
         err.name === 'AbortError' ||
         this._isAborted ||
@@ -1249,7 +1249,7 @@ export class ZeroMeshNetworkManager {
             return /** @type {InvitePayload} */ (body);
           }
         }
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') return null;
         if (this._debug) console.warn('[ZeroMesh] /invite error:', err);
       }
@@ -1258,7 +1258,7 @@ export class ZeroMeshNetworkManager {
         this._matchRetries++;
         try {
           await this._sleep(backoff[i], signal);
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           if (err && err.name === 'AbortError') return null;
           throw err;
         }
@@ -1276,7 +1276,7 @@ export class ZeroMeshNetworkManager {
     while (!(signal && signal.aborted) && !this.isHost) {
       try {
         await this._sleep(2000, signal);
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') return;
         return;
       }

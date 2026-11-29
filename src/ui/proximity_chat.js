@@ -105,6 +105,7 @@ export const PLAYER_PALETTE = ['#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#c08
  * @property {OnSendMessage} [onSendMessage] - Callback when local player sends message (text, activePeers)
  * @property {OnBurnMessage} [onBurnMessage] - Callback when message is burned across network (messageUuid)
  * @property {OnBurnSession} [onBurnSession] - Callback when session is burned across network ()
+ * @property {(count: number) => void} [onUnreadCountChange] - Callback when unread count changes
  */
 
 export class ProximityChat {
@@ -181,6 +182,8 @@ export class ProximityChat {
     this._boundEmojiClicks = [];
     /** @type {boolean} */
     this._isClearing = false;
+    /** @type {(() => void) | null} */
+    this.updateViewport = null;
 
     this.initHUD();
   }
@@ -256,15 +259,15 @@ export class ProximityChat {
       }
     });
 
-    this.header = this.widget.header || (this.panel ? this.panel.querySelector('.zero-chat-header') : null);
+    this.header = this.widget.header || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('.zero-chat-header') : null);
     if (this.header && !this.header.id) {
       this.header.id = 'proximity-chat-header';
     }
-    this.pillsContainer = this.widget.statusEl || (this.panel ? this.panel.querySelector('#proximity-chat-status') : null);
-    this.messagesContainer = this.widget.messagesContainer || (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null);
-    this.inputContainer = this.widget.form || (this.panel ? this.panel.querySelector('#proximity-chat-form') : null);
-    this.input = this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null);
-    this.sendBtn = this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null);
+    this.pillsContainer = this.widget.statusEl || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-status') : null);
+    this.messagesContainer = this.widget.messagesContainer || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null);
+    this.inputContainer = this.widget.form || /** @type {HTMLElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-form') : null);
+    this.input = this.widget.input || /** @type {HTMLInputElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-input') : null);
+    this.sendBtn = this.widget.sendBtn || /** @type {HTMLButtonElement | null} */ (this.panel ? this.panel.querySelector('#proximity-chat-send') : null);
     this.emojiBtns = [];
 
     // Check and clean up existing #chat-toggle-btn
@@ -391,7 +394,7 @@ export class ProximityChat {
       timestamp: Date.now(),
       color: assignedColor,
       toString() {
-        return this.text;
+        return msg.text;
       }
     };
 
@@ -925,6 +928,7 @@ export class ProximityChat {
 
     while (queue.length > 0) {
       const current = queue.shift();
+      if (!current) continue;
       for (const rem of allRemotes) {
         if (!visited.has(rem.id)) {
           const dx = current.x - rem.x;
@@ -938,7 +942,7 @@ export class ProximityChat {
           if (dist <= effectiveThreshold) {
             visited.add(rem.id);
             connectedRemoteNodes.push(rem);
-            queue.push(rem);
+            queue.push(/** @type {ChatParticipant & { x: number, y: number }} */ (rem));
           }
         }
       }

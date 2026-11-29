@@ -2126,7 +2126,7 @@ export class ZeroMeshNetworkManager {
           }));
 
         this.sendTo(senderId, Protocol.createWelcome(
-          this.peerId || '',
+          this.peerId,
           this.localMeta,
           peersList
         ));
@@ -2527,8 +2527,7 @@ export class ZeroMeshNetworkManager {
 
     if (!_sentLive) {
       if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function' && Array.isArray(peers) && peers.length > 0) {
-        const myPeerId = this.peerId || '';
-        const chatPacket = Protocol.createProximityChat(myPeerId, this.localMeta.name, text, 0, 0, peers);
+        const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers);
         const bytes = new TextEncoder().encode(JSON.stringify(chatPacket));
         for (const peerId of peers) {
           try {

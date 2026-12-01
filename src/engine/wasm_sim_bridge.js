@@ -11,8 +11,8 @@ import { WASM_CONSTANTS } from './wasm_constants.js';
 // test/contracts/wasm_constants_parity.test.mjs enforces this.
 
 // DogStateId values for the pack-play / play-bow states.
-export const DOG_STATE_PLAY_BOW = 14;
-export const DOG_STATE_PACK_PLAY = 15;
+export const DOG_STATE_PLAY_BOW = 12;
+export const DOG_STATE_PACK_PLAY = 13;
 
 // Dog buffer slot indices for pack-play and scout-lock outputs.
 export const DOG_BUF_PACK_PLAY_STATE = 96;
@@ -758,14 +758,12 @@ export function dogStateIdToState(id, isOnLeash = false) {
     case 3: return 'POOPING';
     case 4: return 'FETCHING';
     case 5: return 'SOCIAL_GREET';
-    case 8: return 'ZOOMIES';
-    case 9: return 'LYING_DOWN';
-    case 10: return 'LOST';
-    case 11: return 'RECALLED';
-    case 12: return 'BARKING';
-    case 13: return 'SNIFFING_TRAIL';
-    case 14: return 'PLAY_BOW';
-    case 15: return 'PACK_PLAY';
+    case 6: return 'ZOOMIES';
+    case 7: return 'LYING_DOWN';
+    case 8: return 'LOST';
+    case 9: return 'RECALLED';
+    case 10: return 'BARKING';
+    case 11: return 'SNIFFING_TRAIL';
     default: return 'IDLE_SNIFF';
   }
 }
@@ -782,16 +780,14 @@ export function dogStateToId(state) {
     case 'POOPING': return 3;
     case 'FETCHING': return 4;
     case 'SOCIAL_GREET': return 5;
-    case 'ZOOMIES': return 8;
-    case 'LYING_DOWN': return 9;
-    case 'SITTING': return 9;
-    case 'ROLLING': return 9;
-    case 'LOST': return 10;
-    case 'RECALLED': return 11;
-    case 'BARKING': return 12;
-    case 'SNIFFING_TRAIL': return 13;
-    case 'PLAY_BOW': return 14;
-    case 'PACK_PLAY': return 15;
+    case 'ZOOMIES': return 6;
+    case 'LYING_DOWN': return 7;
+    case 'SITTING': return 7;
+    case 'ROLLING': return 7;
+    case 'LOST': return 8;
+    case 'RECALLED': return 9;
+    case 'BARKING': return 10;
+    case 'SNIFFING_TRAIL': return 11;
     case 'IDLE_SNIFF': return 0;
     default: return 0;
   }

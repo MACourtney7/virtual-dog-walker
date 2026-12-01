@@ -28,21 +28,21 @@ fn pack_play_and_scout_lock_slots_are_non_aliasing() {
 
 #[test]
 fn dog_state_ids_play_bow_and_pack_play() {
-    // PlayBow/PackPlay are appended at the end so existing discriminants are
-    // preserved (Zoomies=8, Rest=9, Stray=10, Recall=11, Bark=12, Sniff=13).
-    assert_eq!(DogStateId::PlayBow as u32, 14);
-    assert_eq!(DogStateId::PackPlay as u32, 15);
-    assert_eq!(DOG_STATE_PLAY_BOW, 14);
-    assert_eq!(DOG_STATE_PACK_PLAY, 15);
+    // PlayBow/PackPlay are appended after the preserved legacy ids
+    // (Zoomies=6, Rest=7, Stray=8, Recall=9, Bark=10, Sniff=11).
+    assert_eq!(DogStateId::PlayBow as u32, 12);
+    assert_eq!(DogStateId::PackPlay as u32, 13);
+    assert_eq!(DOG_STATE_PLAY_BOW, 12);
+    assert_eq!(DOG_STATE_PACK_PLAY, 13);
     // Preserved legacy ids.
     assert_eq!(DogStateId::Poop as u32, 3);
     assert_eq!(DogStateId::Social as u32, 5);
-    assert_eq!(DogStateId::Zoomies as u32, 8);
-    assert_eq!(DogStateId::Rest as u32, 9);
-    assert_eq!(DogStateId::Stray as u32, 10);
-    assert_eq!(DogStateId::Recall as u32, 11);
-    assert_eq!(DogStateId::Bark as u32, 12);
-    assert_eq!(DogStateId::Sniff as u32, 13);
+    assert_eq!(DogStateId::Zoomies as u32, 6);
+    assert_eq!(DogStateId::Rest as u32, 7);
+    assert_eq!(DogStateId::Stray as u32, 8);
+    assert_eq!(DogStateId::Recall as u32, 9);
+    assert_eq!(DogStateId::Bark as u32, 10);
+    assert_eq!(DogStateId::Sniff as u32, 11);
 }
 
 #[test]
@@ -133,27 +133,37 @@ fn set_owner_warp_gates_validation() {
 
     // Bad length (not a multiple of 5) clears and returns 0.
     assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 3.0]), 0);
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
 
     // Non-finite x clears and returns 0.
     assert_eq!(
         sim.set_owner_warp_gates(&[1.0, 2.0, f32::NAN, 200.0, 30.0]),
         0
     );
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
 
     // Non-positive radius clears and returns 0.
     assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 100.0, 200.0, 0.0]), 0);
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
 
     // Out-of-range id clears and returns 0.
     assert_eq!(
         sim.set_owner_warp_gates(&[70000.0, 2.0, 100.0, 200.0, 30.0]),
         0
     );
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
 
     // Non-integer id clears and returns 0.
     assert_eq!(
         sim.set_owner_warp_gates(&[1.5, 2.0, 100.0, 200.0, 30.0]),
         0
     );
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
 
     // More than MAX_OWNER_WARP_GATES gates clears and returns 0.
     let mut too_many = Vec::new();
@@ -161,6 +171,8 @@ fn set_owner_warp_gates_validation() {
         too_many.extend_from_slice(&[i as f32, 0.0, 10.0, 10.0, 5.0]);
     }
     assert_eq!(sim.set_owner_warp_gates(&too_many), 0);
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
 }
 
 #[test]
@@ -172,6 +184,8 @@ fn set_owner_warp_gates_empty_input_clears() {
     assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 100.0, 200.0, 30.0]), 1);
     // Empty input must clear and return 0.
     assert_eq!(sim.set_owner_warp_gates(&[]), 0);
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
     // A subsequent valid set must succeed (proves count was reset).
     assert_eq!(sim.set_owner_warp_gates(&[3.0, 4.0, 50.0, 60.0, 10.0]), 1);
 }

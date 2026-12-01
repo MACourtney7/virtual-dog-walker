@@ -214,14 +214,14 @@ pub enum DogStateId {
     Poop = 3,
     Fetch = 4,
     Social = 5,
-    Zoomies = 8,
-    Rest = 9,
-    Stray = 10,
-    Recall = 11,
-    Bark = 12,
-    Sniff = 13,
-    PlayBow = 14,
-    PackPlay = 15,
+    Zoomies = 6,
+    Rest = 7,
+    Stray = 8,
+    Recall = 9,
+    Bark = 10,
+    Sniff = 11,
+    PlayBow = 12,
+    PackPlay = 13,
 }
 
 /// Numeric ids for `DogStateId`, exported to the JS bridge.
@@ -597,14 +597,14 @@ mod tests {
         assert_eq!(DogStateId::Poop as u32, 3);
         assert_eq!(DogStateId::Fetch as u32, 4);
         assert_eq!(DogStateId::Social as u32, 5);
-        assert_eq!(DogStateId::Zoomies as u32, 8);
-        assert_eq!(DogStateId::Rest as u32, 9);
-        assert_eq!(DogStateId::Stray as u32, 10);
-        assert_eq!(DogStateId::Recall as u32, 11);
-        assert_eq!(DogStateId::Bark as u32, 12);
-        assert_eq!(DogStateId::Sniff as u32, 13);
-        assert_eq!(DogStateId::PlayBow as u32, 14);
-        assert_eq!(DogStateId::PackPlay as u32, 15);
+        assert_eq!(DogStateId::Zoomies as u32, 6);
+        assert_eq!(DogStateId::Rest as u32, 7);
+        assert_eq!(DogStateId::Stray as u32, 8);
+        assert_eq!(DogStateId::Recall as u32, 9);
+        assert_eq!(DogStateId::Bark as u32, 10);
+        assert_eq!(DogStateId::Sniff as u32, 11);
+        assert_eq!(DogStateId::PlayBow as u32, 12);
+        assert_eq!(DogStateId::PackPlay as u32, 13);
 
         assert_eq!(RoamSubModeId::Baseline as u32, 0);
         assert_eq!(RoamSubModeId::Explore as u32, 1);

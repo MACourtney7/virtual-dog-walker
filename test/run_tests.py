@@ -130,7 +130,7 @@ def test_scaffold():
         html = f.read()
         assert "game-canvas" in html, "Canvas id missing in index.html"
         assert "src/main.js" in html, "Script module tag missing in index.html"
-        assert ("The Downs" in html or "Clifton Down" in html), "Park title missing in index.html"
+        assert "Virtual Dog Walker" in html, "App title missing in index.html"
         
     print("✅ test_scaffold passed: All Clifton Down social sandbox modules present.")
 

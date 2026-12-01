@@ -17,7 +17,11 @@ if [[ -f "${ZERO_CHAT_DIR}/zero_client/widget/zero_chat_widget.js" && -f "${ZERO
     echo "✅ ZeroChatWidget synced to src/ui/"
 fi
 
-bash "${SCRIPT_DIR}/build_wasm.sh"
+if [[ "${SKIP_WASM_BUILD:-0}" != "1" ]]; then
+    bash "${SCRIPT_DIR}/build_wasm.sh"
+else
+    echo "⏭️  SKIP_WASM_BUILD=1: reusing committed src/wasm/ and src/wasm_core/ bundles."
+fi
 
 # Verify wasm outputs exist before copying into dist.
 for wasm_file in \

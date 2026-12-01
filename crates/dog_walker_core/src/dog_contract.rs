@@ -222,6 +222,8 @@ pub enum DogStateId {
     Recall = 11,
     Bark = 12,
     Sniff = 13,
+    PlayBow = 14,
+    PackPlay = 15,
 }
 
 /// Numeric ids for `DogStateId`, exported to the JS bridge.

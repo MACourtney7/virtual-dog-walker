@@ -140,7 +140,7 @@ test("WASM_CONSTANTS and its namespaces are frozen", async () => {
 
 test("wasm_sim_bridge.js contract constants match Rust export", async () => {
   const rust = runRustExport();
-  const bridge = await import("../../js/wasm_sim_bridge.js");
+  const bridge = await import("../../src/engine/wasm_sim_bridge.js");
 
   // Map each JS bridge export to its Rust namespace/key so we compare against
   // the single source of truth (the Rust exporter) rather than duplicating

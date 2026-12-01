@@ -183,11 +183,16 @@ pub const WARP_COOLDOWN_S: f32 = 1.0;
 // Runtime types.
 // ---------------------------------------------------------------------------
 
+/// Maximum number of owner warp gates the sim can hold.
+pub const MAX_OWNER_WARP_GATES: usize = 32;
+
 /// A warp gate the owner can walk onto. Entering a gate automatically warps
 /// the owner to the next gate in the list (wrapping around).
+#[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WarpGate {
     pub id: u16,
+    pub target_zone_id: u16,
     pub x: f32,
     pub y: f32,
     pub radius: f32,
@@ -1256,8 +1261,8 @@ mod tests {
     #[test]
     fn owner_sim_warp_automatic_and_cooldown() {
         let gates = [
-            WarpGate { id: 1, x: 1600.0, y: 1200.0, radius: 30.0 },
-            WarpGate { id: 2, x: 2400.0, y: 1200.0, radius: 30.0 },
+            WarpGate { id: 1, target_zone_id: 0, x: 1600.0, y: 1200.0, radius: 30.0 },
+            WarpGate { id: 2, target_zone_id: 0, x: 2400.0, y: 1200.0, radius: 30.0 },
         ];
         let obstacles: [WorldObstacle; 0] = [];
         let mut input = base_input(&gates, &obstacles);
@@ -1275,8 +1280,8 @@ mod tests {
     #[test]
     fn owner_sim_warp_gate_enter_and_exit() {
         let gates = [
-            WarpGate { id: 7, x: 1600.0, y: 1200.0, radius: 30.0 },
-            WarpGate { id: 9, x: 2400.0, y: 1200.0, radius: 30.0 },
+            WarpGate { id: 7, target_zone_id: 0, x: 1600.0, y: 1200.0, radius: 30.0 },
+            WarpGate { id: 9, target_zone_id: 0, x: 2400.0, y: 1200.0, radius: 30.0 },
         ];
         let obstacles: [WorldObstacle; 0] = [];
         let input = base_input(&gates, &obstacles);
@@ -1298,7 +1303,7 @@ mod tests {
     fn owner_sim_warp_source_id_without_pair() {
         // A lone gate: entering it must emit ENTERED and store its id even
         // though no teleport can occur.
-        let gates = [WarpGate { id: 42, x: 1600.0, y: 1200.0, radius: 30.0 }];
+        let gates = [WarpGate { id: 42, target_zone_id: 0, x: 1600.0, y: 1200.0, radius: 30.0 }];
         let obstacles: [WorldObstacle; 0] = [];
         let input = base_input(&gates, &obstacles);
 

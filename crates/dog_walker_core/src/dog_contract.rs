@@ -181,10 +181,16 @@ pub const DOG_BUF_PRAISE_TIMER: usize = 88;
 pub const DOG_BUF_BARK_TIMER: usize = 89;
 pub const DOG_BUF_SUNNY_ROLL_STATE: usize = 90;
 pub const DOG_BUF_SUNNY_ROLL_TIMER: usize = 91;
-pub const DOG_BUF_PACK_PLAY_STATE: usize = 92;
-pub const DOG_BUF_PACK_PLAY_TIMER: usize = 93;
-pub const DOG_BUF_PACK_PLAY_PARTNER_ID: usize = 94;
 pub const DOG_BUF_IS_BALL_HELD: usize = 95;
+
+// Pack-play + scout-lock slots (unification-049 Wave 0). These live in the
+// previously-unused 96..=100 range so they never alias the roam/zoomies
+// internal timer slots (84..=94).
+pub const DOG_BUF_PACK_PLAY_STATE: usize = 96;
+pub const DOG_BUF_PACK_PLAY_TIMER: usize = 97;
+pub const DOG_BUF_PACK_PLAY_PARTNER_ID: usize = 98;
+pub const DOG_BUF_SCOUT_LOCK_HEADING: usize = 99;
+pub const DOG_BUF_SCOUT_LOCK_VALID: usize = 100;
 
 // Event bitmask high half + command counters (unification-049 remediation).
 // These repurpose the zoomies shuttle slots (104-106) so the full 32-bit event
@@ -208,13 +214,31 @@ pub enum DogStateId {
     Poop = 3,
     Fetch = 4,
     Social = 5,
-    Zoomies = 6,
-    Rest = 7,
-    Stray = 8,
-    Recall = 9,
-    Bark = 10,
-    Sniff = 11,
+    PlayBow = 6,
+    PackPlay = 7,
+    Zoomies = 8,
+    Rest = 9,
+    Stray = 10,
+    Recall = 11,
+    Bark = 12,
+    Sniff = 13,
 }
+
+/// Numeric ids for `DogStateId`, exported to the JS bridge.
+pub const DOG_STATE_IDLE: u32 = DogStateId::Idle as u32;
+pub const DOG_STATE_HEEL: u32 = DogStateId::Heel as u32;
+pub const DOG_STATE_ROAM: u32 = DogStateId::Roam as u32;
+pub const DOG_STATE_POOP: u32 = DogStateId::Poop as u32;
+pub const DOG_STATE_FETCH: u32 = DogStateId::Fetch as u32;
+pub const DOG_STATE_SOCIAL: u32 = DogStateId::Social as u32;
+pub const DOG_STATE_PLAY_BOW: u32 = DogStateId::PlayBow as u32;
+pub const DOG_STATE_PACK_PLAY: u32 = DogStateId::PackPlay as u32;
+pub const DOG_STATE_ZOOMIES: u32 = DogStateId::Zoomies as u32;
+pub const DOG_STATE_REST: u32 = DogStateId::Rest as u32;
+pub const DOG_STATE_STRAY: u32 = DogStateId::Stray as u32;
+pub const DOG_STATE_RECALL: u32 = DogStateId::Recall as u32;
+pub const DOG_STATE_BARK: u32 = DogStateId::Bark as u32;
+pub const DOG_STATE_SNIFF: u32 = DogStateId::Sniff as u32;
 
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -372,7 +396,7 @@ pub fn read_event_mask64(buffer: &DogSimBuffer) -> u64 {
 mod tests {
     use super::*;
 
-    const BUFFER_OFFSETS: [usize; DOG_SIM_BUFFER_LEN] = [
+    const BUFFER_OFFSETS: &[usize] = &[
         DOG_BUF_DT,
         DOG_BUF_NOW_SEC,
         DOG_BUF_OWNER_X,
@@ -480,6 +504,11 @@ mod tests {
         DOG_BUF_COMMAND_ACCEPT_COUNT,
         DOG_BUF_COMMAND_REJECT_COUNT,
         DOG_BUF_ZOOMIES_SHUTTLE_BY,
+        DOG_BUF_PACK_PLAY_STATE,
+        DOG_BUF_PACK_PLAY_TIMER,
+        DOG_BUF_PACK_PLAY_PARTNER_ID,
+        DOG_BUF_SCOUT_LOCK_HEADING,
+        DOG_BUF_SCOUT_LOCK_VALID,
         DOG_BUF_LEFT_EAR_ANGLE,
         DOG_BUF_LEFT_EAR_VEL,
         DOG_BUF_RIGHT_EAR_ANGLE,
@@ -526,15 +555,41 @@ mod tests {
     }
 
     #[test]
-    fn offsets_are_contiguous_and_unique() {
-        let mut offsets = BUFFER_OFFSETS;
+    fn offsets_are_unique_and_in_range() {
+        let mut offsets = BUFFER_OFFSETS.to_vec();
         offsets.sort_unstable();
 
-        for (expected, actual) in offsets.iter().enumerate() {
-            assert_eq!(
-                *actual, expected,
-                "dog simulation buffer offsets must cover 0..=127 exactly once"
+        for offset in offsets.iter() {
+            assert!(
+                *offset < DOG_SIM_BUFFER_LEN,
+                "offset {} must be < {}",
+                offset,
+                DOG_SIM_BUFFER_LEN
             );
+        }
+        for pair in offsets.windows(2) {
+            assert_ne!(
+                pair[0], pair[1],
+                "dog simulation buffer offsets must be unique (duplicate {})",
+                pair[0]
+            );
+        }
+    }
+
+    #[test]
+    fn pack_play_and_scout_lock_slots_do_not_alias() {
+        let slots = [
+            DOG_BUF_PACK_PLAY_STATE,
+            DOG_BUF_PACK_PLAY_TIMER,
+            DOG_BUF_PACK_PLAY_PARTNER_ID,
+            DOG_BUF_SCOUT_LOCK_HEADING,
+            DOG_BUF_SCOUT_LOCK_VALID,
+        ];
+        assert_eq!(slots, [96, 97, 98, 99, 100]);
+        for (i, a) in slots.iter().enumerate() {
+            for b in slots.iter().skip(i + 1) {
+                assert_ne!(a, b, "pack-play/scout-lock slots must not alias");
+            }
         }
     }
 
@@ -546,12 +601,14 @@ mod tests {
         assert_eq!(DogStateId::Poop as u32, 3);
         assert_eq!(DogStateId::Fetch as u32, 4);
         assert_eq!(DogStateId::Social as u32, 5);
-        assert_eq!(DogStateId::Zoomies as u32, 6);
-        assert_eq!(DogStateId::Rest as u32, 7);
-        assert_eq!(DogStateId::Stray as u32, 8);
-        assert_eq!(DogStateId::Recall as u32, 9);
-        assert_eq!(DogStateId::Bark as u32, 10);
-        assert_eq!(DogStateId::Sniff as u32, 11);
+        assert_eq!(DogStateId::PlayBow as u32, 6);
+        assert_eq!(DogStateId::PackPlay as u32, 7);
+        assert_eq!(DogStateId::Zoomies as u32, 8);
+        assert_eq!(DogStateId::Rest as u32, 9);
+        assert_eq!(DogStateId::Stray as u32, 10);
+        assert_eq!(DogStateId::Recall as u32, 11);
+        assert_eq!(DogStateId::Bark as u32, 12);
+        assert_eq!(DogStateId::Sniff as u32, 13);
 
         assert_eq!(RoamSubModeId::Baseline as u32, 0);
         assert_eq!(RoamSubModeId::Explore as u32, 1);

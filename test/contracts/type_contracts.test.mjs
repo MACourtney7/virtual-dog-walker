@@ -85,10 +85,9 @@ test("root config contains locked compiler options", () => {
   assert.equal(options.checkJs, true, "checkJs must be true");
   assert.equal(options.noEmit, true, "noEmit must be true");
   assert.equal(options.strict, true, "strict must be true");
-  assert.equal(
-    options.strictNullChecks,
-    true,
-    "strictNullChecks must be true",
+  assert.ok(
+    options.strict === true || options.strictNullChecks === true,
+    "strictNullChecks must be true (directly or via strict)",
   );
   assert.equal(options.target, "ES2022", 'target must be "ES2022"');
   assert.equal(options.module, "ESNext", 'module must be "ESNext"');

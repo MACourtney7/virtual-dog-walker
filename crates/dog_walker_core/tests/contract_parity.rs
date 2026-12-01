@@ -41,7 +41,7 @@ fn dog_state_ids_play_bow_and_pack_play() {
 fn pack_play_event_bits() {
     assert_eq!(DOG_EVENT_PACK_PLAY_STARTED, 1 << 26);
     assert_eq!(DOG_EVENT_PACK_PLAY_BROKEN, 1 << 27);
-    assert_ne!(
+    assert_eq!(
         DOG_EVENT_PACK_PLAY_STARTED & DOG_EVENT_PACK_PLAY_BROKEN,
         0,
         "pack-play event bits must not overlap"

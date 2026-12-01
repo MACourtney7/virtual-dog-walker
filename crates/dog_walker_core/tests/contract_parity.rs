@@ -127,6 +127,16 @@ fn set_owner_warp_gates_validation() {
     // Valid single gate.
     let ok = sim.set_owner_warp_gates(&[1.0, 2.0, 100.0, 200.0, 30.0]);
     assert_eq!(ok, 1);
+    assert_eq!(sim.owner_warp_gate_count(), 1);
+    {
+        let gates = sim.owner_warp_gates();
+        assert_eq!(gates.len(), 1);
+        assert_eq!(gates[0].id, 1);
+        assert_eq!(gates[0].target_zone_id, 2);
+        assert_eq!(gates[0].x, 100.0);
+        assert_eq!(gates[0].y, 200.0);
+        assert_eq!(gates[0].radius, 30.0);
+    }
 
     // Valid two gates.
     let ok = sim.set_owner_warp_gates(&[
@@ -134,6 +144,21 @@ fn set_owner_warp_gates_validation() {
         3.0, 4.0, 300.0, 400.0, 25.0,
     ]);
     assert_eq!(ok, 2);
+    assert_eq!(sim.owner_warp_gate_count(), 2);
+    {
+        let gates = sim.owner_warp_gates();
+        assert_eq!(gates.len(), 2);
+        assert_eq!(gates[0].id, 1);
+        assert_eq!(gates[0].target_zone_id, 2);
+        assert_eq!(gates[0].x, 100.0);
+        assert_eq!(gates[0].y, 200.0);
+        assert_eq!(gates[0].radius, 30.0);
+        assert_eq!(gates[1].id, 3);
+        assert_eq!(gates[1].target_zone_id, 4);
+        assert_eq!(gates[1].x, 300.0);
+        assert_eq!(gates[1].y, 400.0);
+        assert_eq!(gates[1].radius, 25.0);
+    }
 
     // Bad length (not a multiple of 5) clears and returns 0.
     assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 3.0]), 0);
@@ -225,6 +250,16 @@ fn set_owner_warp_gates_max_32_valid() {
         packed.extend_from_slice(&[i as f32, (i + 1) as f32, 10.0, 20.0, 5.0]);
     }
     assert_eq!(sim.set_owner_warp_gates(&packed), MAX_OWNER_WARP_GATES as u32);
+    assert_eq!(sim.owner_warp_gate_count(), MAX_OWNER_WARP_GATES);
+    let gates = sim.owner_warp_gates();
+    assert_eq!(gates.len(), MAX_OWNER_WARP_GATES);
+    for (i, gate) in gates.iter().enumerate() {
+        assert_eq!(gate.id, i as u16, "gate {} id mismatch", i);
+        assert_eq!(gate.target_zone_id, (i + 1) as u16, "gate {} target_zone_id mismatch", i);
+        assert_eq!(gate.x, 10.0, "gate {} x mismatch", i);
+        assert_eq!(gate.y, 20.0, "gate {} y mismatch", i);
+        assert_eq!(gate.radius, 5.0, "gate {} radius mismatch", i);
+    }
 }
 
 #[test]

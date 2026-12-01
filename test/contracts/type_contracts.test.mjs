@@ -23,84 +23,6 @@ const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
 const ROOT_TSCONFIG = path.join(PROJECT_ROOT, "tsconfig.json");
 const PACKAGE_JSON = path.join(PROJECT_ROOT, "package.json");
 
-/** Track configs that must extend the root config. */
-const TRACK_CONFIGS = [
-  "tsconfig.engine.json",
-  "tsconfig.entities.json",
-  "tsconfig.net-systems.json",
-  "tsconfig.world.json",
-  "tsconfig.ui-entry.json",
-  "tsconfig.zero-chat-widget.json",
-];
-
-/** Shared declaration scopes every track config must include. */
-const SHARED_DECLARATION_INCLUDES = [
-  "src/types/**/*.d.ts",
-  "src/wasm/**/*.d.ts",
-  "src/wasm_core/**/*.d.ts",
-];
-
-/**
- * Exact `include` arrays each track config must declare. These mirror the
- * actual `tsconfig.*.json` files and are asserted with `deepEqual` so that
- * accidental additions or removals are caught.
- */
-const TRACK_INCLUDES = {
-  "tsconfig.engine.json": [
-    "src/engine/**/*.js",
-    "src/types/**/*.d.ts",
-    "src/wasm/**/*.d.ts",
-    "src/wasm_core/**/*.d.ts",
-  ],
-  "tsconfig.entities.json": [
-    "src/entities/**/*.js",
-    "src/types/**/*.d.ts",
-    "src/wasm/**/*.d.ts",
-    "src/wasm_core/**/*.d.ts",
-  ],
-  "tsconfig.net-systems.json": [
-    "src/net/**/*.js",
-    "src/systems/**/*.js",
-    "src/types/**/*.d.ts",
-    "src/wasm/**/*.d.ts",
-    "src/wasm_core/**/*.d.ts",
-  ],
-  "tsconfig.world.json": [
-    "src/world/**/*.js",
-    "src/types/**/*.d.ts",
-    "src/wasm/**/*.d.ts",
-    "src/wasm_core/**/*.d.ts",
-  ],
-  "tsconfig.ui-entry.json": [
-    "src/ui/**/*.js",
-    "src/main.js",
-    "src/types/**/*.d.ts",
-    "src/wasm/**/*.d.ts",
-    "src/wasm_core/**/*.d.ts",
-  ],
-  "tsconfig.zero-chat-widget.json": [
-    "../zero_chat/zero_client/widget/zero_chat_widget.js",
-    "src/types/**/*.d.ts",
-    "src/wasm/**/*.d.ts",
-    "src/wasm_core/**/*.d.ts",
-  ],
-};
-
-/** Compiler options locked by the root config that tracks must not override. */
-const LOCKED_COMPILER_OPTIONS = [
-  "allowJs",
-  "checkJs",
-  "noEmit",
-  "strict",
-  "strictNullChecks",
-  "target",
-  "module",
-  "moduleResolution",
-  "lib",
-  "forceConsistentCasingInFileNames",
-  "skipLibCheck",
-];
-
 /** Bundlers that must not appear as dependencies. */
 const FORBIDDEN_BUNDLERS = [
   "vite",
@@ -150,13 +72,9 @@ function walk(dir, predicate) {
   return results;
 }
 
-test("required root and track config files exist", () => {
+test("required root config files exist", () => {
   assert.ok(fs.existsSync(ROOT_TSCONFIG), "tsconfig.json must exist");
   assert.ok(fs.existsSync(PACKAGE_JSON), "package.json must exist");
-  for (const track of TRACK_CONFIGS) {
-    const full = path.join(PROJECT_ROOT, track);
-    assert.ok(fs.existsSync(full), `${track} must exist`);
-  }
 });
 
 test("root config contains locked compiler options", () => {
@@ -166,7 +84,7 @@ test("root config contains locked compiler options", () => {
   assert.equal(options.allowJs, true, "allowJs must be true");
   assert.equal(options.checkJs, true, "checkJs must be true");
   assert.equal(options.noEmit, true, "noEmit must be true");
-  assert.equal(options.strict, false, "strict must be false");
+  assert.equal(options.strict, true, "strict must be true");
   assert.equal(
     options.strictNullChecks,
     true,
@@ -212,12 +130,14 @@ test("root config excludes build and vendor directories", () => {
   }
 });
 
-test("root include is limited to declaration scopes", () => {
+test("root include covers application sources and declaration scopes", () => {
   const config = readJsonc(ROOT_TSCONFIG);
   const include = config.include ?? [];
   assert.ok(Array.isArray(include), "include must be an array");
 
   const expected = [
+    "../zero_chat/zero_client/widget/zero_chat_widget.js",
+    "src/**/*.js",
     "src/types/**/*.d.ts",
     "src/wasm/**/*.d.ts",
     "src/wasm_core/**/*.d.ts",
@@ -225,53 +145,8 @@ test("root include is limited to declaration scopes", () => {
   assert.deepEqual(
     [...include].sort(),
     [...expected].sort(),
-    "include must be limited to the declaration scopes",
+    "include must match the expected application and declaration scopes",
   );
-});
-
-test("every track config extends root and has expected includes", () => {
-  for (const track of TRACK_CONFIGS) {
-    const full = path.join(PROJECT_ROOT, track);
-    const config = readJsonc(full);
-
-    assert.equal(
-      config.extends,
-      "./tsconfig.json",
-      `${track} must extend "./tsconfig.json"`,
-    );
-
-    const include = config.include ?? [];
-    assert.ok(Array.isArray(include), `${track} include must be an array`);
-
-    assert.deepEqual(
-      include,
-      TRACK_INCLUDES[track],
-      `${track} include must exactly match the expected list`,
-    );
-
-    for (const pattern of SHARED_DECLARATION_INCLUDES) {
-      assert.ok(
-        include.includes(pattern),
-        `${track} include must contain shared declaration scope "${pattern}"`,
-      );
-    }
-  }
-});
-
-test("track configs do not override locked root compiler options", () => {
-  for (const track of TRACK_CONFIGS) {
-    const full = path.join(PROJECT_ROOT, track);
-    const config = readJsonc(full);
-    const options = config.compilerOptions ?? {};
-
-    for (const key of LOCKED_COMPILER_OPTIONS) {
-      assert.equal(
-        Object.prototype.hasOwnProperty.call(options, key),
-        false,
-        `${track} must not override locked compiler option "${key}"`,
-      );
-    }
-  }
 });
 
 test("shared .d.ts files compile under the root config with zero diagnostics", () => {
@@ -377,6 +252,23 @@ test("package.json declares no bundler dependencies", () => {
       Object.prototype.hasOwnProperty.call(deps, bundler),
       false,
       `package.json must not depend on "${bundler}"`,
+    );
+  }
+});
+
+test("package.json exposes a single root typecheck script", () => {
+  const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, "utf8"));
+  const scripts = pkg.scripts ?? {};
+  assert.equal(
+    scripts.typecheck,
+    "tsc -p tsconfig.json --noEmit",
+    'scripts.typecheck must be "tsc -p tsconfig.json --noEmit"',
+  );
+  for (const key of Object.keys(scripts)) {
+    assert.equal(
+      key.startsWith("typecheck:"),
+      false,
+      `package.json must not declare per-track script "${key}"`,
     );
   }
 });

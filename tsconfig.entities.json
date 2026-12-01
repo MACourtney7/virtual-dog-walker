@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "include": [
-    "src/entities/**/*.js",
-    "src/types/**/*.d.ts",
-    "src/wasm/**/*.d.ts",
-    "src/wasm_core/**/*.d.ts"
-  ]
-}

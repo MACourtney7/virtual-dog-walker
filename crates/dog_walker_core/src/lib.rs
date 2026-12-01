@@ -131,13 +131,7 @@ impl WasmWorldSim {
             npc_paths: [[(0.0, 0.0); 32]; MAX_PARK_NPCS],
             npc_path_lens: [0; MAX_PARK_NPCS],
             npc_phrase_counts: [0; MAX_PARK_NPCS],
-            owner_warp_gates: [WarpGate {
-                id: 0,
-                target_zone_id: 0,
-                x: 0.0,
-                y: 0.0,
-                radius: 0.0,
-            }; MAX_OWNER_WARP_GATES],
+            owner_warp_gates: [WarpGate::zeroed(); MAX_OWNER_WARP_GATES],
             owner_warp_gate_count: 0,
         }
     }

@@ -198,6 +198,19 @@ pub struct WarpGate {
     pub radius: f32,
 }
 
+impl WarpGate {
+    /// All-zero gate, used to clear the stored gate list.
+    pub const fn zeroed() -> Self {
+        Self {
+            id: 0,
+            target_zone_id: 0,
+            x: 0.0,
+            y: 0.0,
+            radius: 0.0,
+        }
+    }
+}
+
 /// Per-tick inputs that cannot be derived from the persistent buffer.
 pub struct OwnerStepInput<'a> {
     pub dt_s: f32,

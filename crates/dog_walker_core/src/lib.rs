@@ -844,9 +844,10 @@ impl WasmWorldSim {
         self.owner_warp_gate_count
     }
 
-    /// Read-only view of the stored owner warp gates.
+    /// Read-only view of the active owner warp gates (only the first
+    /// `owner_warp_gate_count` entries).
     pub fn owner_warp_gates(&self) -> &[WarpGate] {
-        &self.owner_warp_gates
+        &self.owner_warp_gates[..self.owner_warp_gate_count]
     }
 }
 

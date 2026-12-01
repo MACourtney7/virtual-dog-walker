@@ -7,6 +7,10 @@ use dog_walker_core::owner_sim::{WarpGate, MAX_OWNER_WARP_GATES};
 fn dog_buffer_len_is_128() {
     assert_eq!(DOG_SIM_BUFFER_LEN, 128);
     assert_eq!(DOG_SIM_BUFFER_BYTES, 512);
+    assert_eq!(
+        core::mem::size_of::<dog_walker_core::dog_contract::DogSimBuffer>(),
+        512
+    );
 }
 
 #[test]
@@ -134,7 +138,10 @@ fn set_owner_warp_gates_validation() {
     // Bad length (not a multiple of 5) clears and returns 0.
     assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 3.0]), 0);
     assert_eq!(sim.owner_warp_gate_count(), 0);
-    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
+    assert!(sim
+        .owner_warp_gates()
+        .iter()
+        .all(|g| g.id == 0 && g.target_zone_id == 0 && g.x == 0.0 && g.y == 0.0 && g.radius == 0.0));
 
     // Non-finite x clears and returns 0.
     assert_eq!(
@@ -142,12 +149,18 @@ fn set_owner_warp_gates_validation() {
         0
     );
     assert_eq!(sim.owner_warp_gate_count(), 0);
-    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
+    assert!(sim
+        .owner_warp_gates()
+        .iter()
+        .all(|g| g.id == 0 && g.target_zone_id == 0 && g.x == 0.0 && g.y == 0.0 && g.radius == 0.0));
 
     // Non-positive radius clears and returns 0.
     assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 100.0, 200.0, 0.0]), 0);
     assert_eq!(sim.owner_warp_gate_count(), 0);
-    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
+    assert!(sim
+        .owner_warp_gates()
+        .iter()
+        .all(|g| g.id == 0 && g.target_zone_id == 0 && g.x == 0.0 && g.y == 0.0 && g.radius == 0.0));
 
     // Out-of-range id clears and returns 0.
     assert_eq!(
@@ -155,7 +168,10 @@ fn set_owner_warp_gates_validation() {
         0
     );
     assert_eq!(sim.owner_warp_gate_count(), 0);
-    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
+    assert!(sim
+        .owner_warp_gates()
+        .iter()
+        .all(|g| g.id == 0 && g.target_zone_id == 0 && g.x == 0.0 && g.y == 0.0 && g.radius == 0.0));
 
     // Non-integer id clears and returns 0.
     assert_eq!(
@@ -163,7 +179,10 @@ fn set_owner_warp_gates_validation() {
         0
     );
     assert_eq!(sim.owner_warp_gate_count(), 0);
-    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
+    assert!(sim
+        .owner_warp_gates()
+        .iter()
+        .all(|g| g.id == 0 && g.target_zone_id == 0 && g.x == 0.0 && g.y == 0.0 && g.radius == 0.0));
 
     // More than MAX_OWNER_WARP_GATES gates clears and returns 0.
     let mut too_many = Vec::new();
@@ -172,7 +191,10 @@ fn set_owner_warp_gates_validation() {
     }
     assert_eq!(sim.set_owner_warp_gates(&too_many), 0);
     assert_eq!(sim.owner_warp_gate_count(), 0);
-    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
+    assert!(sim
+        .owner_warp_gates()
+        .iter()
+        .all(|g| g.id == 0 && g.target_zone_id == 0 && g.x == 0.0 && g.y == 0.0 && g.radius == 0.0));
 }
 
 #[test]
@@ -185,7 +207,10 @@ fn set_owner_warp_gates_empty_input_clears() {
     // Empty input must clear and return 0.
     assert_eq!(sim.set_owner_warp_gates(&[]), 0);
     assert_eq!(sim.owner_warp_gate_count(), 0);
-    assert!(sim.owner_warp_gates().iter().all(|v| *v == 0.0));
+    assert!(sim
+        .owner_warp_gates()
+        .iter()
+        .all(|g| g.id == 0 && g.target_zone_id == 0 && g.x == 0.0 && g.y == 0.0 && g.radius == 0.0));
     // A subsequent valid set must succeed (proves count was reset).
     assert_eq!(sim.set_owner_warp_gates(&[3.0, 4.0, 50.0, 60.0, 10.0]), 1);
 }

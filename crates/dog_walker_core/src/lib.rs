@@ -427,6 +427,16 @@ impl WasmWorldSim {
         count as u32
     }
 
+    /// Number of owner warp gates currently stored.
+    pub fn owner_warp_gate_count(&self) -> usize {
+        self.owner_warp_gate_count
+    }
+
+    /// Read-only view of the stored owner warp gates.
+    pub fn owner_warp_gates(&self) -> &[WarpGate] {
+        &self.owner_warp_gates
+    }
+
     /// Advance the care buffer by one tick. Returns the care event bitmask.
     pub fn step_care_buffer(&mut self, dt_ms: f32) -> u32 {
         let events = care_step(&mut self.care_buffer, dt_ms);

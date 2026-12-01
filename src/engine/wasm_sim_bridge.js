@@ -780,6 +780,7 @@ export function dogStateToId(state) {
     case 'POOPING': return 3;
     case 'FETCHING': return 4;
     case 'SOCIAL_GREET': return 5;
+    case 'PACK_PLAY': return 5;
     case 'ZOOMIES': return 6;
     case 'LYING_DOWN': return 7;
     case 'SITTING': return 7;

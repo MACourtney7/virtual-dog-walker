@@ -214,8 +214,6 @@ pub enum DogStateId {
     Poop = 3,
     Fetch = 4,
     Social = 5,
-    PlayBow = 6,
-    PackPlay = 7,
     Zoomies = 8,
     Rest = 9,
     Stray = 10,
@@ -398,7 +396,7 @@ pub fn read_event_mask64(buffer: &DogSimBuffer) -> u64 {
 mod tests {
     use super::*;
 
-    const BUFFER_OFFSETS: &[usize] = &[
+    const BUFFER_OFFSETS: [usize; DOG_SIM_BUFFER_LEN] = [
         DOG_BUF_DT,
         DOG_BUF_NOW_SEC,
         DOG_BUF_OWNER_X,
@@ -598,14 +596,14 @@ mod tests {
         assert_eq!(DogStateId::Poop as u32, 3);
         assert_eq!(DogStateId::Fetch as u32, 4);
         assert_eq!(DogStateId::Social as u32, 5);
-        assert_eq!(DogStateId::PlayBow as u32, 6);
-        assert_eq!(DogStateId::PackPlay as u32, 7);
         assert_eq!(DogStateId::Zoomies as u32, 8);
         assert_eq!(DogStateId::Rest as u32, 9);
         assert_eq!(DogStateId::Stray as u32, 10);
         assert_eq!(DogStateId::Recall as u32, 11);
         assert_eq!(DogStateId::Bark as u32, 12);
         assert_eq!(DogStateId::Sniff as u32, 13);
+        assert_eq!(DogStateId::PlayBow as u32, 14);
+        assert_eq!(DogStateId::PackPlay as u32, 15);
 
         assert_eq!(RoamSubModeId::Baseline as u32, 0);
         assert_eq!(RoamSubModeId::Explore as u32, 1);

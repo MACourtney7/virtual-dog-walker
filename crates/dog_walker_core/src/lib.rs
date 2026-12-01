@@ -46,14 +46,10 @@ fn sanitize_f32(v: f32) -> f32 {
 
 /// Validate a packed `f32` as a finite integer in `0..=65535`.
 fn packed_u16(v: f32) -> Option<u16> {
-    if !v.is_finite() || v < 0.0 || v > 65535.0 {
+    if !v.is_finite() || v < 0.0 || v > u16::MAX as f32 || v.fract() != 0.0 {
         return None;
     }
-    let rounded = v.round();
-    if (v - rounded).abs() > 1e-3 {
-        return None;
-    }
-    Some(rounded as u16)
+    Some(v as u16)
 }
 
 fn slot_f32(buf: &DogSimBuffer, index: usize) -> f32 {
@@ -358,7 +354,7 @@ impl WasmWorldSim {
             field_max_y: self.world_height as f32,
             dog_is_pooping,
             is_on_leash,
-            warp_gates: &self.owner_warp_gates[..self.owner_warp_gate_count],
+            warp_gates: &[],
             obstacles: &self.obstacles,
         };
         let events = owner_step(&mut self.owner_buffer, &input);
@@ -376,37 +372,39 @@ impl WasmWorldSim {
     /// clears the list and returns `0`. On success returns the number of
     /// gates stored.
     pub fn set_owner_warp_gates(&mut self, packed: &[f32]) -> u32 {
-        if packed.len() % 5 != 0 {
-            self.owner_warp_gate_count = 0;
+        // Any invalid path (including empty input) clears the stored gates.
+        let clear = |sim: &mut Self| {
+            for gate in sim.owner_warp_gates.iter_mut() {
+                *gate = WarpGate::zeroed();
+            }
+            sim.owner_warp_gate_count = 0;
+        };
+
+        if packed.is_empty() || packed.len() % 5 != 0 {
+            clear(self);
             return 0;
         }
         let count = packed.len() / 5;
         if count > MAX_OWNER_WARP_GATES {
-            self.owner_warp_gate_count = 0;
+            clear(self);
             return 0;
         }
 
-        let mut gates = [WarpGate {
-            id: 0,
-            target_zone_id: 0,
-            x: 0.0,
-            y: 0.0,
-            radius: 0.0,
-        }; MAX_OWNER_WARP_GATES];
+        let mut gates = [WarpGate::zeroed(); MAX_OWNER_WARP_GATES];
 
         for i in 0..count {
             let base = i * 5;
             let id = match packed_u16(packed[base]) {
                 Some(v) => v,
                 None => {
-                    self.owner_warp_gate_count = 0;
+                    clear(self);
                     return 0;
                 }
             };
             let target_zone_id = match packed_u16(packed[base + 1]) {
                 Some(v) => v,
                 None => {
-                    self.owner_warp_gate_count = 0;
+                    clear(self);
                     return 0;
                 }
             };
@@ -414,11 +412,11 @@ impl WasmWorldSim {
             let y = packed[base + 3];
             let radius = packed[base + 4];
             if !x.is_finite() || !y.is_finite() {
-                self.owner_warp_gate_count = 0;
+                clear(self);
                 return 0;
             }
             if !radius.is_finite() || radius <= 0.0 {
-                self.owner_warp_gate_count = 0;
+                clear(self);
                 return 0;
             }
             gates[i] = WarpGate {

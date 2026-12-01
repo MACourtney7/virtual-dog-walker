@@ -28,13 +28,21 @@ fn pack_play_and_scout_lock_slots_are_non_aliasing() {
 
 #[test]
 fn dog_state_ids_play_bow_and_pack_play() {
-    assert_eq!(DogStateId::PlayBow as u32, 6);
-    assert_eq!(DogStateId::PackPlay as u32, 7);
-    assert_eq!(DOG_STATE_PLAY_BOW, 6);
-    assert_eq!(DOG_STATE_PACK_PLAY, 7);
+    // PlayBow/PackPlay are appended at the end so existing discriminants are
+    // preserved (Zoomies=8, Rest=9, Stray=10, Recall=11, Bark=12, Sniff=13).
+    assert_eq!(DogStateId::PlayBow as u32, 14);
+    assert_eq!(DogStateId::PackPlay as u32, 15);
+    assert_eq!(DOG_STATE_PLAY_BOW, 14);
+    assert_eq!(DOG_STATE_PACK_PLAY, 15);
     // Preserved legacy ids.
     assert_eq!(DogStateId::Poop as u32, 3);
     assert_eq!(DogStateId::Social as u32, 5);
+    assert_eq!(DogStateId::Zoomies as u32, 8);
+    assert_eq!(DogStateId::Rest as u32, 9);
+    assert_eq!(DogStateId::Stray as u32, 10);
+    assert_eq!(DogStateId::Recall as u32, 11);
+    assert_eq!(DogStateId::Bark as u32, 12);
+    assert_eq!(DogStateId::Sniff as u32, 13);
 }
 
 #[test]
@@ -46,6 +54,58 @@ fn pack_play_event_bits() {
         0,
         "pack-play event bits must not overlap"
     );
+}
+
+#[test]
+fn pack_play_event_bits_disjoint_from_all_existing_events() {
+    // Every existing DOG_EVENT_* bit (legacy + command-authority) must be
+    // disjoint from the two new pack-play bits.
+    let existing: &[(&str, u32)] = &[
+        ("DOG_EVENT_POOP_DROPPED", DOG_EVENT_POOP_DROPPED),
+        ("DOG_EVENT_BARK_TRIGGERED", DOG_EVENT_BARK_TRIGGERED),
+        ("DOG_EVENT_GALLOP_PUFF", DOG_EVENT_GALLOP_PUFF),
+        ("DOG_EVENT_SCENT_DEPOSITED", DOG_EVENT_SCENT_DEPOSITED),
+        ("DOG_EVENT_WHINE_AUDIO", DOG_EVENT_WHINE_AUDIO),
+        ("DOG_EVENT_PANT_AUDIO", DOG_EVENT_PANT_AUDIO),
+        ("DOG_EVENT_SNIFF_AUDIO", DOG_EVENT_SNIFF_AUDIO),
+        ("DOG_EVENT_BALL_GRABBED", DOG_EVENT_BALL_GRABBED),
+        ("DOG_EVENT_BALL_HANDOFF", DOG_EVENT_BALL_HANDOFF),
+        ("DOG_EVENT_STICK_PICKED_UP", DOG_EVENT_STICK_PICKED_UP),
+        ("DOG_EVENT_STRAY_TRIGGERED", DOG_EVENT_STRAY_TRIGGERED),
+        ("DOG_EVENT_STRAY_RESOLVED", DOG_EVENT_STRAY_RESOLVED),
+        ("DOG_EVENT_HEARTS_SPAWNED", DOG_EVENT_HEARTS_SPAWNED),
+        ("DOG_EVENT_LEASH_TAUT", DOG_EVENT_LEASH_TAUT),
+        ("DOG_EVENT_LEASH_SLACK", DOG_EVENT_LEASH_SLACK),
+        ("DOG_EVENT_WHISTLE_RECALL_STARTED", DOG_EVENT_WHISTLE_RECALL_STARTED),
+        ("DOG_EVENT_TRANSITION_STATE_CHANGED", DOG_EVENT_TRANSITION_STATE_CHANGED),
+        ("DOG_EVENT_PET_ACCEPTED", DOG_EVENT_PET_ACCEPTED),
+        ("DOG_EVENT_PRAISE_ACCEPTED", DOG_EVENT_PRAISE_ACCEPTED),
+        ("DOG_EVENT_BARK", DOG_EVENT_BARK),
+        ("DOG_EVENT_ZOOMIES_STARTED", DOG_EVENT_ZOOMIES_STARTED),
+        ("DOG_EVENT_FETCH_STARTED", DOG_EVENT_FETCH_STARTED),
+        ("DOG_EVENT_RECALL_ARRIVED", DOG_EVENT_RECALL_ARRIVED),
+        ("DOG_EVENT_FETCH_COMPLETED", DOG_EVENT_FETCH_COMPLETED),
+        ("DOG_EVENT_SUNNY_ROLL_STARTED", DOG_EVENT_SUNNY_ROLL_STARTED),
+        ("DOG_EVENT_SUNNY_ROLL_FINISHED", DOG_EVENT_SUNNY_ROLL_FINISHED),
+        ("DOG_EVENT_NEED_HUNGRY", DOG_EVENT_NEED_HUNGRY),
+        ("DOG_EVENT_NEED_GROOMING", DOG_EVENT_NEED_GROOMING),
+        ("DOG_EVENT_COMMAND_REJECTED", DOG_EVENT_COMMAND_REJECTED),
+        ("DOG_EVENT_NEED_TIRED", DOG_EVENT_NEED_TIRED),
+    ];
+    for (name, bit) in existing {
+        assert_eq!(
+            DOG_EVENT_PACK_PLAY_STARTED & bit,
+            0,
+            "DOG_EVENT_PACK_PLAY_STARTED must be disjoint from {}",
+            name
+        );
+        assert_eq!(
+            DOG_EVENT_PACK_PLAY_BROKEN & bit,
+            0,
+            "DOG_EVENT_PACK_PLAY_BROKEN must be disjoint from {}",
+            name
+        );
+    }
 }
 
 #[test]
@@ -101,4 +161,50 @@ fn set_owner_warp_gates_validation() {
         too_many.extend_from_slice(&[i as f32, 0.0, 10.0, 10.0, 5.0]);
     }
     assert_eq!(sim.set_owner_warp_gates(&too_many), 0);
+}
+
+#[test]
+fn set_owner_warp_gates_empty_input_clears() {
+    use dog_walker_core::WasmWorldSim;
+
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    // Seed a valid gate first.
+    assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 100.0, 200.0, 30.0]), 1);
+    // Empty input must clear and return 0.
+    assert_eq!(sim.set_owner_warp_gates(&[]), 0);
+    // A subsequent valid set must succeed (proves count was reset).
+    assert_eq!(sim.set_owner_warp_gates(&[3.0, 4.0, 50.0, 60.0, 10.0]), 1);
+}
+
+#[test]
+fn set_owner_warp_gates_max_32_valid() {
+    use dog_walker_core::WasmWorldSim;
+
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let mut packed = Vec::new();
+    for i in 0..MAX_OWNER_WARP_GATES {
+        packed.extend_from_slice(&[i as f32, (i + 1) as f32, 10.0, 20.0, 5.0]);
+    }
+    assert_eq!(sim.set_owner_warp_gates(&packed), MAX_OWNER_WARP_GATES as u32);
+}
+
+#[test]
+fn set_owner_warp_gates_invalid_target_zone_id_clears() {
+    use dog_walker_core::WasmWorldSim;
+
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    // Seed a valid gate.
+    assert_eq!(sim.set_owner_warp_gates(&[1.0, 2.0, 100.0, 200.0, 30.0]), 1);
+    // Invalid target_zone_id (non-integer) must clear and return 0.
+    assert_eq!(
+        sim.set_owner_warp_gates(&[1.0, 2.5, 100.0, 200.0, 30.0]),
+        0
+    );
+    // Invalid target_zone_id (out of range) must clear and return 0.
+    assert_eq!(
+        sim.set_owner_warp_gates(&[1.0, 70000.0, 100.0, 200.0, 30.0]),
+        0
+    );
+    // After clearing, a valid set must succeed.
+    assert_eq!(sim.set_owner_warp_gates(&[5.0, 6.0, 10.0, 20.0, 5.0]), 1);
 }

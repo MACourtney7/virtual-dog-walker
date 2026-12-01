@@ -195,9 +195,14 @@ impl WasmWorldSim {
 
         // Off-leash: when a roam-family utility has settled near its target
         // (e.g. CHECK_IN / SCOUT_AHEAD), show a sniff instead of idling in Roam.
+        // Use the effective movement speed (steer magnitude * desired speed *
+        // multiplier) rather than the raw desired speed, since steer scales
+        // down near a target while desired_speed stays high.
+        let effective_speed = (util.steer_x * util.steer_x + util.steer_y * util.steer_y).sqrt()
+            * (util.desired_speed * decision.speed_multiplier).max(0.0);
         if !combo.is_on_leash
             && next_state == DogStateId::Roam
-            && util.desired_speed < 5.0
+            && effective_speed < 5.0
         {
             next_state = DogStateId::Sniff;
         }

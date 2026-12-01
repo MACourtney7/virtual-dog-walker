@@ -138,6 +138,44 @@ test("WASM_CONSTANTS and its namespaces are frozen", async () => {
   }
 });
 
+test("wasm_sim_bridge.js contract constants match Rust export", async () => {
+  const rust = runRustExport();
+  const bridge = await import("../../js/wasm_sim_bridge.js");
+
+  // Map each JS bridge export to its Rust namespace/key so we compare against
+  // the single source of truth (the Rust exporter) rather than duplicating
+  // hard-coded expectations on both sides.
+  const mappings = [
+    ["DOG_BUF_PACK_PLAY_STATE", "dog", "DOG_BUF_PACK_PLAY_STATE"],
+    ["DOG_BUF_PACK_PLAY_TIMER", "dog", "DOG_BUF_PACK_PLAY_TIMER"],
+    ["DOG_BUF_PACK_PLAY_PARTNER_ID", "dog", "DOG_BUF_PACK_PLAY_PARTNER_ID"],
+    ["DOG_EVENT_PACK_PLAY_STARTED", "dog", "DOG_EVENT_PACK_PLAY_STARTED"],
+    ["DOG_EVENT_PACK_PLAY_BROKEN", "dog", "DOG_EVENT_PACK_PLAY_BROKEN"],
+  ];
+
+  const failures = [];
+  for (const [jsName, ns, key] of mappings) {
+    if (!(jsName in bridge)) {
+      failures.push(`bridge is missing export "${jsName}"`);
+      continue;
+    }
+    const rustNs = rust[ns] ?? {};
+    if (!(key in rustNs)) {
+      failures.push(`Rust export is missing [${ns}] "${key}"`);
+      continue;
+    }
+    if (bridge[jsName] !== rustNs[key]) {
+      failures.push(
+        `"${jsName}" differs: JS=${JSON.stringify(
+          bridge[jsName],
+        )} Rust=${JSON.stringify(rustNs[key])}`,
+      );
+    }
+  }
+
+  assert.deepStrictEqual(failures, [], failures.join("\n"));
+});
+
 test("committed wasm_constants.js matches fresh exporter output byte-for-byte", () => {
   const fresh = runRustExportJs();
   const committed = fs.readFileSync(WASM_CONSTANTS_PATH, "utf8");

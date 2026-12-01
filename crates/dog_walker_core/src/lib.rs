@@ -62,8 +62,8 @@ fn dog_state_for_utility(utility_id: u32) -> DogStateId {
         dog_utility_ai::UTIL_RECALL => DogStateId::Recall,
         dog_utility_ai::UTIL_ROAM_EXPLORE
         | dog_utility_ai::UTIL_SCOUT_AHEAD
-        | dog_utility_ai::UTIL_LAG_AND_SNIFF
         | dog_utility_ai::UTIL_CHECK_IN => DogStateId::Roam,
+        dog_utility_ai::UTIL_LAG_AND_SNIFF => DogStateId::Sniff,
         dog_utility_ai::UTIL_SOCIAL_GREET | dog_utility_ai::UTIL_PACK_PLAY => DogStateId::Social,
         dog_utility_ai::UTIL_ZOOMIES => DogStateId::Zoomies,
         dog_utility_ai::UTIL_AMBIENT_REST => DogStateId::Rest,
@@ -178,11 +178,13 @@ impl WasmWorldSim {
         let util = dog_utility_ai::step_utility_ai(&mut self.dog_buffer, &self.obstacles, combo, dt);
 
         // 6. Resolve target state: forced states win, otherwise map utility -> state.
-        let next_state = match decision.force_state {
+        let mut next_state = match decision.force_state {
             Some(state) => state,
             None => {
-                if util.active_utility_id == dog_utility_ai::UTIL_ROAM_EXPLORE
-                    && util.desired_speed <= 0.01
+                if matches!(
+                    util.active_utility_id,
+                    dog_utility_ai::UTIL_ROAM_EXPLORE | dog_utility_ai::UTIL_LAG_AND_SNIFF
+                ) && util.desired_speed <= 0.01
                 {
                     DogStateId::Sniff
                 } else {
@@ -190,6 +192,15 @@ impl WasmWorldSim {
                 }
             }
         };
+
+        // Off-leash: when a roam-family utility has settled near its target
+        // (e.g. CHECK_IN / SCOUT_AHEAD), show a sniff instead of idling in Roam.
+        if !combo.is_on_leash
+            && next_state == DogStateId::Roam
+            && util.desired_speed < 5.0
+        {
+            next_state = DogStateId::Sniff;
+        }
         self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] = next_state as u32 as f32;
 
         // 7. Integrate movement from desired speed, multiplier, and steer.
@@ -948,6 +959,14 @@ mod tests {
             (0.0..=2000.0).contains(&y),
             "dog y must be clamped within [0, world_height], got {}",
             y
+        );
+    }
+
+    #[test]
+    fn dog_state_for_utility_maps_lag_and_sniff_to_sniff() {
+        assert_eq!(
+            dog_state_for_utility(dog_utility_ai::UTIL_LAG_AND_SNIFF),
+            DogStateId::Sniff
         );
     }
 

@@ -590,13 +590,36 @@ fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
     ];
     let input = base_input(&gates, &obstacles);
 
-    // Owner sits at the field centre, so the inward bearing points toward
-    // the centre. Start already facing inward (heading == inward bearing).
-    let mut buf = buf_at(1600.0, 1200.0);
+    // Place the owner off-center so the inward bearing is well-defined and
+    // distinct from the divergent meander heading. The obstacle ring is
+    // re-centred on the owner so every probe is blocked.
+    let owner_x = 1600.0 + 300.0;
+    let owner_y = 1200.0 + 200.0;
+    let obstacles = [
+        WorldObstacle::Circle { x: owner_x + 60.0, y: owner_y, r: 40.0 },
+        WorldObstacle::Circle { x: owner_x - 60.0, y: owner_y, r: 40.0 },
+        WorldObstacle::Circle { x: owner_x, y: owner_y + 60.0, r: 40.0 },
+        WorldObstacle::Circle { x: owner_x, y: owner_y - 60.0, r: 40.0 },
+        WorldObstacle::Circle { x: owner_x + 45.0, y: owner_y + 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: owner_x - 45.0, y: owner_y - 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: owner_x + 45.0, y: owner_y - 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: owner_x - 45.0, y: owner_y + 45.0, r: 40.0 },
+    ];
+    let input = base_input(&gates, &obstacles);
+
+    // True inward bearing: from the owner toward the field centre.
+    let center_x = (input.field_min_x + input.field_max_x) * 0.5;
+    let center_y = (input.field_min_y + input.field_max_y) * 0.5;
+    let inward = (center_y - owner_y).atan2(center_x - owner_x);
+
+    // Start already facing inward, but with a divergent meander heading so
+    // the deflection must be driven by the current `heading`, not the stale
+    // `wander_heading`.
+    let mut buf = buf_at(owner_x, owner_y);
     buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
-    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = normalize_angle(inward + PI);
     buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
-    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_ANGLE] = inward;
     buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
 
     let h0 = buf.data[OWNER_SLOT_ANGLE];
@@ -606,7 +629,8 @@ fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
     assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
 
     // Even when already facing inward, the heading must change by a bounded
-    // non-zero amount (tangent offset applied).
+    // non-zero amount (tangent offset applied), and the change must be
+    // measured from the current heading (not the divergent wander_heading).
     let h1 = buf.data[OWNER_SLOT_ANGLE];
     let change = angle_delta(h0, h1).abs();
     assert!(
@@ -617,6 +641,14 @@ fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
     assert!(
         change <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
         "heading change must be bounded, got {}",
+        change
+    );
+    // The rotation must be small (bounded by the turn rate), proving it was
+    // driven from the current heading rather than snapping toward the
+    // divergent wander_heading (which is ~PI away).
+    assert!(
+        change < PI * 0.5,
+        "deflection must be driven from current heading, got {}",
         change
     );
 }

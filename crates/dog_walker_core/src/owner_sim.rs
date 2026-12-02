@@ -817,7 +817,7 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
                 inward_angle
             };
             let deflected =
-                rotate_toward(wander_heading, deflect_target, WANDER_MAX_TURN_RATE_RAD_S * dt);
+                rotate_toward(heading, deflect_target, WANDER_MAX_TURN_RATE_RAD_S * dt);
             wander_heading = deflected;
             // Apply the deflection as the steering target so it is not lost
             // when the heading is rotated below.

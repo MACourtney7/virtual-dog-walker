@@ -87,7 +87,7 @@ if [ "${RUN_E2E}" = "0" ]; then
   STATUS_E2E="SKIPPED"
 else
   run_stage STATUS_E2E "Playwright E2E" \
-    python3 "${ROOT_DIR}/test/e2e/run_e2e.py"
+    python3 "${ROOT_DIR}/test/e2e/run_e2e.py" --workers 1
 fi
 
 print_summary

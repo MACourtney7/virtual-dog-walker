@@ -62,6 +62,7 @@ class SocialAndPeersTests(unittest.TestCase):
             gs.set_leash(False)
             owner = gs.snapshot()["owner"]
             gs.spawn_remote_peer("peer-social-1", owner["x"] + 40, owner["y"])
+            gs.step_frames(10)
 
             social_states = {"PLAY_BOW", "SOCIAL_GREET", "PACK_PLAY"}
             saw_social = False
@@ -80,10 +81,9 @@ class SocialAndPeersTests(unittest.TestCase):
 
                 angle = dog["angle"]
                 if prev_angle is not None:
-                    delta = abs(math.atan2(
-                        math.sin(angle - prev_angle),
-                        math.cos(angle - prev_angle),
-                    ))
+                    delta = abs(
+                        (angle - prev_angle + math.pi) % (2 * math.pi) - math.pi
+                    )
                     max_angle_delta = max(max_angle_delta, delta)
                 prev_angle = angle
 

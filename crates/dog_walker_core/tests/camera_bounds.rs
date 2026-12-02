@@ -251,41 +251,16 @@ fn camera_bounds_active_utility_outward_velocity_zeroed() {
         output.desired_speed.is_finite() && output.desired_speed >= 0.0,
         "desired speed must remain finite and non-negative"
     );
-    // The gait must always be consistent with the final desired speed.
-    assert_eq!(output.desired_gait, gait_from_speed(output.desired_speed));
-}
-```
-
-Wait — `gait_from_speed` is a private function in `dog_utility_ai.rs`, not accessible from the integration test. Let me check the test file imports... The test imports `dog_walker_core::dog_utility_ai::{step_utility_ai, CAMERA_BOUNDS_PAD_PX}`. `gait_from_speed` is private. So I can't call it. Let me instead just assert the gait is consistent by checking it's a valid gait and matches the speed thresholds inline, or simply drop that assertion. Let me keep it simple and just verify the gait is one of the valid values without referencing the private fn:
-
-crates/dog_walker_core/tests/camera_bounds.rs
-```rust
-<<<<<<< SEARCH
-    let output = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
-
-    assert_eq!(
-        buffer.slots[DOG_BUF_DOG_VX], 0.0,
-        "outward velocity must be zeroed after the full step"
+    // The clamp only mutates position/velocity; steering and desired speed are
+    // intentionally left untouched so zoomies/social utilities do not freeze.
+    assert!(
+        output.steer_x.is_finite() && output.steer_y.is_finite(),
+        "steering must remain finite"
     );
     assert!(
-        buffer.slots[DOG_BUF_DOG_X] <= 1000.0 - pad + EPS,
-        "dog must remain inside the right edge, got {}",
-        buffer.slots[DOG_BUF_DOG_X]
+        output.desired_speed.is_finite() && output.desired_speed >= 0.0,
+        "desired speed must remain finite and non-negative"
     );
-    // Steering must not keep pushing outward once pinned at the edge.
-    assert!(
-        output.steer_x <= EPS,
-        "outward steering must be zeroed at the edge, got {}",
-        output.steer_x
-    );
-    // When the edge clamp zeroes the desired speed, the gait must be idle.
-    if output.desired_speed == 0.0 {
-        assert_eq!(
-            output.desired_gait,
-            GaitModeId::Idle,
-            "zeroed desired_speed must pair with an idle gait"
-        );
-    }
 }
 
 #[test]

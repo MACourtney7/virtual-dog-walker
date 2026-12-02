@@ -199,8 +199,15 @@ impl WasmWorldSim {
         // 5a. Detect whether the utility AI transitioned the dog into the Poop
         // state. If so, the command-driven AI must not run (it would overwrite
         // the state) and the resolved next_state must stay Poop.
-        let utility_pooping =
-            self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Poop as u32;
+        //
+        // `combo.is_pooping` was sampled *before* `step_utility_ai()`, so when
+        // the squat completes this frame the utility AI emits
+        // DOG_EVENT_POOP_DROPPED while `decision.force_state` still holds
+        // `Some(Poop)`. Treat a drop event as "no longer pooping" so the dog
+        // exits the Poop state cleanly and the event never re-fires.
+        let poop_dropped = (util.events & DOG_EVENT_POOP_DROPPED) != 0;
+        let utility_pooping = !poop_dropped
+            && self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Poop as u32;
 
         // 5b. Run the command-driven utility AI (pack play, etc.). This may
         // write DOG_BUF_DOG_STATE_ID (PlayBow/PackPlay), pack-play slots, and
@@ -223,7 +230,10 @@ impl WasmWorldSim {
         let mut next_state = if utility_pooping {
             DogStateId::Poop
         } else {
-            match decision.force_state {
+            // A completed squat invalidates the pre-step `force_state` (which
+            // still says Poop); fall through to the utility-derived state.
+            let forced = if poop_dropped { None } else { decision.force_state };
+            match forced {
                 Some(state) => state,
                 None => {
                     if matches!(
@@ -266,7 +276,7 @@ impl WasmWorldSim {
                 sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VX)),
                 sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VY)),
             )
-        } else if next_state == DogStateId::Poop || combo.is_pooping {
+        } else if next_state == DogStateId::Poop || (combo.is_pooping && !poop_dropped) {
             (0.0_f32, 0.0_f32)
         } else {
             let speed = sanitize_f32((util.desired_speed * decision.speed_multiplier).max(0.0));
@@ -315,7 +325,7 @@ impl WasmWorldSim {
         let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
         if in_pack_play {
             // Preserve DOG_BUF_DOG_ANGLE from the command-driven AI.
-        } else if combo.is_on_leash && !combo.is_pooping && vel_mag < 25.0 {
+        } else if combo.is_on_leash && !(combo.is_pooping && !poop_dropped) && vel_mag < 25.0 {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = owner_heading;
         } else if vel_mag > 1.0 {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(vy.atan2(vx));

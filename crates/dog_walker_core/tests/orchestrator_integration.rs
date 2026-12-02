@@ -89,16 +89,10 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
         "DOG_EVENT_POOP_DROPPED must fire exactly once per squat completion"
     );
 
-    // Push the next poop time far into the future so the dog does not begin a
-    // second squat during the follow-up window. This isolates the assertion to
-    // "the drop event is not re-emitted for the completed squat".
-    unsafe {
-        *ptr.add(DOG_BUF_NEXT_POOP_TIME) = 1.0e9;
-        *ptr.add(DOG_BUF_POOP_TIMER) = 0.0;
-    }
-
-    // Step at least 10 more frames after the drop event and confirm the event
-    // is not re-emitted on subsequent steps.
+    // The natural reset of DOG_BUF_NEXT_POOP_TIME to [150.0, 240.0) already
+    // prevents a second squat within the follow-up window, so no override is
+    // needed. Step at least 10 more frames after the drop event and confirm
+    // the event is not re-emitted on subsequent steps.
     for _ in 0..10 {
         unsafe {
             *ptr.add(DOG_BUF_DT) = 0.016;
@@ -229,14 +223,14 @@ fn owner_boundary_blocked_preserves_wander_gait() {
                 owner_sim::OWNER_GAIT_WANDER as u32,
                 "boundary-blocked wander must preserve the WANDER gait exactly"
             );
-            // The heading deflects inward gradually (bounded by the wander
-            // turn rate), so it may not point fully inward on the first
-            // blocked frame. Track whether it eventually turns back toward the
-            // world interior (-x direction).
-            let heading = unsafe { *ptr.add(owner_sim::OWNER_SLOT_ANGLE) };
-            if heading.cos() < 0.0 {
-                heading_deflected_inward = true;
-            }
+        }
+        // The heading deflects inward gradually (bounded by the wander turn
+        // rate), so it may not point fully inward on the first blocked frame.
+        // Check every step: once deflected inward the owner leaves the
+        // boundary, so later frames no longer emit BOUNDARY_BLOCKED.
+        let heading = unsafe { *ptr.add(owner_sim::OWNER_SLOT_ANGLE) };
+        if heading.cos() < 0.0 {
+            heading_deflected_inward = true;
         }
     }
     assert!(

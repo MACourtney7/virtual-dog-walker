@@ -1499,6 +1499,42 @@ pub(crate) fn base_desired_speed(active_utility_id: u32) -> f32 {
     }
 }
 
+/// Clamp a roam waypoint inside the padded camera bounds when the camera is
+/// active. Returns the (possibly clamped) waypoint.
+///
+/// Waypoints must live inside the same padded rect the hard camera clamp
+/// enforces, otherwise the post-integration clamp would move the dog away from
+/// its waypoint before the arrival check can fire.
+fn clamp_waypoint_to_camera(buffer: &DogSimBuffer, wx: f32, wy: f32) -> (f32, f32) {
+    let cam_active = finite_or(buffer.slots[DOG_BUF_CAM_ACTIVE], 0.0);
+    if cam_active <= 0.5 {
+        return (wx, wy);
+    }
+    let cam_left = finite_or(buffer.slots[DOG_BUF_CAM_LEFT], 0.0);
+    let cam_right = finite_or(buffer.slots[DOG_BUF_CAM_RIGHT], 0.0);
+    let cam_top = finite_or(buffer.slots[DOG_BUF_CAM_TOP], 0.0);
+    let cam_bottom = finite_or(buffer.slots[DOG_BUF_CAM_BOTTOM], 0.0);
+    if !(cam_right > cam_left) || !(cam_bottom > cam_top) {
+        return (wx, wy);
+    }
+    let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+    let min_x = cam_left + pad;
+    let max_x = cam_right - pad;
+    let min_y = cam_top + pad;
+    let max_y = cam_bottom - pad;
+    let cx = if min_x <= max_x {
+        finite_or(wx, min_x).clamp(min_x, max_x)
+    } else {
+        (cam_left + cam_right) * 0.5
+    };
+    let cy = if min_y <= max_y {
+        finite_or(wy, min_y).clamp(min_y, max_y)
+    } else {
+        (cam_top + cam_bottom) * 0.5
+    };
+    (cx, cy)
+}
+
 /// Advance persistent off-leash roam waypoints and sniff micro-pauses.
 ///
 /// Returns `true` when the dog is currently in a sniff/look-around pause, in
@@ -1572,8 +1608,12 @@ fn advance_roam_waypoints(
         let wander_len = 4.0 + (rng.next_f64() as f32) * 4.0;
         let advanced = (rng.next_f64() * (u32::MAX as f64)) as u32;
         rng_write(buffer, advanced);
-        buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = nx;
-        buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = ny;
+        // Keep the waypoint inside the padded camera bounds so the hard clamp
+        // at the end of `step_utility_ai` cannot move the dog off its waypoint
+        // before the arrival check fires.
+        let (cx, cy) = clamp_waypoint_to_camera(buffer, nx, ny);
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = cx;
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = cy;
         buffer.slots[DOG_BUF_WANDER_TIMER] = wander_len;
     }
 

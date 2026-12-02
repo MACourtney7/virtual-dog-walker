@@ -463,12 +463,6 @@ fn warp_gate_is_valid(g: &WarpGate) -> bool {
     g.x.is_finite() && g.y.is_finite() && g.radius.is_finite() && g.radius > 0.0
 }
 
-/// True when `(x, y)` lies inside the gate's trigger radius.
-fn owner_inside_gate(x: f32, y: f32, g: &WarpGate) -> bool {
-    let dx = x - g.x;
-    let dy = y - g.y;
-    dx * dx + dy * dy <= g.radius * g.radius
-}
 
 // ---------------------------------------------------------------------------
 // Main step.
@@ -800,7 +794,6 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             let deflected =
                 rotate_toward(wander_heading, inward_angle, WANDER_MAX_TURN_RATE_RAD_S * dt);
             wander_heading = deflected;
-            target_heading = Some(deflected);
             desired_gait = OWNER_GAIT_WANDER;
             wander_blocked = true;
             wander_deflect = true;
@@ -1038,8 +1031,6 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
                             desired_heading,
                             WANDER_MAX_TURN_RATE_RAD_S * dt,
                         );
-                        wander_heading = heading;
-                        target_heading = Some(heading);
                     }
                 }
 
@@ -1071,11 +1062,12 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
         let total_delta = angle_delta(step_start_heading, heading);
         if total_delta.abs() > max_delta {
             heading = normalize_angle(step_start_heading + max_delta * total_delta.signum());
-            wander_heading = heading;
-            target_heading = Some(heading);
             vx = sanitize_f32(heading.cos() * actual_speed);
             vy = sanitize_f32(heading.sin() * actual_speed);
         }
+        // Keep the persisted wander heading consistent with the clamped
+        // heading so the per-step change never exceeds the locked rate.
+        wander_heading = heading;
     }
 
     // --- Warp gates: detect the entered gate BEFORE teleporting. ---

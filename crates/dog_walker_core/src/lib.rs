@@ -189,20 +189,73 @@ impl WasmWorldSim {
         // 5. Run the utility AI. It persists its own outputs (active utility,
         // submodes, gait, micro-expressions, events) and advances
         // DOG_BUF_RNG_SEED internally only when it consumes randomness.
+        //
+        // Note: `step_utility_ai` computes steering/berth/scout-lock/poop
+        // lifecycle, while `step_dog_utility_ai` (below) handles
+        // command-authority states (PACK_PLAY/PLAY_BOW). Both event streams
+        // are combined into DOG_BUF_EVENT_BITMASK.
         let util = dog_utility_ai::step_utility_ai(&mut self.dog_buffer, &self.obstacles, combo, dt);
 
+        // 5a. Detect whether the utility AI transitioned the dog into the Poop
+        // state. If so, the command-driven AI must not run (it would overwrite
+        // the state) and the resolved next_state must stay Poop.
+        //
+        // `combo.is_pooping` was sampled *before* `step_utility_ai()`, so when
+        // the squat completes this frame the utility AI emits
+        // DOG_EVENT_POOP_DROPPED while `decision.force_state` still holds
+        // `Some(Poop)`. Treat a drop event as "no longer pooping" so the dog
+        // exits the Poop state cleanly and the event never re-fires.
+        let poop_dropped = (util.events & DOG_EVENT_POOP_DROPPED) != 0;
+        let utility_pooping = !poop_dropped
+            && self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Poop as u32;
+
+        // 5b. Run the command-driven utility AI (pack play, etc.). This may
+        // write DOG_BUF_DOG_STATE_ID (PlayBow/PackPlay), pack-play slots, and
+        // the event bitmasks. Capture its events so they are not lost.
+        // Skip it while pooping so the Poop state is preserved.
+        //
+        // The command-driven AI resets DOG_BUF_DOG_ANGLE to 0.0 when idle, so
+        // save the pre-step angle and restore it below when not in pack play.
+        let angle_before_cmd = self.dog_buffer.slots[DOG_BUF_DOG_ANGLE];
+        let cmd_events = if utility_pooping {
+            0
+        } else {
+            self.step_dog_utility_ai(dt)
+        };
+
+        // If the command-driven AI put the dog into a pack-play state, do not
+        // overwrite its state/angle/velocity below.
+        let cmd_state = self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32;
+        let in_pack_play = cmd_state == DogStateId::PlayBow as u32
+            || cmd_state == DogStateId::PackPlay as u32;
+
+        // Outside pack play the command-driven AI must not clobber the angle;
+        // restore the pre-step value so the angle-preservation logic below
+        // (vel_mag <= 0.001) keeps the dog's heading intact.
+        if !in_pack_play {
+            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = angle_before_cmd;
+        }
+
         // 6. Resolve target state: forced states win, otherwise map utility -> state.
-        let mut next_state = match decision.force_state {
-            Some(state) => state,
-            None => {
-                if matches!(
-                    util.active_utility_id,
-                    dog_utility_ai::UTIL_ROAM_EXPLORE | dog_utility_ai::UTIL_LAG_AND_SNIFF
-                ) && util.desired_speed <= 0.01
-                {
-                    DogStateId::Sniff
-                } else {
-                    dog_state_for_utility(util.active_utility_id)
+        // The Poop state set by the utility AI must never be overwritten.
+        let mut next_state = if utility_pooping {
+            DogStateId::Poop
+        } else {
+            // A completed squat invalidates the pre-step `force_state` (which
+            // still says Poop); fall through to the utility-derived state.
+            let forced = if poop_dropped { None } else { decision.force_state };
+            match forced {
+                Some(state) => state,
+                None => {
+                    if matches!(
+                        util.active_utility_id,
+                        dog_utility_ai::UTIL_ROAM_EXPLORE | dog_utility_ai::UTIL_LAG_AND_SNIFF
+                    ) && util.desired_speed <= 0.01
+                    {
+                        DogStateId::Sniff
+                    } else {
+                        dog_state_for_utility(util.active_utility_id)
+                    }
                 }
             }
         };
@@ -214,17 +267,27 @@ impl WasmWorldSim {
         // down near a target while desired_speed stays high.
         let effective_speed = (util.steer_x * util.steer_x + util.steer_y * util.steer_y).sqrt()
             * (util.desired_speed * decision.speed_multiplier).max(0.0);
-        if !combo.is_on_leash
+        if !utility_pooping
+            && !combo.is_on_leash
             && next_state == DogStateId::Roam
             && effective_speed < 5.0
         {
             next_state = DogStateId::Sniff;
         }
-        self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] = next_state as u32 as f32;
+        if !in_pack_play {
+            self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] = next_state as u32 as f32;
+        }
 
         // 7. Integrate movement from desired speed, multiplier, and steer.
-        // Freeze the dog in place while pooping.
-        let (vx, vy) = if next_state == DogStateId::Poop || combo.is_pooping {
+        // Freeze the dog in place while pooping. During pack play the
+        // command-driven AI owns DOG_BUF_DOG_VX/VY and DOG_BUF_DOG_ANGLE, so
+        // the orchestrator must not override them.
+        let (vx, vy) = if in_pack_play {
+            (
+                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VX)),
+                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VY)),
+            )
+        } else if next_state == DogStateId::Poop || combo.is_pooping {
             (0.0_f32, 0.0_f32)
         } else {
             let speed = sanitize_f32((util.desired_speed * decision.speed_multiplier).max(0.0));
@@ -260,14 +323,20 @@ impl WasmWorldSim {
 
         self.dog_buffer.slots[DOG_BUF_DOG_X] = next_x;
         self.dog_buffer.slots[DOG_BUF_DOG_Y] = next_y;
-        self.dog_buffer.slots[DOG_BUF_DOG_VX] = vx;
-        self.dog_buffer.slots[DOG_BUF_DOG_VY] = vy;
+        // During pack play the command-driven AI owns velocity; leave it as-is.
+        if !in_pack_play {
+            self.dog_buffer.slots[DOG_BUF_DOG_VX] = vx;
+            self.dog_buffer.slots[DOG_BUF_DOG_VY] = vy;
+        }
 
         // When settled at heel on the leash, align to the owner's heading so
         // the dog never pivots 90 degrees sideways as the owner stops.
+        // Pack-play states keep the angle written by the command-driven AI.
         let vel_mag = (vx * vx + vy * vy).sqrt();
         let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
-        if combo.is_on_leash && !combo.is_pooping && vel_mag < 25.0 {
+        if in_pack_play {
+            // Preserve DOG_BUF_DOG_ANGLE from the command-driven AI.
+        } else if combo.is_on_leash && !combo.is_pooping && vel_mag < 25.0 {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = owner_heading;
         } else if vel_mag > 1.0 {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(vy.atan2(vx));
@@ -280,8 +349,11 @@ impl WasmWorldSim {
             sanitize_f32(self.dog_buffer.slots[DOG_BUF_OWNER_Y]);
         dog_leash_needs::constrain_leash_and_owner(&mut self.dog_buffer, &decision);
 
-        // 9. Persist the event bitmask from utility events only.
-        self.dog_buffer.slots[DOG_BUF_EVENT_BITMASK] = util.events as f32;
+        // 9. Persist the combined event bitmask (utility + command-driven).
+        // DOG_BUF_EVENT_BITMASK_HI is written by the command-driven AI and is
+        // preserved here; only the low word is combined.
+        let combined_events = util.events | cmd_events;
+        self.dog_buffer.slots[DOG_BUF_EVENT_BITMASK] = combined_events as f32;
 
         // 10. RNG policy: `step_utility_ai` already advances DOG_BUF_RNG_SEED
         // only when it requests randomness, so the orchestrator must not
@@ -348,7 +420,7 @@ impl WasmWorldSim {
             field_max_y: self.world_height as f32,
             dog_is_pooping,
             is_on_leash,
-            warp_gates: &[],
+            warp_gates: &self.owner_warp_gates[..self.owner_warp_gate_count],
             obstacles: &self.obstacles,
         };
         let events = owner_step(&mut self.owner_buffer, &input);
@@ -536,16 +608,44 @@ impl WasmWorldSim {
             || ball_state == ball_physics::BALL_STATE_IDLE;
         let ball_held_by_dog = ball_carried || ball_attached;
 
+        // Find the nearest peer from the packed peer slots (world coordinates,
+        // matching DOG_BUF_DOG_X/Y).
+        let dog_x = slot_f32(&self.dog_buffer, DOG_BUF_DOG_X);
+        let dog_y = slot_f32(&self.dog_buffer, DOG_BUF_DOG_Y);
+        let peer_count = (slot_f32(&self.dog_buffer, DOG_BUF_PEER_COUNT) as usize).min(4);
+        let mut pack_partner_available = false;
+        let mut pack_partner_id = 0.0_f32;
+        let mut pack_partner_x = 0.0_f32;
+        let mut pack_partner_y = 0.0_f32;
+        let mut best_dist_sq = f32::INFINITY;
+        for i in 0..peer_count {
+            let px = slot_f32(&self.dog_buffer, DOG_BUF_PEER0_X + i * 2);
+            let py = slot_f32(&self.dog_buffer, DOG_BUF_PEER0_Y + i * 2);
+            if !px.is_finite() || !py.is_finite() {
+                continue;
+            }
+            let dx = px - dog_x;
+            let dy = py - dog_y;
+            let dist_sq = dx * dx + dy * dy;
+            if dist_sq < best_dist_sq {
+                best_dist_sq = dist_sq;
+                pack_partner_available = true;
+                pack_partner_id = (i + 1) as f32;
+                pack_partner_x = px;
+                pack_partner_y = py;
+            }
+        }
+
         let ctx = DogAiContext {
             owner_x: self.owner_buffer.data[owner_sim::OWNER_SLOT_X],
             owner_y: self.owner_buffer.data[owner_sim::OWNER_SLOT_Y],
             ball_available,
             ball_held_by_dog,
             sunny_zone_contains_dog: false,
-            pack_partner_available: false,
-            pack_partner_id: 0.0,
-            pack_partner_x: 0.0,
-            pack_partner_y: 0.0,
+            pack_partner_available,
+            pack_partner_id,
+            pack_partner_x,
+            pack_partner_y,
             care_is_hungry: self.care_buffer.data[care_sim::CARE_SLOT_IS_HUNGRY] > 0.5,
             care_needs_grooming: self.care_buffer.data[care_sim::CARE_SLOT_NEEDS_GROOMING] > 0.5,
             care_is_tired: self.care_buffer.data[care_sim::CARE_SLOT_IS_TIRED] > 0.5,

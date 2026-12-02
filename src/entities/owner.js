@@ -58,6 +58,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 
 /**
  * @typedef {Object} WarpGate
+ * @property {number} [id]
  * @property {number} x
  * @property {number} y
  * @property {string} [targetZoneId]

@@ -241,20 +241,47 @@ fn dog_scout_lock_slots_pass_through() {
     let valid = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
     assert_eq!(valid, 0.0, "scout lock valid must be cleared when not scouting");
 
-    // When scouting is active, a nonzero scout-lock state must pass through
-    // `step_dog_buffer()` without translation or overwrite.
+    // Seed inputs so UTIL_SCOUT_AHEAD wins the utility selection: off-leash,
+    // owner moving, dog ahead of the owner, high curiosity/energy and low
+    // stubbornness/loyalty.
     unsafe {
         *ptr.add(DOG_BUF_DT) = 0.016;
-        *ptr.add(DOG_BUF_DOG_X) = 100.0;
-        *ptr.add(DOG_BUF_DOG_Y) = 100.0;
-        *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) = 1.5;
-        *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) = 1.0;
+        *ptr.add(DOG_BUF_IS_ON_LEASH) = 0.0;
+        *ptr.add(DOG_BUF_OWNER_IS_MOVING) = 1.0;
+        *ptr.add(DOG_BUF_OWNER_HEADING) = 0.75;
+        *ptr.add(DOG_BUF_OWNER_X) = 0.0;
+        *ptr.add(DOG_BUF_OWNER_Y) = 0.0;
+        *ptr.add(DOG_BUF_DOG_X) = 150.0;
+        *ptr.add(DOG_BUF_DOG_Y) = 0.0;
+        *ptr.add(DOG_BUF_CURIOSITY) = 0.9;
+        *ptr.add(DOG_BUF_ENERGY) = 0.9;
+        *ptr.add(DOG_BUF_STUBBORNNESS) = 0.1;
+        *ptr.add(DOG_BUF_LOYALTY) = 0.1;
+        *ptr.add(DOG_BUF_ACTIVE_UTILITY_ID) =
+            dog_walker_core::dog_utility_ai::UTIL_SCOUT_AHEAD as f32;
     }
     sim.step_dog_buffer();
+
+    // When scouting is active, the scout-lock state must be valid and the
+    // heading must pass through `step_dog_buffer()` unchanged.
     let heading = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) };
     let valid = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
-    assert_eq!(heading, 1.5, "scout lock heading must pass through unchanged");
-    assert_eq!(valid, 1.0, "scout lock valid must pass through unchanged");
+    assert_eq!(valid, 1.0, "scout lock valid must be set while scouting");
+    assert_eq!(heading, 0.75, "scout lock heading must pass through unchanged");
+
+    // Rotating the owner heading must not alter the locked scout heading.
+    unsafe {
+        *ptr.add(DOG_BUF_DT) = 0.016;
+        *ptr.add(DOG_BUF_OWNER_HEADING) = 2.5;
+    }
+    sim.step_dog_buffer();
+    let heading_after = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) };
+    let valid_after = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
+    assert_eq!(
+        heading_after, 0.75,
+        "scout lock heading must not follow owner heading rotation"
+    );
+    assert_eq!(valid_after, 1.0, "scout lock valid must remain set");
 }
 
 #[test]

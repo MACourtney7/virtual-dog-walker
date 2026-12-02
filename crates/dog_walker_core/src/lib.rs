@@ -196,10 +196,21 @@ impl WasmWorldSim {
         // are combined into DOG_BUF_EVENT_BITMASK.
         let util = dog_utility_ai::step_utility_ai(&mut self.dog_buffer, &self.obstacles, combo, dt);
 
+        // 5a. Detect whether the utility AI transitioned the dog into the Poop
+        // state. If so, the command-driven AI must not run (it would overwrite
+        // the state) and the resolved next_state must stay Poop.
+        let utility_pooping =
+            self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Poop as u32;
+
         // 5b. Run the command-driven utility AI (pack play, etc.). This may
         // write DOG_BUF_DOG_STATE_ID (PlayBow/PackPlay), pack-play slots, and
         // the event bitmasks. Capture its events so they are not lost.
-        let cmd_events = self.step_dog_utility_ai(dt);
+        // Skip it while pooping so the Poop state is preserved.
+        let cmd_events = if utility_pooping {
+            0
+        } else {
+            self.step_dog_utility_ai(dt)
+        };
 
         // If the command-driven AI put the dog into a pack-play state, do not
         // overwrite its state/angle/velocity below.
@@ -208,17 +219,22 @@ impl WasmWorldSim {
             || cmd_state == DogStateId::PackPlay as u32;
 
         // 6. Resolve target state: forced states win, otherwise map utility -> state.
-        let mut next_state = match decision.force_state {
-            Some(state) => state,
-            None => {
-                if matches!(
-                    util.active_utility_id,
-                    dog_utility_ai::UTIL_ROAM_EXPLORE | dog_utility_ai::UTIL_LAG_AND_SNIFF
-                ) && util.desired_speed <= 0.01
-                {
-                    DogStateId::Sniff
-                } else {
-                    dog_state_for_utility(util.active_utility_id)
+        // The Poop state set by the utility AI must never be overwritten.
+        let mut next_state = if utility_pooping {
+            DogStateId::Poop
+        } else {
+            match decision.force_state {
+                Some(state) => state,
+                None => {
+                    if matches!(
+                        util.active_utility_id,
+                        dog_utility_ai::UTIL_ROAM_EXPLORE | dog_utility_ai::UTIL_LAG_AND_SNIFF
+                    ) && util.desired_speed <= 0.01
+                    {
+                        DogStateId::Sniff
+                    } else {
+                        dog_state_for_utility(util.active_utility_id)
+                    }
                 }
             }
         };
@@ -230,7 +246,8 @@ impl WasmWorldSim {
         // down near a target while desired_speed stays high.
         let effective_speed = (util.steer_x * util.steer_x + util.steer_y * util.steer_y).sqrt()
             * (util.desired_speed * decision.speed_multiplier).max(0.0);
-        if !combo.is_on_leash
+        if !utility_pooping
+            && !combo.is_on_leash
             && next_state == DogStateId::Roam
             && effective_speed < 5.0
         {

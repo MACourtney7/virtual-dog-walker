@@ -77,6 +77,9 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
         let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
         if events & DOG_EVENT_POOP_DROPPED != 0 {
             dropped_count += 1;
+            // The drop event marks the end of a squat; stop stepping so we
+            // observe exactly one emission for this squat completion.
+            break;
         }
     }
 

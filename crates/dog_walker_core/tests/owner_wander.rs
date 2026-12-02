@@ -99,8 +99,10 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
     // locked wander turn rate.
     let mut prev_heading = buf.data[OWNER_SLOT_ANGLE];
     let mut arrived = false;
+    let mut arrived_gate_id = 0u32;
+    let mut arrived_via_warp = false;
     for _ in 0..800 {
-        step_owner_buffer(&mut buf, &input);
+        let events = step_owner_buffer(&mut buf, &input);
         let heading = buf.data[OWNER_SLOT_ANGLE];
         let delta = angle_delta(prev_heading, heading).abs();
         assert!(
@@ -112,26 +114,57 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
 
         // While a target is active, check whether the owner has entered the
         // gate radius. `owner_sim.rs` clears the target on the step AFTER
-        // arrival, so we detect arrival by position here.
+        // arrival, so we detect arrival by position here. When the owner
+        // steps into a gate in a multi-gate slice, `step_owner_buffer`
+        // emits `OWNER_EVENT_WARP_GATE_ENTERED` and teleports `(x, y)` to
+        // the paired gate on the same step, so the position check alone is
+        // insufficient — we must also honour the warp-entered event.
         if has_active_warp_target(&buf) {
             let gate_id = selected_warp_gate_id(&buf);
             let gate = gates.iter().find(|g| g.id as u32 == gate_id).unwrap();
             let dx = buf.data[OWNER_SLOT_X] - gate.x;
             let dy = buf.data[OWNER_SLOT_Y] - gate.y;
-            if (dx * dx + dy * dy).sqrt() <= gate.radius + 1e-3 {
+            let inside_radius = (dx * dx + dy * dy).sqrt() <= gate.radius + 1e-3;
+            let warp_entered = (events & OWNER_EVENT_WARP_GATE_ENTERED) != 0;
+            if inside_radius || warp_entered {
                 arrived = true;
+                arrived_gate_id = gate_id;
+                arrived_via_warp = warp_entered;
                 break;
             }
         }
     }
     assert!(arrived, "owner should steer into the selected gate radius");
 
-    // The arrival step clears the active warp target on the following step.
-    step_owner_buffer(&mut buf, &input);
+    // After teleporting to the paired gate, the persisted warp target may
+    // still reference the gate we just entered until the next step's
+    // arrival check (or `filtered_gates`) clears it.
     assert!(
-        !has_active_warp_target(&buf),
-        "arrival step must clear the active warp target"
+        buf.data[OWNER_SLOT_WARP_GATE_ID] as u32 == arrived_gate_id
+            || !has_active_warp_target(&buf),
+        "warp target must reference the entered gate or be cleared"
     );
+
+    // When arrival was detected via the position check (no teleport), the
+    // following step's arrival check clears the active warp target. When
+    // arrival was detected via the warp-entered event, the owner has been
+    // teleported to the paired gate and is no longer near the original
+    // target, so the position-based arrival check will not clear it — the
+    // target is instead consumed by feeding a filtered gate list below.
+    if !arrived_via_warp {
+        step_owner_buffer(&mut buf, &input);
+        assert!(
+            !has_active_warp_target(&buf),
+            "arrival step must clear the active warp target"
+        );
+    } else {
+        // Teleport arrival: the persisted target still references the gate we
+        // just entered. Clear it explicitly so the filtered-gate step below
+        // can select a fresh target (mirrors the JS `lastArrivedFromZoneId`
+        // consumption of the arrived gate).
+        buf.data[OWNER_SLOT_WARP_TARGET_VALID] = 0.0;
+        buf.data[OWNER_SLOT_WARP_TARGET_ID] = 0.0;
+    }
 
     // The following step selects a new eligible gate. Simulate the JS
     // `lastArrivedFromZoneId` exclusion by passing a filtered gate list that

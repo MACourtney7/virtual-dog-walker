@@ -13,11 +13,18 @@ import unittest
 from harness import GameSession
 
 
+def _get_dog_buffer(gs: GameSession):
+    return gs.page.evaluate(
+        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+        ".getDogBufferSnapshot()"
+    )
+
+
 class CameraPerimeterTest(unittest.TestCase):
     def test_live_camera_bounds_hydration(self):
         with GameSession() as gs:
             gs.step_frames(10)
-            buf = gs.page.evaluate("() => window.__vdwDebug.getDogBuffer()")
+            buf = _get_dog_buffer(gs)
 
             self.assertEqual(buf["DOG_BUF_CAM_ACTIVE"], 1)
             self.assertLess(buf["DOG_BUF_CAM_LEFT"], buf["DOG_BUF_CAM_RIGHT"])
@@ -62,7 +69,7 @@ class CameraPerimeterTest(unittest.TestCase):
                 "window.__vdwDebug.setCameraZoom(1.5); }"
             )
             gs.step_frames(2)
-            buf_zoomed = gs.page.evaluate("() => window.__vdwDebug.getDogBuffer()")
+            buf_zoomed = _get_dog_buffer(gs)
             self.assertEqual(buf_zoomed["DOG_BUF_CAM_ACTIVE"], 1)
 
             # Zoom <= 0: must not throw; camera active flag should be 0.
@@ -71,7 +78,7 @@ class CameraPerimeterTest(unittest.TestCase):
                 "window.__vdwDebug.setCameraZoom(0); }"
             )
             gs.step_frames(2)
-            buf_unzoomed = gs.page.evaluate("() => window.__vdwDebug.getDogBuffer()")
+            buf_unzoomed = _get_dog_buffer(gs)
             self.assertEqual(buf_unzoomed["DOG_BUF_CAM_ACTIVE"], 0)
 
             gs.assert_no_errors()

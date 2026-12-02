@@ -306,25 +306,6 @@ fn stray_pressure(buffer: &DogSimBuffer) -> f32 {
     unit(timer / STRAY_UNATTENDED_THRESHOLD_S)
 }
 
-/// Returns `true` when the dog is outside the active camera rect (or the
-/// camera is inactive / has non-finite bounds). A dog still inside the visible
-/// area has not run off yet.
-fn dog_outside_active_camera(buffer: &DogSimBuffer, px: f32, py: f32) -> bool {
-    let b = &buffer.slots;
-    let cam_active = finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0);
-    if cam_active <= 0.5 {
-        return true;
-    }
-    let left = b[DOG_BUF_CAM_LEFT];
-    let top = b[DOG_BUF_CAM_TOP];
-    let right = b[DOG_BUF_CAM_RIGHT];
-    let bottom = b[DOG_BUF_CAM_BOTTOM];
-    if !left.is_finite() || !top.is_finite() || !right.is_finite() || !bottom.is_finite() {
-        return true;
-    }
-    px < left || px > right || py < top || py > bottom
-}
-
 /// Read the persisted roam/zoomies RNG seed as a numeric `f32`-backed `u32`.
 ///
 /// The global RNG slot keeps numeric `f32` semantics (no raw bit patterns), so
@@ -1702,7 +1683,11 @@ fn advance_roam_waypoints(
         let seed = rng_read(buffer);
         let mut rng = Mulberry32::new(seed);
         let angle = (rng.next_f64() as f32) * core::f32::consts::TAU;
-        let distance = 65.0 + (rng.next_f64() as f32) * 165.0;
+        // Base roam distance plus stray drift so unattended dogs can wander
+        // past the 120px stray trigger distance.
+        let distance = 65.0
+            + (rng.next_f64() as f32) * 165.0
+            + STRAY_ROAM_DRIFT_PX * stray_pressure(buffer);
         let heading = finite_or(buffer.slots[DOG_BUF_OWNER_HEADING], 0.0);
         let owner_moving = finite_or(buffer.slots[DOG_BUF_OWNER_IS_MOVING], 0.0) > 0.5;
         let bias = if owner_moving { 45.0 } else { 0.0 };
@@ -5255,12 +5240,21 @@ mod tests {
         let mut triggered = false;
 
         // Step until the dog autonomously wanders past 120px and triggers.
+        // `step_utility_ai` only computes steering + desired speed; the caller
+        // integrates position from velocity, so do that here.
         for _ in 0..4000 {
             let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
             if out.events & DOG_EVENT_STRAY_TRIGGERED != 0 {
                 triggered_count += 1;
                 triggered = true;
             }
+            // Integrate position from the steering output.
+            let vx = out.steer_x * out.desired_speed;
+            let vy = out.steer_y * out.desired_speed;
+            buffer.slots[DOG_BUF_POS_X] += vx * dt;
+            buffer.slots[DOG_BUF_POS_Y] += vy * dt;
+            buffer.slots[DOG_BUF_VEL_X] = vx;
+            buffer.slots[DOG_BUF_VEL_Y] = vy;
             let px = buffer.slots[DOG_BUF_POS_X];
             let py = buffer.slots[DOG_BUF_POS_Y];
             let d = magnitude(px, py);

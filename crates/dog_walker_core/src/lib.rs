@@ -14,7 +14,9 @@ pub mod world_contract;
 use ball_physics::{step_ball_buffer, step_toy_ball, BallSim, BallStepContext};
 use care_sim::step_care_buffer as care_step;
 use dog_utility_ai::{step_dog_utility_ai as dog_ai_step, DogAiContext};
-use owner_sim::{step_owner_buffer as owner_step, OwnerStepInput};
+use owner_sim::{
+    step_owner_buffer as owner_step, OwnerStepInput, WarpGate, MAX_OWNER_WARP_GATES,
+};
 
 use collision::{resolve_entity_collisions, resolve_field_collisions, Collider, WorldObstacle};
 use dog_contract::*;
@@ -40,6 +42,14 @@ fn sanitize_f32(v: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+/// Validate a packed `f32` as a finite integer in `0..=65535`.
+fn packed_u16(v: f32) -> Option<u16> {
+    if !v.is_finite() || v < 0.0 || v > u16::MAX as f32 || v.fract() != 0.0 {
+        return None;
+    }
+    Some(v as u16)
 }
 
 fn slot_f32(buf: &DogSimBuffer, index: usize) -> f32 {
@@ -94,6 +104,8 @@ pub struct WasmWorldSim {
     npc_paths: [[(f32, f32); 32]; MAX_PARK_NPCS],
     npc_path_lens: [usize; MAX_PARK_NPCS],
     npc_phrase_counts: [u32; MAX_PARK_NPCS],
+    owner_warp_gates: [WarpGate; MAX_OWNER_WARP_GATES],
+    owner_warp_gate_count: usize,
 }
 
 #[wasm_bindgen]
@@ -119,6 +131,8 @@ impl WasmWorldSim {
             npc_paths: [[(0.0, 0.0); 32]; MAX_PARK_NPCS],
             npc_path_lens: [0; MAX_PARK_NPCS],
             npc_phrase_counts: [0; MAX_PARK_NPCS],
+            owner_warp_gates: [WarpGate::zeroed(); MAX_OWNER_WARP_GATES],
+            owner_warp_gate_count: 0,
         }
     }
 
@@ -340,6 +354,77 @@ impl WasmWorldSim {
         let events = owner_step(&mut self.owner_buffer, &input);
         self.last_owner_events = events;
         events
+    }
+
+    /// Replace the owner warp gate list from a packed `f32` array.
+    ///
+    /// The array is a sequence of 5-float groups `[id, target_zone_id, x, y,
+    /// radius]`. `id` and `target_zone_id` must be finite integers in
+    /// `0..=65535`; `x` and `y` must be finite; `radius` must be finite and
+    /// `> 0.0`. Invalid input (bad length, non-finite values, out-of-range
+    /// ids, non-positive radius) or more than `MAX_OWNER_WARP_GATES` gates
+    /// clears the list and returns `0`. On success returns the number of
+    /// gates stored.
+    pub fn set_owner_warp_gates(&mut self, packed: &[f32]) -> u32 {
+        // Any invalid path (including empty input) clears the stored gates.
+        let clear = |sim: &mut Self| {
+            for gate in sim.owner_warp_gates.iter_mut() {
+                *gate = WarpGate::zeroed();
+            }
+            sim.owner_warp_gate_count = 0;
+        };
+
+        if packed.is_empty() || packed.len() % 5 != 0 {
+            clear(self);
+            return 0;
+        }
+        let count = packed.len() / 5;
+        if count > MAX_OWNER_WARP_GATES {
+            clear(self);
+            return 0;
+        }
+
+        let mut gates = [WarpGate::zeroed(); MAX_OWNER_WARP_GATES];
+
+        for i in 0..count {
+            let base = i * 5;
+            let id = match packed_u16(packed[base]) {
+                Some(v) => v,
+                None => {
+                    clear(self);
+                    return 0;
+                }
+            };
+            let target_zone_id = match packed_u16(packed[base + 1]) {
+                Some(v) => v,
+                None => {
+                    clear(self);
+                    return 0;
+                }
+            };
+            let x = packed[base + 2];
+            let y = packed[base + 3];
+            let radius = packed[base + 4];
+            if !x.is_finite() || !y.is_finite() {
+                clear(self);
+                return 0;
+            }
+            if !radius.is_finite() || radius <= 0.0 {
+                clear(self);
+                return 0;
+            }
+            gates[i] = WarpGate {
+                id,
+                target_zone_id,
+                x,
+                y,
+                radius,
+            };
+        }
+
+        self.owner_warp_gates = gates;
+        self.owner_warp_gate_count = count;
+        count as u32
     }
 
     /// Advance the care buffer by one tick. Returns the care event bitmask.
@@ -750,6 +835,19 @@ impl WasmWorldSim {
             s.opacity,
             if s.finished { 1.0 } else { 0.0 },
         ]
+    }
+}
+
+impl WasmWorldSim {
+    /// Number of owner warp gates currently stored.
+    pub fn owner_warp_gate_count(&self) -> usize {
+        self.owner_warp_gate_count
+    }
+
+    /// Read-only view of the active owner warp gates (only the first
+    /// `owner_warp_gate_count` entries).
+    pub fn owner_warp_gates(&self) -> &[WarpGate] {
+        &self.owner_warp_gates[..self.owner_warp_gate_count]
     }
 }
 

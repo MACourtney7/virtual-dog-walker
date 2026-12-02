@@ -6,6 +6,25 @@
 import { initSync, WasmWorldSim } from '../wasm_core/dog_walker_core.js';
 import { WASM_CONSTANTS } from './wasm_constants.js';
 
+// --- Wave 0 contract constants (mirror dog_contract.rs) --------------------------------------
+// These MUST stay in sync with the Rust contract values; the parity test in
+// test/contracts/wasm_constants_parity.test.mjs enforces this.
+
+// DogStateId values for the pack-play / play-bow states.
+export const DOG_STATE_PLAY_BOW = 12;
+export const DOG_STATE_PACK_PLAY = 13;
+
+// Dog buffer slot indices for pack-play and scout-lock outputs.
+export const DOG_BUF_PACK_PLAY_STATE = 96;
+export const DOG_BUF_PACK_PLAY_TIMER = 97;
+export const DOG_BUF_PACK_PLAY_PARTNER_ID = 98;
+export const DOG_BUF_SCOUT_LOCK_HEADING = 99;
+export const DOG_BUF_SCOUT_LOCK_VALID = 100;
+
+// Dog event bitmask flags for pack-play transitions.
+export const DOG_EVENT_PACK_PLAY_STARTED = 1 << 26;
+export const DOG_EVENT_PACK_PLAY_BROKEN = 1 << 27;
+
 /**
  * @typedef {Object} OwnerLike
  * @property {number} [x]

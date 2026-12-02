@@ -140,15 +140,19 @@ test("WASM_CONSTANTS and its namespaces are frozen", async () => {
 
 test("wasm_sim_bridge.js contract constants match Rust export", async () => {
   const rust = runRustExport();
-  const bridge = await import("../../js/wasm_sim_bridge.js");
+  const bridge = await import("../../src/engine/wasm_sim_bridge.js");
 
   // Map each JS bridge export to its Rust namespace/key so we compare against
   // the single source of truth (the Rust exporter) rather than duplicating
   // hard-coded expectations on both sides.
   const mappings = [
+    ["DOG_STATE_PLAY_BOW", "dog", "DOG_STATE_PLAY_BOW"],
+    ["DOG_STATE_PACK_PLAY", "dog", "DOG_STATE_PACK_PLAY"],
     ["DOG_BUF_PACK_PLAY_STATE", "dog", "DOG_BUF_PACK_PLAY_STATE"],
     ["DOG_BUF_PACK_PLAY_TIMER", "dog", "DOG_BUF_PACK_PLAY_TIMER"],
     ["DOG_BUF_PACK_PLAY_PARTNER_ID", "dog", "DOG_BUF_PACK_PLAY_PARTNER_ID"],
+    ["DOG_BUF_SCOUT_LOCK_HEADING", "dog", "DOG_BUF_SCOUT_LOCK_HEADING"],
+    ["DOG_BUF_SCOUT_LOCK_VALID", "dog", "DOG_BUF_SCOUT_LOCK_VALID"],
     ["DOG_EVENT_PACK_PLAY_STARTED", "dog", "DOG_EVENT_PACK_PLAY_STARTED"],
     ["DOG_EVENT_PACK_PLAY_BROKEN", "dog", "DOG_EVENT_PACK_PLAY_BROKEN"],
   ];

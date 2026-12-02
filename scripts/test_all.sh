@@ -14,22 +14,11 @@
 #   anything else -> error and exit non-zero before running any stage
 set -u
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 ROOT_DIR="$(pwd)"
-
-# Self-heal missing submodule checkouts (e.g. in freshly created git worktrees).
-if [ ! -f "$ROOT_DIR/zero_protocol/Cargo.toml" ]; then
-  echo "Submodules not populated; running git submodule update --init --recursive..."
-  (cd "$ROOT_DIR" && git submodule update --init --recursive)
-fi
 
 # --- Stage registry ---------------------------------------------------------
 # Every stage is known before execution. Statuses start as NOT RUN.
-STAGE_NAMES="Rust tests
-Wasm build
-JS contract/unit
-Playwright E2E"
-
 STATUS_RUST="NOT RUN"
 STATUS_WASM="NOT RUN"
 STATUS_JS="NOT RUN"
@@ -93,7 +82,7 @@ if [ "${RUN_E2E}" = "0" ]; then
   STATUS_E2E="SKIPPED"
 else
   run_stage STATUS_E2E "Playwright E2E" \
-    npx playwright test
+    python3 "${ROOT_DIR}/test/e2e/run_e2e.py" --workers 1
 fi
 
 print_summary

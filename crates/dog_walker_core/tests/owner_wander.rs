@@ -125,7 +125,7 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
 fn owner_wander_heading_delta_bounded_under_blocked_conditions() {
     let gates: [WarpGate; 0] = [];
     let obstacles: [WorldObstacle; 0] = [];
-    let mut input = base_input(&gates, &obstacles);
+    let input = base_input(&gates, &obstacles);
 
     // Place the owner in the far corner so every 120px probe leaves the field
     // AND the boundary clamp triggers in the same frame. This exercises the
@@ -349,7 +349,7 @@ fn owner_wander_degenerate_bounds_no_panic_and_preserves_velocity() {
 fn owner_wander_all_probes_blocked_rotates_and_keeps_speed() {
     let gates: [WarpGate; 0] = [];
     let obstacles: [WorldObstacle; 0] = [];
-    let mut input = base_input(&gates, &obstacles);
+    let input = base_input(&gates, &obstacles);
 
     // Place the owner in the far corner so every 120px probe leaves the field.
     let max_x = 3200.0 - OWNER_BODY_RADIUS;

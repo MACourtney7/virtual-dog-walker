@@ -281,6 +281,7 @@ pub struct DiscreteCombo {
     pub is_pooping: bool,
     pub has_need: bool,
     pub has_ball: bool,
+    pub is_recalled: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -637,11 +638,13 @@ mod tests {
             is_pooping: true,
             has_need: false,
             has_ball: true,
+            is_recalled: false,
         };
         assert_bool(combo.is_on_leash);
         assert_bool(combo.is_pooping);
         assert_bool(combo.has_need);
         assert_bool(combo.has_ball);
+        assert_bool(combo.is_recalled);
 
         let traits = PersonalityTraits {
             curiosity: 0.5,

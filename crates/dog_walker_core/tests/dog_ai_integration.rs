@@ -86,9 +86,9 @@ fn dog_ai_play_bow_pack_play_and_break() {
     let obstacles: [WorldObstacle; 0] = [];
     let ctx = ai_context(&obstacles);
     let mut buf = blank();
-    buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
-    buf.slots[DOG_BUF_PEER0_X] = 30.0;
-    buf.slots[DOG_BUF_PEER0_Y] = 0.0;
+    buf.slots[DOG_BUF_PEER_ID] = 7.0;
+    buf.slots[DOG_BUF_PEER_X] = 30.0;
+    buf.slots[DOG_BUF_PEER_Y] = 0.0;
     buf.slots[DOG_BUF_COMMAND_FLAGS] = DOG_CMD_PACK_PLAY_START as f32;
 
     let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
@@ -97,10 +97,7 @@ fn dog_ai_play_bow_pack_play_and_break() {
         PackPlayStateId::PlayBow as u32
     );
     assert_eq!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
-    assert_eq!(
-        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID],
-        DOG_BUF_PEER0_X as f32
-    );
+    assert_eq!(buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID], 7.0);
 
     let events = step_dog_utility_ai(&mut buf, &ctx, PACK_PLAY_BOW_DURATION_S);
     assert_ne!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
@@ -125,10 +122,10 @@ fn dog_ai_play_bow_pack_play_and_break() {
 fn dog_ai_pack_orbit_radius_and_berth() {
     let obstacles: [WorldObstacle; 0] = [];
     let mut buf = blank();
-    buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
-    buf.slots[DOG_BUF_PEER0_X] = 0.0;
-    buf.slots[DOG_BUF_PEER0_Y] = 0.0;
-    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = DOG_BUF_PEER0_X as f32;
+    buf.slots[DOG_BUF_PEER_ID] = 7.0;
+    buf.slots[DOG_BUF_PEER_X] = 0.0;
+    buf.slots[DOG_BUF_PEER_Y] = 0.0;
+    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 7.0;
 
     // Berth steering: a dog inside 32px must be pushed straight out.
     buf.slots[DOG_BUF_POS_X] = 20.0;
@@ -259,7 +256,9 @@ fn dog_ai_scout_lock_and_turn_rate_clamp() {
     assert!((s1.0 - s2.0).abs() < 1e-4 && (s1.1 - s2.1).abs() < 1e-4);
 
     // Whistle-recall from a facing-away heading must clamp the angle change to
-    // MAX_DOG_TURN_RATE * dt.
+    // MAX_DOG_TURN_RATE * dt. Drive the command-authority state machine first
+    // so the whistle transition is processed, then re-arm the whistle so the
+    // utility AI selects recall on the steering tick.
     let mut buf = blank();
     buf.slots[DOG_BUF_DOG_X] = 0.0;
     buf.slots[DOG_BUF_DOG_Y] = 0.0;
@@ -268,6 +267,19 @@ fn dog_ai_scout_lock_and_turn_rate_clamp() {
     buf.slots[DOG_BUF_OWNER_Y] = 0.0;
     buf.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
     let dt = 0.1f32;
+
+    let mut ctx = ai_context(&obstacles);
+    ctx.owner_x = 100.0;
+    ctx.owner_y = 0.0;
+    let _ = step_dog_utility_ai(&mut buf, &ctx, dt);
+    assert_eq!(
+        buf.slots[DOG_BUF_DOG_STATE_ID] as u32,
+        DogStateId::Recall as u32
+    );
+
+    // Command flags are cleared by the state machine; re-arm for the steering
+    // tick so the utility AI selects recall.
+    buf.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
     let before = buf.slots[DOG_BUF_DOG_ANGLE];
     let out = step_utility_ai(&mut buf, &obstacles, off_leash(), dt);
     assert_eq!(out.active_utility_id, UTIL_RECALL);
@@ -278,4 +290,41 @@ fn dog_ai_scout_lock_and_turn_rate_clamp() {
         "angle delta {} exceeds clamp",
         delta
     );
+}
+
+#[test]
+fn dog_ai_owner_berth_holds_distance_for_heel_and_check_in() {
+    let obstacles: [WorldObstacle; 0] = [];
+    let (owner_x, owner_y) = (200.0f32, 200.0f32);
+    let dt = 0.016f32;
+    let speed = 150.0f32;
+
+    for util in [UTIL_HEEL_FOLLOW, UTIL_CHECK_IN] {
+        let mut buf = blank();
+        buf.slots[DOG_BUF_OWNER_X] = owner_x;
+        buf.slots[DOG_BUF_OWNER_Y] = owner_y;
+        // Start well outside the berth and walk in toward the owner.
+        let mut px = owner_x + 100.0;
+        let mut py = owner_y;
+        for _ in 0..1200 {
+            buf.slots[DOG_BUF_POS_X] = px;
+            buf.slots[DOG_BUF_POS_Y] = py;
+            let input = UtilityInput {
+                buffer: &buf,
+                combo: off_leash(),
+                traits: traits(0.5, 0.5, 0.5, 0.9),
+                obstacles: &obstacles,
+            };
+            let (sx, sy) = compute_steering(&input, util);
+            px += sx * speed * dt;
+            py += sy * speed * dt;
+            let dist = ((px - owner_x).powi(2) + (py - owner_y).powi(2)).sqrt();
+            assert!(
+                dist >= 36.0,
+                "owner berth violated for utility {}: distance {}",
+                util,
+                dist
+            );
+        }
+    }
 }

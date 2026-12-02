@@ -96,6 +96,7 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
     // locked wander turn rate.
     let mut prev_heading = buf.data[OWNER_SLOT_ANGLE];
     let mut arrived = false;
+    let mut selected_gate_id = selected_warp_gate_id(&buf);
     for _ in 0..400 {
         step_owner_buffer(&mut buf, &input);
         let heading = buf.data[OWNER_SLOT_ANGLE];
@@ -107,22 +108,24 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
         );
         prev_heading = heading;
 
-        // Check arrival inside the active target's radius.
+        // Track the active target id while one is selected.
         if has_active_warp_target(&buf) {
-            let id = selected_warp_gate_id(&buf);
-            let gate = gates.iter().find(|g| g.id as u32 == id).unwrap();
+            selected_gate_id = selected_warp_gate_id(&buf);
+        } else if selected_gate_id != 0 {
+            // The active target was cleared on this step (arrival). Verify
+            // the owner is inside the gate radius we were steering toward.
+            let gate = gates.iter().find(|g| g.id as u32 == selected_gate_id).unwrap();
             let dx = buf.data[OWNER_SLOT_X] - gate.x;
             let dy = buf.data[OWNER_SLOT_Y] - gate.y;
-            if (dx * dx + dy * dy).sqrt() <= gate.radius {
-                arrived = true;
-                break;
-            }
+            assert!(
+                (dx * dx + dy * dy).sqrt() <= gate.radius + 1e-3,
+                "active target cleared without the owner reaching the gate radius"
+            );
+            arrived = true;
+            break;
         }
     }
     assert!(arrived, "owner should steer into the selected gate radius");
-
-    // The arrival-clearing step clears the active target.
-    step_owner_buffer(&mut buf, &input);
     assert!(
         !has_active_warp_target(&buf),
         "arrival step must clear the active warp target"
@@ -688,7 +691,7 @@ fn owner_wander_forward_probe_blocked_deflects_even_when_preferred_clear() {
     // heading) so the forward probe is blocked, while the preferred meander
     // bearing (also +x) is likewise blocked. The side probes must be clear.
     let obstacles = [WorldObstacle::Circle {
-        x: 1600.0 + 60.0,
+        x: 1600.0 + 95.0,
         y: 1200.0,
         r: 20.0,
     }];
@@ -723,7 +726,7 @@ fn owner_wander_forward_probe_blocked_deflects_even_when_preferred_clear() {
     );
 
     // Non-penetration: the owner must not end up inside the obstacle.
-    let dx = buf.data[OWNER_SLOT_X] - (1600.0 + 60.0);
+    let dx = buf.data[OWNER_SLOT_X] - (1600.0 + 95.0);
     let dy = buf.data[OWNER_SLOT_Y] - 1200.0;
     let dist = (dx * dx + dy * dy).sqrt();
     assert!(

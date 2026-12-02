@@ -44,10 +44,10 @@ def _newest_mtime(paths):
     return newest
 
 
-def verify_wasm_artifact():
-    """Ensure the Wasm artifact exists and is not stale relative to the Rust crate sources."""
+def _wasm_artifact_is_stale():
+    """Return True when the Wasm artifact is missing or older than the crate sources."""
     if not os.path.isfile(WASM_ARTIFACT):
-        raise RuntimeError("Wasm sim artifact missing or stale")
+        return True
 
     crate_sources = []
     if os.path.isdir(WASM_CRATE_SRC_DIR):
@@ -60,7 +60,27 @@ def verify_wasm_artifact():
         newest_src = _newest_mtime(crate_sources)
         artifact_mtime = os.path.getmtime(WASM_ARTIFACT)
         if newest_src > artifact_mtime:
-            raise RuntimeError("Wasm sim artifact missing or stale")
+            return True
+    return False
+
+
+def _rebuild_wasm_artifact():
+    """Rebuild the Wasm bundle via scripts/build_wasm.sh."""
+    build_script = os.path.join("scripts", "build_wasm.sh")
+    if not os.path.isfile(build_script):
+        raise RuntimeError("Wasm sim artifact missing or stale")
+    print("🔧 Wasm sim artifact missing or stale; rebuilding via scripts/build_wasm.sh...")
+    res = subprocess.run(["bash", build_script])
+    if res.returncode != 0:
+        raise RuntimeError("Wasm sim artifact missing or stale")
+
+
+def verify_wasm_artifact():
+    """Ensure the Wasm artifact exists and is not stale relative to the Rust crate sources."""
+    if _wasm_artifact_is_stale():
+        _rebuild_wasm_artifact()
+    if _wasm_artifact_is_stale():
+        raise RuntimeError("Wasm sim artifact missing or stale")
 
 
 def run_wasm_preflight():

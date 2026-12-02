@@ -213,6 +213,10 @@ impl WasmWorldSim {
         // write DOG_BUF_DOG_STATE_ID (PlayBow/PackPlay), pack-play slots, and
         // the event bitmasks. Capture its events so they are not lost.
         // Skip it while pooping so the Poop state is preserved.
+        //
+        // The command-driven AI resets DOG_BUF_DOG_ANGLE to 0.0 when idle, so
+        // save the pre-step angle and restore it below when not in pack play.
+        let angle_before_cmd = self.dog_buffer.slots[DOG_BUF_DOG_ANGLE];
         let cmd_events = if utility_pooping {
             0
         } else {
@@ -224,6 +228,13 @@ impl WasmWorldSim {
         let cmd_state = self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32;
         let in_pack_play = cmd_state == DogStateId::PlayBow as u32
             || cmd_state == DogStateId::PackPlay as u32;
+
+        // Outside pack play the command-driven AI must not clobber the angle;
+        // restore the pre-step value so the angle-preservation logic below
+        // (vel_mag <= 0.001) keeps the dog's heading intact.
+        if !in_pack_play {
+            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = angle_before_cmd;
+        }
 
         // 6. Resolve target state: forced states win, otherwise map utility -> state.
         // The Poop state set by the utility AI must never be overwritten.

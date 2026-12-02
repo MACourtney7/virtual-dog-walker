@@ -1510,10 +1510,19 @@ fn clamp_waypoint_to_camera(buffer: &DogSimBuffer, wx: f32, wy: f32) -> (f32, f3
     if cam_active <= 0.5 {
         return (wx, wy);
     }
-    let cam_left = finite_or(buffer.slots[DOG_BUF_CAM_LEFT], 0.0);
-    let cam_right = finite_or(buffer.slots[DOG_BUF_CAM_RIGHT], 0.0);
-    let cam_top = finite_or(buffer.slots[DOG_BUF_CAM_TOP], 0.0);
-    let cam_bottom = finite_or(buffer.slots[DOG_BUF_CAM_BOTTOM], 0.0);
+    let cam_left = buffer.slots[DOG_BUF_CAM_LEFT];
+    let cam_right = buffer.slots[DOG_BUF_CAM_RIGHT];
+    let cam_top = buffer.slots[DOG_BUF_CAM_TOP];
+    let cam_bottom = buffer.slots[DOG_BUF_CAM_BOTTOM];
+    // Match `apply_camera_bounds_clamp`: a non-finite bound disables clamping
+    // entirely, so the waypoint passes through unchanged.
+    if !cam_left.is_finite()
+        || !cam_right.is_finite()
+        || !cam_top.is_finite()
+        || !cam_bottom.is_finite()
+    {
+        return (wx, wy);
+    }
     let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
     let min_x = cam_left + pad;
     let max_x = cam_right - pad;
@@ -5117,6 +5126,19 @@ mod camera_bounds_unit_tests {
         buffer.slots[DOG_BUF_CAM_ACTIVE] = 0.0;
         let (ux, uy) = clamp_waypoint_to_camera(&buffer, 5000.0, -5000.0);
         assert_eq!((ux, uy), (5000.0, -5000.0));
+    }
+
+    #[test]
+    fn clamp_waypoint_to_camera_skips_when_bound_non_finite() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = f32::NAN;
+
+        let (cx, cy) = clamp_waypoint_to_camera(&buffer, 5000.0, -5000.0);
+        assert_eq!((cx, cy), (5000.0, -5000.0));
     }
 
     #[test]

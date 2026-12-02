@@ -150,6 +150,100 @@ class OwnerLocomotionTests(unittest.TestCase):
             self.assertGreater(moved, 25, f"owner barely moved in wander ({moved:.1f}px)")
             gs.assert_no_errors()
 
+    def test_wander_autopilot_boundary_resilience(self):
+        with GameSession() as gs:
+            world = gs.snapshot()["world"]
+            gs.press_key("KeyW")
+            gs.step_frames(2)
+            self.assertTrue(
+                gs.snapshot()["owner"]["wanderMode"], "wanderMode not enabled by KeyW"
+            )
+
+            # Conservative per-frame jump bound derived from max plausible speed.
+            # JOG tops out near 205 px/s; at 60fps that is ~3.5px/frame. Allow
+            # generous headroom for frame-time variance without permitting
+            # teleport-style jumps.
+            max_step = 25.0
+
+            positions = []
+            boundary_blocked = False
+            gait_after_boundary = None
+            prev = gs.snapshot()["owner"]
+            positions.append((prev["x"], prev["y"]))
+
+            # 5.0 simulated seconds at 60fps == 300 frames.
+            for _ in range(300):
+                gs.step_frames(1)
+                owner = gs.snapshot()["owner"]
+
+                x, y = owner["x"], owner["y"]
+                self.assertTrue(
+                    math.isfinite(x) and math.isfinite(y),
+                    f"non-finite owner position ({x}, {y})",
+                )
+                self.assertGreaterEqual(x, 0)
+                self.assertLessEqual(x, world["width"])
+                self.assertGreaterEqual(y, 0)
+                self.assertLessEqual(y, world["height"])
+
+                step = math.hypot(x - prev["x"], y - prev["y"])
+                self.assertLess(
+                    step, max_step, f"teleport-style jump of {step:.2f}px in one frame"
+                )
+                positions.append((x, y))
+
+                # Detect a boundary-blocked condition: owner pinned against an
+                # edge while wander is active.
+                at_edge = (
+                    x <= 1.0
+                    or x >= world["width"] - 1.0
+                    or y <= 1.0
+                    or y >= world["height"] - 1.0
+                )
+                if at_edge and owner["wanderMode"]:
+                    boundary_blocked = True
+                    self.assertNotEqual(
+                        owner["gait"],
+                        "STAND",
+                        "boundary block switched gait to STAND",
+                    )
+                    gait_after_boundary = owner["gait"]
+
+                prev = owner
+
+            # Total path length must be non-zero.
+            path_len = 0.0
+            for (ax, ay), (bx, by) in zip(positions, positions[1:]):
+                path_len += math.hypot(bx - ax, by - ay)
+            self.assertGreater(path_len, 1.0, "owner path length is effectively zero")
+
+            # Owner must not be stuck on a boundary at the end.
+            final = gs.snapshot()["owner"]
+            self.assertFalse(
+                final["x"] <= 1.0
+                or final["x"] >= world["width"] - 1.0
+                or final["y"] <= 1.0
+                or final["y"] >= world["height"] - 1.0,
+                "owner ended stuck on a boundary",
+            )
+
+            # If a boundary event occurred, movement must continue afterwards
+            # (WANDER_DEFLECT -> WANDER) and gait must not be STAND.
+            if boundary_blocked:
+                self.assertNotEqual(gait_after_boundary, "STAND")
+                before = gs.snapshot()["owner"]
+                gs.step_frames(30)
+                after = gs.snapshot()["owner"]
+                moved = math.hypot(after["x"] - before["x"], after["y"] - before["y"])
+                self.assertGreater(
+                    moved, 1.0, "owner did not continue moving after boundary deflect"
+                )
+                self.assertNotEqual(
+                    after["gait"], "STAND", "gait became STAND after boundary deflect"
+                )
+
+            gs.assert_no_errors()
+
     def test_keyboard_q_toggles_leash(self):
         with GameSession() as gs:
             self.assertTrue(gs.snapshot()["owner"]["isLeashed"], "expected start leashed")

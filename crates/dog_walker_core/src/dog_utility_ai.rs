@@ -1609,9 +1609,12 @@ pub fn integrate_micro_expressions(
 
     // Leashing a stray dog resolves it immediately: the owner has physically
     // regained control, so the dog leaves Stray and the recall latch clears.
+    // `DogStateId::Follow` does not exist in the contract; `Heel` is the
+    // closest "following the owner" state and is what the JS bridge maps to
+    // `DogState.FOLLOW`.
     if is_stray && input.combo.is_on_leash {
         events |= DOG_EVENT_STRAY_RESOLVED;
-        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Follow as u32 as f32;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Heel as u32 as f32;
         buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
         buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
     }

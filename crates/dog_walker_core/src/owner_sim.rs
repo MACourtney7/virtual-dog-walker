@@ -758,7 +758,7 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
         ];
         // Sort probes by angular distance to the preferred bearing so the
         // gate/meander direction is preferred among clear probes.
-        probe_angles.sort_by(|a, b| {
+        probe_angles.sort_unstable_by(|a, b| {
             let da = angle_delta(base_heading, *a).abs();
             let db = angle_delta(base_heading, *b).abs();
             da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
@@ -1005,7 +1005,16 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
                     if d_len > 1e-4 {
                         d_x /= d_len;
                         d_y /= d_len;
-                        heading = sanitize_f32(d_y.atan2(d_x));
+                        let desired_heading = d_y.atan2(d_x);
+                        // Bound the deflection by the locked wander turn rate
+                        // instead of snapping directly to the desired heading.
+                        heading = rotate_toward(
+                            heading,
+                            desired_heading,
+                            WANDER_MAX_TURN_RATE_RAD_S * dt,
+                        );
+                        wander_heading = heading;
+                        target_heading = Some(heading);
                     }
                 }
 

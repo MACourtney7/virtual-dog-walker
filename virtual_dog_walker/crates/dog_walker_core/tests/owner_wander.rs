@@ -97,8 +97,14 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
     }
     assert!(arrived, "owner should steer into the selected gate radius");
 
-    // On the step after arrival the target is cleared and a new eligible gate
-    // is selected.
+    // The arrival-clearing step clears the active target.
+    step_owner_buffer(&mut buf, &input);
+    assert!(
+        !has_active_warp_target(&buf),
+        "arrival step must clear the active warp target"
+    );
+
+    // The following step selects a new eligible gate.
     step_owner_buffer(&mut buf, &input);
     assert!(has_active_warp_target(&buf));
     let next_target = selected_warp_gate_id(&buf);

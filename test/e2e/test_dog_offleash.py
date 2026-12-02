@@ -136,6 +136,17 @@ class DogOffLeashTests(unittest.TestCase):
             self.assertGreater(total_path, 200, f"dog barely moved ({total_path:.1f}px)")
             self.assertLess(min(speeds), 20, "dog never paused/sniffed/rested")
             self.assertGreater(max(speeds), 80, "dog never roamed actively")
+
+            # Dog must not remain stuck overlapping the (stationary) owner.
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            owner = snap["owner"]
+            final_dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
+            self.assertGreater(
+                final_dist,
+                12.0,
+                f"dog stuck overlapping owner (dist {final_dist:.1f}px)",
+            )
             gs.assert_no_errors()
 
     def test_offleash_whistle_recall_returns_dog_to_owner(self):
@@ -215,6 +226,86 @@ class DogOffLeashTests(unittest.TestCase):
             self.assertTrue(
                 saw_emote_bubble,
                 "no emote bubble observed during sniffing or zoomies",
+            )
+            gs.assert_no_errors()
+
+    def test_offleash_moving_owner_separation(self):
+        with GameSession() as gs:
+            owner = gs.snapshot()["owner"]
+            gs.set_dog_position(owner["x"] + 60, owner["y"])
+            gs.set_leash(False)
+            gs.set_gait("WALK")
+            gs.step_frames(30, 1 / 60)  # initial settling
+
+            start_owner = gs.snapshot()["owner"]
+            dists = []
+            for _ in range(120):
+                gs.step_frames(1, 1 / 60)
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                owner = snap["owner"]
+                dists.append(math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"]))
+
+            end_owner = gs.snapshot()["owner"]
+            owner_travel = math.hypot(
+                end_owner["x"] - start_owner["x"], end_owner["y"] - start_owner["y"]
+            )
+            self.assertGreater(
+                owner_travel, 40.0, f"owner did not move ({owner_travel:.1f}px)"
+            )
+
+            # Ignore the first few frames while the dog re-settles after the
+            # owner starts moving; assert on the settled separation.
+            settled = dists[10:] if len(dists) > 10 else dists
+            min_dist = min(settled)
+            mean_dist = sum(settled) / len(settled)
+
+            self.assertGreaterEqual(
+                min_dist,
+                36.0,
+                f"dog overlapped owner while off-leash (min dist {min_dist:.1f}px)",
+            )
+            self.assertGreaterEqual(
+                mean_dist,
+                40.0,
+                f"dog stayed too close to moving owner (mean dist {mean_dist:.1f}px)",
+            )
+            gs.assert_no_errors()
+
+    def test_offleash_anti_tandem_turning(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            gs.set_gait("WALK")
+            gs.step_frames(30, 1 / 60)  # initial settling
+
+            dt = 1 / 60
+            # Dog must not snap ~180 degrees (pi rad) in tandem with the owner.
+            max_allowed_delta = 1.2
+
+            owner_angle = gs.snapshot()["owner"]["angle"]
+            gs.set_heading(owner_angle + math.pi)
+
+            prev_dog_angle = gs.snapshot()["dog"]["angle"]
+            max_delta = 0.0
+            for _ in range(30):
+                gs.step_frames(1, dt)
+                dog_angle = gs.snapshot()["dog"]["angle"]
+                if not math.isfinite(dog_angle):
+                    continue
+                delta = dog_angle - prev_dog_angle
+                while delta > math.pi:
+                    delta -= 2 * math.pi
+                while delta <= -math.pi:
+                    delta += 2 * math.pi
+                max_delta = max(max_delta, abs(delta))
+                prev_dog_angle = dog_angle
+
+            # Dog should not snap instantly to the owner's reversed heading.
+            self.assertLessEqual(
+                max_delta,
+                max_allowed_delta,
+                f"dog angle snapped in tandem with owner turn "
+                f"(max delta {max_delta:.4f}rad > {max_allowed_delta:.4f}rad)",
             )
             gs.assert_no_errors()
 

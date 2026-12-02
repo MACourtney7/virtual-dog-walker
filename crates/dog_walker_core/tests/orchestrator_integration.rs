@@ -88,6 +88,24 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
         dropped_count, 1,
         "DOG_EVENT_POOP_DROPPED must fire exactly once per squat completion"
     );
+
+    // Step at least 10 more frames after the drop event and confirm the event
+    // is not re-emitted on subsequent steps.
+    for _ in 0..10 {
+        unsafe {
+            *ptr.add(DOG_BUF_DT) = 0.016;
+            *ptr.add(DOG_BUF_EVENT_BITMASK) = 0.0;
+        }
+        sim.step_dog_buffer();
+        let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
+        if events & DOG_EVENT_POOP_DROPPED != 0 {
+            dropped_count += 1;
+        }
+    }
+    assert_eq!(
+        dropped_count, 1,
+        "DOG_EVENT_POOP_DROPPED must not re-fire on subsequent steps"
+    );
 }
 
 #[test]
@@ -145,6 +163,14 @@ fn dog_pack_play_start_and_break_events() {
     assert_eq!(s93, 222.0, "slot 93 must be untouched by pack play");
     assert_eq!(s94, 333.0, "slot 94 must be untouched by pack play");
 
+    // Adjacent slots 95, 99 and 100 must also not be overwritten by pack play.
+    let s95 = unsafe { *ptr.add(95) };
+    let s99 = unsafe { *ptr.add(99) };
+    let s100 = unsafe { *ptr.add(100) };
+    assert_eq!(s95, 0.0, "slot 95 must not be overwritten by pack play");
+    assert_eq!(s99, 0.0, "slot 99 must not be overwritten by pack play");
+    assert_eq!(s100, 0.0, "slot 100 must not be overwritten by pack play");
+
     // Pack-play state and partner id must be updated by the command AI.
     let pack_state = unsafe { *ptr.add(DOG_BUF_PACK_PLAY_STATE) };
     let partner_id = unsafe { *ptr.add(DOG_BUF_PACK_PLAY_PARTNER_ID) };
@@ -189,10 +215,18 @@ fn owner_boundary_blocked_preserves_wander_gait() {
         if events & owner_sim::OWNER_EVENT_BOUNDARY_BLOCKED != 0 {
             saw_boundary_blocked = true;
             let gait = unsafe { *ptr.add(owner_sim::OWNER_SLOT_GAIT) } as u32;
-            assert_ne!(
+            assert_eq!(
                 gait,
-                owner_sim::OWNER_GAIT_STAND as u32,
-                "boundary-blocked wander must not drop to STAND"
+                owner_sim::OWNER_GAIT_WANDER as u32,
+                "boundary-blocked wander must preserve the WANDER gait exactly"
+            );
+            // The heading must deflect inward (away from the +x edge), i.e.
+            // point back toward the world interior (-x direction).
+            let heading = unsafe { *ptr.add(owner_sim::OWNER_SLOT_HEADING) };
+            assert!(
+                heading.cos() < 0.0,
+                "boundary-blocked heading must deflect inward (cos={})",
+                heading.cos()
             );
         }
     }
@@ -286,6 +320,43 @@ fn dog_scout_lock_slots_pass_through() {
         "scout lock heading must not follow owner heading rotation"
     );
     assert_eq!(valid_after, 1.0, "scout lock valid must remain set");
+}
+
+#[test]
+fn dog_pack_play_missing_peer_ignored() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let ptr = sim.dog_buffer_ptr();
+
+    // No peers available, but request pack play anyway.
+    unsafe {
+        *ptr.add(DOG_BUF_DT) = 0.016;
+        *ptr.add(DOG_BUF_DOG_X) = 100.0;
+        *ptr.add(DOG_BUF_DOG_Y) = 100.0;
+        *ptr.add(DOG_BUF_PEER_COUNT) = 0.0;
+        *ptr.add(DOG_BUF_COMMAND_FLAGS) = DOG_CMD_PACK_PLAY_START as f32;
+    }
+
+    let mut started = false;
+    for _ in 0..120 {
+        unsafe {
+            *ptr.add(DOG_BUF_DT) = 0.016;
+        }
+        sim.step_dog_buffer();
+        let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
+        if events & DOG_EVENT_PACK_PLAY_STARTED != 0 {
+            started = true;
+        }
+    }
+
+    let pack_state = unsafe { *ptr.add(DOG_BUF_PACK_PLAY_STATE) };
+    assert_eq!(
+        pack_state, 0.0,
+        "pack play state must remain idle when no peer is available"
+    );
+    assert!(
+        !started,
+        "DOG_EVENT_PACK_PLAY_STARTED must not fire without a peer"
+    );
 }
 
 #[test]

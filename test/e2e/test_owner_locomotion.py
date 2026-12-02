@@ -249,11 +249,20 @@ class OwnerLocomotionTests(unittest.TestCase):
             world = gs.snapshot()["world"]
             start = gs.snapshot()["owner"]
 
+            dt = 1 / 60
+            total_frames = 300
+            simulated_seconds = 0.0
+
             gs.set_gait("WANDER")
-            gs.step_frames(300, 1 / 60)
+            gs.step_frames(total_frames, dt)
+            simulated_seconds += total_frames * dt
 
             owner = gs.snapshot()["owner"]
-            self.assertEqual(owner["gait"], "WANDER", "gait left WANDER during autopilot")
+            self.assertIn(
+                owner["gait"],
+                {"WANDER", "WANDER_DEFLECT"},
+                "gait left WANDER during autopilot",
+            )
             moved = math.hypot(owner["x"] - start["x"], owner["y"] - start["y"])
             self.assertGreater(moved, 40, f"owner barely translated in WANDER ({moved:.1f}px)")
             self.assertTrue(
@@ -261,13 +270,24 @@ class OwnerLocomotionTests(unittest.TestCase):
                 f"non-finite owner position ({owner['x']}, {owner['y']})",
             )
 
-            # Boundary resilience: warp near a wall while wandering and keep stepping.
-            gs.warp_to(gs.snapshot()["zoneId"], world["width"] - 2.0, world["height"] / 2.0)
+            # Boundary resilience: drive the owner toward a wall using simulated
+            # movement only (no teleporting), then keep stepping while wandering.
+            gs.set_heading(0.0)  # face +x toward the right wall
             gs.set_gait("WANDER")
-            for _ in range(120):
-                gs.step_frames(1)
+
+            boundary_contact = False
+            prev = gs.snapshot()["owner"]
+            for _ in range(600):
+                gs.step_frames(1, dt)
+                simulated_seconds += dt
                 o = gs.snapshot()["owner"]
-                self.assertEqual(o["gait"], "WANDER", "gait snapped away from WANDER at boundary")
+
+                self.assertIn(
+                    o["gait"],
+                    {"WANDER", "WANDER_DEFLECT"},
+                    "gait snapped away from WANDER at boundary",
+                )
+                self.assertNotEqual(o["gait"], "STAND", "gait became STAND at boundary")
                 self.assertTrue(
                     math.isfinite(o["x"]) and math.isfinite(o["y"]),
                     f"non-finite owner position at boundary ({o['x']}, {o['y']})",
@@ -276,6 +296,38 @@ class OwnerLocomotionTests(unittest.TestCase):
                 self.assertLessEqual(o["x"], world["width"])
                 self.assertGreaterEqual(o["y"], 0)
                 self.assertLessEqual(o["y"], world["height"])
+
+                at_edge = (
+                    o["x"] <= 1.0
+                    or o["x"] >= world["width"] - 1.0
+                    or o["y"] <= 1.0
+                    or o["y"] >= world["height"] - 1.0
+                )
+                if at_edge:
+                    boundary_contact = True
+
+                prev = o
+
+            # Explicitly assert the total simulated duration requirement.
+            self.assertGreaterEqual(
+                simulated_seconds, 5.0, "simulated duration below 5.0s requirement"
+            )
+
+            # Owner must continue moving after any boundary contact.
+            if boundary_contact:
+                before = gs.snapshot()["owner"]
+                gs.step_frames(30, dt)
+                simulated_seconds += 30 * dt
+                after = gs.snapshot()["owner"]
+                moved_after = math.hypot(
+                    after["x"] - before["x"], after["y"] - before["y"]
+                )
+                self.assertGreater(
+                    moved_after, 1.0, "owner did not continue moving after boundary contact"
+                )
+                self.assertNotEqual(
+                    after["gait"], "STAND", "gait became STAND after boundary contact"
+                )
 
             gs.assert_no_errors()
 

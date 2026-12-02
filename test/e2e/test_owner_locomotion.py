@@ -244,6 +244,41 @@ class OwnerLocomotionTests(unittest.TestCase):
 
             gs.assert_no_errors()
 
+    def test_wander_autopilot_translation_and_boundary(self):
+        with GameSession() as gs:
+            world = gs.snapshot()["world"]
+            start = gs.snapshot()["owner"]
+
+            gs.set_gait("WANDER")
+            gs.step_frames(300, 1 / 60)
+
+            owner = gs.snapshot()["owner"]
+            self.assertEqual(owner["gait"], "WANDER", "gait left WANDER during autopilot")
+            moved = math.hypot(owner["x"] - start["x"], owner["y"] - start["y"])
+            self.assertGreater(moved, 40, f"owner barely translated in WANDER ({moved:.1f}px)")
+            self.assertTrue(
+                math.isfinite(owner["x"]) and math.isfinite(owner["y"]),
+                f"non-finite owner position ({owner['x']}, {owner['y']})",
+            )
+
+            # Boundary resilience: warp near a wall while wandering and keep stepping.
+            gs.warp_to(gs.snapshot()["zoneId"], world["width"] - 2.0, world["height"] / 2.0)
+            gs.set_gait("WANDER")
+            for _ in range(120):
+                gs.step_frames(1)
+                o = gs.snapshot()["owner"]
+                self.assertEqual(o["gait"], "WANDER", "gait snapped away from WANDER at boundary")
+                self.assertTrue(
+                    math.isfinite(o["x"]) and math.isfinite(o["y"]),
+                    f"non-finite owner position at boundary ({o['x']}, {o['y']})",
+                )
+                self.assertGreaterEqual(o["x"], 0)
+                self.assertLessEqual(o["x"], world["width"])
+                self.assertGreaterEqual(o["y"], 0)
+                self.assertLessEqual(o["y"], world["height"])
+
+            gs.assert_no_errors()
+
     def test_keyboard_q_toggles_leash(self):
         with GameSession() as gs:
             self.assertTrue(gs.snapshot()["owner"]["isLeashed"], "expected start leashed")

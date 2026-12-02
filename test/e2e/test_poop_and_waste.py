@@ -41,6 +41,45 @@ class PoopAndWasteTests(unittest.TestCase):
             self.assertFalse(snap["hasPoopBag"], "poop bag not disposed")
             gs.assert_no_errors()
 
+    def test_autonomous_poop_timer_triggers_single_pile_and_resets(self):
+        with GameSession() as gs:
+            gs.set_leash(True)
+            snap = gs.snapshot()
+            self.assertEqual(snap["poopPilesCount"], 0, "unexpected initial poop piles")
+
+            # Advance simulated time until the autonomous poop timer fires.
+            entered_pooping = False
+            for _ in range(260):
+                gs.step(1.0)
+                if gs.snapshot()["dog"]["state"] == "POOPING":
+                    entered_pooping = True
+                    break
+            self.assertTrue(entered_pooping, "dog never entered POOPING autonomously")
+
+            snap = gs.snapshot()
+            self.assertEqual(snap["dog"]["state"], "POOPING", "dog not in POOPING state")
+            self.assertLess(snap["dog"]["speed"], 15.0, "dog should freeze while squatting")
+
+            # Step through the pooping duration; exactly one pile should drop.
+            gs.step_frames(120, 1 / 60)
+            snap = gs.snapshot()
+            self.assertNotEqual(snap["dog"]["state"], "POOPING", "dog still pooping")
+            self.assertEqual(
+                snap["poopPilesCount"], 1, "expected exactly one poop pile (no double drop)"
+            )
+
+            gs.pick_up_nearest_poop()
+            gs.step_frames(5)
+            snap = gs.snapshot()
+            self.assertTrue(snap["hasPoopBag"], "owner did not get poop bag")
+            self.assertEqual(snap["poopPilesCount"], 0, "poop pile not removed")
+
+            gs.dispose_poop_at_nearest_bin()
+            gs.step_frames(5)
+            snap = gs.snapshot()
+            self.assertFalse(snap["hasPoopBag"], "poop bag not disposed")
+            gs.assert_no_errors()
+
 
 if __name__ == "__main__":
     unittest.main()

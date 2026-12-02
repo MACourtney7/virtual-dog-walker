@@ -502,9 +502,9 @@ pub fn score_recall(input: &UtilityInput<'_>) -> f32 {
     if input.combo.is_on_leash || input.combo.is_pooping {
         return 0.0;
     }
-    let cmd = finite_or(input.buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL], 0.0) > 0.5;
-    let timer = finite_or(input.buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0) > 0.0;
-    if !cmd && !timer {
+    // Unified recall detection: honors `combo.is_recalled`, the whistle-recall
+    // command slot, and the recall/heel latch timer.
+    if !is_recall_active(input) {
         return 0.0;
     }
     // Recall must reliably outrank roaming/scouting so the dog stays in
@@ -5663,6 +5663,34 @@ mod tests {
             let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
             assert_eq!(out.events & DOG_EVENT_STRAY_TRIGGERED, 0);
         }
+    }
+
+    #[test]
+    fn combo_is_recalled_alone_steers_dog_toward_owner() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog off to the +x side, away from the owner.
+        buffer.slots[DOG_BUF_POS_X] = 200.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+
+        // Only `combo.is_recalled` is set: no whistle command slot, no latch.
+        let mut combo = blank_combo();
+        combo.is_recalled = true;
+
+        let output = step_utility_ai(&mut buffer, &obstacles, combo, 0.016);
+
+        assert_eq!(output.active_utility_id, UTIL_RECALL);
+        // Steering must point back toward the owner (-x direction).
+        assert!(
+            output.steer_x < 0.0,
+            "recall steering must point toward owner (-x), got {}",
+            output.steer_x
+        );
+        assert!(output.steer_y.abs() < 1e-3);
+        assert!(output.desired_speed > 0.0);
     }
 
     #[test]

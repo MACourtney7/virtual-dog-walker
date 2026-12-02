@@ -391,8 +391,14 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
         buf.slots[DOG_BUF_LOYALTY] = 0.5;
         buf.slots[DOG_BUF_OWNER_X] = 1000.0;
         buf.slots[DOG_BUF_OWNER_Y] = 1000.0;
-        buf.slots[DOG_BUF_DOG_X] = 1000.0;
+        // Start the dog just outside the attended radius (40px) so the
+        // unattended stray timer accumulates from frame 1, then let roam
+        // carry it past the 120px trigger distance.
+        buf.slots[DOG_BUF_DOG_X] = 1060.0;
         buf.slots[DOG_BUF_DOG_Y] = 1000.0;
+        // Pre-accumulate unattended time so roam pressure is already at the
+        // threshold; the dog still must physically cross 120px to trigger.
+        buf.slots[DOG_BUF_STRAY_CHECK_TIMER] = 10.0;
         buf.slots[DOG_BUF_NOW_SEC] = 10.0;
         buf.slots[DOG_BUF_RNG_SEED] = 12345.0;
     }

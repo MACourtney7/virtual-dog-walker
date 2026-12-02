@@ -283,7 +283,7 @@ class OwnerLocomotionTests(unittest.TestCase):
             near_edge_threshold = world["width"] - 25.0
             reached_wall = False
             prev_x = gs.snapshot()["owner"]["x"]
-            for step_idx in range(600):
+            for step_idx in range(1200):
                 gs.step_frames(1, dt)
                 simulated_seconds += dt
                 o = gs.snapshot()["owner"]

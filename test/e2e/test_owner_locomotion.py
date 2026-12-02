@@ -270,13 +270,42 @@ class OwnerLocomotionTests(unittest.TestCase):
                 f"non-finite owner position ({owner['x']}, {owner['y']})",
             )
 
-            # Boundary resilience: drive the owner toward a wall using simulated
-            # movement only (no teleporting), then keep stepping while wandering.
+            # Boundary resilience: deterministically drive the owner toward the
+            # right wall using JOG (fastest gait) until it is near the edge or
+            # its forward velocity collapses against the wall.
             gs.set_heading(0.0)  # face +x toward the right wall
+            gs.set_gait("JOG")
+
+            near_edge_threshold = world["width"] - 5.0
+            reached_wall = False
+            prev_x = gs.snapshot()["owner"]["x"]
+            for _ in range(600):
+                gs.step_frames(1, dt)
+                simulated_seconds += dt
+                o = gs.snapshot()["owner"]
+                self.assertTrue(
+                    math.isfinite(o["x"]) and math.isfinite(o["y"]),
+                    f"non-finite owner position while driving to wall ({o['x']}, {o['y']})",
+                )
+                if o["x"] >= near_edge_threshold:
+                    reached_wall = True
+                    break
+                # Velocity collapse against the wall: x stopped advancing.
+                if o["x"] - prev_x <= 0.0 and o["x"] > world["width"] * 0.5:
+                    reached_wall = True
+                    break
+                prev_x = o["x"]
+
+            self.assertTrue(
+                reached_wall,
+                f"owner failed to reach right wall (x={gs.snapshot()['owner']['x']:.1f})",
+            )
+
+            # Now switch to WANDER and keep stepping; the owner must remain in a
+            # wander gait (never STAND) and must not get stuck on the boundary.
             gs.set_gait("WANDER")
 
             boundary_contact = False
-            prev = gs.snapshot()["owner"]
             for _ in range(600):
                 gs.step_frames(1, dt)
                 simulated_seconds += dt
@@ -306,28 +335,38 @@ class OwnerLocomotionTests(unittest.TestCase):
                 if at_edge:
                     boundary_contact = True
 
-                prev = o
-
             # Explicitly assert the total simulated duration requirement.
             self.assertGreaterEqual(
                 simulated_seconds, 5.0, "simulated duration below 5.0s requirement"
             )
 
-            # Owner must continue moving after any boundary contact.
-            if boundary_contact:
-                before = gs.snapshot()["owner"]
-                gs.step_frames(30, dt)
-                simulated_seconds += 30 * dt
-                after = gs.snapshot()["owner"]
-                moved_after = math.hypot(
-                    after["x"] - before["x"], after["y"] - before["y"]
-                )
-                self.assertGreater(
-                    moved_after, 1.0, "owner did not continue moving after boundary contact"
-                )
-                self.assertNotEqual(
-                    after["gait"], "STAND", "gait became STAND after boundary contact"
-                )
+            # Boundary contact must have been observed.
+            self.assertTrue(
+                boundary_contact, "owner never made boundary contact during WANDER"
+            )
+
+            # Owner must continue moving after boundary contact and not be stuck
+            # on the final frame.
+            before = gs.snapshot()["owner"]
+            gs.step_frames(30, dt)
+            simulated_seconds += 30 * dt
+            after = gs.snapshot()["owner"]
+            moved_after = math.hypot(
+                after["x"] - before["x"], after["y"] - before["y"]
+            )
+            self.assertGreater(
+                moved_after, 1.0, "owner did not continue moving after boundary contact"
+            )
+            self.assertNotEqual(
+                after["gait"], "STAND", "gait became STAND after boundary contact"
+            )
+            self.assertFalse(
+                after["x"] <= 1.0
+                or after["x"] >= world["width"] - 1.0
+                or after["y"] <= 1.0
+                or after["y"] >= world["height"] - 1.0,
+                "owner ended stuck on a boundary",
+            )
 
             gs.assert_no_errors()
 

@@ -46,8 +46,10 @@ pub const CHECK_IN_SNIFF_ROAM_DURATION_S: f32 = 0.75;
 // ---------------------------------------------------------------------------
 
 /// Activation margin (px) from each camera edge where perimeter repulsion
-/// begins to push the dog back inward.
-pub const SCREEN_PERIMETER_MARGIN_PX: f32 = 64.0;
+/// begins to push the dog back inward. Kept close to `CAMERA_BOUNDS_PAD_PX`
+/// (32px) so off-leash dogs are repelled right before the hard edge without
+/// interfering with normal roaming.
+pub const SCREEN_PERIMETER_MARGIN_PX: f32 = 36.0;
 
 /// Weight applied to the inward perimeter repulsion force.
 pub const SCREEN_PERIMETER_WEIGHT: f32 = 1.5;
@@ -825,6 +827,11 @@ fn obstacle_skirt_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32
 }
 
 fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32) {
+    // On-leash dogs follow the owner/leash. Camera lag while walking must never
+    // push an on-leash dog backward, so perimeter repulsion is disabled.
+    if input.combo.is_on_leash {
+        return (0.0, 0.0);
+    }
     let b = &input.buffer.slots;
     if finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0) <= 0.5 {
         return (0.0, 0.0);
@@ -1901,16 +1908,25 @@ pub fn step_utility_ai(
         let cam_right = buffer.slots[DOG_BUF_CAM_RIGHT];
         let cam_top = buffer.slots[DOG_BUF_CAM_TOP];
         let cam_bottom = buffer.slots[DOG_BUF_CAM_BOTTOM];
-        let modified = apply_camera_bounds_clamp(
-            &mut position,
-            &mut velocity,
-            state_id,
-            cam_active,
-            cam_left,
-            cam_right,
-            cam_top,
-            cam_bottom,
-        );
+        // On-leash dogs follow the owner/leash and recalling dogs must reach
+        // the owner, so the hard camera clamp (and the pinned steering/speed
+        // zeroing below) is skipped for both. Non-finite sanitization is still
+        // committed so bad values never persist in the buffer.
+        let skip_clamp = combo.is_on_leash || active_utility_id == UTIL_RECALL;
+        let modified = if skip_clamp {
+            false
+        } else {
+            apply_camera_bounds_clamp(
+                &mut position,
+                &mut velocity,
+                state_id,
+                cam_active,
+                cam_left,
+                cam_right,
+                cam_top,
+                cam_bottom,
+            )
+        };
         // Commit sanitized finite values even when the clamp made no changes,
         // so non-finite inputs never persist in the buffer.
         if modified || had_non_finite {
@@ -1924,7 +1940,7 @@ pub fn step_utility_ai(
         // pinned at an edge (its clamped position sits on the padded bound).
         // This stops the returned steering from pushing the dog further out
         // without suppressing legitimate inward movement near the boundary.
-        if cam_active.is_finite() && cam_active > 0.5 && !is_stray {
+        if !skip_clamp && cam_active.is_finite() && cam_active > 0.5 && !is_stray {
             let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
             let min_x = cam_left + pad;
             let max_x = cam_right - pad;
@@ -5313,6 +5329,73 @@ mod camera_bounds_unit_tests {
         assert!(buffer.slots[DOG_BUF_POS_Y].is_finite());
         assert!(buffer.slots[DOG_BUF_VEL_X].is_finite());
         assert!(buffer.slots[DOG_BUF_VEL_Y].is_finite());
+    }
+
+    #[test]
+    fn on_leash_and_recall_skip_camera_clamp_and_velocity_zeroing() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+
+        // On-leash dog pinned at the right edge with outward velocity: the
+        // clamp must NOT zero the velocity or move the dog.
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_POS_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_POS_Y] = 500.0;
+        buffer.slots[DOG_BUF_VEL_X] = 500.0;
+        buffer.slots[DOG_BUF_VEL_Y] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
+
+        let mut combo = blank_combo();
+        combo.is_on_leash = true;
+        let _ = step_utility_ai(&mut buffer, &obstacles, combo, 0.016);
+        assert!(
+            (buffer.slots[DOG_BUF_VEL_X] - 500.0).abs() < 1e-3,
+            "on-leash outward velocity must be preserved, got {}",
+            buffer.slots[DOG_BUF_VEL_X]
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_POS_X] - (1000.0 - pad)).abs() < 1e-3,
+            "on-leash position must not be clamped, got {}",
+            buffer.slots[DOG_BUF_POS_X]
+        );
+
+        // Recalling dog pinned at the right edge with outward velocity: the
+        // clamp must NOT zero the velocity or move the dog.
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_POS_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_POS_Y] = 500.0;
+        buffer.slots[DOG_BUF_VEL_X] = 500.0;
+        buffer.slots[DOG_BUF_VEL_Y] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
+        buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
+
+        let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+        assert_eq!(
+            buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] as u32,
+            UTIL_RECALL
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_VEL_X] - 500.0).abs() < 1e-3,
+            "recall outward velocity must be preserved, got {}",
+            buffer.slots[DOG_BUF_VEL_X]
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_POS_X] - (1000.0 - pad)).abs() < 1e-3,
+            "recall position must not be clamped, got {}",
+            buffer.slots[DOG_BUF_POS_X]
+        );
     }
 
     #[test]

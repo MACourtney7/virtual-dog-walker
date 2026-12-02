@@ -1232,6 +1232,27 @@ export function syncDogPositionToWasm(x, y) {
 }
 
 /**
+ * Triggers the authoritative Rust/Wasm poop lifecycle by writing the poop timer, dog state id,
+ * and squat duration into the persistent Wasm dog buffer. The sim then runs the squat freeze ->
+ * 1.5s countdown -> DOG_EVENT_POOP_DROPPED sequence. Returns true when the buffer was updated.
+ * @returns {boolean} True when the buffer was updated.
+ */
+export function triggerDogPoopWasm() {
+  let buf = null;
+  try {
+    buf = getDogBufferView();
+  } catch {
+    return false;
+  }
+  if (!buf) return false;
+  const d = WASM_CONSTANTS.dog;
+  buf[d.DOG_BUF_POOP_TIMER] = Math.max(buf[d.DOG_BUF_NEXT_POOP_TIME] || 240, 240);
+  buf[d.DOG_BUF_DOG_STATE_ID] = d.DOG_STATE_POOP;
+  buf[d.DOG_BUF_POOP_SQUAT_DURATION] = 1.5;
+  return true;
+}
+
+/**
  * Steps both ear springs (Wasm authority, exact JS fallback).
  * @param {{ angle?: number, vel?: number, v?: number } | null} leftEar
  * @param {{ angle?: number, vel?: number, v?: number } | null} rightEar

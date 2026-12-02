@@ -325,25 +325,6 @@ fn dog_outside_active_camera(buffer: &DogSimBuffer, px: f32, py: f32) -> bool {
     px < left || px > right || py < top || py > bottom
 }
 
-/// Returns `true` when the dog is outside the active camera rect (or the
-/// camera is inactive / has non-finite bounds). A dog still inside the visible
-/// area has not run off yet.
-fn dog_outside_active_camera(buffer: &DogSimBuffer, px: f32, py: f32) -> bool {
-    let b = &buffer.slots;
-    let cam_active = finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0);
-    if cam_active <= 0.5 {
-        return true;
-    }
-    let left = b[DOG_BUF_CAM_LEFT];
-    let top = b[DOG_BUF_CAM_TOP];
-    let right = b[DOG_BUF_CAM_RIGHT];
-    let bottom = b[DOG_BUF_CAM_BOTTOM];
-    if !left.is_finite() || !top.is_finite() || !right.is_finite() || !bottom.is_finite() {
-        return true;
-    }
-    px < left || px > right || py < top || py > bottom
-}
-
 /// Read the persisted roam/zoomies RNG seed as a numeric `f32`-backed `u32`.
 ///
 /// The global RNG slot keeps numeric `f32` semantics (no raw bit patterns), so
@@ -1547,15 +1528,13 @@ pub fn integrate_micro_expressions(
     let stray_timer = finite_or(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
     let stray_eligible = curiosity > 0.6
         || (curiosity >= 0.5 && stray_timer >= STRAY_UNATTENDED_THRESHOLD_S);
-    // A dog still inside the active camera rect has not run off yet: the
-    // camera clamp keeps it on-screen, so only trigger once it is outside the
-    // visible area (or the camera is inactive).
-    let outside_camera = dog_outside_active_camera(buffer, px, py);
+    // Stray triggers purely on owner distance: a dog that has wandered past
+    // the trigger distance runs off regardless of whether it is still inside
+    // the visible camera rect.
     if !input.combo.is_on_leash
         && !is_stray
         && owner_distance > STRAY_TRIGGER_DISTANCE_PX
         && stray_eligible
-        && outside_camera
     {
         events |= DOG_EVENT_STRAY_TRIGGERED;
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
@@ -1563,7 +1542,10 @@ pub fn integrate_micro_expressions(
 
     if is_stray && owner_distance < STRAY_RESOLVE_DISTANCE_PX {
         events |= DOG_EVENT_STRAY_RESOLVED;
-        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Idle as u32 as f32;
+        // `DogStateId::Follow` does not exist in the contract; `Heel` is the
+        // closest "following the owner" state and is what the JS bridge maps
+        // to `DogState.FOLLOW`.
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Heel as u32 as f32;
         buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
     }
 
@@ -5247,6 +5229,74 @@ mod tests {
         assert_ne!(
             buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
             DogStateId::Stray as u32
+        );
+        assert_eq!(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
+    }
+
+    #[test]
+    fn default_curiosity_dog_autonomously_runs_off_then_resolves() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        // Default curiosity (raw 3 -> 0.5) must autonomously run off.
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 3.0;
+        buffer.slots[DOG_BUF_TRAIT_ENERGY] = 3.0;
+        buffer.slots[DOG_BUF_TRAIT_STUBBORNNESS] = 3.0;
+        buffer.slots[DOG_BUF_TRAIT_LOYALTY] = 3.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        buffer.slots[DOG_BUF_POS_X] = 0.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+        buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+
+        let dt = 0.1f32;
+        let mut triggered_count = 0u32;
+        let mut max_distance = 0.0f32;
+        let mut triggered = false;
+
+        // Step until the dog autonomously wanders past 120px and triggers.
+        for _ in 0..4000 {
+            let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+            if out.events & DOG_EVENT_STRAY_TRIGGERED != 0 {
+                triggered_count += 1;
+                triggered = true;
+            }
+            let px = buffer.slots[DOG_BUF_POS_X];
+            let py = buffer.slots[DOG_BUF_POS_Y];
+            let d = magnitude(px, py);
+            if d > max_distance {
+                max_distance = d;
+            }
+            if triggered {
+                break;
+            }
+        }
+
+        assert!(
+            triggered,
+            "default-curiosity dog must autonomously run off (max distance {})",
+            max_distance
+        );
+        assert!(
+            max_distance > STRAY_TRIGGER_DISTANCE_PX,
+            "dog must wander past {}px, got {}",
+            STRAY_TRIGGER_DISTANCE_PX,
+            max_distance
+        );
+        assert_eq!(triggered_count, 1, "stray trigger must fire exactly once");
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32
+        );
+
+        // Bring the dog back within the resolve distance.
+        buffer.slots[DOG_BUF_POS_X] = 50.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+        assert_ne!(out.events & DOG_EVENT_STRAY_RESOLVED, 0);
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Heel as u32
         );
         assert_eq!(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
     }

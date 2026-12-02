@@ -592,8 +592,8 @@ fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
     // Place the owner off-center so the inward bearing is well-defined and
     // distinct from the divergent meander heading. The obstacle ring is
     // re-centred on the owner so every probe is blocked.
-    let owner_x: f32 = 1600.0 + 300.0;
-    let owner_y: f32 = 1200.0 + 200.0;
+    let owner_x: f64 = 1600.0 + 300.0;
+    let owner_y: f64 = 1200.0 + 200.0;
     let obstacles = [
         WorldObstacle::Circle { x: owner_x + 60.0, y: owner_y, r: 40.0 },
         WorldObstacle::Circle { x: owner_x - 60.0, y: owner_y, r: 40.0 },
@@ -609,12 +609,12 @@ fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
     // True inward bearing: from the owner toward the field centre.
     let center_x = (input.field_min_x + input.field_max_x) * 0.5;
     let center_y = (input.field_min_y + input.field_max_y) * 0.5;
-    let inward = (center_y - owner_y).atan2(center_x - owner_x);
+    let inward = ((center_y as f64 - owner_y).atan2(center_x as f64 - owner_x)) as f32;
 
     // Start already facing inward, but with a divergent meander heading so
     // the deflection must be driven by the current `heading`, not the stale
     // `wander_heading`.
-    let mut buf = buf_at(owner_x, owner_y);
+    let mut buf = buf_at(owner_x as f32, owner_y as f32);
     buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
     buf.data[OWNER_SLOT_WANDER_HEADING] = normalize_angle(inward + PI);
     buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;

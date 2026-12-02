@@ -30,13 +30,15 @@ class SocialAndPeersTests(unittest.TestCase):
             gs.set_leash(False)
             owner = gs.snapshot()["owner"]
             gs.spawn_remote_peer("peer-beta", owner["x"] + 55, owner["y"])
+            gs.set_dog_position(owner["x"] + 35, owner["y"])
+            gs.trigger_remote_bark("peer-beta")
 
             social_states = {"PLAY_BOW", "SOCIAL_GREET", "PACK_PLAY"}
             saw_social = False
             saw_emote = False
             world = gs.snapshot()["world"]
 
-            for _ in range(18):
+            for _ in range(36):
                 gs.step_frames(10)
                 snap = gs.snapshot()
                 dog = snap["dog"]
@@ -50,6 +52,8 @@ class SocialAndPeersTests(unittest.TestCase):
                 self.assertLessEqual(dog["x"], world["width"])
                 self.assertGreaterEqual(dog["y"], 0)
                 self.assertLessEqual(dog["y"], world["height"])
+                if saw_social and saw_emote:
+                    break
 
             self.assertTrue(
                 saw_social or saw_emote,

@@ -1,0 +1,399 @@
+//! Integration tests for the owner wander autopilot (`vdw-core3-02`).
+//!
+//! These exercise the public `step_owner_buffer` API end-to-end through the
+//! persistent [`OwnerSimBuffer`], covering gate steering, boundary deflection,
+//! and all-probes-blocked recovery.
+
+use std::f32::consts::PI;
+
+use dog_walker_core::collision::WorldObstacle;
+use dog_walker_core::owner_sim::*;
+use dog_walker_core::world_contract::OwnerSimBuffer;
+
+fn base_input<'a>(
+    gates: &'a [WarpGate],
+    obstacles: &'a [WorldObstacle],
+) -> OwnerStepInput<'a> {
+    OwnerStepInput {
+        dt_s: 0.05,
+        dog_pos_x: 0.0,
+        dog_pos_y: 0.0,
+        dog_heading_rad: 0.0,
+        field_min_x: 0.0,
+        field_min_y: 0.0,
+        field_max_x: 3200.0,
+        field_max_y: 2400.0,
+        dog_is_pooping: false,
+        is_on_leash: false,
+        warp_gates: gates,
+        obstacles,
+    }
+}
+
+fn buf_at(x: f32, y: f32) -> OwnerSimBuffer {
+    let mut buf = OwnerSimBuffer::default();
+    buf.data[OWNER_SLOT_X] = x;
+    buf.data[OWNER_SLOT_Y] = y;
+    buf
+}
+
+#[test]
+fn owner_wander_smooth_meandering_and_gate_steering() {
+    let gates = [
+        WarpGate {
+            id: 11,
+            target_zone_id: 0,
+            x: 1600.0 + 200.0,
+            y: 1200.0,
+            radius: 24.0,
+        },
+        WarpGate {
+            id: 22,
+            target_zone_id: 0,
+            x: 1600.0,
+            y: 1200.0 + 200.0,
+            radius: 24.0,
+        },
+    ];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+
+    // A gate must be selected and the owner must be in WANDER gait.
+    assert!(has_active_warp_target(&buf));
+    let first_target = selected_warp_gate_id(&buf);
+    assert!(first_target == 11 || first_target == 22);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+    // Steering must be gentle: the per-step heading change is bounded by the
+    // locked wander turn rate.
+    let mut prev_heading = buf.data[OWNER_SLOT_ANGLE];
+    let mut arrived = false;
+    for _ in 0..400 {
+        step_owner_buffer(&mut buf, &input);
+        let heading = buf.data[OWNER_SLOT_ANGLE];
+        let delta = (heading - prev_heading).abs();
+        assert!(
+            delta <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
+            "heading change {} exceeds locked wander turn rate",
+            delta
+        );
+        prev_heading = heading;
+
+        // Check arrival inside the active target's radius.
+        if has_active_warp_target(&buf) {
+            let id = selected_warp_gate_id(&buf);
+            let gate = gates.iter().find(|g| g.id as u32 == id).unwrap();
+            let dx = buf.data[OWNER_SLOT_X] - gate.x;
+            let dy = buf.data[OWNER_SLOT_Y] - gate.y;
+            if (dx * dx + dy * dy).sqrt() <= gate.radius {
+                arrived = true;
+                break;
+            }
+        }
+    }
+    assert!(arrived, "owner should steer into the selected gate radius");
+
+    // The arrival-clearing step clears the active target.
+    step_owner_buffer(&mut buf, &input);
+    assert!(
+        !has_active_warp_target(&buf),
+        "arrival step must clear the active warp target"
+    );
+
+    // The following step selects a new eligible gate. Simulate the JS
+    // `lastArrivedFromZoneId` exclusion by passing a filtered gate list that
+    // omits the gate we just arrived at, so the next selection is
+    // deterministically different.
+    let filtered_gates: Vec<WarpGate> = gates
+        .iter()
+        .copied()
+        .filter(|g| g.id as u32 != first_target)
+        .collect();
+    let filtered_input = base_input(&filtered_gates, &obstacles);
+    step_owner_buffer(&mut buf, &filtered_input);
+    assert!(has_active_warp_target(&buf));
+    let next_target = selected_warp_gate_id(&buf);
+    assert_ne!(next_target, first_target, "next gate must differ from the first");
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+}
+
+#[test]
+fn owner_wander_heading_delta_bounded_under_blocked_conditions() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut input = base_input(&gates, &obstacles);
+
+    // Place the owner in the far corner so every 120px probe leaves the field
+    // AND the boundary clamp triggers in the same frame. This exercises the
+    // combined all-probes-blocked + boundary-blocked path.
+    let max_x = 3200.0 - OWNER_BODY_RADIUS;
+    let max_y = 2400.0 - OWNER_BODY_RADIUS;
+
+    let mut buf = buf_at(max_x, max_y);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+    buf.data[OWNER_SLOT_ANGLE] = PI * 0.25;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+    let max_delta = WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3;
+
+    // Run several steps, each time pinning the heading toward the corner so
+    // both blocked paths fire, and assert the per-step angle delta stays
+    // within the locked wander turn rate.
+    for _ in 0..20 {
+        buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+        buf.data[OWNER_SLOT_ANGLE] = PI * 0.25;
+        buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+        buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+
+        let before = buf.data[OWNER_SLOT_ANGLE];
+        step_owner_buffer(&mut buf, &input);
+        let after = buf.data[OWNER_SLOT_ANGLE];
+        let delta = (after - before).abs();
+        assert!(
+            delta <= max_delta,
+            "per-step heading delta {} exceeds locked wander turn rate {}",
+            delta,
+            max_delta
+        );
+        assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    }
+}
+
+#[test]
+fn owner_wander_boundary_deflection_keeps_wander_gait() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut input = base_input(&gates, &obstacles);
+    input.field_max_x = 2000.0;
+    input.field_max_y = 2000.0;
+
+    // Start right at the +x boundary, heading straight out of bounds.
+    let mut buf = buf_at(1999.0, 1000.0);
+    buf.data[OWNER_SLOT_GAIT] = OWNER_GAIT_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 100.0;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+    let events = step_owner_buffer(&mut buf, &input);
+
+    assert_ne!(events & OWNER_EVENT_BOUNDARY_BLOCKED, 0);
+    // WANDER gait must be preserved (no drop to STAND).
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    assert_eq!(buf.data[OWNER_SLOT_DESIRED_GAIT] as u32, OWNER_GAIT_WANDER);
+    // Deflection must preserve motion.
+    let vx = buf.data[OWNER_SLOT_VX];
+    let vy = buf.data[OWNER_SLOT_VY];
+    assert!(
+        (vx * vx + vy * vy).sqrt() > 0.0,
+        "boundary deflection must preserve motion"
+    );
+    assert!(wander_deflected(&buf));
+    // The owner must be deflected inward (heading no longer points straight
+    // out along +x).
+    let heading = buf.data[OWNER_SLOT_ANGLE];
+    assert!(
+        heading.cos() < 0.999,
+        "owner should deflect away from the boundary, heading = {}",
+        heading
+    );
+}
+
+#[test]
+fn owner_wander_empty_gates_clears_active_target_and_meanders() {
+    let gates = [WarpGate {
+        id: 5,
+        target_zone_id: 0,
+        x: 1600.0 + 200.0,
+        y: 1200.0,
+        radius: 24.0,
+    }];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+    assert!(has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 5);
+
+    // Now feed an empty gate slice: the persisted target must be cleared and
+    // the owner must fall back to smooth meandering.
+    let empty_gates: [WarpGate; 0] = [];
+    let empty_input = base_input(&empty_gates, &obstacles);
+    step_owner_buffer(&mut buf, &empty_input);
+    assert!(!has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+    // Meander must keep the owner moving and finite.
+    let mut moved = false;
+    for _ in 0..40 {
+        step_owner_buffer(&mut buf, &empty_input);
+        assert!(buf.data[OWNER_SLOT_X].is_finite());
+        assert!(buf.data[OWNER_SLOT_Y].is_finite());
+        if buf.data[OWNER_SLOT_SPEED] > 0.0 {
+            moved = true;
+        }
+    }
+    assert!(moved, "meander should keep the owner moving");
+}
+
+#[test]
+fn owner_wander_invalid_gate_clears_active_target() {
+    // Start with a valid gate so a target is selected.
+    let gates = [WarpGate {
+        id: 8,
+        target_zone_id: 0,
+        x: 1600.0 + 200.0,
+        y: 1200.0,
+        radius: 24.0,
+    }];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+    assert!(has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 8);
+
+    // Same id but now invalid (zero radius): target must be cleared.
+    let invalid_gates = [WarpGate {
+        id: 8,
+        target_zone_id: 0,
+        x: 1600.0 + 200.0,
+        y: 1200.0,
+        radius: 0.0,
+    }];
+    let invalid_input = base_input(&invalid_gates, &obstacles);
+    step_owner_buffer(&mut buf, &invalid_input);
+    assert!(!has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+}
+
+#[test]
+fn owner_wander_boundary_without_geometry_preserves_velocity() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut input = base_input(&gates, &obstacles);
+    // Degenerate field bounds (min > max) so no usable geometry exists.
+    input.field_min_x = 100.0;
+    input.field_max_x = 100.0;
+    input.field_min_y = 100.0;
+    input.field_max_y = 100.0;
+
+    let mut buf = buf_at(100.0, 100.0);
+    buf.data[OWNER_SLOT_GAIT] = OWNER_GAIT_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 100.0;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+    // Seed a committed velocity that must be preserved.
+    buf.data[OWNER_SLOT_VX] = 12.0;
+    buf.data[OWNER_SLOT_VY] = -7.0;
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+
+    let events = step_owner_buffer(&mut buf, &input);
+
+    assert_ne!(events & OWNER_EVENT_BOUNDARY_BLOCKED, 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    // With no usable geometry the last committed velocity is preserved.
+    assert!((buf.data[OWNER_SLOT_VX] - 12.0).abs() < 1e-3);
+    assert!((buf.data[OWNER_SLOT_VY] - (-7.0)).abs() < 1e-3);
+}
+
+#[test]
+fn owner_wander_degenerate_bounds_no_panic_and_preserves_velocity() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut input = base_input(&gates, &obstacles);
+    // Degenerate field bounds (min > max) so `clamp` would panic if unguarded.
+    input.field_min_x = 2000.0;
+    input.field_max_x = 1000.0;
+    input.field_min_y = 2000.0;
+    input.field_max_y = 1000.0;
+
+    let mut buf = buf_at(1500.0, 1500.0);
+    buf.data[OWNER_SLOT_GAIT] = OWNER_GAIT_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 100.0;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+    // Seed a committed velocity that must be preserved when no usable
+    // geometry exists.
+    buf.data[OWNER_SLOT_VX] = 12.0;
+    buf.data[OWNER_SLOT_VY] = -7.0;
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+
+    // Must not panic.
+    let events = step_owner_buffer(&mut buf, &input);
+
+    assert_ne!(events & OWNER_EVENT_BOUNDARY_BLOCKED, 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    assert!(buf.data[OWNER_SLOT_X].is_finite());
+    assert!(buf.data[OWNER_SLOT_Y].is_finite());
+    // With no usable geometry the last committed velocity is preserved.
+    assert!((buf.data[OWNER_SLOT_VX] - 12.0).abs() < 1e-3);
+    assert!((buf.data[OWNER_SLOT_VY] - (-7.0)).abs() < 1e-3);
+}
+
+#[test]
+fn owner_wander_all_probes_blocked_rotates_and_keeps_speed() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut input = base_input(&gates, &obstacles);
+
+    // Place the owner in the far corner so every 120px probe leaves the field.
+    let max_x = 3200.0 - OWNER_BODY_RADIUS;
+    let max_y = 2400.0 - OWNER_BODY_RADIUS;
+
+    // Start from zero speed with the WANDER command to exercise the
+    // all-probes-blocked recovery path.
+    let mut buf = buf_at(max_x, max_y);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+    buf.data[OWNER_SLOT_ANGLE] = PI * 0.25;
+    buf.data[OWNER_SLOT_SPEED] = 0.0;
+
+    let h0 = buf.data[OWNER_SLOT_WANDER_HEADING];
+    let events = step_owner_buffer(&mut buf, &input);
+
+    assert_ne!(events & OWNER_EVENT_WANDER_BLOCKED, 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    assert_eq!(buf.data[OWNER_SLOT_WANDER_BLOCKED], 1.0);
+
+    // Speed must be explicitly maintained at WANDER_SPEED.
+    assert!(
+        (buf.data[OWNER_SLOT_SPEED] - WANDER_SPEED).abs() < 1e-3,
+        "blocked wander must hold WANDER_SPEED, got {}",
+        buf.data[OWNER_SLOT_SPEED]
+    );
+
+    // Heading must rotate out of the blocked corner, bounded by the locked
+    // wander turn rate.
+    let h1 = buf.data[OWNER_SLOT_WANDER_HEADING];
+    let change = (h1 - h0).abs();
+    assert!(change > 1e-3, "heading change must be non-zero");
+    assert!(
+        change <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
+        "heading change must be bounded, got {}",
+        change
+    );
+
+    // Velocity must be non-zero.
+    let vx = buf.data[OWNER_SLOT_VX];
+    let vy = buf.data[OWNER_SLOT_VY];
+    assert!(
+        (vx * vx + vy * vy).sqrt() > 0.0,
+        "all-blocked probes must preserve non-zero speed"
+    );
+}

@@ -1576,6 +1576,19 @@ fn advance_roam_waypoints(
     let wy = finite_or(buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y], 0.0);
     let waypoint_valid = wx != 0.0 || wy != 0.0;
 
+    // Always keep an existing valid waypoint inside the padded camera bounds,
+    // not only when a fresh waypoint is generated. Otherwise a stale
+    // out-of-bounds waypoint would be unreachable after the hard clamp.
+    if waypoint_valid && finite_or(buffer.slots[DOG_BUF_CAM_ACTIVE], 0.0) > 0.5 {
+        let (cx, cy) = clamp_waypoint_to_camera(buffer, wx, wy);
+        if cx != wx || cy != wy {
+            buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = cx;
+            buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = cy;
+        }
+    }
+    let wx = finite_or(buffer.slots[DOG_BUF_ROAM_WAYPOINT_X], 0.0);
+    let wy = finite_or(buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y], 0.0);
+
     // Arrived at the current waypoint: start a natural sniff/look-around pause.
     // Require `wtimer > 0.0` so that once the pause expires (and `wtimer` was
     // zeroed on entry) the arrival branch cannot re-trigger, letting
@@ -1833,26 +1846,31 @@ pub fn step_utility_ai(
     // after position integration and force application. Skipped for Stray and
     // inactive cameras.
     {
-        let mut position = (
-            finite_or(buffer.slots[DOG_BUF_POS_X], 0.0),
-            finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0),
-        );
-        let mut velocity = (
-            finite_or(buffer.slots[DOG_BUF_VEL_X], 0.0),
-            finite_or(buffer.slots[DOG_BUF_VEL_Y], 0.0),
-        );
+        let raw_pos_x = buffer.slots[DOG_BUF_POS_X];
+        let raw_pos_y = buffer.slots[DOG_BUF_POS_Y];
+        let raw_vel_x = buffer.slots[DOG_BUF_VEL_X];
+        let raw_vel_y = buffer.slots[DOG_BUF_VEL_Y];
+        let had_non_finite = !raw_pos_x.is_finite()
+            || !raw_pos_y.is_finite()
+            || !raw_vel_x.is_finite()
+            || !raw_vel_y.is_finite();
+
+        let mut position = (finite_or(raw_pos_x, 0.0), finite_or(raw_pos_y, 0.0));
+        let mut velocity = (finite_or(raw_vel_x, 0.0), finite_or(raw_vel_y, 0.0));
         let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
         let state_id = if is_stray {
             DogStateId::Stray
         } else {
             DogStateId::Idle
         };
-        let cam_active = finite_or(buffer.slots[DOG_BUF_CAM_ACTIVE], 0.0);
-        let cam_left = finite_or(buffer.slots[DOG_BUF_CAM_LEFT], 0.0);
-        let cam_right = finite_or(buffer.slots[DOG_BUF_CAM_RIGHT], 0.0);
-        let cam_top = finite_or(buffer.slots[DOG_BUF_CAM_TOP], 0.0);
-        let cam_bottom = finite_or(buffer.slots[DOG_BUF_CAM_BOTTOM], 0.0);
-        if apply_camera_bounds_clamp(
+        // Pass raw camera bounds (no NaN pre-defaulting) so non-finite bounds
+        // safely skip clamping instead of clamping to `(0, 0)`.
+        let cam_active = buffer.slots[DOG_BUF_CAM_ACTIVE];
+        let cam_left = buffer.slots[DOG_BUF_CAM_LEFT];
+        let cam_right = buffer.slots[DOG_BUF_CAM_RIGHT];
+        let cam_top = buffer.slots[DOG_BUF_CAM_TOP];
+        let cam_bottom = buffer.slots[DOG_BUF_CAM_BOTTOM];
+        let modified = apply_camera_bounds_clamp(
             &mut position,
             &mut velocity,
             state_id,
@@ -1861,7 +1879,10 @@ pub fn step_utility_ai(
             cam_right,
             cam_top,
             cam_bottom,
-        ) {
+        );
+        // Commit sanitized finite values even when the clamp made no changes,
+        // so non-finite inputs never persist in the buffer.
+        if modified || had_non_finite {
             buffer.slots[DOG_BUF_POS_X] = position.0;
             buffer.slots[DOG_BUF_POS_Y] = position.1;
             buffer.slots[DOG_BUF_VEL_X] = velocity.0;
@@ -5173,6 +5194,63 @@ mod camera_bounds_unit_tests {
         assert!(wx != 0.0 || wy != 0.0, "waypoint must be populated");
         assert!(wx >= pad - 1e-4 && wx <= 1000.0 - pad + 1e-4, "wx out of bounds: {}", wx);
         assert!(wy >= pad - 1e-4 && wy <= 1000.0 - pad + 1e-4, "wy out of bounds: {}", wy);
+    }
+
+    #[test]
+    fn advance_roam_waypoints_clamps_existing_out_of_bounds_waypoint() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+        buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 500.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
+        buffer.slots[DOG_BUF_POS_X] = 500.0;
+        buffer.slots[DOG_BUF_POS_Y] = 500.0;
+        // Pre-existing waypoint far outside the camera rect, with a live
+        // wander timer so no fresh waypoint is generated this tick.
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = 5000.0;
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = -5000.0;
+        buffer.slots[DOG_BUF_WANDER_TIMER] = 5.0;
+
+        let _ = advance_roam_waypoints(
+            &mut buffer,
+            UTIL_ROAM_EXPLORE,
+            blank_combo(),
+            0.016,
+        );
+
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+        let wx = buffer.slots[DOG_BUF_ROAM_WAYPOINT_X];
+        let wy = buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y];
+        assert!(wx >= pad - 1e-4 && wx <= 1000.0 - pad + 1e-4, "wx out of bounds: {}", wx);
+        assert!(wy >= pad - 1e-4 && wy <= 1000.0 - pad + 1e-4, "wy out of bounds: {}", wy);
+    }
+
+    #[test]
+    fn step_sanitizes_non_finite_position_and_velocity() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        // Non-finite position/velocity inside valid camera bounds.
+        buffer.slots[DOG_BUF_POS_X] = f32::NAN;
+        buffer.slots[DOG_BUF_POS_Y] = f32::INFINITY;
+        buffer.slots[DOG_BUF_VEL_X] = f32::NEG_INFINITY;
+        buffer.slots[DOG_BUF_VEL_Y] = f32::NAN;
+
+        let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+
+        assert!(buffer.slots[DOG_BUF_POS_X].is_finite());
+        assert!(buffer.slots[DOG_BUF_POS_Y].is_finite());
+        assert!(buffer.slots[DOG_BUF_VEL_X].is_finite());
+        assert!(buffer.slots[DOG_BUF_VEL_Y].is_finite());
     }
 
     #[test]

@@ -51,12 +51,13 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
     let mut sim = WasmWorldSim::new(2000.0, 2000.0);
     let ptr = sim.dog_buffer_ptr();
 
-    // Seed a valid dog position; let the utility AI drive the poop lifecycle
-    // naturally rather than forcing the state each step.
+    // Seed a valid dog position and force the poop timer to fire almost
+    // immediately so the lifecycle runs within the test window.
     unsafe {
         *ptr.add(DOG_BUF_DT) = 0.016;
         *ptr.add(DOG_BUF_DOG_X) = 100.0;
         *ptr.add(DOG_BUF_DOG_Y) = 100.0;
+        *ptr.add(DOG_BUF_POOP_NEXT_TIME) = 0.05;
     }
 
     let mut dropped_count = 0;

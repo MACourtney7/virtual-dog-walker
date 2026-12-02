@@ -58,6 +58,28 @@ pub const SCREEN_PERIMETER_WEIGHT: f32 = 1.0;
 pub const CAMERA_BOUNDS_PAD_PX: f32 = 32.0;
 
 // ---------------------------------------------------------------------------
+// Off-leash stray / run-off lifecycle constants (brief-01)
+// ---------------------------------------------------------------------------
+
+/// Unattended off-leash time (s) after which a default-curiosity dog may run
+/// off and trigger `DOG_EVENT_STRAY_TRIGGERED`.
+pub const STRAY_UNATTENDED_THRESHOLD_S: f32 = 3.0;
+
+/// Owner distance (px) beyond which an unattended off-leash dog is considered
+/// to have run off.
+pub const STRAY_TRIGGER_DISTANCE_PX: f32 = 120.0;
+
+/// Owner distance (px) below which a straying dog is considered recovered.
+pub const STRAY_RESOLVE_DISTANCE_PX: f32 = 80.0;
+
+/// Owner distance (px) within which the unattended stray timer is reset.
+pub const STRAY_ATTENDED_DISTANCE_PX: f32 = 40.0;
+
+/// Extra roam drift (px) added at full stray pressure so unattended dogs can
+/// wander beyond the base 120px orbit.
+pub const STRAY_ROAM_DRIFT_PX: f32 = 60.0;
+
+// ---------------------------------------------------------------------------
 // Buffer aliases (contract indices live in `dog_contract`)
 // ---------------------------------------------------------------------------
 
@@ -273,6 +295,53 @@ fn dog_position(buffer: &DogSimBuffer) -> (f32, f32) {
         finite_or(buffer.slots[DOG_BUF_POS_X], 0.0),
         finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0),
     )
+}
+
+/// Normalized unattended off-leash pressure in `[0.0, 1.0]` derived from the
+/// accumulated `DOG_BUF_STRAY_CHECK_TIMER`. Reaches `1.0` at
+/// [`STRAY_UNATTENDED_THRESHOLD_S`].
+#[inline]
+fn stray_pressure(buffer: &DogSimBuffer) -> f32 {
+    let timer = finite_or(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
+    unit(timer / STRAY_UNATTENDED_THRESHOLD_S)
+}
+
+/// Returns `true` when the dog is outside the active camera rect (or the
+/// camera is inactive / has non-finite bounds). A dog still inside the visible
+/// area has not run off yet.
+fn dog_outside_active_camera(buffer: &DogSimBuffer, px: f32, py: f32) -> bool {
+    let b = &buffer.slots;
+    let cam_active = finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0);
+    if cam_active <= 0.5 {
+        return true;
+    }
+    let left = b[DOG_BUF_CAM_LEFT];
+    let top = b[DOG_BUF_CAM_TOP];
+    let right = b[DOG_BUF_CAM_RIGHT];
+    let bottom = b[DOG_BUF_CAM_BOTTOM];
+    if !left.is_finite() || !top.is_finite() || !right.is_finite() || !bottom.is_finite() {
+        return true;
+    }
+    px < left || px > right || py < top || py > bottom
+}
+
+/// Returns `true` when the dog is outside the active camera rect (or the
+/// camera is inactive / has non-finite bounds). A dog still inside the visible
+/// area has not run off yet.
+fn dog_outside_active_camera(buffer: &DogSimBuffer, px: f32, py: f32) -> bool {
+    let b = &buffer.slots;
+    let cam_active = finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0);
+    if cam_active <= 0.5 {
+        return true;
+    }
+    let left = b[DOG_BUF_CAM_LEFT];
+    let top = b[DOG_BUF_CAM_TOP];
+    let right = b[DOG_BUF_CAM_RIGHT];
+    let bottom = b[DOG_BUF_CAM_BOTTOM];
+    if !left.is_finite() || !top.is_finite() || !right.is_finite() || !bottom.is_finite() {
+        return true;
+    }
+    px < left || px > right || py < top || py > bottom
 }
 
 /// Read the persisted roam/zoomies RNG seed as a numeric `f32`-backed `u32`.
@@ -701,9 +770,13 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
             {
                 (wx, wy)
             } else {
+                // Unattended off-leash dogs drift further from the owner as
+                // stray pressure builds, so they can wander past the 120px
+                // trigger distance and run off.
+                let radius = 120.0 + STRAY_ROAM_DRIFT_PX * stray_pressure(input.buffer);
                 (
-                    ox + (now * 0.7).sin() * 120.0,
-                    oy + (now * 0.9).cos() * 120.0,
+                    ox + (now * 0.7).sin() * radius,
+                    oy + (now * 0.9).cos() * radius,
                 )
             }
         }
@@ -1465,13 +1538,33 @@ pub fn integrate_micro_expressions(
         events |= DOG_EVENT_STICK_PICKED_UP;
     }
 
-    if !input.combo.is_on_leash && owner_distance > 120.0 && curiosity > 0.6 {
+    let state_id = finite_or(buffer.slots[DOG_BUF_DOG_STATE_ID], -1.0);
+    let is_stray = (state_id - DogStateId::Stray as u32 as f32).abs() < 1e-4;
+
+    // Off-leash run-off: a default-curiosity dog (0.5) can trigger once it has
+    // been unattended long enough, while high-curiosity dogs trigger
+    // immediately. Never re-emit while already stray.
+    let stray_timer = finite_or(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
+    let stray_eligible = curiosity > 0.6
+        || (curiosity >= 0.5 && stray_timer >= STRAY_UNATTENDED_THRESHOLD_S);
+    // A dog still inside the active camera rect has not run off yet: the
+    // camera clamp keeps it on-screen, so only trigger once it is outside the
+    // visible area (or the camera is inactive).
+    let outside_camera = dog_outside_active_camera(buffer, px, py);
+    if !input.combo.is_on_leash
+        && !is_stray
+        && owner_distance > STRAY_TRIGGER_DISTANCE_PX
+        && stray_eligible
+        && outside_camera
+    {
         events |= DOG_EVENT_STRAY_TRIGGERED;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
     }
 
-    let state_id = finite_or(buffer.slots[DOG_BUF_DOG_STATE_ID], -1.0);
-    if (state_id - DogStateId::Stray as u32 as f32).abs() < 1e-4 && owner_distance < 80.0 {
+    if is_stray && owner_distance < STRAY_RESOLVE_DISTANCE_PX {
         events |= DOG_EVENT_STRAY_RESOLVED;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Idle as u32 as f32;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
     }
 
     if score_social_greet(input) > 0.8 {
@@ -1755,6 +1848,27 @@ pub fn step_utility_ai(
         } else {
             let timer = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0);
             buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (timer - dt_clamped).max(0.0);
+        }
+    }
+
+    // Off-leash stray timer: accumulate unattended off-leash time so default
+    // dogs can eventually run off. Reset when leashed, recalled, pooping,
+    // already stray, or interacting closely with the owner.
+    {
+        let is_recalled = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0) > 0.0
+            || finite_or(buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL], 0.0) > 0.5;
+        let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
+        let px = finite_or(buffer.slots[DOG_BUF_POS_X], 0.0);
+        let py = finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0);
+        let ox = finite_or(buffer.slots[DOG_BUF_OWNER_X], px);
+        let oy = finite_or(buffer.slots[DOG_BUF_OWNER_Y], py);
+        let owner_distance = magnitude(px - ox, py - oy);
+        let attended = owner_distance <= STRAY_ATTENDED_DISTANCE_PX;
+        if combo.is_on_leash || combo.is_pooping || is_recalled || is_stray || attended {
+            buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
+        } else {
+            let timer = finite_or(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
+            buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = (timer + dt_clamped).max(0.0);
         }
     }
 
@@ -5080,6 +5194,61 @@ mod tests {
             resumed.desired_speed > 0.0,
             "dog must resume roaming after the pause expires"
         );
+    }
+
+    #[test]
+    fn default_curiosity_off_leash_dog_runs_off_and_enters_stray() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        // Default curiosity (raw 3 -> 0.5) must still be able to run off.
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 3.0;
+        buffer.slots[DOG_BUF_TRAIT_ENERGY] = 3.0;
+        buffer.slots[DOG_BUF_TRAIT_STUBBORNNESS] = 3.0;
+        buffer.slots[DOG_BUF_TRAIT_LOYALTY] = 3.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog already beyond the trigger distance.
+        buffer.slots[DOG_BUF_POS_X] = 200.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+
+        // Accumulate unattended time past the threshold.
+        let dt = 0.1f32;
+        let mut triggered = false;
+        for _ in 0..60 {
+            let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+            if out.events & DOG_EVENT_STRAY_TRIGGERED != 0 {
+                triggered = true;
+                break;
+            }
+        }
+        assert!(triggered, "default-curiosity dog must run off");
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32
+        );
+    }
+
+    #[test]
+    fn stray_resolves_when_owner_returns_within_range() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 5.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog within the resolve distance.
+        buffer.slots[DOG_BUF_POS_X] = 50.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+
+        let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+
+        assert_ne!(out.events & DOG_EVENT_STRAY_RESOLVED, 0);
+        assert_ne!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32
+        );
+        assert_eq!(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
     }
 }
 

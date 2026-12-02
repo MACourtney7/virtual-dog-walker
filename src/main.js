@@ -20,7 +20,7 @@ import { NPC_PATHS } from './world/npc_paths.js';
 import { NavigationArrow } from './ui/navigation_arrow.js';
 import { weatherClient } from './systems/weather.js';
 import { environmentSystem } from './world/environment.js';
-import { initWasmSim, getWasmSim, syncWorldObstacles, syncDogPositionToWasm, syncDogLeashToWasm } from './engine/wasm_sim_bridge.js';
+import { initWasmSim, getWasmSim, syncWorldObstacles, syncDogPositionToWasm, syncDogLeashToWasm, triggerDogPoopWasm } from './engine/wasm_sim_bridge.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
 /**
@@ -2142,6 +2142,7 @@ export class CliftonDownGame {
         game.dog.poopTimer = 0.01;
         game.dog.poopSquatDuration = 1.5;
         game.dog._isPooping = true;
+        triggerDogPoopWasm();
       },
 
       pickUpNearestPoop() {

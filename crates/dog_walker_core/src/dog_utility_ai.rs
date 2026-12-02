@@ -1522,6 +1522,8 @@ fn clamp_waypoint_to_camera(buffer: &DogSimBuffer, wx: f32, wy: f32) -> (f32, f3
     let max_x = cam_right - pad;
     let min_y = cam_top + pad;
     let max_y = cam_bottom - pad;
+    // Degenerate/inverted intervals clamp to the camera center, matching
+    // `apply_camera_bounds_clamp`.
     let cx = if min_x <= max_x {
         finite_or(wx, min_x).clamp(min_x, max_x)
     } else {
@@ -5089,6 +5091,91 @@ mod camera_bounds_unit_tests {
         // Center: zero force.
         let (cx, cy) = screen_perimeter_force(&input, 500.0, 500.0);
         assert!(magnitude(cx, cy) < 1e-6);
+    }
+
+    #[test]
+    fn clamp_waypoint_to_camera_clamps_into_padded_rect() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+
+        // Waypoint far outside the padded rect is clamped inside it.
+        let (cx, cy) = clamp_waypoint_to_camera(&buffer, 5000.0, -5000.0);
+        assert!(cx <= 1000.0 - pad + 1e-4, "x not clamped: {}", cx);
+        assert!(cx >= pad - 1e-4, "x not clamped: {}", cx);
+        assert!(cy >= pad - 1e-4, "y not clamped: {}", cy);
+        assert!(cy <= 1000.0 - pad + 1e-4, "y not clamped: {}", cy);
+
+        // Waypoint already inside the padded rect is unchanged.
+        let (ix, iy) = clamp_waypoint_to_camera(&buffer, 500.0, 500.0);
+        assert!((ix - 500.0).abs() < 1e-4);
+        assert!((iy - 500.0).abs() < 1e-4);
+
+        // Inactive camera: waypoint passes through untouched.
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 0.0;
+        let (ux, uy) = clamp_waypoint_to_camera(&buffer, 5000.0, -5000.0);
+        assert_eq!((ux, uy), (5000.0, -5000.0));
+    }
+
+    #[test]
+    fn clamp_waypoint_to_camera_degenerate_bounds_use_center() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        // Inverted bounds: left > right and top > bottom.
+        buffer.slots[DOG_BUF_CAM_LEFT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 0.0;
+
+        let (cx, cy) = clamp_waypoint_to_camera(&buffer, 123.0, 456.0);
+        assert!((cx - 500.0).abs() < 1e-4, "x must be camera center, got {}", cx);
+        assert!((cy - 500.0).abs() < 1e-4, "y must be camera center, got {}", cy);
+
+        // Degenerate (too small for padding) but non-inverted bounds also
+        // collapse to the center on the affected axis.
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 10.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 10.0;
+        let (dx, dy) = clamp_waypoint_to_camera(&buffer, 3.0, 7.0);
+        assert!((dx - 5.0).abs() < 1e-4, "x must be camera center, got {}", dx);
+        assert!((dy - 5.0).abs() < 1e-4, "y must be camera center, got {}", dy);
+    }
+
+    #[test]
+    fn advance_roam_waypoints_clamps_into_padded_rect() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+        buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+        // Owner near the far corner so generated waypoints would exceed bounds.
+        buffer.slots[DOG_BUF_OWNER_X] = 990.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 990.0;
+        buffer.slots[DOG_BUF_POS_X] = 990.0;
+        buffer.slots[DOG_BUF_POS_Y] = 990.0;
+
+        let _ = advance_roam_waypoints(
+            &mut buffer,
+            UTIL_ROAM_EXPLORE,
+            blank_combo(),
+            0.016,
+        );
+
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+        let wx = buffer.slots[DOG_BUF_ROAM_WAYPOINT_X];
+        let wy = buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y];
+        assert!(wx != 0.0 || wy != 0.0, "waypoint must be populated");
+        assert!(wx >= pad - 1e-4 && wx <= 1000.0 - pad + 1e-4, "wx out of bounds: {}", wx);
+        assert!(wy >= pad - 1e-4 && wy <= 1000.0 - pad + 1e-4, "wy out of bounds: {}", wy);
     }
 
     #[test]

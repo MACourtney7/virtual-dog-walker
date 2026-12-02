@@ -57,6 +57,15 @@ pub const OWNER_SLOT_POOP_HOLD_TIMER: usize = 37;
 pub const OWNER_SLOT_WALK_CYCLE: usize = 38;
 pub const OWNER_SLOT_FACE_DOG_LATCH: usize = 39;
 
+// Wander warp-target state (stored inside the same 64-slot buffer). These
+// slots are owned exclusively by the owner wander autopilot.
+pub const OWNER_SLOT_WARP_TARGET_ID: usize = 40;
+pub const OWNER_SLOT_WARP_TARGET_VALID: usize = 41;
+pub const OWNER_SLOT_WARP_TARGET_X: usize = 42;
+pub const OWNER_SLOT_WARP_TARGET_Y: usize = 43;
+pub const OWNER_SLOT_WARP_TARGET_RADIUS: usize = 44;
+pub const OWNER_SLOT_WANDER_DEFLECT: usize = 45;
+
 // ---------------------------------------------------------------------------
 // Gait ids (locked by unification-046/spec.md).
 // ---------------------------------------------------------------------------
@@ -448,6 +457,19 @@ fn wander_ray_clear(
     true
 }
 
+/// A warp gate is usable when its centre and radius are finite and the radius
+/// is strictly positive.
+fn warp_gate_is_valid(g: &WarpGate) -> bool {
+    g.x.is_finite() && g.y.is_finite() && g.radius.is_finite() && g.radius > 0.0
+}
+
+/// True when `(x, y)` lies inside the gate's trigger radius.
+fn owner_inside_gate(x: f32, y: f32, g: &WarpGate) -> bool {
+    let dx = x - g.x;
+    let dy = y - g.y;
+    dx * dx + dy * dy <= g.radius * g.radius
+}
+
 // ---------------------------------------------------------------------------
 // Main step.
 // ---------------------------------------------------------------------------
@@ -501,6 +523,16 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
     if speed_multiplier <= 0.0 {
         speed_multiplier = 1.0;
     }
+
+    // Active wander warp target (persisted across steps so arrival can be
+    // detected and the target cleared on the following step).
+    let mut warp_target_valid = buf.data[OWNER_SLOT_WARP_TARGET_VALID] >= 0.5;
+    let mut warp_target_id = to_u32(buf.data[OWNER_SLOT_WARP_TARGET_ID]);
+    let mut warp_target_x = sanitize_f32(buf.data[OWNER_SLOT_WARP_TARGET_X]);
+    let mut warp_target_y = sanitize_f32(buf.data[OWNER_SLOT_WARP_TARGET_Y]);
+    let mut warp_target_radius =
+        sanitize_non_negative(buf.data[OWNER_SLOT_WARP_TARGET_RADIUS]);
+    let mut wander_deflect = false;
 
     let dog_rel_x = sanitize_f32(input.dog_pos_x - x);
     let dog_rel_y = sanitize_f32(input.dog_pos_y - y);
@@ -617,8 +649,59 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
         }
     }
 
-    // --- Wander autopilot: choose nearest clear ray. ---
+    // --- Wander autopilot: warp-gate steering + meander with probe avoidance. ---
     if wander_active && desired_gait == OWNER_GAIT_WANDER {
+        // Arrival check: clear the active target once the owner reaches it.
+        // Selection is skipped for this step so the next gate can be chosen on
+        // the following step.
+        let mut arrived_this_step = false;
+        if warp_target_valid {
+            let adx = x - warp_target_x;
+            let ady = y - warp_target_y;
+            let ar = sanitize_non_negative(warp_target_radius);
+            if adx * adx + ady * ady <= ar * ar {
+                warp_target_valid = false;
+                warp_target_id = 0;
+                arrived_this_step = true;
+            }
+        }
+
+        // Deterministic gate selection when no active target exists. Uses the
+        // Mulberry32 seed persisted in the owner buffer.
+        if !warp_target_valid && !arrived_this_step {
+            warp_target_id = 0;
+
+            let mut valid_gates: usize = 0;
+            for g in input.warp_gates {
+                if warp_gate_is_valid(g) && !owner_inside_gate(x, y, g) {
+                    valid_gates += 1;
+                }
+            }
+
+            if valid_gates > 0 {
+                let mut rng = Mulberry32::new(read_rng_state(buf));
+                let pick = (rng.next_f64() * valid_gates as f64) as usize;
+                let pick = pick.min(valid_gates - 1);
+                write_rng_state(buf, rng.state());
+
+                let mut seen = 0usize;
+                for g in input.warp_gates {
+                    if warp_gate_is_valid(g) && !owner_inside_gate(x, y, g) {
+                        if seen == pick {
+                            warp_target_valid = true;
+                            warp_target_id = g.id as u32;
+                            warp_target_x = g.x;
+                            warp_target_y = g.y;
+                            warp_target_radius = g.radius;
+                            break;
+                        }
+                        seen += 1;
+                    }
+                }
+            }
+        }
+
+        // Meander heading refresh (kept for fallback meandering).
         wander_timer -= dt;
         if wander_timer <= 0.0 {
             let mut rng = Mulberry32::new(read_rng_state(buf));
@@ -628,9 +711,25 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             wander_timer = WANDER_REFRESH_S;
         }
 
+        // Preferred heading: steer toward the active gate when present,
+        // otherwise use the meander heading.
+        let mut preferred_heading: Option<f32> = None;
+        if warp_target_valid {
+            let gdx = warp_target_x - x;
+            let gdy = warp_target_y - y;
+            if gdx * gdx + gdy * gdy > 1e-6 {
+                preferred_heading = Some(gdy.atan2(gdx));
+            }
+        }
+        if preferred_heading.is_none() {
+            preferred_heading = Some(wander_heading);
+        }
+        let base_heading = preferred_heading.unwrap_or(wander_heading);
+
+        // Probe forward / left / right 120px rays relative to the owner.
         let mut chosen: Option<f32> = None;
         for offset in [0.0f32, -WANDER_RAY_SPREAD, WANDER_RAY_SPREAD] {
-            let a = normalize_angle(wander_heading + offset);
+            let a = normalize_angle(base_heading + offset);
             if wander_ray_clear(x, y, a, input) {
                 chosen = Some(a);
                 break;
@@ -638,20 +737,32 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
         }
 
         if let Some(a) = chosen {
-            wander_heading = a;
+            if !warp_target_valid {
+                wander_heading = a;
+            }
             target_heading = Some(a);
             wander_blocked = false;
         } else {
             events |= OWNER_EVENT_WANDER_BLOCKED;
-            // Rotate in place at the locked wander turn rate. The heading is
-            // applied directly (no step-off) so the owner spins until a clear
-            // ray is found.
-            wander_heading = normalize_angle(wander_heading + WANDER_MAX_TURN_RATE_RAD_S * dt);
-            heading = wander_heading;
-            target_heading = None;
-            // Keep WANDER gait: rotate in place until a clear ray is found.
+            // All probes blocked: apply a bounded tangent/inward deflection
+            // toward the field centre. Keep WANDER gait and non-zero motion.
+            let center_x = (input.field_min_x + input.field_max_x) * 0.5;
+            let center_y = (input.field_min_y + input.field_max_y) * 0.5;
+            let to_cx = center_x - x;
+            let to_cy = center_y - y;
+            let to_len = (to_cx * to_cx + to_cy * to_cy).sqrt();
+            let inward_angle = if to_len > 1e-4 {
+                to_cy.atan2(to_cx)
+            } else {
+                normalize_angle(wander_heading + PI)
+            };
+            let deflected =
+                rotate_toward(wander_heading, inward_angle, WANDER_MAX_TURN_RATE_RAD_S * dt);
+            wander_heading = deflected;
+            target_heading = Some(deflected);
             desired_gait = OWNER_GAIT_WANDER;
             wander_blocked = true;
+            wander_deflect = true;
         }
     }
 
@@ -770,6 +881,8 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
 
     // `outside` must be derived from the raw integrated position, before the
     // clamp collapses it onto the boundary.
+    let raw_x = x;
+    let raw_y = y;
     let outside = x < lo_x || x > hi_x || y < lo_y || y > hi_y;
     let pre_x = sanitize_f32(x.clamp(lo_x, hi_x));
     let pre_y = sanitize_f32(y.clamp(lo_y, hi_y));
@@ -813,13 +926,66 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
     x = post_x;
     y = post_y;
 
-    // Only boundary blocking zeroes speed; obstacle deflection preserves the
-    // owner's momentum (the resolver already pushed them out).
+    // Only boundary blocking changes speed handling; obstacle deflection
+    // preserves the owner's momentum (the resolver already pushed them out).
+    // Wandering must never stop at a boundary: deflect inward/tangent and keep
+    // moving while remaining in WANDER gait.
     let blocked = boundary_blocked || obstacle_blocked;
     if boundary_blocked {
-        actual_speed = 0.0;
-        vx = 0.0;
-        vy = 0.0;
+        if desired_gait == OWNER_GAIT_WANDER {
+            let bounds_valid = hi_x > lo_x && hi_y > lo_y;
+            if bounds_valid {
+                let mut in_x = 0.0f32;
+                let mut in_y = 0.0f32;
+                if raw_x < lo_x {
+                    in_x += 1.0;
+                } else if raw_x > hi_x {
+                    in_x -= 1.0;
+                }
+                if raw_y < lo_y {
+                    in_y += 1.0;
+                } else if raw_y > hi_y {
+                    in_y -= 1.0;
+                }
+
+                let in_len = (in_x * in_x + in_y * in_y).sqrt();
+                if in_len > 1e-4 {
+                    let in_x = in_x / in_len;
+                    let in_y = in_y / in_len;
+                    let mut tan_x = -in_y;
+                    let mut tan_y = in_x;
+                    // Align the tangent with the owner's current heading.
+                    if tan_x * heading.cos() + tan_y * heading.sin() < 0.0 {
+                        tan_x = -tan_x;
+                        tan_y = -tan_y;
+                    }
+                    let mut d_x = in_x * 0.5 + tan_x;
+                    let mut d_y = in_y * 0.5 + tan_y;
+                    let d_len = (d_x * d_x + d_y * d_y).sqrt();
+                    if d_len > 1e-4 {
+                        d_x /= d_len;
+                        d_y /= d_len;
+                        heading = sanitize_f32(d_y.atan2(d_x));
+                    }
+                }
+
+                // Do not stop at the boundary while wandering.
+                if actual_speed <= 1e-3 {
+                    actual_speed = WANDER_SPEED;
+                }
+                vx = sanitize_f32(heading.cos() * actual_speed);
+                vy = sanitize_f32(heading.sin() * actual_speed);
+                wander_deflect = true;
+            } else {
+                // No usable geometry: preserve the last committed velocity.
+                vx = sanitize_f32(buf.data[OWNER_SLOT_VX]);
+                vy = sanitize_f32(buf.data[OWNER_SLOT_VY]);
+            }
+        } else {
+            actual_speed = 0.0;
+            vx = 0.0;
+            vy = 0.0;
+        }
     }
 
     // --- Warp gates: detect the entered gate BEFORE teleporting. ---
@@ -1000,9 +1166,30 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
     buf.data[OWNER_SLOT_WARP_COOLDOWN] = warp_cooldown;
     buf.data[OWNER_SLOT_POOP_HOLD_TIMER] = poop_hold_timer;
     buf.data[OWNER_SLOT_WALK_CYCLE] = walk_phase;
-    buf.data[OWNER_SLOT_WANDER_BLOCKED] = if wander_blocked { 1.0 } else { 0.0 };
+    buf.data[OWNER_SLOT_WANDER_BLOCKED] = if wander_blocked { 1.0 } else { 0.0 }; 
+    buf.data[OWNER_SLOT_WARP_TARGET_ID] = warp_target_id as f32;
+    buf.data[OWNER_SLOT_WARP_TARGET_VALID] = if warp_target_valid { 1.0 } else { 0.0 };
+    buf.data[OWNER_SLOT_WARP_TARGET_X] = warp_target_x;
+    buf.data[OWNER_SLOT_WARP_TARGET_Y] = warp_target_y;
+    buf.data[OWNER_SLOT_WARP_TARGET_RADIUS] = warp_target_radius;
+    buf.data[OWNER_SLOT_WANDER_DEFLECT] = if wander_deflect { 1.0 } else { 0.0 };
 
     events
+}
+
+/// Id of the currently selected wander warp target, or `0` when none.
+pub fn selected_warp_gate_id(buf: &OwnerSimBuffer) -> u32 {
+    to_u32(buf.data[OWNER_SLOT_WARP_TARGET_ID])
+}
+
+/// Whether the wander autopilot currently has an active warp target.
+pub fn has_active_warp_target(buf: &OwnerSimBuffer) -> bool {
+    buf.data[OWNER_SLOT_WARP_TARGET_VALID] >= 0.5
+}
+
+/// Whether the most recent wander step applied a boundary deflection.
+pub fn wander_deflected(buf: &OwnerSimBuffer) -> bool {
+    buf.data[OWNER_SLOT_WANDER_DEFLECT] >= 0.5
 }
 
 #[cfg(test)]
@@ -1778,5 +1965,167 @@ mod tests {
             0.0,
             f32::NAN
         ));
+    }
+
+    #[test]
+    fn owner_sim_wander_selects_gate_and_steers_into_radius() {
+        let gates = [WarpGate {
+            id: 3,
+            target_zone_id: 0,
+            x: 1600.0 + 160.0,
+            y: 1200.0,
+            radius: 24.0,
+        }];
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut input = base_input(&gates, &obstacles);
+        input.is_on_leash = false;
+        input.dog_pos_x = 0.0;
+        input.dog_pos_y = 0.0;
+        input.dt_s = 0.05;
+
+        let mut buf = buf_at(1600.0, 1200.0);
+        buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+        step_owner_buffer(&mut buf, &input);
+
+        assert!(has_active_warp_target(&buf));
+        assert_eq!(selected_warp_gate_id(&buf), 3);
+        assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+        let mut entered = false;
+        for _ in 0..100 {
+            step_owner_buffer(&mut buf, &input);
+            let dx = buf.data[OWNER_SLOT_X] - 1760.0;
+            let dy = buf.data[OWNER_SLOT_Y] - 1200.0;
+            if (dx * dx + dy * dy).sqrt() <= 24.0 {
+                entered = true;
+                break;
+            }
+        }
+        assert!(
+            entered,
+            "owner should steer into the gate radius within 5s"
+        );
+    }
+
+    #[test]
+    fn owner_sim_wander_invalid_gates_fall_back_to_meander() {
+        let gates = [
+            WarpGate {
+                id: 1,
+                target_zone_id: 0,
+                x: f32::NAN,
+                y: 1200.0,
+                radius: 30.0,
+            },
+            WarpGate {
+                id: 2,
+                target_zone_id: 0,
+                x: 1600.0,
+                y: 1200.0,
+                radius: 0.0,
+            },
+        ];
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut input = base_input(&gates, &obstacles);
+        input.is_on_leash = false;
+
+        let mut buf = buf_at(1600.0, 1200.0);
+        buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+        step_owner_buffer(&mut buf, &input);
+
+        assert!(!has_active_warp_target(&buf));
+        assert_eq!(selected_warp_gate_id(&buf), 0);
+        assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+        let mut moved = false;
+        for _ in 0..40 {
+            step_owner_buffer(&mut buf, &input);
+            assert!(buf.data[OWNER_SLOT_X].is_finite());
+            assert!(buf.data[OWNER_SLOT_Y].is_finite());
+            if buf.data[OWNER_SLOT_SPEED] > 0.0 {
+                moved = true;
+            }
+        }
+        assert!(moved, "meander should keep the owner moving");
+    }
+
+    #[test]
+    fn owner_sim_boundary_block_keeps_wander_moving() {
+        let gates: [WarpGate; 0] = [];
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut input = base_input(&gates, &obstacles);
+        input.is_on_leash = false;
+        input.field_max_x = 2000.0;
+        input.field_max_y = 2000.0;
+
+        let mut buf = buf_at(1999.0, 1000.0);
+        buf.data[OWNER_SLOT_GAIT] = OWNER_GAIT_WANDER as f32;
+        buf.data[OWNER_SLOT_WANDER_TIMER] = 100.0;
+        buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+        buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+        let events = step_owner_buffer(&mut buf, &input);
+        assert_ne!(events & OWNER_EVENT_BOUNDARY_BLOCKED, 0);
+        assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+        let vx = buf.data[OWNER_SLOT_VX];
+        let vy = buf.data[OWNER_SLOT_VY];
+        assert!(
+            (vx * vx + vy * vy).sqrt() > 0.0,
+            "wander boundary deflection must preserve motion"
+        );
+        assert!(wander_deflected(&buf));
+    }
+
+    #[test]
+    fn owner_sim_all_probes_blocked_deflects_and_keeps_speed() {
+        let gates: [WarpGate; 0] = [];
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut input = base_input(&gates, &obstacles);
+        input.is_on_leash = false;
+
+        let max_x = 3200.0 - OWNER_BODY_RADIUS;
+        let max_y = 2400.0 - OWNER_BODY_RADIUS;
+
+        let mut buf = buf_at(max_x, max_y);
+        buf.data[OWNER_SLOT_GAIT] = OWNER_GAIT_WANDER as f32;
+        buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+        buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+        buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+        let h0 = buf.data[OWNER_SLOT_WANDER_HEADING];
+        let events = step_owner_buffer(&mut buf, &input);
+        assert_ne!(events & OWNER_EVENT_WANDER_BLOCKED, 0);
+
+        let h1 = buf.data[OWNER_SLOT_WANDER_HEADING];
+        let change = (h1 - h0).abs();
+        assert!(change > 1e-3, "heading change must be non-zero");
+        assert!(
+            change <= WANDER_MAX_TURN_RATE_RAD_S * 0.1 + 1e-3,
+            "heading change must be bounded, got {}",
+            change
+        );
+
+        let vx = buf.data[OWNER_SLOT_VX];
+        let vy = buf.data[OWNER_SLOT_VY];
+        assert!(
+            (vx * vx + vy * vy).sqrt() > 0.0,
+            "all-blocked probes must preserve non-zero speed"
+        );
+    }
+
+    #[test]
+    fn owner_sim_negative_dt_is_noop_and_finite() {
+        let gates: [WarpGate; 0] = [];
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut input = base_input(&gates, &obstacles);
+        input.dt_s = -1.0;
+
+        let mut buf = buf_at(1600.0, 1200.0);
+        let events = step_owner_buffer(&mut buf, &input);
+        assert_ne!(events & OWNER_EVENT_COMMAND_REJECTED, 0);
+        assert!(buf.data[OWNER_SLOT_X].is_finite());
+        assert!(buf.data[OWNER_SLOT_Y].is_finite());
+        assert!((buf.data[OWNER_SLOT_X] - 1600.0).abs() < 1e-6);
+        assert!((buf.data[OWNER_SLOT_Y] - 1200.0).abs() < 1e-6);
     }
 }

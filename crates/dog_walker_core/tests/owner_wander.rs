@@ -576,19 +576,6 @@ fn owner_wander_all_probes_blocked_rotates_and_keeps_speed() {
 #[test]
 fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
     let gates: [WarpGate; 0] = [];
-    // Surround the owner with obstacles so every 120px probe is blocked,
-    // while staying far from the world boundaries.
-    let obstacles = [
-        WorldObstacle::Circle { x: 1600.0 + 60.0, y: 1200.0, r: 40.0 },
-        WorldObstacle::Circle { x: 1600.0 - 60.0, y: 1200.0, r: 40.0 },
-        WorldObstacle::Circle { x: 1600.0, y: 1200.0 + 60.0, r: 40.0 },
-        WorldObstacle::Circle { x: 1600.0, y: 1200.0 - 60.0, r: 40.0 },
-        WorldObstacle::Circle { x: 1600.0 + 45.0, y: 1200.0 + 45.0, r: 40.0 },
-        WorldObstacle::Circle { x: 1600.0 - 45.0, y: 1200.0 - 45.0, r: 40.0 },
-        WorldObstacle::Circle { x: 1600.0 + 45.0, y: 1200.0 - 45.0, r: 40.0 },
-        WorldObstacle::Circle { x: 1600.0 - 45.0, y: 1200.0 + 45.0, r: 40.0 },
-    ];
-    let input = base_input(&gates, &obstacles);
 
     // Place the owner off-center so the inward bearing is well-defined and
     // distinct from the divergent meander heading. The obstacle ring is

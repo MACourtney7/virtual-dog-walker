@@ -1607,6 +1607,15 @@ pub fn integrate_micro_expressions(
         buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
     }
 
+    // Leashing a stray dog resolves it immediately: the owner has physically
+    // regained control, so the dog leaves Stray and the recall latch clears.
+    if is_stray && input.combo.is_on_leash {
+        events |= DOG_EVENT_STRAY_RESOLVED;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Follow as u32 as f32;
+        buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
+    }
+
     if score_social_greet(input) > 0.8 {
         events |= DOG_EVENT_HEARTS_SPAWNED;
     }
@@ -1886,31 +1895,42 @@ pub fn step_utility_ai(
 
     // Whistle-recall latch: keep the dog in UTIL_RECALL until it arrives at
     // the owner (or the leash/poop state invalidates the recall).
-    if finite_or(buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL], 0.0) > 0.5
-        && !combo.is_on_leash
-        && !combo.is_pooping
-    {
+    //
+    // The latch must NEVER be started automatically just because the dog is
+    // stray: only an explicit whistle / `is_recalled` / an already-running
+    // latch may keep it alive.
+    let whistle_active = finite_or(buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL], 0.0) > 0.5;
+    let latch_before = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0);
+    let recall_already_active = latch_before > 0.0 || whistle_active || combo.is_recalled;
+
+    if whistle_active && !combo.is_on_leash && !combo.is_pooping {
         buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 6.0;
     } else if combo.is_on_leash || combo.is_pooping {
         buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
-    } else if finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0) > 0.0 {
+    } else if latch_before > 0.0 {
         let px = finite_or(buffer.slots[DOG_BUF_POS_X], 0.0);
         let py = finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0);
         let ox = finite_or(buffer.slots[DOG_BUF_OWNER_X], px);
         let oy = finite_or(buffer.slots[DOG_BUF_OWNER_Y], py);
         let owner_distance = magnitude(px - ox, py - oy);
         let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
-        if owner_distance < 85.0 {
+        if is_stray {
+            // While stray, only clear the latch once the dog is within the
+            // resolve distance. The 80..85px dead-band must not clear it.
+            if owner_distance < STRAY_RESOLVE_DISTANCE_PX {
+                buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
+            } else if recall_already_active {
+                // Keep the latch alive until the dog actually returns within
+                // the resolve distance. Otherwise the timer could expire
+                // mid-return and the stray would never resolve.
+                buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (latch_before - dt_clamped).max(0.5);
+            } else {
+                buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
+            }
+        } else if owner_distance < 85.0 {
             buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
-        } else if is_stray {
-            // While stray and recalling, keep the latch alive until the dog
-            // actually returns within the resolve distance. Otherwise the
-            // timer could expire mid-return and the stray would never resolve.
-            let timer = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0);
-            buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (timer - dt_clamped).max(0.5);
         } else {
-            let timer = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0);
-            buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (timer - dt_clamped).max(0.0);
+            buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (latch_before - dt_clamped).max(0.0);
         }
     }
 
@@ -5555,6 +5575,43 @@ mod tests {
             buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
             DogStateId::Stray as u32
         );
+    }
+
+    #[test]
+    fn stray_dog_without_recall_does_not_auto_recall() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 1.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog far from the owner (> 120px) and already stray.
+        buffer.slots[DOG_BUF_POS_X] = 200.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 5.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+        // No whistle, no latch, no recall input.
+        buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
+        buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 0.0;
+
+        let dt = 0.1f32;
+        for _ in 0..200 {
+            let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+            assert_eq!(
+                out.events & DOG_EVENT_STRAY_RESOLVED,
+                0,
+                "stray dog must not auto-resolve without recall"
+            );
+            assert_eq!(
+                buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+                DogStateId::Stray as u32,
+                "stray dog must remain stray without recall"
+            );
+            assert_eq!(
+                buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0,
+                "recall latch must not start automatically while stray"
+            );
+        }
     }
 
     #[test]

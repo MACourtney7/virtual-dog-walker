@@ -222,7 +222,7 @@ fn owner_boundary_blocked_preserves_wander_gait() {
             );
             // The heading must deflect inward (away from the +x edge), i.e.
             // point back toward the world interior (-x direction).
-            let heading = unsafe { *ptr.add(owner_sim::OWNER_SLOT_HEADING) };
+            let heading = unsafe { *ptr.add(owner_sim::OWNER_SLOT_ANGLE) };
             assert!(
                 heading.cos() < 0.0,
                 "boundary-blocked heading must deflect inward (cos={})",

@@ -2200,6 +2200,7 @@ mod tests {
         let mut buf = buf_at(max_x, max_y);
         buf.data[OWNER_SLOT_GAIT] = OWNER_GAIT_WANDER as f32;
         buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+        buf.data[OWNER_SLOT_ANGLE] = PI * 0.25;
         buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
         buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
         // The autopilot block only runs when WANDER is the active gait; set
@@ -2214,7 +2215,7 @@ mod tests {
         let change = (h1 - h0).abs();
         assert!(change > 1e-3, "heading change must be non-zero");
         assert!(
-            change <= WANDER_MAX_TURN_RATE_RAD_S * 0.1 + 1e-3,
+            change <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
             "heading change must be bounded, got {}",
             change
         );

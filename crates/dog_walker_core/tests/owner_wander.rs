@@ -37,6 +37,18 @@ fn buf_at(x: f32, y: f32) -> OwnerSimBuffer {
     buf
 }
 
+/// Wrap-safe normalization of an angle into `[-PI, PI]`.
+fn normalize_angle(a: f32) -> f32 {
+    let two_pi = 2.0 * PI;
+    let mut r = a % two_pi;
+    if r > PI {
+        r -= two_pi;
+    } else if r < -PI {
+        r += two_pi;
+    }
+    r
+}
+
 /// Wrap-safe normalized angular delta from `from` to `to`, in `[-PI, PI]`.
 fn angle_delta(from: f32, to: f32) -> f32 {
     let two_pi = 2.0 * PI;
@@ -718,5 +730,65 @@ fn owner_wander_forward_probe_blocked_deflects_even_when_preferred_clear() {
         dist >= (20.0 + OWNER_BODY_RADIUS) - 1e-3,
         "owner must not penetrate the obstacle, dist = {}",
         dist
+    );
+}
+
+#[test]
+fn owner_wander_steers_around_obstacle_toward_gate() {
+    // A gate sits directly ahead of the owner along +x, with an obstacle
+    // placed between the owner and the gate. The owner must still reach the
+    // gate radius (steering around the obstacle) without penetrating it.
+    let gates = [WarpGate {
+        id: 77,
+        target_zone_id: 0,
+        x: 1600.0 + 300.0,
+        y: 1200.0,
+        radius: 24.0,
+    }];
+    let obstacles = [WorldObstacle::Circle {
+        x: 1600.0 + 120.0,
+        y: 1200.0,
+        r: 30.0,
+    }];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+
+    assert!(has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 77);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+    let gate_x = 1600.0 + 300.0;
+    let gate_y = 1200.0;
+    let obs_x = 1600.0 + 120.0;
+    let obs_y = 1200.0;
+    let obs_r = 30.0;
+
+    let mut arrived = false;
+    for _ in 0..600 {
+        step_owner_buffer(&mut buf, &input);
+
+        // Non-penetration: the owner must never end up inside the obstacle.
+        let odx = buf.data[OWNER_SLOT_X] - obs_x;
+        let ody = buf.data[OWNER_SLOT_Y] - obs_y;
+        let odist = (odx * odx + ody * ody).sqrt();
+        assert!(
+            odist >= (obs_r + OWNER_BODY_RADIUS) - 1e-3,
+            "owner must not penetrate the obstacle, dist = {}",
+            odist
+        );
+
+        let gdx = buf.data[OWNER_SLOT_X] - gate_x;
+        let gdy = buf.data[OWNER_SLOT_Y] - gate_y;
+        if (gdx * gdx + gdy * gdy).sqrt() <= 24.0 {
+            arrived = true;
+            break;
+        }
+    }
+    assert!(
+        arrived,
+        "owner should steer around the obstacle and reach the gate radius"
     );
 }

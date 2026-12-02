@@ -1921,29 +1921,29 @@ pub fn step_utility_ai(
             buffer.slots[DOG_BUF_VEL_Y] = velocity.1;
         }
 
-        // Zero any outward steering component when the dog is pinned at an
-        // edge, so the returned steering cannot keep pushing the dog out of
-        // bounds. When both components are zeroed the desired speed is also
-        // zeroed to stop the dog cleanly at the boundary.
-        if modified && cam_active.is_finite() && cam_active > 0.5 && !is_stray {
+        // Zero any outward steering component only when the dog is actually
+        // pinned at an edge (its clamped position sits on the padded bound).
+        // This stops the returned steering from pushing the dog further out
+        // without suppressing legitimate inward movement near the boundary.
+        if cam_active.is_finite() && cam_active > 0.5 && !is_stray {
             let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
             let min_x = cam_left + pad;
             let max_x = cam_right - pad;
             let min_y = cam_top + pad;
             let max_y = cam_bottom - pad;
-            if min_x <= max_x {
-                if position.0 <= min_x && steer_x < 0.0 {
-                    steer_x = 0.0;
-                } else if position.0 >= max_x && steer_x > 0.0 {
-                    steer_x = 0.0;
-                }
+            let pinned_left = min_x <= max_x && position.0 <= min_x + 1e-3;
+            let pinned_right = min_x <= max_x && position.0 >= max_x - 1e-3;
+            let pinned_top = min_y <= max_y && position.1 <= min_y + 1e-3;
+            let pinned_bottom = min_y <= max_y && position.1 >= max_y - 1e-3;
+            if pinned_left && steer_x < 0.0 {
+                steer_x = 0.0;
+            } else if pinned_right && steer_x > 0.0 {
+                steer_x = 0.0;
             }
-            if min_y <= max_y {
-                if position.1 <= min_y && steer_y < 0.0 {
-                    steer_y = 0.0;
-                } else if position.1 >= max_y && steer_y > 0.0 {
-                    steer_y = 0.0;
-                }
+            if pinned_top && steer_y < 0.0 {
+                steer_y = 0.0;
+            } else if pinned_bottom && steer_y > 0.0 {
+                steer_y = 0.0;
             }
             if steer_x == 0.0 && steer_y == 0.0 {
                 desired_speed = 0.0;

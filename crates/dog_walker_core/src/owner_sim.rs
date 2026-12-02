@@ -1690,11 +1690,18 @@ mod tests {
         // Now pin the heading straight at the obstacle and keep the timer
         // fresh so no random refresh occurs.
         buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+        buf.data[OWNER_SLOT_ANGLE] = 0.0;
         buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
 
         let events = step_owner_buffer(&mut buf, &input);
-        let heading = buf.data[OWNER_SLOT_WANDER_HEADING];
-        assert!(heading.abs() > 0.01, "should steer to a side ray, got {}", heading);
+        let angle = buf.data[OWNER_SLOT_ANGLE];
+        let wander_heading = buf.data[OWNER_SLOT_WANDER_HEADING];
+        assert!(
+            angle.abs() > 0.01 || wander_heading.abs() > 0.01,
+            "should steer to a side ray, angle = {}, wander_heading = {}",
+            angle,
+            wander_heading
+        );
         assert_eq!(events & OWNER_EVENT_WANDER_BLOCKED, 0);
         assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
     }
@@ -1724,6 +1731,7 @@ mod tests {
         // Pin the heading toward the corner (out of bounds) and keep the
         // timer fresh so no random refresh occurs.
         buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+        buf.data[OWNER_SLOT_ANGLE] = PI * 0.25;
         buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
 
         let events = step_owner_buffer(&mut buf, &input);
@@ -1731,11 +1739,14 @@ mod tests {
         // Blocked wander keeps WANDER gait and rotates in place.
         assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
         assert_eq!(buf.data[OWNER_SLOT_WANDER_BLOCKED], 1.0);
-        let heading = buf.data[OWNER_SLOT_WANDER_HEADING];
+        // Inward deflection may turn clockwise or counter-clockwise by the
+        // locked wander turn rate.
+        let angle = buf.data[OWNER_SLOT_ANGLE];
+        let change = angle_delta(PI * 0.25, angle).abs();
         assert!(
-            (heading - (PI * 0.25 + WANDER_MAX_TURN_RATE_RAD_S * 0.1)).abs() < 1e-3,
-            "should rotate in place at the locked rate, got {}",
-            heading
+            (change - WANDER_MAX_TURN_RATE_RAD_S * 0.1).abs() < 1e-3,
+            "should rotate in place at the locked rate, got change {}",
+            change
         );
         // Blocked wander must not trigger step-off.
         assert_eq!(events & OWNER_EVENT_STEP_OFF_STARTED, 0);

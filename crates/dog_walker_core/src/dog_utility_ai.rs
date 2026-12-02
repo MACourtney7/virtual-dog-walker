@@ -1849,27 +1849,35 @@ struct RuntimePeer {
     distance: f32,
 }
 
-/// Resolve the runtime-selected peer from `DOG_BUF_PEER_ID`/`_X`/`_Y`.
+/// Resolve the nearest runtime peer from the `DOG_BUF_PEER0..3` slot array.
 ///
-/// Returns `None` when the peer id is non-finite/`<= 0.0` or when the peer
-/// position is non-finite. The id is passed through verbatim so pack play can
-/// track the exact runtime-selected partner.
+/// Reads `DOG_BUF_PEER_COUNT` (clamped to `0..=4`) and picks the nearest peer
+/// whose `(x, y)` slots are finite. The returned id is `(i + 1)` so pack play
+/// can track the exact runtime-selected partner. Returns `None` when no peers
+/// are present or none have finite positions.
 fn runtime_peer(buf: &DogSimBuffer, px: f32, py: f32) -> Option<RuntimePeer> {
-    let id = buf.slots[DOG_BUF_PEER_ID];
-    if !id.is_finite() || id <= 0.0 {
+    let peer_count = (finite_or(buf.slots[DOG_BUF_PEER_COUNT], 0.0) as usize).min(4);
+    if peer_count == 0 {
         return None;
     }
-    let x = buf.slots[DOG_BUF_PEER_X];
-    let y = buf.slots[DOG_BUF_PEER_Y];
-    if !x.is_finite() || !y.is_finite() {
-        return None;
+    let mut best: Option<RuntimePeer> = None;
+    for i in 0..peer_count {
+        let x = buf.slots[DOG_BUF_PEER0_X + i * 2];
+        let y = buf.slots[DOG_BUF_PEER0_Y + i * 2];
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        let distance = distance_between(px, py, x, y);
+        if best.map_or(true, |b| distance < b.distance) {
+            best = Some(RuntimePeer {
+                id: (i + 1) as f32,
+                x,
+                y,
+                distance,
+            });
+        }
     }
-    Some(RuntimePeer {
-        id,
-        x,
-        y,
-        distance: distance_between(px, py, x, y),
-    })
+    best
 }
 
 /// Shortest-arc signed delta from `from` to `to`, wrapped into `(-PI, PI]`.
@@ -3821,9 +3829,9 @@ mod tests {
         let obstacles: [WorldObstacle; 0] = [];
         let mut buf = ai_buffer();
         let ctx = ai_context(&obstacles);
-        buf.slots[DOG_BUF_PEER_ID] = 7.0;
-        buf.slots[DOG_BUF_PEER_X] = 30.0;
-        buf.slots[DOG_BUF_PEER_Y] = 0.0;
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = 30.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
         set_command(&mut buf, DOG_CMD_PACK_PLAY_START);
 
         // Start enters PlayBow, sets timer to 0.6, copies the nearest peer id,
@@ -3840,7 +3848,7 @@ mod tests {
         assert!(
             (buf.slots[DOG_BUF_PACK_PLAY_TIMER] - PACK_PLAY_BOW_DURATION_S).abs() < 1e-6
         );
-        assert_eq!(buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID], 7.0);
+        assert_eq!(buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID], 1.0);
         assert_eq!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
 
         // PlayBow holds position (no movement toward the peer).
@@ -3898,9 +3906,9 @@ mod tests {
 
         // Peer too far away: start is ignored.
         let mut buf = ai_buffer();
-        buf.slots[DOG_BUF_PEER_ID] = 7.0;
-        buf.slots[DOG_BUF_PEER_X] = 500.0;
-        buf.slots[DOG_BUF_PEER_Y] = 0.0;
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = 500.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
         set_command(&mut buf, DOG_CMD_PACK_PLAY_START);
         let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
         assert_eq!(events & DOG_EVENT_COMMAND_REJECTED, 0);
@@ -3937,11 +3945,11 @@ mod tests {
         let obstacles: [WorldObstacle; 0] = [];
         let mut buf = ai_buffer();
         let ctx = ai_context(&obstacles);
-        buf.slots[DOG_BUF_PEER_ID] = 7.0;
-        buf.slots[DOG_BUF_PEER_X] = 0.0;
-        buf.slots[DOG_BUF_PEER_Y] = 0.0;
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = 0.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
         buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
-        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 7.0;
+        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 1.0;
         buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
         // Start just inside the orbit ring; integration is driven by the
         // velocities produced by the (steering-based) pack logic.
@@ -3956,8 +3964,8 @@ mod tests {
             let vy = buf.slots[DOG_BUF_DOG_VY];
             buf.slots[DOG_BUF_DOG_X] += vx * dt;
             buf.slots[DOG_BUF_DOG_Y] += vy * dt;
-            let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER_X];
-            let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER_Y];
+            let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER0_X];
+            let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER0_Y];
             let sep = (dx * dx + dy * dy).sqrt();
             assert!(sep >= PACK_PLAY_PEER_SEPARATION_PX - 2.0, "sep {} too small", sep);
             let angle = buf.slots[DOG_BUF_DOG_ANGLE];
@@ -3970,8 +3978,8 @@ mod tests {
             );
             prev_angle = angle;
         }
-        let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER_X];
-        let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER_Y];
+        let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER0_X];
+        let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER0_Y];
         let sep = (dx * dx + dy * dy).sqrt();
         assert!((sep - PACK_PLAY_ORBIT_RADIUS_PX).abs() <= 6.0, "final radius {}", sep);
     }
@@ -3986,11 +3994,11 @@ mod tests {
         buf.slots[DOG_BUF_DOG_X] = 10.0;
         buf.slots[DOG_BUF_DOG_Y] = 0.0;
         buf.slots[DOG_BUF_DOG_ANGLE] = start_angle;
-        buf.slots[DOG_BUF_PEER_ID] = 7.0;
-        buf.slots[DOG_BUF_PEER_X] = -32.0;
-        buf.slots[DOG_BUF_PEER_Y] = 0.0;
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = -32.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
         buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
-        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 7.0;
+        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 1.0;
         buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
 
         let _ = step_dog_utility_ai(&mut buf, &ctx, 0.016);
@@ -4450,7 +4458,7 @@ mod tests {
 
     #[test]
     fn check_in_completes_and_enters_sniff_roam() {
-        let obstacles: [WorldObstacle; 0] = [];
+        let _obstacles: [WorldObstacle; 0] = [];
         let mut buffer = blank_buffer();
         buffer.slots[DOG_BUF_OWNER_X] = 100.0;
         buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
@@ -4479,7 +4487,7 @@ mod tests {
 
     #[test]
     fn check_in_does_not_complete_when_far() {
-        let obstacles: [WorldObstacle; 0] = [];
+        let _obstacles: [WorldObstacle; 0] = [];
         let mut buffer = blank_buffer();
         buffer.slots[DOG_BUF_OWNER_X] = 100.0;
         buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
@@ -4497,7 +4505,7 @@ mod tests {
 
     #[test]
     fn check_in_skips_when_owner_unavailable() {
-        let obstacles: [WorldObstacle; 0] = [];
+        let _obstacles: [WorldObstacle; 0] = [];
         let mut buffer = blank_buffer();
         buffer.slots[DOG_BUF_OWNER_X] = f32::NAN;
         buffer.slots[DOG_BUF_OWNER_Y] = f32::NAN;

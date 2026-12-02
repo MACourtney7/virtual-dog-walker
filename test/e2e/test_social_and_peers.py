@@ -51,9 +51,58 @@ class SocialAndPeersTests(unittest.TestCase):
                 self.assertGreaterEqual(dog["y"], 0)
                 self.assertLessEqual(dog["y"], world["height"])
 
-            # Social state or emote is best-effort; the hard requirement is
-            # that the simulation stays healthy.
-            _ = saw_social, saw_emote
+            self.assertTrue(
+                saw_social or saw_emote,
+                "expected a social state or emote reaction with nearby peer",
+            )
+            gs.assert_no_errors()
+
+    def test_social_interaction_and_anti_spinning(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            owner = gs.snapshot()["owner"]
+            gs.spawn_remote_peer("peer-social-1", owner["x"] + 40, owner["y"])
+
+            social_states = {"PLAY_BOW", "SOCIAL_GREET", "PACK_PLAY"}
+            saw_social = False
+            saw_emote = False
+            prev_angle = None
+            max_angle_delta = 0.0
+
+            for _ in range(18):
+                gs.step_frames(10)
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                if dog["state"] in social_states:
+                    saw_social = True
+                if dog.get("emoteBubble") or dog.get("emote"):
+                    saw_emote = True
+
+                angle = dog["angle"]
+                if prev_angle is not None:
+                    delta = abs(math.atan2(
+                        math.sin(angle - prev_angle),
+                        math.cos(angle - prev_angle),
+                    ))
+                    max_angle_delta = max(max_angle_delta, delta)
+                prev_angle = angle
+
+            self.assertTrue(
+                saw_social or saw_emote,
+                "expected social interaction or emote with nearby peer",
+            )
+            # Anti-spinning: per-frame angle delta must stay bounded.
+            self.assertLess(
+                max_angle_delta,
+                math.pi / 2,
+                f"dog appears to be spinning (max delta {max_angle_delta:.3f})",
+            )
+
+            gs.clear_remote_peers()
+            gs.step_frames(5)
+            self.assertEqual(
+                gs.snapshot()["remotePeerCount"], 0, "remote peer not cleared"
+            )
             gs.assert_no_errors()
 
     def test_remote_bark_reaction_without_errors(self):

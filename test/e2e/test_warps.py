@@ -179,10 +179,23 @@ class WarpTests(unittest.TestCase):
             # --- Traversal 2: Z1 -> Z2 ---
             gates2 = gs.get_warp_gates()
             self.assertTrue(gates2, "no warp gates available in second zone")
-            gate2 = _pick_gate_leaving_zone(gates2, z1)
-            self.assertIsNotNone(
-                gate2, f"no gate leaves intermediate zone {z1}"
-            )
+            # Prefer a forward gate that does not bounce back to the origin
+            # zone; fall back to any gate leaving Z1 if none exists.
+            forward_gates = [
+                g for g in gates2 if g["targetZoneId"] != z0
+            ]
+            if forward_gates:
+                gate2 = _pick_gate_leaving_zone(forward_gates, z1)
+                self.assertIsNotNone(
+                    gate2, f"no forward gate leaves intermediate zone {z1}"
+                )
+                expect_forward = True
+            else:
+                gate2 = _pick_gate_leaving_zone(gates2, z1)
+                self.assertIsNotNone(
+                    gate2, f"no gate leaves intermediate zone {z1}"
+                )
+                expect_forward = False
             arrived2 = False
             gs.set_gait("JOG")
             for _ in range(MAX_FRAMES_PER_TRAVERSAL):
@@ -209,14 +222,15 @@ class WarpTests(unittest.TestCase):
             z2 = gs.snapshot()["zoneId"]
             self.assertNotEqual(z2, z1, "zone did not change on second traversal")
 
-            # If more than two zones exist, the second traversal should not
-            # bounce straight back to the origin zone.
-            all_zone_ids = {z0, z1, z2}
-            for gate in gates + gates2:
-                all_zone_ids.add(gate["targetZoneId"])
-            if len(all_zone_ids) > 2:
+            if expect_forward:
                 self.assertNotEqual(
-                    z2, z0, "second traversal returned to origin zone"
+                    z2, z0, "forward gate traversal returned to origin zone"
+                )
+            else:
+                # Z1 only had a gate back to the origin zone; that is the
+                # only valid outcome.
+                self.assertEqual(
+                    z2, z0, "expected backtrack to origin zone from Z1"
                 )
 
             # Explicit simulated-duration budget across both traversals.

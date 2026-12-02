@@ -105,7 +105,7 @@ const DOG_CMD_PACK_PLAY_BREAK =
  * @property {BallLike} [activeBall]
  * @property {{ active?: boolean, left?: number, top?: number, right?: number, bottom?: number } | null} [camera]
  * @property {Record<string, number>} [personality]
- * @property {{ whistleRecall?: boolean, pet?: boolean, praise?: boolean, bark?: boolean, triggerZoomies?: boolean, fetchBall?: boolean }} [pendingCommands]
+ * @property {{ whistleRecall?: boolean, pet?: boolean, praise?: boolean, bark?: boolean, triggerZoomies?: boolean, fetchBall?: boolean, packPlayStart?: boolean, packPlayBreak?: boolean }} [pendingCommands]
  * @property {Array<{ x: number, y: number }>} [scents]
  * @property {Record<string, unknown>} [dogStateStore]
  * @property {{ angle?: number, vel?: number }} [leftEar]
@@ -978,13 +978,37 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
     buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_X] = finiteOrZero(ball && ball.x);
     buf[WASM_CONSTANTS.dog.DOG_BUF_BALL_Y] = finiteOrZero(ball && ball.y);
   }
-  /** @type {{ active?: boolean, left?: number, top?: number, right?: number, bottom?: number } | null} */
+  /** @type {any} */
   const cam = (field && field.camera) ? field.camera : ((dog && dog.camera) ? dog.camera : null);
-  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_ACTIVE] = cam && cam.active ? 1 : 0;
-  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_LEFT] = finiteOrZero(cam && cam.left);
-  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_TOP] = finiteOrZero(cam && cam.top);
-  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_RIGHT] = finiteOrZero(cam && cam.right);
-  buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_BOTTOM] = finiteOrZero(cam && cam.bottom);
+  const camValid = Boolean(
+    cam &&
+    Number.isFinite(cam.x) &&
+    Number.isFinite(cam.y) &&
+    Number.isFinite(cam.viewportWidth) &&
+    Number.isFinite(cam.viewportHeight) &&
+    Number.isFinite(cam.zoom) &&
+    cam.zoom > 0
+  );
+  if (camValid) {
+    const viewW = cam.viewportWidth / cam.zoom;
+    const viewH = cam.viewportHeight / cam.zoom;
+    const left = cam.x - viewW / 2;
+    const right = cam.x + viewW / 2;
+    const top = cam.y - viewH / 2;
+    const bottom = cam.y + viewH / 2;
+    const boundsFinite = Number.isFinite(left) && Number.isFinite(right) && Number.isFinite(top) && Number.isFinite(bottom);
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_ACTIVE] = boundsFinite ? 1 : 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_LEFT] = boundsFinite ? left : 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_TOP] = boundsFinite ? top : 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_RIGHT] = boundsFinite ? right : 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_BOTTOM] = boundsFinite ? bottom : 0;
+  } else {
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_ACTIVE] = 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_LEFT] = 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_TOP] = 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_RIGHT] = 0;
+    buf[WASM_CONSTANTS.dog.DOG_BUF_CAM_BOTTOM] = 0;
+  }
   const isSunny = field
     ? (field.isSunny ?? field.zoneConfig?.sunny ?? field.zoneIsSunny)
     : false;
@@ -1011,7 +1035,21 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   }
 
   // Peers [38..45], NPCs [46..53], scents [54..61]
-  const peers = Array.isArray(otherDogs) ? otherDogs.filter((p) => p && p !== dog) : [];
+  // Eligible peers: exclude self, falsy, disabled, or non-finite positions. Sort by squared
+  // distance to the dog so Peer 0 is always the nearest eligible peer.
+  const dogX = finiteOrZero(dog && dog.x);
+  const dogY = finiteOrZero(dog && dog.y);
+  const peers = Array.isArray(otherDogs)
+    ? otherDogs
+      .filter((p) => p && p !== dog && p.disabled !== true && Number.isFinite(p.x) && Number.isFinite(p.y))
+      .sort((a, b) => {
+        const adx = /** @type {number} */ (a.x) - dogX;
+        const ady = /** @type {number} */ (a.y) - dogY;
+        const bdx = /** @type {number} */ (b.x) - dogX;
+        const bdy = /** @type {number} */ (b.y) - dogY;
+        return (adx * adx + ady * ady) - (bdx * bdx + bdy * bdy);
+      })
+    : [];
   const peerCount = Math.min(4, peers.length);
   buf[WASM_CONSTANTS.dog.DOG_BUF_PEER_COUNT] = peerCount;
   for (let i = 0; i < 4; i++) {
@@ -1104,7 +1142,48 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   dog.ownerWasClamped = (ownerFlags & 1) !== 0;
   dog.ownerFrozen = (ownerFlags & 2) !== 0;
 
-  return outBuf[WASM_CONSTANTS.dog.DOG_BUF_EVENT_BITMASK] | 0;
+  const eventBitmask = outBuf[WASM_CONSTANTS.dog.DOG_BUF_EVENT_BITMASK] | 0;
+  lastDogEventBitmask = eventBitmask;
+  return eventBitmask;
+}
+
+// Last event bitmask returned from stepCompanionDogWasm (for the debug hook).
+let lastDogEventBitmask = 0;
+
+/**
+ * Returns a plain-object snapshot of the dog buffer for debugging. Includes camera bounds,
+ * dog state id, pack-play slots (96..=98), and the last event bitmask. Returns null when the
+ * Wasm sim is not initialized.
+ * @returns {Record<string, number> | null}
+ */
+export function getDogBufferSnapshot() {
+  let buf = null;
+  try {
+    buf = getDogBufferView();
+  } catch {
+    return null;
+  }
+  if (!buf) return null;
+  const d = WASM_CONSTANTS.dog;
+  return {
+    camActive: buf[d.DOG_BUF_CAM_ACTIVE],
+    camLeft: buf[d.DOG_BUF_CAM_LEFT],
+    camTop: buf[d.DOG_BUF_CAM_TOP],
+    camRight: buf[d.DOG_BUF_CAM_RIGHT],
+    camBottom: buf[d.DOG_BUF_CAM_BOTTOM],
+    dogStateId: buf[d.DOG_BUF_DOG_STATE_ID],
+    packPlayState: buf[DOG_BUF_PACK_PLAY_STATE],
+    packPlayTimer: buf[DOG_BUF_PACK_PLAY_TIMER],
+    packPlayPartnerId: buf[DOG_BUF_PACK_PLAY_PARTNER_ID],
+    lastEventBitmask: lastDogEventBitmask,
+  };
+}
+
+// Debug hook: expose the dog buffer snapshot on globalThis.__vdwDebug when available.
+if (typeof globalThis !== 'undefined') {
+  const g = /** @type {any} */ (globalThis);
+  g.__vdwDebug = g.__vdwDebug || {};
+  g.__vdwDebug.getDogBuffer = getDogBufferSnapshot;
 }
 
 /**

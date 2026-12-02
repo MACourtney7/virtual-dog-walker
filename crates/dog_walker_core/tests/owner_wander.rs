@@ -96,7 +96,6 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
     // locked wander turn rate.
     let mut prev_heading = buf.data[OWNER_SLOT_ANGLE];
     let mut arrived = false;
-    let mut selected_gate_id = selected_warp_gate_id(&buf);
     for _ in 0..400 {
         step_owner_buffer(&mut buf, &input);
         let heading = buf.data[OWNER_SLOT_ANGLE];
@@ -108,24 +107,24 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
         );
         prev_heading = heading;
 
-        // Track the active target id while one is selected.
+        // While a target is active, check whether the owner has entered the
+        // gate radius. `owner_sim.rs` clears the target on the step AFTER
+        // arrival, so we detect arrival by position here.
         if has_active_warp_target(&buf) {
-            selected_gate_id = selected_warp_gate_id(&buf);
-        } else if selected_gate_id != 0 {
-            // The active target was cleared on this step (arrival). Verify
-            // the owner is inside the gate radius we were steering toward.
-            let gate = gates.iter().find(|g| g.id as u32 == selected_gate_id).unwrap();
+            let gate_id = selected_warp_gate_id(&buf);
+            let gate = gates.iter().find(|g| g.id as u32 == gate_id).unwrap();
             let dx = buf.data[OWNER_SLOT_X] - gate.x;
             let dy = buf.data[OWNER_SLOT_Y] - gate.y;
-            assert!(
-                (dx * dx + dy * dy).sqrt() <= gate.radius + 1e-3,
-                "active target cleared without the owner reaching the gate radius"
-            );
-            arrived = true;
-            break;
+            if (dx * dx + dy * dy).sqrt() <= gate.radius {
+                arrived = true;
+                break;
+            }
         }
     }
     assert!(arrived, "owner should steer into the selected gate radius");
+
+    // The arrival step clears the active warp target on the following step.
+    step_owner_buffer(&mut buf, &input);
     assert!(
         !has_active_warp_target(&buf),
         "arrival step must clear the active warp target"

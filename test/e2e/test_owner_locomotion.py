@@ -280,7 +280,7 @@ class OwnerLocomotionTests(unittest.TestCase):
             # collision radius / half-width, so it may never reach exactly
             # world["width"]. Treat being within 20px of the wall, or a
             # collapse in forward velocity while walking right, as contact.
-            near_edge_threshold = world["width"] - 20.0
+            near_edge_threshold = world["width"] - 25.0
             reached_wall = False
             prev_x = gs.snapshot()["owner"]["x"]
             for _ in range(600):

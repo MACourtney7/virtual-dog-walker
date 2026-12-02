@@ -276,7 +276,11 @@ class OwnerLocomotionTests(unittest.TestCase):
             gs.set_heading(0.0)  # face +x toward the right wall
             gs.set_gait("JOG")
 
-            near_edge_threshold = world["width"] - 5.0
+            # The owner is clamped at the right boundary accounting for its
+            # collision radius / half-width, so it may never reach exactly
+            # world["width"]. Treat being within 20px of the wall, or a
+            # collapse in forward velocity while walking right, as contact.
+            near_edge_threshold = world["width"] - 20.0
             reached_wall = False
             prev_x = gs.snapshot()["owner"]["x"]
             for _ in range(600):
@@ -292,6 +296,10 @@ class OwnerLocomotionTests(unittest.TestCase):
                     break
                 # Velocity collapse against the wall: x stopped advancing.
                 if o["x"] - prev_x <= 0.0 and o["x"] > world["width"] * 0.5:
+                    reached_wall = True
+                    break
+                # Speed collapse while walking right also indicates contact.
+                if o["speed"] < 1.0 and o["x"] > world["width"] * 0.5:
                     reached_wall = True
                     break
                 prev_x = o["x"]

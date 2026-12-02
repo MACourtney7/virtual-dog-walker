@@ -748,30 +748,39 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
         let base_heading = preferred_heading.unwrap_or(wander_heading);
 
         // Probe forward / left / right 120px rays relative to the owner's
-        // current heading. The warp-gate bearing (or meander heading) is used
-        // as a steering preference: we try the probe closest to the preferred
-        // bearing first, then the remaining probes.
-        let mut probe_angles = [
-            normalize_angle(heading),
-            normalize_angle(heading - WANDER_RAY_SPREAD),
-            normalize_angle(heading + WANDER_RAY_SPREAD),
-        ];
-        // Sort probes by angular distance to the preferred bearing so the
-        // gate/meander direction is preferred among clear probes.
-        probe_angles.sort_unstable_by(|a, b| {
+        // current heading. These owner-relative probes are ALWAYS evaluated
+        // first: the forward probe (0.0) is the primary candidate, and the
+        // side probes are ranked by angular distance to the preferred bearing
+        // (warp-gate bearing or meander heading).
+        let forward_probe = normalize_angle(heading);
+        let left_probe = normalize_angle(heading - WANDER_RAY_SPREAD);
+        let right_probe = normalize_angle(heading + WANDER_RAY_SPREAD);
+        let mut side_probes = [left_probe, right_probe];
+        // Rank side probes closest to the preferred bearing first.
+        side_probes.sort_unstable_by(|a, b| {
             let da = angle_delta(base_heading, *a).abs();
             let db = angle_delta(base_heading, *b).abs();
             da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
         });
-        // Determine whether the preferred bearing itself is clear. When it
-        // is, steer smoothly toward it (no deadband); otherwise fall back to
-        // the discrete probe candidates for obstacle/boundary avoidance.
-        let preferred_clear = wander_ray_clear(x, y, base_heading, input);
+
+        // The forward probe is the primary candidate. Only when it is clear
+        // do we steer toward the preferred bearing; if the forward probe is
+        // blocked we deflect via a clear side probe (or the all-blocked
+        // recovery) and never steer toward `base_heading`.
+        let forward_clear = wander_ray_clear(x, y, forward_probe, input);
         let mut chosen: Option<f32> = None;
-        if preferred_clear {
-            chosen = Some(base_heading);
+        if forward_clear {
+            // Forward is clear: steer toward the preferred bearing when it is
+            // also clear, otherwise continue along the forward probe.
+            if wander_ray_clear(x, y, base_heading, input) {
+                chosen = Some(base_heading);
+            } else {
+                chosen = Some(forward_probe);
+            }
         } else {
-            for a in probe_angles {
+            // Forward blocked: deflect using the clear side probe ranked
+            // closest to the preferred bearing.
+            for a in side_probes {
                 if wander_ray_clear(x, y, a, input) {
                     chosen = Some(a);
                     break;

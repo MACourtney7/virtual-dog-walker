@@ -37,6 +37,18 @@ fn buf_at(x: f32, y: f32) -> OwnerSimBuffer {
     buf
 }
 
+/// Wrap-safe normalized angular delta from `from` to `to`, in `[-PI, PI]`.
+fn angle_delta(from: f32, to: f32) -> f32 {
+    let two_pi = 2.0 * PI;
+    let mut r = (to - from) % two_pi;
+    if r > PI {
+        r -= two_pi;
+    } else if r < -PI {
+        r += two_pi;
+    }
+    r
+}
+
 #[test]
 fn owner_wander_smooth_meandering_and_gate_steering() {
     let gates = [
@@ -426,7 +438,7 @@ fn owner_wander_meander_refresh_cycle_bounded_and_persistent() {
         step_owner_buffer(&mut buf, &input);
 
         let heading = buf.data[OWNER_SLOT_ANGLE];
-        let delta = (heading - prev_heading).abs();
+        let delta = angle_delta(heading, prev_heading).abs();
         assert!(
             delta <= max_delta,
             "per-step heading delta {} exceeds locked wander turn rate {}",
@@ -558,5 +570,57 @@ fn owner_wander_all_probes_blocked_rotates_and_keeps_speed() {
     assert!(
         (vx * vx + vy * vy).sqrt() > 0.0,
         "all-blocked probes must preserve non-zero speed"
+    );
+}
+
+#[test]
+fn owner_wander_forward_probe_blocked_deflects_even_when_preferred_clear() {
+    let gates: [WarpGate; 0] = [];
+    // Place an obstacle directly ahead of the owner (along +x, the current
+    // heading) so the forward probe is blocked, while the preferred meander
+    // bearing (also +x) is likewise blocked. The side probes must be clear.
+    let obstacles = [WorldObstacle::Circle {
+        x: 1600.0 + 60.0,
+        y: 1200.0,
+        r: 20.0,
+    }];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+    let h0 = buf.data[OWNER_SLOT_ANGLE];
+    let events = step_owner_buffer(&mut buf, &input);
+
+    // Forward probe blocked: the owner must deflect to a side probe rather
+    // than steering straight into the obstacle.
+    assert_eq!(events & OWNER_EVENT_WANDER_BLOCKED, 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+    let h1 = buf.data[OWNER_SLOT_ANGLE];
+    let change = angle_delta(h0, h1).abs();
+    assert!(
+        change > 1e-3,
+        "owner must deflect away from the blocked forward probe, got {}",
+        change
+    );
+    assert!(
+        change <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
+        "deflection must be bounded by the locked wander turn rate, got {}",
+        change
+    );
+
+    // Non-penetration: the owner must not end up inside the obstacle.
+    let dx = buf.data[OWNER_SLOT_X] - (1600.0 + 60.0);
+    let dy = buf.data[OWNER_SLOT_Y] - 1200.0;
+    let dist = (dx * dx + dy * dy).sqrt();
+    assert!(
+        dist >= (20.0 + OWNER_BODY_RADIUS) - 1e-3,
+        "owner must not penetrate the obstacle, dist = {}",
+        dist
     );
 }

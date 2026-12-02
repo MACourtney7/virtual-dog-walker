@@ -42,6 +42,20 @@ pub const CHECK_IN_COMPLETE_DISTANCE_PX: f32 = 48.0;
 pub const CHECK_IN_SNIFF_ROAM_DURATION_S: f32 = 0.75;
 
 // ---------------------------------------------------------------------------
+// Screen perimeter + camera bounds constants (brief-01)
+// ---------------------------------------------------------------------------
+
+/// Activation margin (px) from each camera edge where perimeter repulsion
+/// begins to push the dog back inward.
+pub const SCREEN_PERIMETER_MARGIN_PX: f32 = 64.0;
+
+/// Weight applied to the inward perimeter repulsion force.
+pub const SCREEN_PERIMETER_WEIGHT: f32 = 1.5;
+
+/// Padding (px) kept between the dog and the camera edges by the hard clamp.
+pub const CAMERA_BOUNDS_PAD_PX: f32 = 32.0;
+
+// ---------------------------------------------------------------------------
 // Buffer aliases (contract indices live in `dog_contract`)
 // ---------------------------------------------------------------------------
 
@@ -827,10 +841,12 @@ fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f
         return (0.0, 0.0);
     }
 
-    let margin = 24.0;
+    let margin = SCREEN_PERIMETER_MARGIN_PX;
     let mut fx = 0.0;
     let mut fy = 0.0;
 
+    // Inward force components for each edge. Each term is zero at the
+    // activation margin and grows to `1.0` at the edge itself.
     if px < left + margin {
         fx += ((left + margin - px) / margin).clamp(0.0, 1.0);
     }
@@ -844,7 +860,121 @@ fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f
         fy -= ((py - (bottom - margin)) / margin).clamp(0.0, 1.0);
     }
 
-    (fx, fy)
+    fx *= SCREEN_PERIMETER_WEIGHT;
+    fy *= SCREEN_PERIMETER_WEIGHT;
+
+    // Sanitize and clamp the returned vector magnitude to 1.0.
+    if !fx.is_finite() {
+        fx = 0.0;
+    }
+    if !fy.is_finite() {
+        fy = 0.0;
+    }
+    let mag = magnitude(fx, fy);
+    if mag > 1.0 {
+        (fx / mag, fy / mag)
+    } else {
+        (fx, fy)
+    }
+}
+
+/// Hard clamp the dog position (and outward velocity) inside the active camera
+/// bounds.
+///
+/// Skips when the camera is inactive (`cam_active <= 0.5`) or the dog is in the
+/// `Stray` state. Uses `pad = CAMERA_BOUNDS_PAD_PX.max(24.0)`. When an axis
+/// interval is inverted (degenerate bounds) that axis is clamped to the camera
+/// center. Outward velocity components on clamped axes are zeroed. Returns
+/// `true` when any position or velocity field was modified.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_camera_bounds_clamp(
+    position: &mut (f32, f32),
+    velocity: &mut (f32, f32),
+    state: DogStateId,
+    cam_active: f32,
+    cam_left: f32,
+    cam_right: f32,
+    cam_top: f32,
+    cam_bottom: f32,
+) -> bool {
+    if !cam_active.is_finite() || cam_active <= 0.5 {
+        return false;
+    }
+    if state == DogStateId::Stray {
+        return false;
+    }
+    if !cam_left.is_finite()
+        || !cam_right.is_finite()
+        || !cam_top.is_finite()
+        || !cam_bottom.is_finite()
+    {
+        return false;
+    }
+
+    let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+    let mut modified = false;
+
+    // --- X axis ---
+    let min_x = cam_left + pad;
+    let max_x = cam_right - pad;
+    if min_x <= max_x {
+        let x = finite_or(position.0, min_x);
+        let clamped = x.clamp(min_x, max_x);
+        if clamped != x {
+            position.0 = clamped;
+            modified = true;
+        }
+        // Zero outward velocity on the clamped axis.
+        if clamped <= min_x && velocity.0 < 0.0 {
+            velocity.0 = 0.0;
+            modified = true;
+        } else if clamped >= max_x && velocity.0 > 0.0 {
+            velocity.0 = 0.0;
+            modified = true;
+        }
+    } else {
+        // Inverted interval: clamp to the camera center.
+        let center = (cam_left + cam_right) * 0.5;
+        if position.0 != center {
+            position.0 = center;
+            modified = true;
+        }
+        if velocity.0 != 0.0 {
+            velocity.0 = 0.0;
+            modified = true;
+        }
+    }
+
+    // --- Y axis ---
+    let min_y = cam_top + pad;
+    let max_y = cam_bottom - pad;
+    if min_y <= max_y {
+        let y = finite_or(position.1, min_y);
+        let clamped = y.clamp(min_y, max_y);
+        if clamped != y {
+            position.1 = clamped;
+            modified = true;
+        }
+        if clamped <= min_y && velocity.1 < 0.0 {
+            velocity.1 = 0.0;
+            modified = true;
+        } else if clamped >= max_y && velocity.1 > 0.0 {
+            velocity.1 = 0.0;
+            modified = true;
+        }
+    } else {
+        let center = (cam_top + cam_bottom) * 0.5;
+        if position.1 != center {
+            position.1 = center;
+            modified = true;
+        }
+        if velocity.1 != 0.0 {
+            velocity.1 = 0.0;
+            modified = true;
+        }
+    }
+
+    modified
 }
 
 /// Owner separation berth force for heel-follow and check-in utilities.
@@ -1660,6 +1790,46 @@ pub fn step_utility_ai(
     if poop_events != 0 {
         events |= poop_events;
         write_event_bitmask(buffer, events);
+    }
+
+    // Hard camera bounds clamp: keep the dog inside the active camera rect
+    // after position integration and force application. Skipped for Stray and
+    // inactive cameras.
+    {
+        let mut position = (
+            finite_or(buffer.slots[DOG_BUF_POS_X], 0.0),
+            finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0),
+        );
+        let mut velocity = (
+            finite_or(buffer.slots[DOG_BUF_VEL_X], 0.0),
+            finite_or(buffer.slots[DOG_BUF_VEL_Y], 0.0),
+        );
+        let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
+        let state_id = if is_stray {
+            DogStateId::Stray
+        } else {
+            DogStateId::Idle
+        };
+        let cam_active = finite_or(buffer.slots[DOG_BUF_CAM_ACTIVE], 0.0);
+        let cam_left = finite_or(buffer.slots[DOG_BUF_CAM_LEFT], 0.0);
+        let cam_right = finite_or(buffer.slots[DOG_BUF_CAM_RIGHT], 0.0);
+        let cam_top = finite_or(buffer.slots[DOG_BUF_CAM_TOP], 0.0);
+        let cam_bottom = finite_or(buffer.slots[DOG_BUF_CAM_BOTTOM], 0.0);
+        if apply_camera_bounds_clamp(
+            &mut position,
+            &mut velocity,
+            state_id,
+            cam_active,
+            cam_left,
+            cam_right,
+            cam_top,
+            cam_bottom,
+        ) {
+            buffer.slots[DOG_BUF_POS_X] = position.0;
+            buffer.slots[DOG_BUF_POS_Y] = position.1;
+            buffer.slots[DOG_BUF_VEL_X] = velocity.0;
+            buffer.slots[DOG_BUF_VEL_Y] = velocity.1;
+        }
     }
 
     let energy = unit(input.traits.energy);
@@ -4378,6 +4548,148 @@ mod tests {
             let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
             assert_eq!(out.events & DOG_EVENT_POOP_DROPPED, 0);
         }
+    }
+
+    #[test]
+    fn screen_perimeter_force_pushes_inward_near_edges() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        // Near the left edge: inward (+x) force.
+        let (lx, _ly) = screen_perimeter_force(&input, 10.0, 500.0);
+        assert!(lx > 0.0, "left edge must push inward (+x), got {}", lx);
+
+        // Near the right edge: inward (-x) force.
+        let (rx, _ry) = screen_perimeter_force(&input, 990.0, 500.0);
+        assert!(rx < 0.0, "right edge must push inward (-x), got {}", rx);
+
+        // Near the top edge: inward (+y) force.
+        let (_tx, ty) = screen_perimeter_force(&input, 500.0, 10.0);
+        assert!(ty > 0.0, "top edge must push inward (+y), got {}", ty);
+
+        // Near the bottom edge: inward (-y) force.
+        let (_bx, by) = screen_perimeter_force(&input, 500.0, 990.0);
+        assert!(by < 0.0, "bottom edge must push inward (-y), got {}", by);
+
+        // At the activation margin: zero force.
+        let margin = SCREEN_PERIMETER_MARGIN_PX;
+        let (mx, my) = screen_perimeter_force(&input, margin, margin);
+        assert!(magnitude(mx, my) < 1e-6, "margin must be zero force");
+
+        // Center: zero force.
+        let (cx, cy) = screen_perimeter_force(&input, 500.0, 500.0);
+        assert!(magnitude(cx, cy) < 1e-6);
+
+        // Magnitude is clamped to 1.0 even in a corner.
+        let (kx, ky) = screen_perimeter_force(&input, 0.0, 0.0);
+        assert!(magnitude(kx, ky) <= 1.0 + 1e-5);
+        assert!(kx.is_finite() && ky.is_finite());
+    }
+
+    #[test]
+    fn camera_bounds_clamp_is_idempotent_and_handles_degenerate() {
+        // Normal bounds: dog outside is clamped inside.
+        let mut pos = (2000.0, -50.0);
+        let mut vel = (100.0, -100.0);
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            1.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(modified);
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+        assert!(pos.0 <= 1000.0 - pad + 1e-4);
+        assert!(pos.1 >= pad - 1e-4);
+        // Outward velocity zeroed on clamped axes.
+        assert_eq!(vel.0, 0.0);
+        assert_eq!(vel.1, 0.0);
+
+        // Idempotent: second call makes no further changes.
+        let pos2 = pos;
+        let vel2 = vel;
+        let modified2 = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            1.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(!modified2);
+        assert_eq!(pos, pos2);
+        assert_eq!(vel, vel2);
+
+        // Inverted bounds: clamp to camera center without panic.
+        let mut pos = (500.0, 500.0);
+        let mut vel = (10.0, 10.0);
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            1.0,
+            1000.0,
+            0.0,
+            1000.0,
+            0.0,
+        );
+        assert!(modified);
+        assert!((pos.0 - 500.0).abs() < 1e-4);
+        assert!((pos.1 - 500.0).abs() < 1e-4);
+        assert_eq!(vel.0, 0.0);
+        assert_eq!(vel.1, 0.0);
+    }
+
+    #[test]
+    fn camera_bounds_clamp_skips_stray_and_inactive() {
+        let mut pos = (2000.0, 2000.0);
+        let mut vel = (100.0, 100.0);
+
+        // Stray state: skipped.
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Stray,
+            1.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(!modified);
+        assert_eq!(pos, (2000.0, 2000.0));
+
+        // Inactive camera: skipped.
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            0.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(!modified);
+        assert_eq!(pos, (2000.0, 2000.0));
     }
 
     #[test]

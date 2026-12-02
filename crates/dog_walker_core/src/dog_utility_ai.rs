@@ -64,8 +64,6 @@ const DOG_BUF_POS_Y: usize = DOG_BUF_DOG_Y;
 const DOG_BUF_VEL_X: usize = DOG_BUF_DOG_VX;
 const DOG_BUF_VEL_Y: usize = DOG_BUF_DOG_VY;
 
-const DOG_BUF_NPC_X: usize = DOG_BUF_NPC0_X;
-const DOG_BUF_NPC_Y: usize = DOG_BUF_NPC0_Y;
 
 const DOG_BUF_TRAIT_CURIOSITY: usize = DOG_BUF_CURIOSITY;
 const DOG_BUF_TRAIT_ENERGY: usize = DOG_BUF_ENERGY;

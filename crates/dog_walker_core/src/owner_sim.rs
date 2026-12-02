@@ -651,6 +651,27 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
 
     // --- Wander autopilot: warp-gate steering + meander with probe avoidance. ---
     if wander_active && desired_gait == OWNER_GAIT_WANDER {
+        // Revalidate the persisted target against the current gate list. If
+        // the gate list is empty, or the persisted gate id is absent/invalid,
+        // drop the target immediately so we fall back to meandering (or pick a
+        // fresh valid gate below).
+        if warp_target_valid {
+            let mut still_valid = false;
+            for g in input.warp_gates {
+                if warp_gate_is_valid(g) && g.id as u32 == warp_target_id {
+                    still_valid = true;
+                    warp_target_x = g.x;
+                    warp_target_y = g.y;
+                    warp_target_radius = g.radius;
+                    break;
+                }
+            }
+            if !still_valid {
+                warp_target_valid = false;
+                warp_target_id = 0;
+            }
+        }
+
         // Arrival check: clear the active target once the owner reaches it.
         // Selection is skipped for this step so the next gate can be chosen on
         // the following step.
@@ -726,10 +747,24 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
         }
         let base_heading = preferred_heading.unwrap_or(wander_heading);
 
-        // Probe forward / left / right 120px rays relative to the owner.
+        // Probe forward / left / right 120px rays relative to the owner's
+        // current heading. The warp-gate bearing (or meander heading) is used
+        // as a steering preference: we try the probe closest to the preferred
+        // bearing first, then the remaining probes.
+        let mut probe_angles = [
+            normalize_angle(heading),
+            normalize_angle(heading - WANDER_RAY_SPREAD),
+            normalize_angle(heading + WANDER_RAY_SPREAD),
+        ];
+        // Sort probes by angular distance to the preferred bearing so the
+        // gate/meander direction is preferred among clear probes.
+        probe_angles.sort_by(|a, b| {
+            let da = angle_delta(base_heading, *a).abs();
+            let db = angle_delta(base_heading, *b).abs();
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        });
         let mut chosen: Option<f32> = None;
-        for offset in [0.0f32, -WANDER_RAY_SPREAD, WANDER_RAY_SPREAD] {
-            let a = normalize_angle(base_heading + offset);
+        for a in probe_angles {
             if wander_ray_clear(x, y, a, input) {
                 chosen = Some(a);
                 break;
@@ -2097,6 +2132,9 @@ mod tests {
         buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
         buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
         buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+        // The autopilot block only runs when WANDER is the active gait; set
+        // the command flag so the all-probes-blocked path is exercised.
+        buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
 
         let h0 = buf.data[OWNER_SLOT_WANDER_HEADING];
         let events = step_owner_buffer(&mut buf, &input);

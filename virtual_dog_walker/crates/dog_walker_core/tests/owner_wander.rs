@@ -147,6 +147,111 @@ fn owner_wander_boundary_deflection_keeps_wander_gait() {
 }
 
 #[test]
+fn owner_wander_empty_gates_clears_active_target_and_meanders() {
+    let gates = [WarpGate {
+        id: 5,
+        target_zone_id: 0,
+        x: 1600.0 + 200.0,
+        y: 1200.0,
+        radius: 24.0,
+    }];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+    assert!(has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 5);
+
+    // Now feed an empty gate slice: the persisted target must be cleared and
+    // the owner must fall back to smooth meandering.
+    let empty_gates: [WarpGate; 0] = [];
+    let empty_input = base_input(&empty_gates, &obstacles);
+    step_owner_buffer(&mut buf, &empty_input);
+    assert!(!has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+    // Meander must keep the owner moving and finite.
+    let mut moved = false;
+    for _ in 0..40 {
+        step_owner_buffer(&mut buf, &empty_input);
+        assert!(buf.data[OWNER_SLOT_X].is_finite());
+        assert!(buf.data[OWNER_SLOT_Y].is_finite());
+        if buf.data[OWNER_SLOT_SPEED] > 0.0 {
+            moved = true;
+        }
+    }
+    assert!(moved, "meander should keep the owner moving");
+}
+
+#[test]
+fn owner_wander_invalid_gate_clears_active_target() {
+    // Start with a valid gate so a target is selected.
+    let gates = [WarpGate {
+        id: 8,
+        target_zone_id: 0,
+        x: 1600.0 + 200.0,
+        y: 1200.0,
+        radius: 24.0,
+    }];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+    assert!(has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 8);
+
+    // Same id but now invalid (zero radius): target must be cleared.
+    let invalid_gates = [WarpGate {
+        id: 8,
+        target_zone_id: 0,
+        x: 1600.0 + 200.0,
+        y: 1200.0,
+        radius: 0.0,
+    }];
+    let invalid_input = base_input(&invalid_gates, &obstacles);
+    step_owner_buffer(&mut buf, &invalid_input);
+    assert!(!has_active_warp_target(&buf));
+    assert_eq!(selected_warp_gate_id(&buf), 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+}
+
+#[test]
+fn owner_wander_boundary_without_geometry_preserves_velocity() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut input = base_input(&gates, &obstacles);
+    // Degenerate field bounds (min > max) so no usable geometry exists.
+    input.field_min_x = 100.0;
+    input.field_max_x = 100.0;
+    input.field_min_y = 100.0;
+    input.field_max_y = 100.0;
+
+    let mut buf = buf_at(100.0, 100.0);
+    buf.data[OWNER_SLOT_GAIT] = OWNER_GAIT_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 100.0;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+    // Seed a committed velocity that must be preserved.
+    buf.data[OWNER_SLOT_VX] = 12.0;
+    buf.data[OWNER_SLOT_VY] = -7.0;
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+
+    let events = step_owner_buffer(&mut buf, &input);
+
+    assert_ne!(events & OWNER_EVENT_BOUNDARY_BLOCKED, 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    // With no usable geometry the last committed velocity is preserved.
+    assert!((buf.data[OWNER_SLOT_VX] - 12.0).abs() < 1e-3);
+    assert!((buf.data[OWNER_SLOT_VY] - (-7.0)).abs() < 1e-3);
+}
+
+#[test]
 fn owner_wander_all_probes_blocked_rotates_and_keeps_speed() {
     let gates: [WarpGate; 0] = [];
     let obstacles: [WorldObstacle; 0] = [];

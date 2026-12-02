@@ -218,6 +218,58 @@ class DogOffLeashTests(unittest.TestCase):
             )
             gs.assert_no_errors()
 
+    def test_offleash_moving_owner_separation(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            gs.set_gait("WALK")
+            gs.step_frames(30, 1 / 60)  # initial settling
+
+            min_dist = float("inf")
+            for _ in range(120):
+                gs.step_frames(1, 1 / 60)
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                owner = snap["owner"]
+                dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
+                min_dist = min(min_dist, dist)
+
+            self.assertGreaterEqual(
+                min_dist,
+                25,
+                f"dog overlapped owner while off-leash (min dist {min_dist:.1f}px)",
+            )
+            gs.assert_no_errors()
+
+    def test_offleash_anti_tandem_turning(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            gs.set_gait("WALK")
+            gs.step_frames(30, 1 / 60)  # initial settling
+
+            owner_angle = gs.snapshot()["owner"]["angle"]
+            gs.set_heading(owner_angle + math.pi)
+
+            prev_dog_angle = gs.snapshot()["dog"]["angle"]
+            max_delta = 0.0
+            for _ in range(10):
+                gs.step_frames(1, 1 / 60)
+                dog_angle = gs.snapshot()["dog"]["angle"]
+                delta = dog_angle - prev_dog_angle
+                while delta > math.pi:
+                    delta -= 2 * math.pi
+                while delta <= -math.pi:
+                    delta += 2 * math.pi
+                max_delta = max(max_delta, abs(delta))
+                prev_dog_angle = dog_angle
+
+            # Dog should not snap instantly to the owner's reversed heading.
+            self.assertLess(
+                max_delta,
+                math.pi / 2,
+                f"dog angle snapped in tandem with owner turn (max delta {max_delta:.3f}rad)",
+            )
+            gs.assert_no_errors()
+
     def test_offleash_zoomies_patterns_and_expiry(self):
         with GameSession() as gs:
             gs.set_leash(False)

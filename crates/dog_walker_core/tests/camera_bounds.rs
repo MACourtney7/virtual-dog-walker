@@ -269,6 +269,10 @@ fn camera_bounds_degenerate_bounds_settle_to_center() {
     let mut buffer = blank_buffer();
     // Inverted bounds: left > right and top > bottom.
     set_camera(&mut buffer, 1000.0, 1000.0, 0.0, 0.0);
+    // Keep the owner inside the camera rect so the clamp is not skipped by the
+    // owner-outside-camera guard (which would otherwise leave the dog put).
+    buffer.slots[DOG_BUF_OWNER_X] = 500.0;
+    buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
     // Start off-center so the center-clamp branch is actually exercised.
     buffer.slots[DOG_BUF_DOG_X] = 100.0;
     buffer.slots[DOG_BUF_DOG_Y] = 100.0;

@@ -51,10 +51,10 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
     let mut sim = WasmWorldSim::new(2000.0, 2000.0);
     let ptr = sim.dog_buffer_ptr();
 
-    // Drive the dog into the Poop state via the discrete combo.
+    // Seed a valid dog position; let the utility AI drive the poop lifecycle
+    // naturally rather than forcing the state each step.
     unsafe {
         *ptr.add(DOG_BUF_DT) = 0.016;
-        *ptr.add(DOG_BUF_DOG_STATE_ID) = DogStateId::Poop as u32 as f32;
         *ptr.add(DOG_BUF_DOG_X) = 100.0;
         *ptr.add(DOG_BUF_DOG_Y) = 100.0;
     }

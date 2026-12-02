@@ -17,6 +17,7 @@ fn off_leash() -> DiscreteCombo {
         is_pooping: false,
         has_need: false,
         has_ball: false,
+        is_recalled: false,
     }
 }
 

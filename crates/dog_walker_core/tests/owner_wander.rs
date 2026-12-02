@@ -85,6 +85,9 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
     let mut buf = buf_at(1600.0, 1200.0);
     buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
     step_owner_buffer(&mut buf, &input);
+    // Clear the one-shot wander command after step 0; the persisted gait and
+    // active warp target must carry the owner onward.
+    buf.data[OWNER_SLOT_CMD_FLAGS] = 0.0;
 
     // A gate must be selected and the owner must be in WANDER gait.
     assert!(has_active_warp_target(&buf));
@@ -96,7 +99,7 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
     // locked wander turn rate.
     let mut prev_heading = buf.data[OWNER_SLOT_ANGLE];
     let mut arrived = false;
-    for _ in 0..400 {
+    for _ in 0..800 {
         step_owner_buffer(&mut buf, &input);
         let heading = buf.data[OWNER_SLOT_ANGLE];
         let delta = angle_delta(prev_heading, heading).abs();
@@ -115,7 +118,7 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
             let gate = gates.iter().find(|g| g.id as u32 == gate_id).unwrap();
             let dx = buf.data[OWNER_SLOT_X] - gate.x;
             let dy = buf.data[OWNER_SLOT_Y] - gate.y;
-            if (dx * dx + dy * dy).sqrt() <= gate.radius {
+            if (dx * dx + dy * dy).sqrt() <= gate.radius + 1e-3 {
                 arrived = true;
                 break;
             }

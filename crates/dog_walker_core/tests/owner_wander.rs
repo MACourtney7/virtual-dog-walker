@@ -346,6 +346,100 @@ fn owner_wander_degenerate_bounds_no_panic_and_preserves_velocity() {
 }
 
 #[test]
+fn owner_wander_midfield_obstacle_all_probes_blocked() {
+    let gates: [WarpGate; 0] = [];
+    // Surround the owner with obstacles so every 120px probe is blocked,
+    // while staying far from the world boundaries.
+    let obstacles = [
+        WorldObstacle::Circle { x: 1600.0 + 60.0, y: 1200.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 - 60.0, y: 1200.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0, y: 1200.0 + 60.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0, y: 1200.0 - 60.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 + 45.0, y: 1200.0 + 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 - 45.0, y: 1200.0 - 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 + 45.0, y: 1200.0 - 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 - 45.0, y: 1200.0 + 45.0, r: 40.0 },
+    ];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+    let h0 = buf.data[OWNER_SLOT_ANGLE];
+    let events = step_owner_buffer(&mut buf, &input);
+
+    assert_ne!(events & OWNER_EVENT_WANDER_BLOCKED, 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    assert_eq!(buf.data[OWNER_SLOT_WANDER_BLOCKED], 1.0);
+
+    // Heading must change (deflection applied) and stay bounded by the
+    // locked wander turn rate.
+    let h1 = buf.data[OWNER_SLOT_ANGLE];
+    let change = (h1 - h0).abs();
+    assert!(change > 1e-3, "deflection must rotate the heading, got {}", change);
+    assert!(
+        change <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
+        "heading change must be bounded, got {}",
+        change
+    );
+    assert!(wander_deflected(&buf));
+}
+
+#[test]
+fn owner_wander_meander_heading_persists_and_steers_smoothly() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+
+    // Pin a known meander heading and a long refresh timer so it persists.
+    buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.5;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 100.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+
+    let max_delta = WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3;
+    let mut prev_heading = buf.data[OWNER_SLOT_ANGLE];
+    let mut saw_motion = false;
+    for _ in 0..40 {
+        step_owner_buffer(&mut buf, &input);
+        let heading = buf.data[OWNER_SLOT_ANGLE];
+        let delta = (heading - prev_heading).abs();
+        assert!(
+            delta <= max_delta,
+            "per-step heading delta {} exceeds locked wander turn rate",
+            delta
+        );
+        prev_heading = heading;
+        if buf.data[OWNER_SLOT_SPEED] > 0.0 {
+            saw_motion = true;
+        }
+        // The persistent meander heading must not be overwritten by the
+        // current heading each frame.
+        assert!(
+            (buf.data[OWNER_SLOT_WANDER_HEADING] - PI * 0.5).abs() < 1e-3,
+            "persistent wander heading must survive across frames, got {}",
+            buf.data[OWNER_SLOT_WANDER_HEADING]
+        );
+    }
+    assert!(saw_motion, "meander should keep the owner moving");
+    // After enough steps the owner should have steered toward the pinned
+    // meander heading (PI/2).
+    let final_heading = buf.data[OWNER_SLOT_ANGLE];
+    assert!(
+        (final_heading - PI * 0.5).abs() < 0.2,
+        "owner should steer toward the persistent meander heading, got {}",
+        final_heading
+    );
+}
+
+#[test]
 fn owner_wander_all_probes_blocked_rotates_and_keeps_speed() {
     let gates: [WarpGate; 0] = [];
     let obstacles: [WorldObstacle; 0] = [];

@@ -763,18 +763,26 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             let db = angle_delta(base_heading, *b).abs();
             da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
         });
+        // Determine whether the preferred bearing itself is clear. When it
+        // is, steer smoothly toward it (no deadband); otherwise fall back to
+        // the discrete probe candidates for obstacle/boundary avoidance.
+        let preferred_clear = wander_ray_clear(x, y, base_heading, input);
         let mut chosen: Option<f32> = None;
-        for a in probe_angles {
-            if wander_ray_clear(x, y, a, input) {
-                chosen = Some(a);
-                break;
+        if preferred_clear {
+            chosen = Some(base_heading);
+        } else {
+            for a in probe_angles {
+                if wander_ray_clear(x, y, a, input) {
+                    chosen = Some(a);
+                    break;
+                }
             }
         }
 
         if let Some(a) = chosen {
-            if !warp_target_valid {
-                wander_heading = a;
-            }
+            // Steer smoothly toward the chosen bearing, bounded by the locked
+            // wander turn rate. Do NOT snap the heading directly to the probe
+            // angle, and do NOT overwrite the persistent meander heading.
             target_heading = Some(a);
             wander_blocked = false;
         } else {
@@ -794,6 +802,9 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             let deflected =
                 rotate_toward(wander_heading, inward_angle, WANDER_MAX_TURN_RATE_RAD_S * dt);
             wander_heading = deflected;
+            // Apply the deflection as the steering target so it is not lost
+            // when the heading is rotated below.
+            target_heading = Some(deflected);
             desired_gait = OWNER_GAIT_WANDER;
             wander_blocked = true;
             wander_deflect = true;
@@ -1065,9 +1076,9 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             vx = sanitize_f32(heading.cos() * actual_speed);
             vy = sanitize_f32(heading.sin() * actual_speed);
         }
-        // Keep the persisted wander heading consistent with the clamped
-        // heading so the per-step change never exceeds the locked rate.
-        wander_heading = heading;
+        // NOTE: do NOT overwrite `wander_heading` with the clamped heading
+        // here. The persistent meander heading is refreshed on the 1.0s
+        // timer and must survive across frames so steering stays smooth.
     }
 
     // --- Warp gates: detect the entered gate BEFORE teleporting. ---

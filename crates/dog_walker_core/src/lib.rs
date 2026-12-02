@@ -287,7 +287,7 @@ impl WasmWorldSim {
                 sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VX)),
                 sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VY)),
             )
-        } else if next_state == DogStateId::Poop || (combo.is_pooping && !poop_dropped) {
+        } else if next_state == DogStateId::Poop || combo.is_pooping {
             (0.0_f32, 0.0_f32)
         } else {
             let speed = sanitize_f32((util.desired_speed * decision.speed_multiplier).max(0.0));
@@ -336,7 +336,7 @@ impl WasmWorldSim {
         let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
         if in_pack_play {
             // Preserve DOG_BUF_DOG_ANGLE from the command-driven AI.
-        } else if combo.is_on_leash && !(combo.is_pooping && !poop_dropped) && vel_mag < 25.0 {
+        } else if combo.is_on_leash && !combo.is_pooping && vel_mag < 25.0 {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = owner_heading;
         } else if vel_mag > 1.0 {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(vy.atan2(vx));

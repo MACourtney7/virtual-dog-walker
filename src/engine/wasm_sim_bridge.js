@@ -1002,6 +1002,14 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_TRIGGER_ZOOMIES] = cmds && cmds.triggerZoomies ? 1 : 0;
   buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_FETCH_BALL] = cmds && cmds.fetchBall ? 1 : 0;
 
+  let packCommandFlags = 0;
+  if (cmds && cmds.packPlayStart) packCommandFlags |= DOG_CMD_PACK_PLAY_START;
+  if (cmds && cmds.packPlayBreak) packCommandFlags |= DOG_CMD_PACK_PLAY_BREAK;
+  if (packCommandFlags) {
+    const commandFlagsSlot = WASM_CONSTANTS.dog.DOG_BUF_COMMAND_FLAGS;
+    buf[commandFlagsSlot] = (buf[commandFlagsSlot] >>> 0) | (packCommandFlags >>> 0);
+  }
+
   // Peers [38..45], NPCs [46..53], scents [54..61]
   const peers = Array.isArray(otherDogs) ? otherDogs.filter((p) => p && p !== dog) : [];
   const peerCount = Math.min(4, peers.length);

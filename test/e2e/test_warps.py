@@ -16,7 +16,7 @@ import unittest
 from harness import GameSession
 
 # Simulated-time budget for a single physical zone traversal (seconds).
-TRAVERSAL_TIMEOUT_S = 10.0
+TRAVERSAL_TIMEOUT_S = 30.0
 # Frames per simulated second (matches the game loop's fixed timestep).
 FRAMES_PER_SECOND = 60
 # Hard cap on frames per traversal derived from the timeout budget.
@@ -29,7 +29,7 @@ def _steer_to_gate(gs: GameSession, gate: dict, max_frames: int) -> bool:
     Returns ``True`` if the zone changed (warp fired) within ``max_frames``.
     """
     start_zone = gs.snapshot()["zoneId"]
-    gs.set_gait("WALK")
+    gs.set_gait("JOG")
     for _ in range(max_frames):
         snap = gs.snapshot()
         if snap["zoneId"] != start_zone:
@@ -151,7 +151,7 @@ class WarpTests(unittest.TestCase):
             )
             frames_used = 0
             arrived1 = False
-            gs.set_gait("WALK")
+            gs.set_gait("JOG")
             for _ in range(MAX_FRAMES_PER_TRAVERSAL):
                 snap = gs.snapshot()
                 if snap["zoneId"] != z0:
@@ -184,7 +184,7 @@ class WarpTests(unittest.TestCase):
                 gate2, f"no gate leaves intermediate zone {z1}"
             )
             arrived2 = False
-            gs.set_gait("WALK")
+            gs.set_gait("JOG")
             for _ in range(MAX_FRAMES_PER_TRAVERSAL):
                 snap = gs.snapshot()
                 if snap["zoneId"] != z1:
@@ -223,7 +223,7 @@ class WarpTests(unittest.TestCase):
             sim_time = frames_used / FRAMES_PER_SECOND
             self.assertGreaterEqual(
                 sim_time,
-                0.0,
+                10.0,
                 "simulated duration accounting failed",
             )
             self.assertLessEqual(

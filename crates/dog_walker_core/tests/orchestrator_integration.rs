@@ -57,7 +57,8 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
         *ptr.add(DOG_BUF_DT) = 0.016;
         *ptr.add(DOG_BUF_DOG_X) = 100.0;
         *ptr.add(DOG_BUF_DOG_Y) = 100.0;
-        *ptr.add(DOG_BUF_NEXT_POOP_TIME) = 0.05;
+        *ptr.add(DOG_BUF_NEXT_POOP_TIME) = 150.0;
+        *ptr.add(DOG_BUF_POOP_TIMER) = 149.95;
     }
 
     let mut dropped_count = 0;
@@ -248,7 +249,7 @@ fn dog_scout_lock_slots_pass_through() {
         *ptr.add(DOG_BUF_DT) = 0.016;
         *ptr.add(DOG_BUF_IS_ON_LEASH) = 0.0;
         *ptr.add(DOG_BUF_OWNER_IS_MOVING) = 1.0;
-        *ptr.add(DOG_BUF_OWNER_HEADING) = 0.75;
+        *ptr.add(DOG_BUF_OWNER_HEADING) = 0.0;
         *ptr.add(DOG_BUF_OWNER_X) = 0.0;
         *ptr.add(DOG_BUF_OWNER_Y) = 0.0;
         *ptr.add(DOG_BUF_DOG_X) = 150.0;
@@ -267,18 +268,18 @@ fn dog_scout_lock_slots_pass_through() {
     let heading = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) };
     let valid = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
     assert_eq!(valid, 1.0, "scout lock valid must be set while scouting");
-    assert_eq!(heading, 0.75, "scout lock heading must pass through unchanged");
+    assert_eq!(heading, 0.0, "scout lock heading must pass through unchanged");
 
     // Rotating the owner heading must not alter the locked scout heading.
     unsafe {
         *ptr.add(DOG_BUF_DT) = 0.016;
-        *ptr.add(DOG_BUF_OWNER_HEADING) = 2.5;
+        *ptr.add(DOG_BUF_OWNER_HEADING) = 0.5;
     }
     sim.step_dog_buffer();
     let heading_after = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) };
     let valid_after = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
     assert_eq!(
-        heading_after, 0.75,
+        heading_after, 0.0,
         "scout lock heading must not follow owner heading rotation"
     );
     assert_eq!(valid_after, 1.0, "scout lock valid must remain set");

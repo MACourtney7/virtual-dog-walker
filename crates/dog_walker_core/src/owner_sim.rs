@@ -856,6 +856,11 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
     if speed_cap <= 0.0 {
         actual_speed = 0.0;
     }
+    // Blocked wander must never stall: explicitly hold WANDER_SPEED so the
+    // owner keeps rotating and moving out of the blocked corner.
+    if wander_blocked && desired_gait == OWNER_GAIT_WANDER {
+        actual_speed = WANDER_SPEED;
+    }
 
     let mut vx = heading.cos() * actual_speed;
     let mut vy = heading.sin() * actual_speed;
@@ -1166,7 +1171,7 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
     buf.data[OWNER_SLOT_WARP_COOLDOWN] = warp_cooldown;
     buf.data[OWNER_SLOT_POOP_HOLD_TIMER] = poop_hold_timer;
     buf.data[OWNER_SLOT_WALK_CYCLE] = walk_phase;
-    buf.data[OWNER_SLOT_WANDER_BLOCKED] = if wander_blocked { 1.0 } else { 0.0 }; 
+    buf.data[OWNER_SLOT_WANDER_BLOCKED] = if wander_blocked { 1.0 } else { 0.0 };
     buf.data[OWNER_SLOT_WARP_TARGET_ID] = warp_target_id as f32;
     buf.data[OWNER_SLOT_WARP_TARGET_VALID] = if warp_target_valid { 1.0 } else { 0.0 };
     buf.data[OWNER_SLOT_WARP_TARGET_X] = warp_target_x;
@@ -1187,7 +1192,8 @@ pub fn has_active_warp_target(buf: &OwnerSimBuffer) -> bool {
     buf.data[OWNER_SLOT_WARP_TARGET_VALID] >= 0.5
 }
 
-/// Whether the most recent wander step applied a boundary deflection.
+/// Whether the most recent wander step applied a deflection (either a
+/// boundary deflection or an all-probes-blocked inward/tangent deflection).
 pub fn wander_deflected(buf: &OwnerSimBuffer) -> bool {
     buf.data[OWNER_SLOT_WANDER_DEFLECT] >= 0.5
 }

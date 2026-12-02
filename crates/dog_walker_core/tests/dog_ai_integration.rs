@@ -386,6 +386,7 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
         buf.slots[DOG_BUF_DT] = dt;
         buf.slots[DOG_BUF_IS_ON_LEASH] = 0.0;
         buf.slots[DOG_BUF_CURIOSITY] = 0.5;
+        buf.slots[DOG_BUF_TRAIT_CURIOSITY] = 3.0;
         buf.slots[DOG_BUF_ENERGY] = 0.5;
         buf.slots[DOG_BUF_STUBBORNNESS] = 0.5;
         buf.slots[DOG_BUF_LOYALTY] = 0.5;
@@ -402,6 +403,7 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     let mut trigger_count = 0u32;
     let mut triggered = false;
     for _ in 0..4000 {
+        sim.dog_buffer_mut().slots[DOG_BUF_NOW_SEC] += dt;
         sim.step_dog_buffer();
         let events = read_event_bitmask(sim.dog_buffer());
         if events & DOG_EVENT_STRAY_TRIGGERED != 0 {
@@ -422,6 +424,7 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     // Stray state must be preserved across many subsequent frames and must
     // never re-trigger while the dog stays away from the owner.
     for _ in 0..200 {
+        sim.dog_buffer_mut().slots[DOG_BUF_NOW_SEC] += dt;
         sim.step_dog_buffer();
         let events = read_event_bitmask(sim.dog_buffer());
         assert_eq!(
@@ -439,12 +442,14 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     // Phase 2: pulse the whistle for exactly one frame, then clear it. The
     // recall latch must keep the dog returning until it resolves.
     sim.dog_buffer_mut().slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
+    sim.dog_buffer_mut().slots[DOG_BUF_NOW_SEC] += dt;
     sim.step_dog_buffer();
     sim.dog_buffer_mut().slots[DOG_BUF_CMD_WHISTLE_RECALL] = 0.0;
 
     let mut resolve_count = 0u32;
     let mut resolved = false;
     for _ in 0..4000 {
+        sim.dog_buffer_mut().slots[DOG_BUF_NOW_SEC] += dt;
         sim.step_dog_buffer();
         let events = read_event_bitmask(sim.dog_buffer());
         if events & DOG_EVENT_STRAY_RESOLVED != 0 {

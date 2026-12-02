@@ -892,7 +892,7 @@ fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f
 /// center. Outward velocity components on clamped axes are zeroed. Returns
 /// `true` when any position or velocity field was modified.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_camera_bounds_clamp(
+pub fn apply_camera_bounds_clamp(
     position: &mut (f32, f32),
     velocity: &mut (f32, f32),
     state: DogStateId,
@@ -1791,7 +1791,7 @@ pub fn step_utility_ai(
         obstacles,
     };
 
-    let (mut steer_x, mut steer_y) = compute_steering(&input, active_utility_id);
+    let (steer_x, steer_y) = compute_steering(&input, active_utility_id);
 
     // Clamp the facing angle toward the steering direction to the global max
     // turn rate. Skipped while pooping so the squat pose keeps its heading.
@@ -1909,10 +1909,27 @@ pub fn step_utility_ai(
         let cam_top = buffer.slots[DOG_BUF_CAM_TOP];
         let cam_bottom = buffer.slots[DOG_BUF_CAM_BOTTOM];
         // On-leash dogs follow the owner/leash and recalling dogs must reach
-        // the owner, so the hard camera clamp (and the pinned steering/speed
-        // zeroing below) is skipped for both. Non-finite sanitization is still
-        // committed so bad values never persist in the buffer.
-        let skip_clamp = combo.is_on_leash || active_utility_id == UTIL_RECALL;
+        // the owner, so the hard camera clamp is skipped for both. The clamp is
+        // also skipped when the owner is outside the camera rect: this happens
+        // transiently right after a zone warp before the camera snaps to the
+        // new zone, and clamping then would trap the dog at the old bounds.
+        // Non-finite sanitization is still committed so bad values never
+        // persist in the buffer.
+        let owner_outside_camera = {
+            let ox = buffer.slots[DOG_BUF_OWNER_X];
+            let oy = buffer.slots[DOG_BUF_OWNER_Y];
+            cam_active.is_finite()
+                && cam_active > 0.5
+                && cam_left.is_finite()
+                && cam_right.is_finite()
+                && cam_top.is_finite()
+                && cam_bottom.is_finite()
+                && ox.is_finite()
+                && oy.is_finite()
+                && (ox < cam_left || ox > cam_right || oy < cam_top || oy > cam_bottom)
+        };
+        let skip_clamp =
+            combo.is_on_leash || active_utility_id == UTIL_RECALL || owner_outside_camera;
         let modified = if skip_clamp {
             false
         } else {
@@ -1936,45 +1953,12 @@ pub fn step_utility_ai(
             buffer.slots[DOG_BUF_VEL_Y] = velocity.1;
         }
 
-        // Zero any outward steering component only when the dog is actually
-        // pinned at an edge (its clamped position sits on the padded bound).
-        // This stops the returned steering from pushing the dog further out
-        // without suppressing legitimate inward movement near the boundary.
-        if !skip_clamp && cam_active.is_finite() && cam_active > 0.5 && !is_stray {
-            let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
-            let min_x = cam_left + pad;
-            let max_x = cam_right - pad;
-            let min_y = cam_top + pad;
-            let max_y = cam_bottom - pad;
-            let pinned_left = min_x <= max_x && position.0 <= min_x + 1e-3;
-            let pinned_right = min_x <= max_x && position.0 >= max_x - 1e-3;
-            let pinned_top = min_y <= max_y && position.1 <= min_y + 1e-3;
-            let pinned_bottom = min_y <= max_y && position.1 >= max_y - 1e-3;
-            if pinned_left && steer_x < 0.0 {
-                steer_x = 0.0;
-            } else if pinned_right && steer_x > 0.0 {
-                steer_x = 0.0;
-            }
-            if pinned_top && steer_y < 0.0 {
-                steer_y = 0.0;
-            } else if pinned_bottom && steer_y > 0.0 {
-                steer_y = 0.0;
-            }
-            // Only stop the dog when it is genuinely pinned on both axes (a
-            // corner) or when no steering remains at all. A single suppressed
-            // outward component must not kill tangential movement along an
-            // edge, otherwise the dog freezes whenever it grazes the camera
-            // boundary during normal following.
-            let pinned_x = pinned_left || pinned_right;
-            let pinned_y = pinned_top || pinned_bottom;
-            if (pinned_x && pinned_y) || (steer_x == 0.0 && steer_y == 0.0) {
-                desired_speed = 0.0;
-            }
-        }
+        // The clamp only mutates `(position, velocity)` in the buffer. Steering
+        // and desired speed are intentionally left untouched: zeroing them here
+        // froze zoomies, stalled multi-state variety, and flipped social
+        // steering 180 degrees at the boundary.
     }
 
-    // Recompute the gait from the final desired speed so the edge clamp (which
-    // may zero `desired_speed`) always pairs with an idle/stand gait.
     let desired_gait = gait_from_speed(desired_speed);
 
     UtilityOutput {

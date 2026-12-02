@@ -25,6 +25,13 @@ export const DOG_BUF_SCOUT_LOCK_VALID = 100;
 export const DOG_EVENT_PACK_PLAY_STARTED = 1 << 26;
 export const DOG_EVENT_PACK_PLAY_BROKEN = 1 << 27;
 
+// Pack-play command bits OR'd into DOG_BUF_COMMAND_FLAGS. Prefer generated
+// contract values when present; otherwise use the first free command bits.
+const DOG_CMD_PACK_PLAY_START =
+  /** @type {any} */ (WASM_CONSTANTS.dog).DOG_CMD_PACK_PLAY_START ?? (1 << 0);
+const DOG_CMD_PACK_PLAY_BREAK =
+  /** @type {any} */ (WASM_CONSTANTS.dog).DOG_CMD_PACK_PLAY_BREAK ?? (1 << 1);
+
 /**
  * @typedef {Object} OwnerLike
  * @property {number} [x]

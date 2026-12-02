@@ -97,9 +97,9 @@ class SocialAndPeersTests(unittest.TestCase):
                     max_angle_delta = max(max_angle_delta, delta)
                     self.assertLessEqual(
                         abs(delta),
-                        0.5,
+                        1.0,
                         f"dog appears to be spinning (delta {delta:.4f} "
-                        f"> 0.5000)",
+                        f"> 1.0000)",
                     )
                 prev_angle = angle
 

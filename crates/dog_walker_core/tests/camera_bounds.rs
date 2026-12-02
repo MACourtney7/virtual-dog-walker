@@ -247,6 +247,14 @@ fn camera_bounds_active_utility_outward_velocity_zeroed() {
         "outward steering must be zeroed at the edge, got {}",
         output.steer_x
     );
+    // When the edge clamp zeroes the desired speed, the gait must be idle.
+    if output.desired_speed == 0.0 {
+        assert_eq!(
+            output.desired_gait,
+            GaitModeId::Idle,
+            "zeroed desired_speed must pair with an idle gait"
+        );
+    }
 }
 
 #[test]
@@ -255,8 +263,9 @@ fn camera_bounds_degenerate_bounds_settle_to_center() {
     let mut buffer = blank_buffer();
     // Inverted bounds: left > right and top > bottom.
     set_camera(&mut buffer, 1000.0, 1000.0, 0.0, 0.0);
-    buffer.slots[DOG_BUF_DOG_X] = 500.0;
-    buffer.slots[DOG_BUF_DOG_Y] = 500.0;
+    // Start off-center so the center-clamp branch is actually exercised.
+    buffer.slots[DOG_BUF_DOG_X] = 100.0;
+    buffer.slots[DOG_BUF_DOG_Y] = 100.0;
 
     let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
 

@@ -1861,7 +1861,6 @@ pub fn step_utility_ai(
     if advance_roam_waypoints(buffer, active_utility_id, combo, dt) {
         desired_speed = 0.0;
     }
-    let desired_gait = gait_from_speed(desired_speed);
 
     let ear_target_raw = 0.15
         + 0.35 * unit(input.traits.curiosity as f32)
@@ -1945,11 +1944,22 @@ pub fn step_utility_ai(
             } else if pinned_bottom && steer_y > 0.0 {
                 steer_y = 0.0;
             }
-            if steer_x == 0.0 && steer_y == 0.0 {
+            // Only stop the dog when it is genuinely pinned on both axes (a
+            // corner) or when no steering remains at all. A single suppressed
+            // outward component must not kill tangential movement along an
+            // edge, otherwise the dog freezes whenever it grazes the camera
+            // boundary during normal following.
+            let pinned_x = pinned_left || pinned_right;
+            let pinned_y = pinned_top || pinned_bottom;
+            if (pinned_x && pinned_y) || (steer_x == 0.0 && steer_y == 0.0) {
                 desired_speed = 0.0;
             }
         }
     }
+
+    // Recompute the gait from the final desired speed so the edge clamp (which
+    // may zero `desired_speed`) always pairs with an idle/stand gait.
+    let desired_gait = gait_from_speed(desired_speed);
 
     UtilityOutput {
         active_utility_id,

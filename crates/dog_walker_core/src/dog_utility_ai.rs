@@ -46,8 +46,10 @@ pub const CHECK_IN_SNIFF_ROAM_DURATION_S: f32 = 0.75;
 // ---------------------------------------------------------------------------
 
 /// Activation margin (px) from each camera edge where perimeter repulsion
-/// begins to push the dog back inward.
-pub const SCREEN_PERIMETER_MARGIN_PX: f32 = 64.0;
+/// begins to push the dog back inward. Kept close to `CAMERA_BOUNDS_PAD_PX`
+/// (32px) so off-leash dogs are repelled right before the hard edge without
+/// interfering with normal roaming.
+pub const SCREEN_PERIMETER_MARGIN_PX: f32 = 36.0;
 
 /// Weight applied to the inward perimeter repulsion force.
 pub const SCREEN_PERIMETER_WEIGHT: f32 = 1.5;
@@ -825,6 +827,11 @@ fn obstacle_skirt_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32
 }
 
 fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32) {
+    // On-leash dogs follow the owner/leash. Camera lag while walking must never
+    // push an on-leash dog backward, so perimeter repulsion is disabled.
+    if input.combo.is_on_leash {
+        return (0.0, 0.0);
+    }
     let b = &input.buffer.slots;
     if finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0) <= 0.5 {
         return (0.0, 0.0);
@@ -885,7 +892,7 @@ fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f
 /// center. Outward velocity components on clamped axes are zeroed. Returns
 /// `true` when any position or velocity field was modified.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_camera_bounds_clamp(
+pub fn apply_camera_bounds_clamp(
     position: &mut (f32, f32),
     velocity: &mut (f32, f32),
     state: DogStateId,
@@ -1499,6 +1506,50 @@ pub(crate) fn base_desired_speed(active_utility_id: u32) -> f32 {
     }
 }
 
+/// Clamp a roam waypoint inside the padded camera bounds when the camera is
+/// active. Returns the (possibly clamped) waypoint.
+///
+/// Waypoints must live inside the same padded rect the hard camera clamp
+/// enforces, otherwise the post-integration clamp would move the dog away from
+/// its waypoint before the arrival check can fire.
+fn clamp_waypoint_to_camera(buffer: &DogSimBuffer, wx: f32, wy: f32) -> (f32, f32) {
+    let cam_active = finite_or(buffer.slots[DOG_BUF_CAM_ACTIVE], 0.0);
+    if cam_active <= 0.5 {
+        return (wx, wy);
+    }
+    let cam_left = buffer.slots[DOG_BUF_CAM_LEFT];
+    let cam_right = buffer.slots[DOG_BUF_CAM_RIGHT];
+    let cam_top = buffer.slots[DOG_BUF_CAM_TOP];
+    let cam_bottom = buffer.slots[DOG_BUF_CAM_BOTTOM];
+    // Match `apply_camera_bounds_clamp`: a non-finite bound disables clamping
+    // entirely, so the waypoint passes through unchanged.
+    if !cam_left.is_finite()
+        || !cam_right.is_finite()
+        || !cam_top.is_finite()
+        || !cam_bottom.is_finite()
+    {
+        return (wx, wy);
+    }
+    let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+    let min_x = cam_left + pad;
+    let max_x = cam_right - pad;
+    let min_y = cam_top + pad;
+    let max_y = cam_bottom - pad;
+    // Degenerate/inverted intervals clamp to the camera center, matching
+    // `apply_camera_bounds_clamp`.
+    let cx = if min_x <= max_x {
+        finite_or(wx, min_x).clamp(min_x, max_x)
+    } else {
+        (cam_left + cam_right) * 0.5
+    };
+    let cy = if min_y <= max_y {
+        finite_or(wy, min_y).clamp(min_y, max_y)
+    } else {
+        (cam_top + cam_bottom) * 0.5
+    };
+    (cx, cy)
+}
+
 /// Advance persistent off-leash roam waypoints and sniff micro-pauses.
 ///
 /// Returns `true` when the dog is currently in a sniff/look-around pause, in
@@ -1541,6 +1592,19 @@ fn advance_roam_waypoints(
     let wy = finite_or(buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y], 0.0);
     let waypoint_valid = wx != 0.0 || wy != 0.0;
 
+    // Always keep an existing valid waypoint inside the padded camera bounds,
+    // not only when a fresh waypoint is generated. Otherwise a stale
+    // out-of-bounds waypoint would be unreachable after the hard clamp.
+    if waypoint_valid && finite_or(buffer.slots[DOG_BUF_CAM_ACTIVE], 0.0) > 0.5 {
+        let (cx, cy) = clamp_waypoint_to_camera(buffer, wx, wy);
+        if cx != wx || cy != wy {
+            buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = cx;
+            buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = cy;
+        }
+    }
+    let wx = finite_or(buffer.slots[DOG_BUF_ROAM_WAYPOINT_X], 0.0);
+    let wy = finite_or(buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y], 0.0);
+
     // Arrived at the current waypoint: start a natural sniff/look-around pause.
     // Require `wtimer > 0.0` so that once the pause expires (and `wtimer` was
     // zeroed on entry) the arrival branch cannot re-trigger, letting
@@ -1572,8 +1636,12 @@ fn advance_roam_waypoints(
         let wander_len = 4.0 + (rng.next_f64() as f32) * 4.0;
         let advanced = (rng.next_f64() * (u32::MAX as f64)) as u32;
         rng_write(buffer, advanced);
-        buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = nx;
-        buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = ny;
+        // Keep the waypoint inside the padded camera bounds so the hard clamp
+        // at the end of `step_utility_ai` cannot move the dog off its waypoint
+        // before the arrival check fires.
+        let (cx, cy) = clamp_waypoint_to_camera(buffer, nx, ny);
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = cx;
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = cy;
         buffer.slots[DOG_BUF_WANDER_TIMER] = wander_len;
     }
 
@@ -1790,46 +1858,6 @@ pub fn step_utility_ai(
         write_event_bitmask(buffer, events);
     }
 
-    // Hard camera bounds clamp: keep the dog inside the active camera rect
-    // after position integration and force application. Skipped for Stray and
-    // inactive cameras.
-    {
-        let mut position = (
-            finite_or(buffer.slots[DOG_BUF_POS_X], 0.0),
-            finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0),
-        );
-        let mut velocity = (
-            finite_or(buffer.slots[DOG_BUF_VEL_X], 0.0),
-            finite_or(buffer.slots[DOG_BUF_VEL_Y], 0.0),
-        );
-        let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
-        let state_id = if is_stray {
-            DogStateId::Stray
-        } else {
-            DogStateId::Idle
-        };
-        let cam_active = finite_or(buffer.slots[DOG_BUF_CAM_ACTIVE], 0.0);
-        let cam_left = finite_or(buffer.slots[DOG_BUF_CAM_LEFT], 0.0);
-        let cam_right = finite_or(buffer.slots[DOG_BUF_CAM_RIGHT], 0.0);
-        let cam_top = finite_or(buffer.slots[DOG_BUF_CAM_TOP], 0.0);
-        let cam_bottom = finite_or(buffer.slots[DOG_BUF_CAM_BOTTOM], 0.0);
-        if apply_camera_bounds_clamp(
-            &mut position,
-            &mut velocity,
-            state_id,
-            cam_active,
-            cam_left,
-            cam_right,
-            cam_top,
-            cam_bottom,
-        ) {
-            buffer.slots[DOG_BUF_POS_X] = position.0;
-            buffer.slots[DOG_BUF_POS_Y] = position.1;
-            buffer.slots[DOG_BUF_VEL_X] = velocity.0;
-            buffer.slots[DOG_BUF_VEL_Y] = velocity.1;
-        }
-    }
-
     let energy = unit(input.traits.energy);
     let stubbornness = unit(input.traits.stubbornness);
     let trait_scale = (0.85 + 0.25 * energy) * (1.0 - 0.10 * stubbornness);
@@ -1840,7 +1868,6 @@ pub fn step_utility_ai(
     if advance_roam_waypoints(buffer, active_utility_id, combo, dt) {
         desired_speed = 0.0;
     }
-    let desired_gait = gait_from_speed(desired_speed);
 
     let ear_target_raw = 0.15
         + 0.35 * unit(input.traits.curiosity as f32)
@@ -1851,6 +1878,88 @@ pub fn step_utility_ai(
     } else {
         0.0
     };
+
+    // Hard camera bounds clamp: keep the dog inside the active camera rect
+    // after position integration, force application, and roam waypoint
+    // advancement. Skipped for Stray and inactive cameras. Runs last so the
+    // clamp is authoritative over every earlier position/velocity write.
+    {
+        let raw_pos_x = buffer.slots[DOG_BUF_POS_X];
+        let raw_pos_y = buffer.slots[DOG_BUF_POS_Y];
+        let raw_vel_x = buffer.slots[DOG_BUF_VEL_X];
+        let raw_vel_y = buffer.slots[DOG_BUF_VEL_Y];
+        let had_non_finite = !raw_pos_x.is_finite()
+            || !raw_pos_y.is_finite()
+            || !raw_vel_x.is_finite()
+            || !raw_vel_y.is_finite();
+
+        let mut position = (finite_or(raw_pos_x, 0.0), finite_or(raw_pos_y, 0.0));
+        let mut velocity = (finite_or(raw_vel_x, 0.0), finite_or(raw_vel_y, 0.0));
+        let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
+        let state_id = if is_stray {
+            DogStateId::Stray
+        } else {
+            DogStateId::Idle
+        };
+        // Pass raw camera bounds (no NaN pre-defaulting) so non-finite bounds
+        // safely skip clamping instead of clamping to `(0, 0)`.
+        let cam_active = buffer.slots[DOG_BUF_CAM_ACTIVE];
+        let cam_left = buffer.slots[DOG_BUF_CAM_LEFT];
+        let cam_right = buffer.slots[DOG_BUF_CAM_RIGHT];
+        let cam_top = buffer.slots[DOG_BUF_CAM_TOP];
+        let cam_bottom = buffer.slots[DOG_BUF_CAM_BOTTOM];
+        // On-leash dogs follow the owner/leash and recalling dogs must reach
+        // the owner, so the hard camera clamp is skipped for both. The clamp is
+        // also skipped when the owner is outside the camera rect: this happens
+        // transiently right after a zone warp before the camera snaps to the
+        // new zone, and clamping then would trap the dog at the old bounds.
+        // Non-finite sanitization is still committed so bad values never
+        // persist in the buffer.
+        let owner_outside_camera = {
+            let ox = buffer.slots[DOG_BUF_OWNER_X];
+            let oy = buffer.slots[DOG_BUF_OWNER_Y];
+            cam_active.is_finite()
+                && cam_active > 0.5
+                && cam_left.is_finite()
+                && cam_right.is_finite()
+                && cam_top.is_finite()
+                && cam_bottom.is_finite()
+                && ox.is_finite()
+                && oy.is_finite()
+                && (ox < cam_left || ox > cam_right || oy < cam_top || oy > cam_bottom)
+        };
+        let skip_clamp =
+            combo.is_on_leash || active_utility_id == UTIL_RECALL || owner_outside_camera;
+        let modified = if skip_clamp {
+            false
+        } else {
+            apply_camera_bounds_clamp(
+                &mut position,
+                &mut velocity,
+                state_id,
+                cam_active,
+                cam_left,
+                cam_right,
+                cam_top,
+                cam_bottom,
+            )
+        };
+        // Commit sanitized finite values even when the clamp made no changes,
+        // so non-finite inputs never persist in the buffer.
+        if modified || had_non_finite {
+            buffer.slots[DOG_BUF_POS_X] = position.0;
+            buffer.slots[DOG_BUF_POS_Y] = position.1;
+            buffer.slots[DOG_BUF_VEL_X] = velocity.0;
+            buffer.slots[DOG_BUF_VEL_Y] = velocity.1;
+        }
+
+        // The clamp only mutates `(position, velocity)` in the buffer. Steering
+        // and desired speed are intentionally left untouched: zeroing them here
+        // froze zoomies, stalled multi-state variety, and flipped social
+        // steering 180 degrees at the boundary.
+    }
+
+    let desired_gait = gait_from_speed(desired_speed);
 
     UtilityOutput {
         active_utility_id,
@@ -4970,6 +5079,347 @@ mod tests {
         assert!(
             resumed.desired_speed > 0.0,
             "dog must resume roaming after the pause expires"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Camera bounds regression tests (brief-02)
+//
+// `screen_perimeter_force` and `apply_camera_bounds_clamp` are not part of the
+// public API, so their focused regression coverage lives here as unit tests.
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod camera_bounds_unit_tests {
+    use super::*;
+
+    fn blank_buffer() -> DogSimBuffer {
+        DogSimBuffer {
+            slots: [0.0; DOG_SIM_BUFFER_LEN],
+        }
+    }
+
+    fn base_traits() -> PersonalityTraits {
+        PersonalityTraits {
+            curiosity: 0.5,
+            energy: 0.5,
+            stubbornness: 0.5,
+            loyalty: 0.5,
+        }
+    }
+
+    fn blank_combo() -> DiscreteCombo {
+        DiscreteCombo {
+            is_on_leash: false,
+            is_pooping: false,
+            has_need: false,
+            has_ball: false,
+        }
+    }
+
+    #[test]
+    fn camera_bounds_screen_perimeter_force_points_inward() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        // Near the left edge: inward (+x).
+        let (lx, ly) = screen_perimeter_force(&input, 10.0, 500.0);
+        assert!(lx > 0.0, "left edge must push inward (+x), got {}", lx);
+        assert!(lx.is_finite() && ly.is_finite());
+
+        // Near the right edge: inward (-x).
+        let (rx, ry) = screen_perimeter_force(&input, 990.0, 500.0);
+        assert!(rx < 0.0, "right edge must push inward (-x), got {}", rx);
+        assert!(rx.is_finite() && ry.is_finite());
+
+        // Near the top edge: inward (+y).
+        let (tx, ty) = screen_perimeter_force(&input, 500.0, 10.0);
+        assert!(ty > 0.0, "top edge must push inward (+y), got {}", ty);
+        assert!(tx.is_finite() && ty.is_finite());
+
+        // Near the bottom edge: inward (-y).
+        let (bx, by) = screen_perimeter_force(&input, 500.0, 990.0);
+        assert!(by < 0.0, "bottom edge must push inward (-y), got {}", by);
+        assert!(bx.is_finite() && by.is_finite());
+
+        // Center: zero force.
+        let (cx, cy) = screen_perimeter_force(&input, 500.0, 500.0);
+        assert!(magnitude(cx, cy) < 1e-6);
+    }
+
+    #[test]
+    fn clamp_waypoint_to_camera_clamps_into_padded_rect() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+
+        // Waypoint far outside the padded rect is clamped inside it.
+        let (cx, cy) = clamp_waypoint_to_camera(&buffer, 5000.0, -5000.0);
+        assert!(cx <= 1000.0 - pad + 1e-4, "x not clamped: {}", cx);
+        assert!(cx >= pad - 1e-4, "x not clamped: {}", cx);
+        assert!(cy >= pad - 1e-4, "y not clamped: {}", cy);
+        assert!(cy <= 1000.0 - pad + 1e-4, "y not clamped: {}", cy);
+
+        // Waypoint already inside the padded rect is unchanged.
+        let (ix, iy) = clamp_waypoint_to_camera(&buffer, 500.0, 500.0);
+        assert!((ix - 500.0).abs() < 1e-4);
+        assert!((iy - 500.0).abs() < 1e-4);
+
+        // Inactive camera: waypoint passes through untouched.
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 0.0;
+        let (ux, uy) = clamp_waypoint_to_camera(&buffer, 5000.0, -5000.0);
+        assert_eq!((ux, uy), (5000.0, -5000.0));
+    }
+
+    #[test]
+    fn clamp_waypoint_to_camera_skips_when_bound_non_finite() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = f32::NAN;
+
+        let (cx, cy) = clamp_waypoint_to_camera(&buffer, 5000.0, -5000.0);
+        assert_eq!((cx, cy), (5000.0, -5000.0));
+    }
+
+    #[test]
+    fn clamp_waypoint_to_camera_degenerate_bounds_use_center() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        // Inverted bounds: left > right and top > bottom.
+        buffer.slots[DOG_BUF_CAM_LEFT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 0.0;
+
+        let (cx, cy) = clamp_waypoint_to_camera(&buffer, 123.0, 456.0);
+        assert!((cx - 500.0).abs() < 1e-4, "x must be camera center, got {}", cx);
+        assert!((cy - 500.0).abs() < 1e-4, "y must be camera center, got {}", cy);
+
+        // Degenerate (too small for padding) but non-inverted bounds also
+        // collapse to the center on the affected axis.
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 10.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 10.0;
+        let (dx, dy) = clamp_waypoint_to_camera(&buffer, 3.0, 7.0);
+        assert!((dx - 5.0).abs() < 1e-4, "x must be camera center, got {}", dx);
+        assert!((dy - 5.0).abs() < 1e-4, "y must be camera center, got {}", dy);
+    }
+
+    #[test]
+    fn advance_roam_waypoints_clamps_into_padded_rect() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+        buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+        // Owner near the far corner so generated waypoints would exceed bounds.
+        buffer.slots[DOG_BUF_OWNER_X] = 990.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 990.0;
+        buffer.slots[DOG_BUF_POS_X] = 990.0;
+        buffer.slots[DOG_BUF_POS_Y] = 990.0;
+
+        let _ = advance_roam_waypoints(
+            &mut buffer,
+            UTIL_ROAM_EXPLORE,
+            blank_combo(),
+            0.016,
+        );
+
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+        let wx = buffer.slots[DOG_BUF_ROAM_WAYPOINT_X];
+        let wy = buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y];
+        assert!(wx != 0.0 || wy != 0.0, "waypoint must be populated");
+        assert!(wx >= pad - 1e-4 && wx <= 1000.0 - pad + 1e-4, "wx out of bounds: {}", wx);
+        assert!(wy >= pad - 1e-4 && wy <= 1000.0 - pad + 1e-4, "wy out of bounds: {}", wy);
+    }
+
+    #[test]
+    fn advance_roam_waypoints_clamps_existing_out_of_bounds_waypoint() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+        buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 500.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
+        buffer.slots[DOG_BUF_POS_X] = 500.0;
+        buffer.slots[DOG_BUF_POS_Y] = 500.0;
+        // Pre-existing waypoint far outside the camera rect, with a live
+        // wander timer so no fresh waypoint is generated this tick.
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = 5000.0;
+        buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = -5000.0;
+        buffer.slots[DOG_BUF_WANDER_TIMER] = 5.0;
+
+        let _ = advance_roam_waypoints(
+            &mut buffer,
+            UTIL_ROAM_EXPLORE,
+            blank_combo(),
+            0.016,
+        );
+
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+        let wx = buffer.slots[DOG_BUF_ROAM_WAYPOINT_X];
+        let wy = buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y];
+        assert!(wx >= pad - 1e-4 && wx <= 1000.0 - pad + 1e-4, "wx out of bounds: {}", wx);
+        assert!(wy >= pad - 1e-4 && wy <= 1000.0 - pad + 1e-4, "wy out of bounds: {}", wy);
+    }
+
+    #[test]
+    fn step_sanitizes_non_finite_position_and_velocity() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        // Non-finite position/velocity inside valid camera bounds.
+        buffer.slots[DOG_BUF_POS_X] = f32::NAN;
+        buffer.slots[DOG_BUF_POS_Y] = f32::INFINITY;
+        buffer.slots[DOG_BUF_VEL_X] = f32::NEG_INFINITY;
+        buffer.slots[DOG_BUF_VEL_Y] = f32::NAN;
+
+        let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+
+        assert!(buffer.slots[DOG_BUF_POS_X].is_finite());
+        assert!(buffer.slots[DOG_BUF_POS_Y].is_finite());
+        assert!(buffer.slots[DOG_BUF_VEL_X].is_finite());
+        assert!(buffer.slots[DOG_BUF_VEL_Y].is_finite());
+    }
+
+    #[test]
+    fn on_leash_and_recall_skip_camera_clamp_and_velocity_zeroing() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+
+        // On-leash dog pinned at the right edge with outward velocity: the
+        // clamp must NOT zero the velocity or move the dog.
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_POS_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_POS_Y] = 500.0;
+        buffer.slots[DOG_BUF_VEL_X] = 500.0;
+        buffer.slots[DOG_BUF_VEL_Y] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
+
+        let mut combo = blank_combo();
+        combo.is_on_leash = true;
+        let _ = step_utility_ai(&mut buffer, &obstacles, combo, 0.016);
+        assert!(
+            (buffer.slots[DOG_BUF_VEL_X] - 500.0).abs() < 1e-3,
+            "on-leash outward velocity must be preserved, got {}",
+            buffer.slots[DOG_BUF_VEL_X]
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_POS_X] - (1000.0 - pad)).abs() < 1e-3,
+            "on-leash position must not be clamped, got {}",
+            buffer.slots[DOG_BUF_POS_X]
+        );
+
+        // Recalling dog pinned at the right edge with outward velocity: the
+        // clamp must NOT zero the velocity or move the dog.
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+        buffer.slots[DOG_BUF_POS_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_POS_Y] = 500.0;
+        buffer.slots[DOG_BUF_VEL_X] = 500.0;
+        buffer.slots[DOG_BUF_VEL_Y] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 1000.0 - pad;
+        buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
+        buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
+
+        let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+        assert_eq!(
+            buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] as u32,
+            UTIL_RECALL
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_VEL_X] - 500.0).abs() < 1e-3,
+            "recall outward velocity must be preserved, got {}",
+            buffer.slots[DOG_BUF_VEL_X]
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_POS_X] - (1000.0 - pad)).abs() < 1e-3,
+            "recall position must not be clamped, got {}",
+            buffer.slots[DOG_BUF_POS_X]
+        );
+    }
+
+    #[test]
+    fn camera_bounds_clamp_zeroes_outward_preserves_inward() {
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+
+        // Outward at the right edge: velocity zeroed.
+        let mut pos = (1000.0 - pad, 500.0);
+        let mut vel = (500.0, 0.0);
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            1.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(modified);
+        assert_eq!(vel.0, 0.0, "outward velocity must be zeroed");
+
+        // Inward at the right edge: velocity preserved.
+        let mut pos = (1000.0 - pad, 500.0);
+        let mut vel = (-500.0, 0.0);
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            1.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(!modified);
+        assert!(
+            (vel.0 - (-500.0)).abs() < 1e-3,
+            "inward velocity must be preserved, got {}",
+            vel.0
         );
     }
 }

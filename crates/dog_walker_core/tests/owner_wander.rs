@@ -349,7 +349,9 @@ fn owner_wander_degenerate_bounds_no_panic_and_preserves_velocity() {
 fn owner_wander_midfield_obstacle_all_probes_blocked() {
     let gates: [WarpGate; 0] = [];
     // Surround the owner with obstacles so every 120px probe is blocked,
-    // while staying far from the world boundaries.
+    // while staying far from the world boundaries. The owner sits at the
+    // field centre (1600, 1200) with a 3200x2400 field, so the nearest
+    // boundary is >1000px away — well beyond the 120px lookahead.
     let obstacles = [
         WorldObstacle::Circle { x: 1600.0 + 60.0, y: 1200.0, r: 40.0 },
         WorldObstacle::Circle { x: 1600.0 - 60.0, y: 1200.0, r: 40.0 },
@@ -369,12 +371,21 @@ fn owner_wander_midfield_obstacle_all_probes_blocked() {
     buf.data[OWNER_SLOT_ANGLE] = 0.0;
     buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
 
+    // Sanity: the owner is far from every boundary, so the blocked event
+    // must come from obstacles, not boundary clamping.
+    assert!(buf.data[OWNER_SLOT_X] > input.field_min_x + WANDER_LOOKAHEAD);
+    assert!(buf.data[OWNER_SLOT_X] < input.field_max_x - WANDER_LOOKAHEAD);
+    assert!(buf.data[OWNER_SLOT_Y] > input.field_min_y + WANDER_LOOKAHEAD);
+    assert!(buf.data[OWNER_SLOT_Y] < input.field_max_y - WANDER_LOOKAHEAD);
+
     let h0 = buf.data[OWNER_SLOT_ANGLE];
     let events = step_owner_buffer(&mut buf, &input);
 
     assert_ne!(events & OWNER_EVENT_WANDER_BLOCKED, 0);
     assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
     assert_eq!(buf.data[OWNER_SLOT_WANDER_BLOCKED], 1.0);
+    // The blocked event must not be a boundary event.
+    assert_eq!(events & OWNER_EVENT_BOUNDARY_BLOCKED, 0);
 
     // Heading must change (deflection applied) and stay bounded by the
     // locked wander turn rate.
@@ -387,6 +398,64 @@ fn owner_wander_midfield_obstacle_all_probes_blocked() {
         change
     );
     assert!(wander_deflected(&buf));
+}
+
+#[test]
+fn owner_wander_meander_refresh_cycle_bounded_and_persistent() {
+    // Exercise the real 1.0s `wander_heading` refresh cycle (no pinned timer)
+    // and verify the owner meanders smoothly: per-step heading deltas stay
+    // bounded by the locked wander turn rate, the persistent meander heading
+    // is refreshed on the timer, and the owner keeps moving over time.
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    step_owner_buffer(&mut buf, &input);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+    let max_delta = WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3;
+    let mut prev_heading = buf.data[OWNER_SLOT_ANGLE];
+    let mut prev_wander_heading = buf.data[OWNER_SLOT_WANDER_HEADING];
+    let mut refresh_count = 0usize;
+    let mut saw_motion = false;
+
+    // 0.05s * 200 = 10s, i.e. ~10 refresh cycles at WANDER_REFRESH_S = 1.0s.
+    for _ in 0..200 {
+        step_owner_buffer(&mut buf, &input);
+
+        let heading = buf.data[OWNER_SLOT_ANGLE];
+        let delta = (heading - prev_heading).abs();
+        assert!(
+            delta <= max_delta,
+            "per-step heading delta {} exceeds locked wander turn rate {}",
+            delta,
+            max_delta
+        );
+        prev_heading = heading;
+
+        // Detect a refresh: the persistent meander heading changed.
+        let wander_heading = buf.data[OWNER_SLOT_WANDER_HEADING];
+        if (wander_heading - prev_wander_heading).abs() > 1e-4 {
+            refresh_count += 1;
+        }
+        prev_wander_heading = wander_heading;
+
+        assert!(buf.data[OWNER_SLOT_X].is_finite());
+        assert!(buf.data[OWNER_SLOT_Y].is_finite());
+        if buf.data[OWNER_SLOT_SPEED] > 0.0 {
+            saw_motion = true;
+        }
+        assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    }
+
+    assert!(saw_motion, "meander should keep the owner moving");
+    assert!(
+        refresh_count >= 5,
+        "wander_heading should refresh on the 1.0s timer, saw {} refreshes",
+        refresh_count
+    );
 }
 
 #[test]

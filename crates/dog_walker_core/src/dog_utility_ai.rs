@@ -261,16 +261,24 @@ fn dog_position(buffer: &DogSimBuffer) -> (f32, f32) {
     )
 }
 
-/// Read the exact persisted RNG state from the slot's raw bit pattern.
+/// Read the persisted roam/zoomies RNG seed as a numeric `f32`-backed `u32`.
+///
+/// The global RNG slot keeps numeric `f32` semantics (no raw bit patterns), so
+/// non-finite values sanitize to `0` instead of corrupting downstream state.
 #[inline]
 fn rng_read(buffer: &DogSimBuffer) -> u32 {
-    buffer.slots[DOG_BUF_RNG_SEED].to_bits()
+    let value = buffer.slots[DOG_BUF_RNG_SEED];
+    if value.is_finite() && value >= 0.0 {
+        value as u32
+    } else {
+        0
+    }
 }
 
-/// Write the exact 32-bit RNG state into the slot's raw bit pattern.
+/// Write the roam/zoomies RNG state back as a numeric `f32`.
 #[inline]
 fn rng_write(buffer: &mut DogSimBuffer, value: u32) {
-    buffer.slots[DOG_BUF_RNG_SEED] = f32::from_bits(value);
+    buffer.slots[DOG_BUF_RNG_SEED] = value as f32;
 }
 
 // ---------------------------------------------------------------------------
@@ -283,32 +291,49 @@ const POOP_INTERVAL_MAX_S: f32 = 240.0;
 /// Locked squat duration (seconds).
 const POOP_SQUAT_DURATION_S: f32 = 1.5;
 
-/// Advance the deterministic LCG seed with wrapping `u32` arithmetic.
+/// 24-bit mask keeps the deterministic poop hash state exactly representable
+/// as a finite `f32` (no NaN bit patterns, no precision loss).
+const POOP_LCG_MASK: u32 = 0x00FF_FFFF;
+
+/// Advance the deterministic poop hash with wrapping `u32` arithmetic.
+///
+/// The poop lifecycle is fully self-contained: it never reads or mutates the
+/// shared roam/zoomies RNG seed, so the two generators cannot corrupt each
+/// other and no NaN bit patterns can leak into the simulation.
 #[inline]
 fn lcg_next(seed: u32) -> u32 {
-    seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    seed.wrapping_mul(1_664_525)
+        .wrapping_add(1_013_904_223)
+        & POOP_LCG_MASK
 }
 
-/// Map a `u32` seed to a next-poop time in the half-open interval
-/// `[150.0, 240.0)`, normalised with `f64` for full 32-bit range fidelity.
+/// Map a 24-bit hash seed to a next-poop time in the half-open interval
+/// `[150.0, 240.0)`, normalised with `f64` for full 24-bit range fidelity.
 #[inline]
 fn poop_time_from_seed(seed: u32) -> f32 {
-    let unit = seed as f64 / (u32::MAX as f64 + 1.0);
+    let unit = (seed & POOP_LCG_MASK) as f64 / (POOP_LCG_MASK as f64 + 1.0);
     let interval =
         POOP_INTERVAL_MIN_S as f64 + unit * (POOP_INTERVAL_MAX_S - POOP_INTERVAL_MIN_S) as f64;
     // Guard against an `f32` round-up onto the exclusive upper bound.
     (interval.min(POOP_INTERVAL_MAX_S as f64 - 1e-3)) as f32
 }
 
-/// Read the exact persisted LCG seed, advancing it by one step.
+/// Derive the next deterministic poop hash from the current next-poop time.
 ///
-/// The 32-bit state is stored losslessly in the `f32` slot via its raw bit
-/// pattern, so seed `0` is a perfectly valid state and no precision is lost.
+/// The poop lifecycle is isolated from the shared roam/zoomies RNG seed: the
+/// hash state is derived from the (finite) current `DOG_BUF_NEXT_POOP_TIME`
+/// value itself, so no extra slot is needed and no NaN bit patterns can leak.
 fn advance_poop_seed(buffer: &mut DogSimBuffer) -> u32 {
-    let seed = rng_read(buffer);
-    let next = lcg_next(seed);
-    rng_write(buffer, next);
-    next
+    let current = buffer.slots[DOG_BUF_NEXT_POOP_TIME];
+    // Fold the finite current time into a 24-bit hash seed. A non-finite or
+    // unset value falls back to a fixed non-zero seed so the sequence still
+    // advances deterministically.
+    let base = if current.is_finite() && current > 0.0 {
+        (current.to_bits() ^ (current.to_bits() >> 13)) & POOP_LCG_MASK
+    } else {
+        0x00AB_CDEF
+    };
+    lcg_next(base)
 }
 
 /// Ensure `DOG_BUF_NEXT_POOP_TIME` holds a valid value in `[150.0, 240.0]`.
@@ -702,20 +727,13 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
             }
         }
         UTIL_SOCIAL_GREET | UTIL_PACK_PLAY => {
-            // Prefer the runtime-selected peer; fall back to the first
-            // populated peer slot, then to the nearest NPC.
+            // Only the runtime-selected peer (`DOG_BUF_PEER_ID`/`_X`/`_Y`) is
+            // authoritative. There is no Peer 0 / NPC fallback: when no valid
+            // finite runtime peer exists the dog simply holds its position.
             if let Some(peer) = runtime_peer(input.buffer, px, py) {
                 (peer.x, peer.y)
-            } else if nearest_peer_distance(input.buffer, px, py).is_some() {
-                (
-                    finite_or(b[DOG_BUF_PEER0_X], ox),
-                    finite_or(b[DOG_BUF_PEER0_Y], oy),
-                )
             } else {
-                (
-                    finite_or(b[DOG_BUF_NPC_X], ox),
-                    finite_or(b[DOG_BUF_NPC_Y], oy),
-                )
+                (px, py)
             }
         }
         UTIL_ZOOMIES => (
@@ -1042,11 +1060,14 @@ pub fn compute_steering(input: &UtilityInput<'_>, active_utility_id: u32) -> (f3
     let (mx, my) = screen_perimeter_force(input, px, py);
     let (tx, ty) = soft_tether_force(input, px, py);
     let (nx, ny) = npc_berth_force(input, px, py);
-    let (cx, cy) = if active_utility_id == UTIL_PACK_PLAY {
-        pack_orbit_force(input, px, py)
-    } else {
-        social_circle_force(input, active_utility_id, px, py)
-    };
+    // Pack-play is velocity-driven: return the orbit force directly (already
+    // bounded by `pack_orbit_velocity`) so the unit-length normalization below
+    // cannot inflate the tangential speed around the peer.
+    if active_utility_id == UTIL_PACK_PLAY {
+        return pack_orbit_force(input, px, py);
+    }
+
+    let (cx, cy) = social_circle_force(input, active_utility_id, px, py);
     let (zx, zy) = zoomies_parametric_step(input, active_utility_id);
     let (bx, by) = owner_berth_force(input, active_utility_id, px, py);
 
@@ -2067,9 +2088,12 @@ fn break_pack_play(buf: &mut DogSimBuffer, exit_social: bool, events: &mut u32) 
     buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::None as u32 as f32;
     buf.slots[DOG_BUF_PACK_PLAY_TIMER] = 0.0;
     buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 0.0;
-    buf.slots[DOG_BUF_DOG_VX] = 0.0;
-    buf.slots[DOG_BUF_DOG_VY] = 0.0;
+    // Only zero velocity on an actual social break/exit. When yielding to a
+    // higher-priority state (Recall/Fetch/Poop/Stray) the owning state keeps
+    // its own velocity.
     if exit_social {
+        buf.slots[DOG_BUF_DOG_VX] = 0.0;
+        buf.slots[DOG_BUF_DOG_VY] = 0.0;
         let dog_state = slot_state(buf, DOG_BUF_DOG_STATE_ID);
         if dog_state == DogStateId::PlayBow as u32 || dog_state == DogStateId::PackPlay as u32 {
             buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Idle as u32 as f32;
@@ -2380,10 +2404,10 @@ pub fn step_dog_utility_ai(buf: &mut DogSimBuffer, ctx: &DogAiContext<'_>, dt_s:
                     slot_state(buf, DOG_BUF_SUNNY_ROLL_STATE) == SunnyRollStateId::Rolling as u32;
                 let fetch_active =
                     slot_state(buf, DOG_BUF_TRANSITION_STATE) == TransitionStateId::ToBall as u32;
-                let peer_valid = match peer {
-                    Some(p) => p.distance <= PACK_PLAY_MAX_PEER_DISTANCE_PX,
-                    None => false,
-                };
+                // Only reject when no valid finite runtime peer is available.
+                // Distance is not a start gate; the play loop breaks later if
+                // the peer drifts beyond `PACK_PLAY_MAX_PEER_DISTANCE_PX`.
+                let peer_valid = peer.is_some();
                 if already_active || !peer_valid || sunny_rolling || fetch_active {
                     // Invalid / redundant start: ignored.
                 } else {

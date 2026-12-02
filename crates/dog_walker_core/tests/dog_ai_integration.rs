@@ -328,3 +328,81 @@ fn dog_ai_owner_berth_holds_distance_for_heel_and_check_in() {
         }
     }
 }
+
+#[test]
+fn dog_ai_pack_play_tangential_speed_capped() {
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut buf = blank();
+    buf.slots[DOG_BUF_PEER_ID] = 7.0;
+    buf.slots[DOG_BUF_PEER_X] = 0.0;
+    buf.slots[DOG_BUF_PEER_Y] = 0.0;
+    buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
+    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 7.0;
+    buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
+    buf.slots[DOG_BUF_DOG_X] = 40.0;
+    buf.slots[DOG_BUF_DOG_Y] = 0.0;
+
+    let ctx = ai_context(&obstacles);
+    let dt = 0.016f32;
+    for _ in 0..600 {
+        let _ = step_dog_utility_ai(&mut buf, &ctx, dt);
+        let vx = buf.slots[DOG_BUF_DOG_VX];
+        let vy = buf.slots[DOG_BUF_DOG_VY];
+        let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER_X];
+        let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER_Y];
+        let dist = (dx * dx + dy * dy).sqrt();
+        if dist > 1e-4 {
+            let ux = dx / dist;
+            let uy = dy / dist;
+            // Tangential component = velocity minus its radial projection.
+            let radial = vx * ux + vy * uy;
+            let tx = vx - radial * ux;
+            let ty = vy - radial * uy;
+            let tangential = (tx * tx + ty * ty).sqrt();
+            assert!(
+                tangential <= 62.0,
+                "tangential speed {} exceeds cap",
+                tangential
+            );
+        }
+        buf.slots[DOG_BUF_DOG_X] += vx * dt;
+        buf.slots[DOG_BUF_DOG_Y] += vy * dt;
+    }
+}
+
+#[test]
+fn dog_ai_combined_steps_preserve_event_masks() {
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut buf = blank();
+    buf.slots[DOG_BUF_RNG_SEED] = 12345.0;
+    buf.slots[DOG_BUF_NEXT_POOP_TIME] = 150.0;
+    buf.slots[DOG_BUF_POOP_TIMER] = 149.0;
+    buf.slots[DOG_BUF_PEER_ID] = 7.0;
+    buf.slots[DOG_BUF_PEER_X] = 30.0;
+    buf.slots[DOG_BUF_PEER_Y] = 0.0;
+    buf.slots[DOG_BUF_COMMAND_FLAGS] = DOG_CMD_PACK_PLAY_START as f32;
+
+    let ctx = ai_context(&obstacles);
+    let dt = 0.1f32;
+    let mut saw_poop = false;
+    let mut saw_pack_started = false;
+    for _ in 0..400 {
+        let out = step_utility_ai(&mut buf, &obstacles, off_leash(), dt);
+        let social = step_dog_utility_ai(&mut buf, &ctx, dt);
+        if out.events & DOG_EVENT_POOP_DROPPED != 0 {
+            saw_poop = true;
+        }
+        if social & DOG_EVENT_PACK_PLAY_STARTED != 0 {
+            saw_pack_started = true;
+        }
+        // The 32-bit utility mask and the 64-bit command mask live in separate
+        // slots, so each step's events survive the other step's write.
+        assert_eq!(read_event_bitmask(&buf) & out.events, out.events);
+        assert_eq!(read_event_mask64(&buf) & social as u64, social as u64);
+    }
+    assert!(saw_poop, "poop drop must fire during combined stepping");
+    assert!(
+        saw_pack_started,
+        "pack play must start during combined stepping"
+    );
+}

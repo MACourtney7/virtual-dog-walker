@@ -658,6 +658,7 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
         // the gate list is empty, or the persisted gate id is absent/invalid,
         // drop the target immediately so we fall back to meandering (or pick a
         // fresh valid gate below).
+        let mut target_cleared_this_step = false;
         if warp_target_valid {
             let mut still_valid = false;
             for g in input.warp_gates {
@@ -672,13 +673,13 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             if !still_valid {
                 warp_target_valid = false;
                 warp_target_id = 0;
+                target_cleared_this_step = true;
             }
         }
 
         // Arrival check: clear the active target once the owner reaches it.
         // Selection is skipped for this step so the next gate can be chosen on
         // the following step.
-        let mut arrived_this_step = false;
         if warp_target_valid {
             let adx = x - warp_target_x;
             let ady = y - warp_target_y;
@@ -686,18 +687,20 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             if adx * adx + ady * ady <= ar * ar {
                 warp_target_valid = false;
                 warp_target_id = 0;
-                arrived_this_step = true;
+                target_cleared_this_step = true;
             }
         }
 
         // Deterministic gate selection when no active target exists. Uses the
-        // Mulberry32 seed persisted in the owner buffer.
-        if !warp_target_valid && !arrived_this_step {
+        // Mulberry32 seed persisted in the owner buffer. Selection is skipped
+        // on the step a persisted target was cleared so the next gate is
+        // chosen on the following step.
+        if !warp_target_valid && !target_cleared_this_step {
             warp_target_id = 0;
 
             let mut valid_gates: usize = 0;
             for g in input.warp_gates {
-                if warp_gate_is_valid(g) && !owner_inside_gate(x, y, g) {
+                if warp_gate_is_valid(g) {
                     valid_gates += 1;
                 }
             }
@@ -710,7 +713,7 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
 
                 let mut seen = 0usize;
                 for g in input.warp_gates {
-                    if warp_gate_is_valid(g) && !owner_inside_gate(x, y, g) {
+                    if warp_gate_is_valid(g) {
                         if seen == pick {
                             warp_target_valid = true;
                             warp_target_id = g.id as u32;
@@ -927,8 +930,17 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
     let raw_x = x;
     let raw_y = y;
     let outside = x < lo_x || x > hi_x || y < lo_y || y > hi_y;
-    let pre_x = sanitize_f32(x.clamp(lo_x, hi_x));
-    let pre_y = sanitize_f32(y.clamp(lo_y, hi_y));
+    // Guard against degenerate bounds (lo > hi) so `clamp` never panics.
+    let pre_x = if lo_x <= hi_x {
+        sanitize_f32(x.clamp(lo_x, hi_x))
+    } else {
+        sanitize_f32(x)
+    };
+    let pre_y = if lo_y <= hi_y {
+        sanitize_f32(y.clamp(lo_y, hi_y))
+    } else {
+        sanitize_f32(y)
+    };
 
     // When the owner is outside the walkable bounds, clamp directly and skip
     // obstacle resolution so boundary edges are never misreported as obstacle
@@ -948,9 +960,19 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             input.field_max_y as f64,
             input.obstacles,
         );
+        let rx = rx as f32;
+        let ry = ry as f32;
         (
-            sanitize_f32((rx as f32).clamp(lo_x, hi_x)),
-            sanitize_f32((ry as f32).clamp(lo_y, hi_y)),
+            if lo_x <= hi_x {
+                sanitize_f32(rx.clamp(lo_x, hi_x))
+            } else {
+                sanitize_f32(rx)
+            },
+            if lo_y <= hi_y {
+                sanitize_f32(ry.clamp(lo_y, hi_y))
+            } else {
+                sanitize_f32(ry)
+            },
         )
     };
 

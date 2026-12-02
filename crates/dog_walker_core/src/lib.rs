@@ -189,6 +189,11 @@ impl WasmWorldSim {
         // 5. Run the utility AI. It persists its own outputs (active utility,
         // submodes, gait, micro-expressions, events) and advances
         // DOG_BUF_RNG_SEED internally only when it consumes randomness.
+        //
+        // Note: `step_utility_ai` computes steering/berth/scout-lock/poop
+        // lifecycle, while `step_dog_utility_ai` (below) handles
+        // command-authority states (PACK_PLAY/PLAY_BOW). Both event streams
+        // are combined into DOG_BUF_EVENT_BITMASK.
         let util = dog_utility_ai::step_utility_ai(&mut self.dog_buffer, &self.obstacles, combo, dt);
 
         // 5b. Run the command-driven utility AI (pack play, etc.). This may
@@ -557,7 +562,8 @@ impl WasmWorldSim {
             || ball_state == ball_physics::BALL_STATE_IDLE;
         let ball_held_by_dog = ball_carried || ball_attached;
 
-        // Find the nearest peer from the packed peer slots (relative coords).
+        // Find the nearest peer from the packed peer slots (world coordinates,
+        // matching DOG_BUF_DOG_X/Y).
         let dog_x = slot_f32(&self.dog_buffer, DOG_BUF_DOG_X);
         let dog_y = slot_f32(&self.dog_buffer, DOG_BUF_DOG_Y);
         let peer_count = (slot_f32(&self.dog_buffer, DOG_BUF_PEER_COUNT) as usize).min(4);

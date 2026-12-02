@@ -145,3 +145,132 @@ fn dog_pack_play_start_and_break_events() {
     }
     assert!(broken, "DOG_EVENT_PACK_PLAY_BROKEN must fire");
 }
+
+#[test]
+fn owner_boundary_blocked_preserves_wander_gait() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let ptr = sim.owner_buffer_ptr();
+
+    // Place the owner at the right edge and force the wander gait so the
+    // boundary clamp fires.
+    unsafe {
+        *ptr.add(owner_sim::OWNER_SLOT_X) = 1999.0;
+        *ptr.add(owner_sim::OWNER_SLOT_Y) = 1000.0;
+        *ptr.add(owner_sim::OWNER_SLOT_GAIT) = owner_sim::OWNER_GAIT_WANDER as f32;
+    }
+
+    let mut saw_boundary_blocked = false;
+    for _ in 0..120 {
+        let events = sim.step_owner_buffer(0.016);
+        if events & owner_sim::OWNER_EVENT_BOUNDARY_BLOCKED != 0 {
+            saw_boundary_blocked = true;
+            let gait = unsafe { *ptr.add(owner_sim::OWNER_SLOT_GAIT) } as u32;
+            assert_ne!(
+                gait,
+                owner_sim::OWNER_GAIT_STAND as u32,
+                "boundary-blocked wander must not drop to STAND"
+            );
+        }
+    }
+    assert!(
+        saw_boundary_blocked,
+        "OWNER_EVENT_BOUNDARY_BLOCKED should fire at the world edge"
+    );
+}
+
+#[test]
+fn owner_empty_warp_gate_slice_meanders_without_panic() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let ptr = sim.owner_buffer_ptr();
+
+    unsafe {
+        *ptr.add(owner_sim::OWNER_SLOT_X) = 1000.0;
+        *ptr.add(owner_sim::OWNER_SLOT_Y) = 1000.0;
+    }
+
+    // Empty slice clears the gate list and must not panic.
+    let stored = sim.set_owner_warp_gates(&[]);
+    assert_eq!(stored, 0);
+    assert_eq!(sim.owner_warp_gate_count(), 0);
+
+    for _ in 0..60 {
+        let _ = sim.step_owner_buffer(0.016);
+    }
+
+    for i in 0..sim.owner_buffer_len() {
+        let v = unsafe { *ptr.add(i) };
+        assert!(v.is_finite(), "owner slot {} must be finite", i);
+    }
+}
+
+#[test]
+fn dog_scout_lock_slots_pass_through() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let ptr = sim.dog_buffer_ptr();
+
+    unsafe {
+        *ptr.add(DOG_BUF_DT) = 0.016;
+        *ptr.add(DOG_BUF_DOG_X) = 100.0;
+        *ptr.add(DOG_BUF_DOG_Y) = 100.0;
+        *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) = 99.0;
+        *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) = 100.0;
+    }
+
+    sim.step_dog_buffer();
+
+    let heading = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) };
+    let valid = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
+    assert_eq!(heading, 99.0, "scout lock heading must pass through");
+    assert_eq!(valid, 100.0, "scout lock valid must pass through");
+}
+
+#[test]
+fn dog_pack_play_broken_fires_exactly_once() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let ptr = sim.dog_buffer_ptr();
+
+    // Seed a nearby peer and start pack play.
+    unsafe {
+        *ptr.add(DOG_BUF_DT) = 0.016;
+        *ptr.add(DOG_BUF_DOG_X) = 100.0;
+        *ptr.add(DOG_BUF_DOG_Y) = 100.0;
+        *ptr.add(DOG_BUF_PEER_COUNT) = 1.0;
+        *ptr.add(DOG_BUF_PEER0_X) = 140.0;
+        *ptr.add(DOG_BUF_PEER0_Y) = 100.0;
+        *ptr.add(DOG_BUF_COMMAND_FLAGS) = DOG_CMD_PACK_PLAY_START as f32;
+    }
+
+    let mut started = false;
+    for _ in 0..300 {
+        unsafe {
+            *ptr.add(DOG_BUF_DT) = 0.016;
+        }
+        sim.step_dog_buffer();
+        let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
+        if events & DOG_EVENT_PACK_PLAY_STARTED != 0 {
+            started = true;
+            break;
+        }
+    }
+    assert!(started, "pack play must start before it can break");
+
+    // Request a break and count BROKEN emissions.
+    unsafe {
+        *ptr.add(DOG_BUF_COMMAND_FLAGS) = DOG_CMD_PACK_PLAY_BREAK as f32;
+    }
+    let mut broken_count = 0;
+    for _ in 0..300 {
+        unsafe {
+            *ptr.add(DOG_BUF_DT) = 0.016;
+        }
+        sim.step_dog_buffer();
+        let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
+        if events & DOG_EVENT_PACK_PLAY_BROKEN != 0 {
+            broken_count += 1;
+        }
+    }
+    assert_eq!(
+        broken_count, 1,
+        "DOG_EVENT_PACK_PLAY_BROKEN must fire exactly once"
+    );
+}

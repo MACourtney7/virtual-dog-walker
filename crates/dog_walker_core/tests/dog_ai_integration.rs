@@ -86,9 +86,9 @@ fn dog_ai_play_bow_pack_play_and_break() {
     let obstacles: [WorldObstacle; 0] = [];
     let ctx = ai_context(&obstacles);
     let mut buf = blank();
-    buf.slots[DOG_BUF_PEER_ID] = 7.0;
-    buf.slots[DOG_BUF_PEER_X] = 30.0;
-    buf.slots[DOG_BUF_PEER_Y] = 0.0;
+    buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+    buf.slots[DOG_BUF_PEER0_X] = 30.0;
+    buf.slots[DOG_BUF_PEER0_Y] = 0.0;
     buf.slots[DOG_BUF_COMMAND_FLAGS] = DOG_CMD_PACK_PLAY_START as f32;
 
     let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
@@ -97,7 +97,7 @@ fn dog_ai_play_bow_pack_play_and_break() {
         PackPlayStateId::PlayBow as u32
     );
     assert_eq!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
-    assert_eq!(buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID], 7.0);
+    assert_eq!(buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID], 1.0);
 
     let events = step_dog_utility_ai(&mut buf, &ctx, PACK_PLAY_BOW_DURATION_S);
     assert_ne!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
@@ -122,10 +122,10 @@ fn dog_ai_play_bow_pack_play_and_break() {
 fn dog_ai_pack_orbit_radius_and_berth() {
     let obstacles: [WorldObstacle; 0] = [];
     let mut buf = blank();
-    buf.slots[DOG_BUF_PEER_ID] = 7.0;
-    buf.slots[DOG_BUF_PEER_X] = 0.0;
-    buf.slots[DOG_BUF_PEER_Y] = 0.0;
-    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 7.0;
+    buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+    buf.slots[DOG_BUF_PEER0_X] = 0.0;
+    buf.slots[DOG_BUF_PEER0_Y] = 0.0;
+    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 1.0;
 
     // Berth steering: a dog inside 32px must be pushed straight out.
     buf.slots[DOG_BUF_POS_X] = 20.0;
@@ -333,11 +333,11 @@ fn dog_ai_owner_berth_holds_distance_for_heel_and_check_in() {
 fn dog_ai_pack_play_tangential_speed_capped() {
     let obstacles: [WorldObstacle; 0] = [];
     let mut buf = blank();
-    buf.slots[DOG_BUF_PEER_ID] = 7.0;
-    buf.slots[DOG_BUF_PEER_X] = 0.0;
-    buf.slots[DOG_BUF_PEER_Y] = 0.0;
+    buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+    buf.slots[DOG_BUF_PEER0_X] = 0.0;
+    buf.slots[DOG_BUF_PEER0_Y] = 0.0;
     buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
-    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 7.0;
+    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 1.0;
     buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
     buf.slots[DOG_BUF_DOG_X] = 40.0;
     buf.slots[DOG_BUF_DOG_Y] = 0.0;
@@ -348,8 +348,8 @@ fn dog_ai_pack_play_tangential_speed_capped() {
         let _ = step_dog_utility_ai(&mut buf, &ctx, dt);
         let vx = buf.slots[DOG_BUF_DOG_VX];
         let vy = buf.slots[DOG_BUF_DOG_VY];
-        let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER_X];
-        let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER_Y];
+        let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER0_X];
+        let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER0_Y];
         let dist = (dx * dx + dy * dy).sqrt();
         if dist > 1e-4 {
             let ux = dx / dist;
@@ -377,9 +377,9 @@ fn dog_ai_combined_steps_preserve_event_masks() {
     buf.slots[DOG_BUF_RNG_SEED] = 12345.0;
     buf.slots[DOG_BUF_NEXT_POOP_TIME] = 150.0;
     buf.slots[DOG_BUF_POOP_TIMER] = 149.0;
-    buf.slots[DOG_BUF_PEER_ID] = 7.0;
-    buf.slots[DOG_BUF_PEER_X] = 30.0;
-    buf.slots[DOG_BUF_PEER_Y] = 0.0;
+    buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+    buf.slots[DOG_BUF_PEER0_X] = 30.0;
+    buf.slots[DOG_BUF_PEER0_Y] = 0.0;
     buf.slots[DOG_BUF_COMMAND_FLAGS] = DOG_CMD_PACK_PLAY_START as f32;
 
     let ctx = ai_context(&obstacles);

@@ -14,16 +14,11 @@
 #   anything else -> error and exit non-zero before running any stage
 set -u
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 ROOT_DIR="$(pwd)"
 
 # --- Stage registry ---------------------------------------------------------
 # Every stage is known before execution. Statuses start as NOT RUN.
-STAGE_NAMES="Rust tests
-Wasm build
-JS contract/unit
-Playwright E2E"
-
 STATUS_RUST="NOT RUN"
 STATUS_WASM="NOT RUN"
 STATUS_JS="NOT RUN"

@@ -61,10 +61,6 @@ pub const CAMERA_BOUNDS_PAD_PX: f32 = 32.0;
 // Off-leash stray / run-off lifecycle constants (brief-01)
 // ---------------------------------------------------------------------------
 
-/// Unattended off-leash time (s) after which a default-curiosity dog may run
-/// off and trigger `DOG_EVENT_STRAY_TRIGGERED`.
-pub const STRAY_UNATTENDED_THRESHOLD_S: f32 = 3.0;
-
 /// Window (s) over which unattended off-leash time ramps roam pressure to its
 /// full value.
 pub const UNATTENDED_PRESSURE_WINDOW_SECS: f32 = 10.0;
@@ -1551,6 +1547,8 @@ pub fn integrate_micro_expressions(
     }
 
     let state_id = finite_or(buffer.slots[DOG_BUF_DOG_STATE_ID], -1.0);
+    // DogStateId::Stray (8) is the core representation of JS DogState.LOST; no
+    // separate LOST variant exists.
     let is_stray = (state_id - DogStateId::Stray as u32 as f32).abs() < 1e-4;
 
     // Off-leash run-off: roam pressure ramps with unattended time and
@@ -1879,7 +1877,11 @@ pub fn step_utility_ai(
     // dogs can eventually run off. Reset when leashed, recalled, pooping,
     // already stray, or interacting closely with the owner.
     {
-        let is_recalled = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0) > 0.0
+        // Use the same `combo.is_recalled` flag that scoring/tether/trigger use
+        // so native callers setting `combo.is_recalled = true` also reset the
+        // stray timer.
+        let is_recalled = combo.is_recalled
+            || finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0) > 0.0
             || finite_or(buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL], 0.0) > 0.5;
         let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
         let px = finite_or(buffer.slots[DOG_BUF_POS_X], 0.0);
@@ -5317,13 +5319,15 @@ mod tests {
     fn default_curiosity_dog_autonomously_runs_off_then_resolves() {
         let obstacles: [WorldObstacle; 0] = [];
         let mut buffer = blank_buffer();
-        // Default curiosity (raw 3 -> 0.5) must autonomously run off.
-        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 3.0;
-        buffer.slots[DOG_BUF_TRAIT_ENERGY] = 3.0;
-        buffer.slots[DOG_BUF_TRAIT_STUBBORNNESS] = 3.0;
-        buffer.slots[DOG_BUF_TRAIT_LOYALTY] = 3.0;
+        // Default curiosity is the normalized value 0.5 (NOT 3.0, which would
+        // clamp to 1.0). This must still autonomously run off.
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_ENERGY] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_STUBBORNNESS] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_LOYALTY] = 0.5;
         buffer.slots[DOG_BUF_OWNER_X] = 0.0;
         buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Start near the owner.
         buffer.slots[DOG_BUF_POS_X] = 0.0;
         buffer.slots[DOG_BUF_POS_Y] = 0.0;
         buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
@@ -5378,13 +5382,48 @@ mod tests {
             DogStateId::Stray as u32
         );
 
-        // Bring the dog back within the resolve distance and recall it.
-        buffer.slots[DOG_BUF_POS_X] = 50.0;
-        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        // Activate recall WITHOUT teleporting the dog. Recall steering must
+        // walk the dog back within the resolve distance and emit
+        // DOG_EVENT_STRAY_RESOLVED exactly once.
         let mut recall_combo = blank_combo();
         recall_combo.is_recalled = true;
-        let out = step_utility_ai(&mut buffer, &obstacles, recall_combo, dt);
-        assert_ne!(out.events & DOG_EVENT_STRAY_RESOLVED, 0);
+        buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
+
+        let mut resolved_count = 0u32;
+        let mut resolved = false;
+        for _ in 0..4000 {
+            let out = step_utility_ai(&mut buffer, &obstacles, recall_combo, dt);
+            if out.events & DOG_EVENT_STRAY_RESOLVED != 0 {
+                resolved_count += 1;
+                resolved = true;
+            }
+            // Integrate position from the steering output (no teleporting).
+            let vx = out.steer_x * out.desired_speed;
+            let vy = out.steer_y * out.desired_speed;
+            buffer.slots[DOG_BUF_POS_X] += vx * dt;
+            buffer.slots[DOG_BUF_POS_Y] += vy * dt;
+            buffer.slots[DOG_BUF_VEL_X] = vx;
+            buffer.slots[DOG_BUF_VEL_Y] = vy;
+            if resolved {
+                break;
+            }
+        }
+
+        assert!(
+            resolved,
+            "recall must bring the stray dog back and resolve it"
+        );
+        assert_eq!(
+            resolved_count, 1,
+            "stray resolve must fire exactly once"
+        );
+        let px = buffer.slots[DOG_BUF_POS_X];
+        let py = buffer.slots[DOG_BUF_POS_Y];
+        assert!(
+            magnitude(px, py) < STRAY_RESOLVE_DISTANCE_PX,
+            "dog must be within resolve distance, got {}",
+            magnitude(px, py)
+        );
         assert_eq!(
             buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
             DogStateId::Heel as u32

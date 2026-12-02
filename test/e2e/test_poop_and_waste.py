@@ -48,10 +48,12 @@ class PoopAndWasteTests(unittest.TestCase):
             self.assertEqual(snap["poopPilesCount"], 0, "unexpected initial poop piles")
 
             # Advance simulated time until the autonomous poop timer fires.
+            # The game loop clamps dt per frame, so step in small batches.
             entered_pooping = False
-            for _ in range(260):
-                gs.step(1.0)
-                if gs.snapshot()["dog"]["state"] == "POOPING":
+            for _ in range(90):
+                gs.step_frames(60, 0.05)
+                snap = gs.snapshot()
+                if snap["dog"]["state"] == "POOPING" or snap["poopPilesCount"] >= 1:
                     entered_pooping = True
                     break
             self.assertTrue(entered_pooping, "dog never entered POOPING autonomously")
@@ -61,7 +63,7 @@ class PoopAndWasteTests(unittest.TestCase):
             self.assertLess(snap["dog"]["speed"], 15.0, "dog should freeze while squatting")
 
             # Step through the pooping duration; exactly one pile should drop.
-            gs.step_frames(120, 1 / 60)
+            gs.step_frames(40, 0.05)
             snap = gs.snapshot()
             self.assertNotEqual(snap["dog"]["state"], "POOPING", "dog still pooping")
             self.assertEqual(

@@ -28,6 +28,20 @@ pub const UTIL_BARK_IMPULSE: u32 = 11;
 const UTIL_COUNT: usize = 12;
 
 // ---------------------------------------------------------------------------
+// Owner spacing + scout lock constants (brief-03)
+// ---------------------------------------------------------------------------
+
+/// Radius (px) of the owner separation berth applied to heel-follow and
+/// check-in utilities so the dog never crowds the owner's exact position.
+pub const OWNER_BERTH_RADIUS_PX: f32 = 42.0;
+
+/// Distance (px) at which an off-leash check-in is considered complete.
+pub const CHECK_IN_COMPLETE_DISTANCE_PX: f32 = 48.0;
+
+/// Duration (s) of the SNIFF_ROAM pause entered after a completed check-in.
+pub const CHECK_IN_SNIFF_ROAM_DURATION_S: f32 = 0.75;
+
+// ---------------------------------------------------------------------------
 // Buffer aliases (contract indices live in `dog_contract`)
 // ---------------------------------------------------------------------------
 
@@ -599,9 +613,16 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
                     return (slot_x, slot_y);
                 }
             }
-            (ox, oy)
+            // Off-leash heel: stand off on the owner berth ring instead of
+            // targeting the owner's exact position.
+            owner_standoff_target(px, py, ox, oy)
         }
-        UTIL_RECALL | UTIL_CHECK_IN => (ox, oy),
+        UTIL_RECALL => (ox, oy),
+        UTIL_CHECK_IN => {
+            // Check-in targets a stand-off point on the owner berth ring so the
+            // dog settles beside the owner rather than on top of them.
+            owner_standoff_target(px, py, ox, oy)
+        }
         UTIL_FETCH_BALL => {
             // Always steer toward the ball slots. `wasm_sim_bridge.js` already
             // writes ball coordinates while chasing and owner coordinates while
@@ -629,7 +650,16 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
             }
         }
         UTIL_SCOUT_AHEAD => {
-            let heading = finite_or(b[DOG_BUF_OWNER_HEADING], 0.0);
+            // Use the locked scout heading (captured on entry) rather than the
+            // live owner heading so the scout target does not swing as the
+            // owner turns. Falls back to the live owner heading when the lock
+            // is not valid.
+            let lock_valid = finite_or(b[DOG_BUF_SCOUT_LOCK_VALID], 0.0) > 0.5;
+            let heading = if lock_valid {
+                finite_or(b[DOG_BUF_SCOUT_LOCK_HEADING], 0.0)
+            } else {
+                finite_or(b[DOG_BUF_OWNER_HEADING], 0.0)
+            };
             (
                 ox + heading.cos() * 130.0 + (now * 0.6).sin() * 40.0,
                 oy + heading.sin() * 130.0 + (now * 0.6).cos() * 40.0,
@@ -672,6 +702,29 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
         UTIL_AMBIENT_REST | UTIL_BARK_IMPULSE => (px, py),
         _ => (ox, oy),
     }
+}
+
+/// Compute a stand-off target on the owner berth ring for the given dog
+/// position. When the dog is already outside the berth the owner position is
+/// returned unchanged (the berth force handles the final approach); when the
+/// dog is inside the berth the target is projected onto the ring along the
+/// current dog->owner direction so the dog backs off to the ring.
+fn owner_standoff_target(px: f32, py: f32, ox: f32, oy: f32) -> (f32, f32) {
+    if !ox.is_finite() || !oy.is_finite() {
+        return (ox, oy);
+    }
+    let dx = px - ox;
+    let dy = py - oy;
+    let distance = magnitude(dx, dy);
+    if distance >= OWNER_BERTH_RADIUS_PX {
+        return (ox, oy);
+    }
+    if distance <= 1e-4 {
+        // Dog exactly on the owner: stand off along +x deterministically.
+        return (ox + OWNER_BERTH_RADIUS_PX, oy);
+    }
+    let scale = OWNER_BERTH_RADIUS_PX / distance;
+    (ox + dx * scale, oy + dy * scale)
 }
 
 fn arrive_force(input: &UtilityInput<'_>, active: u32, px: f32, py: f32) -> (f32, f32) {
@@ -751,6 +804,48 @@ fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f
     }
 
     (fx, fy)
+}
+
+/// Owner separation berth force for heel-follow and check-in utilities.
+///
+/// Pushes the dog away from the owner whenever it is inside
+/// [`OWNER_BERTH_RADIUS_PX`], so the dog settles on a stand-off ring instead of
+/// crowding the owner's exact position. Returns `(0.0, 0.0)` when the owner
+/// geometry is unavailable (no owner slots populated) or the utility is not
+/// owner-spacing aware.
+fn owner_berth_force(
+    input: &UtilityInput<'_>,
+    active_utility_id: u32,
+    px: f32,
+    py: f32,
+) -> (f32, f32) {
+    if active_utility_id != UTIL_HEEL_FOLLOW && active_utility_id != UTIL_CHECK_IN {
+        return (0.0, 0.0);
+    }
+
+    let b = &input.buffer.slots;
+    let ox = b[DOG_BUF_OWNER_X];
+    let oy = b[DOG_BUF_OWNER_Y];
+    // Owner geometry unavailable: skip berth logic without panicking.
+    if !ox.is_finite() || !oy.is_finite() {
+        return (0.0, 0.0);
+    }
+
+    let dx = px - ox;
+    let dy = py - oy;
+    let distance = magnitude(dx, dy);
+    if distance >= OWNER_BERTH_RADIUS_PX {
+        return (0.0, 0.0);
+    }
+
+    // Exactly on the owner: pick a deterministic outward direction so the dog
+    // is pushed off the owner instead of dividing by zero.
+    if distance <= 1e-4 {
+        return (1.0, 0.0);
+    }
+
+    let strength = ((OWNER_BERTH_RADIUS_PX - distance) / OWNER_BERTH_RADIUS_PX).clamp(0.0, 1.0);
+    (dx / distance * strength, dy / distance * strength)
 }
 
 fn soft_tether_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32) {
@@ -907,9 +1002,10 @@ pub fn compute_steering(input: &UtilityInput<'_>, active_utility_id: u32) -> (f3
     let (nx, ny) = npc_berth_force(input, px, py);
     let (cx, cy) = social_circle_force(input, active_utility_id, px, py);
     let (zx, zy) = zoomies_parametric_step(input, active_utility_id);
+    let (bx, by) = owner_berth_force(input, active_utility_id, px, py);
 
-    let fx = ax + ox + mx + tx + nx + cx + zx;
-    let fy = ay + oy + my + ty + ny + cy + zy;
+    let fx = ax + ox + mx + tx + nx + cx + zx + bx;
+    let fy = ay + oy + my + ty + ny + cy + zy + by;
     let mag = magnitude(fx, fy);
 
     if mag <= 1e-6 {
@@ -1289,6 +1385,60 @@ fn advance_roam_waypoints(
     buffer.slots[DOG_BUF_ROAM_MICROPAUSE_TIMER] > 0.0
 }
 
+/// Maintain the scout heading lock across utility transitions.
+///
+/// - Entering `UTIL_SCOUT_AHEAD` with an invalid lock captures the current
+///   owner heading and marks the lock valid.
+/// - Leaving `UTIL_SCOUT_AHEAD` clears the lock so re-entry captures fresh.
+fn update_scout_lock(buffer: &mut DogSimBuffer, active_utility_id: u32) {
+    let lock_valid = finite_or(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 0.0) > 0.5;
+    if active_utility_id == UTIL_SCOUT_AHEAD {
+        if !lock_valid {
+            let heading = finite_or(buffer.slots[DOG_BUF_OWNER_HEADING], 0.0);
+            buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] = heading;
+        }
+        buffer.slots[DOG_BUF_SCOUT_LOCK_VALID] = 1.0;
+    } else if lock_valid {
+        buffer.slots[DOG_BUF_SCOUT_LOCK_VALID] = 0.0;
+    }
+}
+
+/// Complete an off-leash check-in when the dog is within
+/// [`CHECK_IN_COMPLETE_DISTANCE_PX`] of the owner.
+///
+/// On completion the check-in utility state is cleared and the dog enters a
+/// short SNIFF_ROAM pause for [`CHECK_IN_SNIFF_ROAM_DURATION_S`] using the
+/// existing roam micro-pause timer. Returns `true` when a completion occurred
+/// this tick. Owner geometry being unavailable is a silent no-op.
+fn complete_check_in_if_arrived(
+    buffer: &mut DogSimBuffer,
+    active_utility_id: u32,
+    combo: DiscreteCombo,
+) -> bool {
+    if active_utility_id != UTIL_CHECK_IN || combo.is_on_leash || combo.is_pooping {
+        return false;
+    }
+    let ox = buffer.slots[DOG_BUF_OWNER_X];
+    let oy = buffer.slots[DOG_BUF_OWNER_Y];
+    if !ox.is_finite() || !oy.is_finite() {
+        return false;
+    }
+    let px = finite_or(buffer.slots[DOG_BUF_POS_X], 0.0);
+    let py = finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0);
+    if magnitude(px - ox, py - oy) > CHECK_IN_COMPLETE_DISTANCE_PX {
+        return false;
+    }
+
+    // Clear the check-in utility state and enter a short SNIFF_ROAM pause.
+    buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] = UTIL_LAG_AND_SNIFF as f32;
+    buffer.slots[DOG_BUF_ROAM_SUBMODE_ID] = RoamSubModeId::MicroPause as u32 as f32;
+    buffer.slots[DOG_BUF_ROAM_MICROPAUSE_TIMER] = CHECK_IN_SNIFF_ROAM_DURATION_S;
+    buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Sniff as u32 as f32;
+    buffer.slots[DOG_BUF_DOG_VX] = 0.0;
+    buffer.slots[DOG_BUF_DOG_VY] = 0.0;
+    true
+}
+
 pub fn step_utility_ai(
     buffer: &mut DogSimBuffer,
     obstacles: &[WorldObstacle],
@@ -1345,6 +1495,38 @@ pub fn step_utility_ai(
     }
 
     let (active_utility_id, active_utility_score) = select_best_utility(&input);
+
+    // Maintain the scout heading lock across utility transitions. This must run
+    // before steering so the scout target uses the freshly captured heading on
+    // the entry tick.
+    update_scout_lock(buffer, active_utility_id);
+
+    // Complete an off-leash check-in when the dog has arrived at the owner.
+    // Completion rewrites the active utility to a SNIFF_ROAM pause, so the
+    // steering/submode below must observe the post-completion utility.
+    let check_in_completed = complete_check_in_if_arrived(buffer, active_utility_id, combo);
+    let active_utility_id = if check_in_completed {
+        UTIL_LAG_AND_SNIFF
+    } else {
+        active_utility_id
+    };
+
+    // Re-snapshot so steering sees the post-completion buffer state (e.g. the
+    // cleared check-in utility and the SNIFF_ROAM micro-pause timer).
+    let snapshot = if check_in_completed {
+        DogSimBuffer {
+            slots: buffer.slots,
+        }
+    } else {
+        snapshot
+    };
+    let input = UtilityInput {
+        buffer: &snapshot,
+        combo,
+        traits,
+        obstacles,
+    };
+
     let (steer_x, steer_y) = compute_steering(&input, active_utility_id);
     let (roam_submode, rng_used) = select_roam_submode_internal(&input, active_utility_id);
     let zoomie_path = zoomie_path_for(active_utility_id, &input);
@@ -4135,6 +4317,215 @@ mod tests {
             let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
             assert_eq!(out.events & DOG_EVENT_POOP_DROPPED, 0);
         }
+    }
+
+    #[test]
+    fn owner_berth_force_applies_to_heel_and_check_in() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        // Dog inside the berth: force pushes away from the owner.
+        let (bx, by) = owner_berth_force(&input, UTIL_HEEL_FOLLOW, 110.0, 100.0);
+        assert!(bx < 0.0, "berth force must push away from owner, got {}", bx);
+        assert!(by.abs() < 1e-4);
+
+        let (cx, _cy) = owner_berth_force(&input, UTIL_CHECK_IN, 110.0, 100.0);
+        assert!(cx < 0.0);
+
+        // Outside the berth: no force.
+        let (ox, oy) = owner_berth_force(&input, UTIL_HEEL_FOLLOW, 200.0, 100.0);
+        assert_eq!((ox, oy), (0.0, 0.0));
+
+        // Non-owner-spacing utilities never apply the berth.
+        let (nx, ny) = owner_berth_force(&input, UTIL_ROAM_EXPLORE, 110.0, 100.0);
+        assert_eq!((nx, ny), (0.0, 0.0));
+    }
+
+    #[test]
+    fn owner_berth_force_skips_when_owner_unavailable() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = f32::NAN;
+        buffer.slots[DOG_BUF_OWNER_Y] = f32::NAN;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        assert_eq!(
+            owner_berth_force(&input, UTIL_HEEL_FOLLOW, 10.0, 10.0),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            owner_berth_force(&input, UTIL_CHECK_IN, 10.0, 10.0),
+            (0.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn owner_standoff_target_projects_onto_berth_ring() {
+        // Dog inside the berth: target is projected onto the ring.
+        let (tx, ty) = owner_standoff_target(110.0, 100.0, 100.0, 100.0);
+        let dist = magnitude(tx - 100.0, ty - 100.0);
+        assert!((dist - OWNER_BERTH_RADIUS_PX).abs() < 1e-3);
+
+        // Dog outside the berth: target is the owner position.
+        let (ox, oy) = owner_standoff_target(200.0, 100.0, 100.0, 100.0);
+        assert_eq!((ox, oy), (100.0, 100.0));
+
+        // Dog exactly on the owner: deterministic +x stand-off.
+        let (ex, ey) = owner_standoff_target(100.0, 100.0, 100.0, 100.0);
+        assert!((ex - (100.0 + OWNER_BERTH_RADIUS_PX)).abs() < 1e-3);
+        assert!((ey - 100.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn check_in_completes_and_enters_sniff_roam() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_POS_X] = 130.0;
+        buffer.slots[DOG_BUF_POS_Y] = 100.0;
+
+        let completed = complete_check_in_if_arrived(&mut buffer, UTIL_CHECK_IN, blank_combo());
+        assert!(completed);
+        assert_eq!(
+            buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] as u32,
+            UTIL_LAG_AND_SNIFF
+        );
+        assert_eq!(
+            buffer.slots[DOG_BUF_ROAM_SUBMODE_ID] as u32,
+            RoamSubModeId::MicroPause as u32
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_ROAM_MICROPAUSE_TIMER] - CHECK_IN_SNIFF_ROAM_DURATION_S).abs()
+                < 1e-6
+        );
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Sniff as u32
+        );
+    }
+
+    #[test]
+    fn check_in_does_not_complete_when_far() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_POS_X] = 200.0;
+        buffer.slots[DOG_BUF_POS_Y] = 100.0;
+
+        let completed = complete_check_in_if_arrived(&mut buffer, UTIL_CHECK_IN, blank_combo());
+        assert!(!completed);
+        assert_eq!(
+            buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] as u32,
+            0,
+            "utility must be untouched when check-in is not complete"
+        );
+    }
+
+    #[test]
+    fn check_in_skips_when_owner_unavailable() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = f32::NAN;
+        buffer.slots[DOG_BUF_OWNER_Y] = f32::NAN;
+
+        let completed = complete_check_in_if_arrived(&mut buffer, UTIL_CHECK_IN, blank_combo());
+        assert!(!completed);
+    }
+
+    #[test]
+    fn scout_lock_captures_heading_on_entry_and_clears_on_exit() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_HEADING] = 1.0;
+
+        // Entering scout with an invalid lock captures the owner heading.
+        update_scout_lock(&mut buffer, UTIL_SCOUT_AHEAD);
+        assert_eq!(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 1.0);
+        assert!((buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] - 1.0).abs() < 1e-6);
+
+        // Owner heading changes while scouting: lock must not change.
+        buffer.slots[DOG_BUF_OWNER_HEADING] = 2.5;
+        update_scout_lock(&mut buffer, UTIL_SCOUT_AHEAD);
+        assert!((buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] - 1.0).abs() < 1e-6);
+
+        // Leaving scout clears the lock.
+        update_scout_lock(&mut buffer, UTIL_ROAM_EXPLORE);
+        assert_eq!(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 0.0);
+
+        // Re-entry captures a fresh heading.
+        update_scout_lock(&mut buffer, UTIL_SCOUT_AHEAD);
+        assert_eq!(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 1.0);
+        assert!((buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] - 2.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn scout_target_uses_locked_heading_not_live_owner_heading() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_HEADING] = 0.0;
+        buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] = 0.0;
+        buffer.slots[DOG_BUF_SCOUT_LOCK_VALID] = 1.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 0.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+        let (tx1, ty1) = target_for(UTIL_SCOUT_AHEAD, &input);
+
+        // Live owner heading changes; the locked heading keeps the target stable.
+        buffer.slots[DOG_BUF_OWNER_HEADING] = core::f32::consts::PI;
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+        let (tx2, ty2) = target_for(UTIL_SCOUT_AHEAD, &input);
+
+        assert!((tx1 - tx2).abs() < 1e-4);
+        assert!((ty1 - ty2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn off_leash_heel_keeps_dog_outside_berth() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_POS_X] = 105.0;
+        buffer.slots[DOG_BUF_POS_Y] = 100.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+        let (sx, sy) = compute_steering(&input, UTIL_HEEL_FOLLOW);
+        // The berth force must push the dog away from the owner (negative x).
+        assert!(sx < 0.0, "heel steering must push away from owner, got {}", sx);
+        assert!(magnitude(sx, sy) <= 1.0 + 1e-5);
     }
 
     #[test]

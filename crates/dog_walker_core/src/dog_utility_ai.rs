@@ -28,6 +28,20 @@ pub const UTIL_BARK_IMPULSE: u32 = 11;
 const UTIL_COUNT: usize = 12;
 
 // ---------------------------------------------------------------------------
+// Owner spacing + scout lock constants (brief-03)
+// ---------------------------------------------------------------------------
+
+/// Radius (px) of the owner separation berth applied to heel-follow and
+/// check-in utilities so the dog never crowds the owner's exact position.
+pub const OWNER_BERTH_RADIUS_PX: f32 = 42.0;
+
+/// Distance (px) at which an off-leash check-in is considered complete.
+pub const CHECK_IN_COMPLETE_DISTANCE_PX: f32 = 48.0;
+
+/// Duration (s) of the SNIFF_ROAM pause entered after a completed check-in.
+pub const CHECK_IN_SNIFF_ROAM_DURATION_S: f32 = 0.75;
+
+// ---------------------------------------------------------------------------
 // Buffer aliases (contract indices live in `dog_contract`)
 // ---------------------------------------------------------------------------
 
@@ -38,8 +52,6 @@ const DOG_BUF_VEL_Y: usize = DOG_BUF_DOG_VY;
 
 const DOG_BUF_NPC_X: usize = DOG_BUF_NPC0_X;
 const DOG_BUF_NPC_Y: usize = DOG_BUF_NPC0_Y;
-const DOG_BUF_PEER_X: usize = DOG_BUF_PEER0_X;
-const DOG_BUF_PEER_Y: usize = DOG_BUF_PEER0_Y;
 
 const DOG_BUF_TRAIT_CURIOSITY: usize = DOG_BUF_CURIOSITY;
 const DOG_BUF_TRAIT_ENERGY: usize = DOG_BUF_ENERGY;
@@ -249,6 +261,26 @@ fn dog_position(buffer: &DogSimBuffer) -> (f32, f32) {
     )
 }
 
+/// Read the persisted roam/zoomies RNG seed as a numeric `f32`-backed `u32`.
+///
+/// The global RNG slot keeps numeric `f32` semantics (no raw bit patterns), so
+/// non-finite values sanitize to `0` instead of corrupting downstream state.
+#[inline]
+fn rng_read(buffer: &DogSimBuffer) -> u32 {
+    let value = buffer.slots[DOG_BUF_RNG_SEED];
+    if value.is_finite() && value >= 0.0 {
+        value as u32
+    } else {
+        0
+    }
+}
+
+/// Write the roam/zoomies RNG state back as a numeric `f32`.
+#[inline]
+fn rng_write(buffer: &mut DogSimBuffer, value: u32) {
+    buffer.slots[DOG_BUF_RNG_SEED] = value as f32;
+}
+
 // ---------------------------------------------------------------------------
 // Poop lifecycle (deterministic LCG + squat timer)
 // ---------------------------------------------------------------------------
@@ -259,26 +291,49 @@ const POOP_INTERVAL_MAX_S: f32 = 240.0;
 /// Locked squat duration (seconds).
 const POOP_SQUAT_DURATION_S: f32 = 1.5;
 
-/// Advance the deterministic LCG seed with wrapping `u32` arithmetic.
+/// 24-bit mask keeps the deterministic poop hash state exactly representable
+/// as a finite `f32` (no NaN bit patterns, no precision loss).
+const POOP_LCG_MASK: u32 = 0x00FF_FFFF;
+
+/// Advance the deterministic poop hash with wrapping `u32` arithmetic.
+///
+/// The poop lifecycle is fully self-contained: it never reads or mutates the
+/// shared roam/zoomies RNG seed, so the two generators cannot corrupt each
+/// other and no NaN bit patterns can leak into the simulation.
 #[inline]
 fn lcg_next(seed: u32) -> u32 {
-    seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+    seed.wrapping_mul(1_664_525)
+        .wrapping_add(1_013_904_223)
+        & POOP_LCG_MASK
 }
 
-/// Map a `u32` seed to a next-poop time in `[150.0, 240.0]`.
+/// Map a 24-bit hash seed to a next-poop time in the half-open interval
+/// `[150.0, 240.0)`, normalised with `f64` for full 24-bit range fidelity.
 #[inline]
 fn poop_time_from_seed(seed: u32) -> f32 {
-    let unit = seed as f32 / (u32::MAX as f32 + 1.0);
-    POOP_INTERVAL_MIN_S + unit * (POOP_INTERVAL_MAX_S - POOP_INTERVAL_MIN_S)
+    let unit = (seed & POOP_LCG_MASK) as f64 / (POOP_LCG_MASK as f64 + 1.0);
+    let interval =
+        POOP_INTERVAL_MIN_S as f64 + unit * (POOP_INTERVAL_MAX_S - POOP_INTERVAL_MIN_S) as f64;
+    // Guard against an `f32` round-up onto the exclusive upper bound.
+    (interval.min(POOP_INTERVAL_MAX_S as f64 - 1e-3)) as f32
 }
 
-/// Read the persisted LCG seed, advancing it by one step.
+/// Derive the next deterministic poop hash from the current next-poop time.
+///
+/// The poop lifecycle is isolated from the shared roam/zoomies RNG seed: the
+/// hash state is derived from the (finite) current `DOG_BUF_NEXT_POOP_TIME`
+/// value itself, so no extra slot is needed and no NaN bit patterns can leak.
 fn advance_poop_seed(buffer: &mut DogSimBuffer) -> u32 {
-    let raw = finite_or(buffer.slots[DOG_BUF_RNG_SEED], 0.0);
-    let seed = if raw > 0.0 { raw as u32 } else { 1 };
-    let next = lcg_next(seed);
-    buffer.slots[DOG_BUF_RNG_SEED] = next as f32;
-    next
+    let current = buffer.slots[DOG_BUF_NEXT_POOP_TIME];
+    // Fold the finite current time into a 24-bit hash seed. A non-finite or
+    // unset value falls back to a fixed non-zero seed so the sequence still
+    // advances deterministically.
+    let base = if current.is_finite() && current > 0.0 {
+        (current.to_bits() ^ (current.to_bits() >> 13)) & POOP_LCG_MASK
+    } else {
+        0x00AB_CDEF
+    };
+    lcg_next(base)
 }
 
 /// Ensure `DOG_BUF_NEXT_POOP_TIME` holds a valid value in `[150.0, 240.0]`.
@@ -304,6 +359,11 @@ fn advance_poop_lifecycle(buffer: &mut DogSimBuffer, dt: f32) -> u32 {
 
     ensure_next_poop_time(buffer);
 
+    // The poop timer advances every frame with the authoritative dt, including
+    // while the dog is squatting.
+    let timer = finite_or(buffer.slots[DOG_BUF_POOP_TIMER], 0.0) + dt;
+    buffer.slots[DOG_BUF_POOP_TIMER] = timer;
+
     let in_poop = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Poop as u32;
 
     if in_poop {
@@ -320,9 +380,7 @@ fn advance_poop_lifecycle(buffer: &mut DogSimBuffer, dt: f32) -> u32 {
         return 0;
     }
 
-    // Not pooping: tick the timer and enter Poop on threshold.
-    let timer = finite_or(buffer.slots[DOG_BUF_POOP_TIMER], 0.0) + dt;
-    buffer.slots[DOG_BUF_POOP_TIMER] = timer;
+    // Not pooping: enter Poop once the accumulated timer crosses the threshold.
     let next = finite_or(buffer.slots[DOG_BUF_NEXT_POOP_TIME], POOP_INTERVAL_MIN_S);
     if timer >= next {
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Poop as u32 as f32;
@@ -599,9 +657,16 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
                     return (slot_x, slot_y);
                 }
             }
-            (ox, oy)
+            // Off-leash heel: stand off on the owner berth ring instead of
+            // targeting the owner's exact position.
+            owner_standoff_target(px, py, ox, oy)
         }
-        UTIL_RECALL | UTIL_CHECK_IN => (ox, oy),
+        UTIL_RECALL => (ox, oy),
+        UTIL_CHECK_IN => {
+            // Check-in targets a stand-off point on the owner berth ring so the
+            // dog settles beside the owner rather than on top of them.
+            owner_standoff_target(px, py, ox, oy)
+        }
         UTIL_FETCH_BALL => {
             // Always steer toward the ball slots. `wasm_sim_bridge.js` already
             // writes ball coordinates while chasing and owner coordinates while
@@ -629,7 +694,16 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
             }
         }
         UTIL_SCOUT_AHEAD => {
-            let heading = finite_or(b[DOG_BUF_OWNER_HEADING], 0.0);
+            // Use the locked scout heading (captured on entry) rather than the
+            // live owner heading so the scout target does not swing as the
+            // owner turns. Falls back to the live owner heading when the lock
+            // is not valid.
+            let lock_valid = finite_or(b[DOG_BUF_SCOUT_LOCK_VALID], 0.0) > 0.5;
+            let heading = if lock_valid {
+                finite_or(b[DOG_BUF_SCOUT_LOCK_HEADING], 0.0)
+            } else {
+                finite_or(b[DOG_BUF_OWNER_HEADING], 0.0)
+            };
             (
                 ox + heading.cos() * 130.0 + (now * 0.6).sin() * 40.0,
                 oy + heading.sin() * 130.0 + (now * 0.6).cos() * 40.0,
@@ -653,16 +727,13 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
             }
         }
         UTIL_SOCIAL_GREET | UTIL_PACK_PLAY => {
-            if nearest_peer_distance(input.buffer, px, py).is_some() {
-                (
-                    finite_or(b[DOG_BUF_PEER_X], ox),
-                    finite_or(b[DOG_BUF_PEER_Y], oy),
-                )
+            // Only the runtime-selected peer (`DOG_BUF_PEER_ID`/`_X`/`_Y`) is
+            // authoritative. There is no Peer 0 / NPC fallback: when no valid
+            // finite runtime peer exists the dog simply holds its position.
+            if let Some(peer) = runtime_peer(input.buffer, px, py) {
+                (peer.x, peer.y)
             } else {
-                (
-                    finite_or(b[DOG_BUF_NPC_X], ox),
-                    finite_or(b[DOG_BUF_NPC_Y], oy),
-                )
+                (px, py)
             }
         }
         UTIL_ZOOMIES => (
@@ -672,6 +743,29 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
         UTIL_AMBIENT_REST | UTIL_BARK_IMPULSE => (px, py),
         _ => (ox, oy),
     }
+}
+
+/// Compute a stand-off target on the owner berth ring for the given dog
+/// position. The target always lies `OWNER_BERTH_RADIUS_PX` from the owner
+/// along the owner->dog radial direction, so the dog settles beside the owner
+/// instead of on the owner's slot.
+fn owner_standoff_target(px: f32, py: f32, ox: f32, oy: f32) -> (f32, f32) {
+    if !ox.is_finite() || !oy.is_finite() {
+        return (ox, oy);
+    }
+    let dx = px - ox;
+    let dy = py - oy;
+    let distance = magnitude(dx, dy);
+    if distance <= 1e-4 {
+        // Dog exactly on the owner: stand off along +x deterministically.
+        return (ox + OWNER_BERTH_RADIUS_PX, oy);
+    }
+    let ux = dx / distance;
+    let uy = dy / distance;
+    (
+        ox + ux * OWNER_BERTH_RADIUS_PX,
+        oy + uy * OWNER_BERTH_RADIUS_PX,
+    )
 }
 
 fn arrive_force(input: &UtilityInput<'_>, active: u32, px: f32, py: f32) -> (f32, f32) {
@@ -751,6 +845,48 @@ fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f
     }
 
     (fx, fy)
+}
+
+/// Owner separation berth force for heel-follow and check-in utilities.
+///
+/// Pushes the dog away from the owner whenever it is inside
+/// [`OWNER_BERTH_RADIUS_PX`], so the dog settles on a stand-off ring instead of
+/// crowding the owner's exact position. Returns `(0.0, 0.0)` when the owner
+/// geometry is unavailable (no owner slots populated) or the utility is not
+/// owner-spacing aware.
+fn owner_berth_force(
+    input: &UtilityInput<'_>,
+    active_utility_id: u32,
+    px: f32,
+    py: f32,
+) -> (f32, f32) {
+    if active_utility_id != UTIL_HEEL_FOLLOW && active_utility_id != UTIL_CHECK_IN {
+        return (0.0, 0.0);
+    }
+
+    let b = &input.buffer.slots;
+    let ox = b[DOG_BUF_OWNER_X];
+    let oy = b[DOG_BUF_OWNER_Y];
+    // Owner geometry unavailable: skip berth logic without panicking.
+    if !ox.is_finite() || !oy.is_finite() {
+        return (0.0, 0.0);
+    }
+
+    let dx = px - ox;
+    let dy = py - oy;
+    let distance = magnitude(dx, dy);
+    if distance >= OWNER_BERTH_RADIUS_PX {
+        return (0.0, 0.0);
+    }
+
+    // Exactly on the owner: pick a deterministic outward direction so the dog
+    // is pushed off the owner instead of dividing by zero.
+    if distance <= 1e-4 {
+        return (1.0, 0.0);
+    }
+
+    let strength = ((OWNER_BERTH_RADIUS_PX - distance) / OWNER_BERTH_RADIUS_PX).clamp(0.0, 1.0);
+    (dx / distance * strength, dy / distance * strength)
 }
 
 fn soft_tether_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32) {
@@ -887,6 +1023,25 @@ fn zoomies_parametric_step(input: &UtilityInput<'_>, active_utility_id: u32) -> 
     }
 }
 
+/// Convert the pack-play orbit velocity (px/s) into a normalized steering
+/// force used by [`compute_steering`]. Bridges the velocity-based social orbit
+/// to the shared steering pipeline.
+fn pack_orbit_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32) {
+    let peer = match runtime_peer(input.buffer, px, py) {
+        Some(p) => p,
+        None => return (0.0, 0.0),
+    };
+    let current_angle = finite_or(input.buffer.slots[DOG_BUF_DOG_ANGLE], 0.0);
+    let (vx, vy) = pack_orbit_velocity(px, py, peer.x, peer.y, current_angle);
+    let scale = 1.0 / 155.0;
+    let fx = vx * scale;
+    let fy = vy * scale;
+    (
+        if fx.is_finite() { fx } else { 0.0 },
+        if fy.is_finite() { fy } else { 0.0 },
+    )
+}
+
 pub fn compute_steering(input: &UtilityInput<'_>, active_utility_id: u32) -> (f32, f32) {
     let b = &input.buffer.slots;
     let px = finite_or(b[DOG_BUF_POS_X], 0.0);
@@ -896,7 +1051,7 @@ pub fn compute_steering(input: &UtilityInput<'_>, active_utility_id: u32) -> (f3
     // smoothly to zero at the target. Adding a unit-magnitude `seek_force` on
     // top prevented deceleration and caused 180-degree overshoot jitter.
     // Zoomies are driven purely by the parametric path below.
-    let (ax, ay) = if active_utility_id == UTIL_ZOOMIES {
+    let (ax, ay) = if active_utility_id == UTIL_ZOOMIES || active_utility_id == UTIL_PACK_PLAY {
         (0.0, 0.0)
     } else {
         arrive_force(input, active_utility_id, px, py)
@@ -905,11 +1060,19 @@ pub fn compute_steering(input: &UtilityInput<'_>, active_utility_id: u32) -> (f3
     let (mx, my) = screen_perimeter_force(input, px, py);
     let (tx, ty) = soft_tether_force(input, px, py);
     let (nx, ny) = npc_berth_force(input, px, py);
+    // Pack-play is velocity-driven: return the orbit force directly (already
+    // bounded by `pack_orbit_velocity`) so the unit-length normalization below
+    // cannot inflate the tangential speed around the peer.
+    if active_utility_id == UTIL_PACK_PLAY {
+        return pack_orbit_force(input, px, py);
+    }
+
     let (cx, cy) = social_circle_force(input, active_utility_id, px, py);
     let (zx, zy) = zoomies_parametric_step(input, active_utility_id);
+    let (bx, by) = owner_berth_force(input, active_utility_id, px, py);
 
-    let fx = ax + ox + mx + tx + nx + cx + zx;
-    let fy = ay + oy + my + ty + ny + cy + zy;
+    let fx = ax + ox + mx + tx + nx + cx + zx + bx;
+    let fy = ay + oy + my + ty + ny + cy + zy + by;
     let mag = magnitude(fx, fy);
 
     if mag <= 1e-6 {
@@ -965,7 +1128,7 @@ fn select_roam_submode_internal(
 
     // Micro-pause jitter uses the shared RNG seed. Signal the caller so the
     // advanced seed can be written back into the buffer.
-    let seed = finite_or(b[DOG_BUF_RNG_SEED], 0.0) as u32;
+    let seed = b[DOG_BUF_RNG_SEED].to_bits();
     let mut rng = Mulberry32::new(seed);
     let roll = rng.next_f64();
     if roll < 0.25 {
@@ -1255,11 +1418,11 @@ fn advance_roam_waypoints(
     // zeroed on entry) the arrival branch cannot re-trigger, letting
     // `needs_new` pick a fresh waypoint and resume roaming.
     if waypoint_valid && wtimer > 0.0 && pause <= 0.0 && magnitude(px - wx, py - wy) < 22.0 {
-        let seed = finite_or(buffer.slots[DOG_BUF_RNG_SEED], 0.0) as u32;
+        let seed = rng_read(buffer);
         let mut rng = Mulberry32::new(seed);
         let pause_len = 1.4 + (rng.next_f64() as f32) * 1.6;
         let advanced = (rng.next_f64() * (u32::MAX as f64)) as u32;
-        buffer.slots[DOG_BUF_RNG_SEED] = advanced as f32;
+        rng_write(buffer, advanced);
         buffer.slots[DOG_BUF_ROAM_MICROPAUSE_TIMER] = pause_len;
         buffer.slots[DOG_BUF_WANDER_TIMER] = 0.0;
         return true;
@@ -1269,7 +1432,7 @@ fn advance_roam_waypoints(
     let needs_new = pause <= 0.0
         && (!waypoint_valid || wtimer <= 0.0 || magnitude(wx - ox, wy - oy) > 380.0);
     if needs_new {
-        let seed = finite_or(buffer.slots[DOG_BUF_RNG_SEED], 0.0) as u32;
+        let seed = rng_read(buffer);
         let mut rng = Mulberry32::new(seed);
         let angle = (rng.next_f64() as f32) * core::f32::consts::TAU;
         let distance = 65.0 + (rng.next_f64() as f32) * 165.0;
@@ -1280,13 +1443,68 @@ fn advance_roam_waypoints(
         let ny = oy + angle.sin() * distance + heading.sin() * bias;
         let wander_len = 4.0 + (rng.next_f64() as f32) * 4.0;
         let advanced = (rng.next_f64() * (u32::MAX as f64)) as u32;
-        buffer.slots[DOG_BUF_RNG_SEED] = advanced as f32;
+        rng_write(buffer, advanced);
         buffer.slots[DOG_BUF_ROAM_WAYPOINT_X] = nx;
         buffer.slots[DOG_BUF_ROAM_WAYPOINT_Y] = ny;
         buffer.slots[DOG_BUF_WANDER_TIMER] = wander_len;
     }
 
     buffer.slots[DOG_BUF_ROAM_MICROPAUSE_TIMER] > 0.0
+}
+
+/// Maintain the scout heading lock across utility transitions.
+///
+/// - Entering `UTIL_SCOUT_AHEAD` with an invalid lock captures the current
+///   owner heading and marks the lock valid.
+/// - Leaving `UTIL_SCOUT_AHEAD` clears the lock so re-entry captures fresh.
+fn update_scout_lock(buffer: &mut DogSimBuffer, active_utility_id: u32) {
+    let lock_valid = finite_or(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 0.0) > 0.5;
+    if active_utility_id == UTIL_SCOUT_AHEAD {
+        if !lock_valid {
+            let heading = finite_or(buffer.slots[DOG_BUF_OWNER_HEADING], 0.0);
+            buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] = heading;
+        }
+        buffer.slots[DOG_BUF_SCOUT_LOCK_VALID] = 1.0;
+    } else {
+        // Leaving scout always clears the lock explicitly.
+        buffer.slots[DOG_BUF_SCOUT_LOCK_VALID] = 0.0;
+    }
+}
+
+/// Complete an off-leash check-in when the dog is within
+/// [`CHECK_IN_COMPLETE_DISTANCE_PX`] of the owner.
+///
+/// On completion the check-in utility state is cleared and the dog enters a
+/// short SNIFF_ROAM pause for [`CHECK_IN_SNIFF_ROAM_DURATION_S`] using the
+/// existing roam micro-pause timer. Returns `true` when a completion occurred
+/// this tick. Owner geometry being unavailable is a silent no-op.
+fn complete_check_in_if_arrived(
+    buffer: &mut DogSimBuffer,
+    active_utility_id: u32,
+    combo: DiscreteCombo,
+) -> bool {
+    if active_utility_id != UTIL_CHECK_IN || combo.is_on_leash || combo.is_pooping {
+        return false;
+    }
+    let ox = buffer.slots[DOG_BUF_OWNER_X];
+    let oy = buffer.slots[DOG_BUF_OWNER_Y];
+    if !ox.is_finite() || !oy.is_finite() {
+        return false;
+    }
+    let px = finite_or(buffer.slots[DOG_BUF_POS_X], 0.0);
+    let py = finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0);
+    if magnitude(px - ox, py - oy) > CHECK_IN_COMPLETE_DISTANCE_PX {
+        return false;
+    }
+
+    // Clear the check-in utility state and enter a short SNIFF_ROAM pause.
+    buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] = UTIL_LAG_AND_SNIFF as f32;
+    buffer.slots[DOG_BUF_ROAM_SUBMODE_ID] = RoamSubModeId::MicroPause as u32 as f32;
+    buffer.slots[DOG_BUF_ROAM_MICROPAUSE_TIMER] = CHECK_IN_SNIFF_ROAM_DURATION_S;
+    buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Sniff as u32 as f32;
+    buffer.slots[DOG_BUF_DOG_VX] = 0.0;
+    buffer.slots[DOG_BUF_DOG_VY] = 0.0;
+    true
 }
 
 pub fn step_utility_ai(
@@ -1345,7 +1563,50 @@ pub fn step_utility_ai(
     }
 
     let (active_utility_id, active_utility_score) = select_best_utility(&input);
+
+    // Maintain the scout heading lock across utility transitions. This must run
+    // before steering so the scout target uses the freshly captured heading on
+    // the entry tick.
+    update_scout_lock(buffer, active_utility_id);
+
+    // Complete an off-leash check-in when the dog has arrived at the owner.
+    // Completion rewrites the active utility to a SNIFF_ROAM pause, so the
+    // steering/submode below must observe the post-completion utility.
+    let check_in_completed = complete_check_in_if_arrived(buffer, active_utility_id, combo);
+    let active_utility_id = if check_in_completed {
+        UTIL_LAG_AND_SNIFF
+    } else {
+        active_utility_id
+    };
+
+    // Re-snapshot so steering sees the post-completion buffer state (e.g. the
+    // cleared check-in utility and the SNIFF_ROAM micro-pause timer).
+    let snapshot = if check_in_completed {
+        DogSimBuffer {
+            slots: buffer.slots,
+        }
+    } else {
+        snapshot
+    };
+    let input = UtilityInput {
+        buffer: &snapshot,
+        combo,
+        traits,
+        obstacles,
+    };
+
     let (steer_x, steer_y) = compute_steering(&input, active_utility_id);
+
+    // Clamp the facing angle toward the steering direction to the global max
+    // turn rate. Skipped while pooping so the squat pose keeps its heading.
+    if !combo.is_pooping && magnitude(steer_x, steer_y) > 1e-4 {
+        let current_angle = finite_or(buffer.slots[DOG_BUF_DOG_ANGLE], 0.0);
+        let target_angle = steer_y.atan2(steer_x);
+        let max_delta = MAX_DOG_TURN_RATE * dt_clamped;
+        buffer.slots[DOG_BUF_DOG_ANGLE] =
+            rotate_toward(current_angle, target_angle, max_delta);
+    }
+
     let (roam_submode, rng_used) = select_roam_submode_internal(&input, active_utility_id);
     let zoomie_path = zoomie_path_for(active_utility_id, &input);
     buffer.slots[DOG_BUF_ZOOMIES_COOLDOWN] =
@@ -1385,10 +1646,10 @@ pub fn step_utility_ai(
     buffer.slots[DOG_BUF_ZOOMIE_PATH_ID] = zoomie_index(zoomie_path);
 
     if rng_used {
-        let old_seed = finite_or(buffer.slots[DOG_BUF_RNG_SEED], 0.0) as u32;
+        let old_seed = rng_read(buffer);
         let mut rng = Mulberry32::new(old_seed);
         let advanced = (rng.next_f64() * (u32::MAX as f64)) as u32;
-        buffer.slots[DOG_BUF_RNG_SEED] = advanced as f32;
+        rng_write(buffer, advanced);
     }
 
     let mut events = integrate_micro_expressions(buffer, &input, dt);
@@ -1460,6 +1721,19 @@ pub const PACK_PLAY_DURATION_S: f32 = 8.0;
 pub const PACK_PLAY_BREAK_TIME_S: f32 = 0.5;
 pub const RECALL_ARRIVE_DISTANCE_PX: f32 = 24.0;
 
+/// Duration of the PlayBow phase before transitioning into PackPlay (seconds).
+pub const PACK_PLAY_BOW_DURATION_S: f32 = 0.6;
+/// Maximum distance to the peer before active pack play breaks (px).
+pub const PACK_PLAY_MAX_PEER_DISTANCE_PX: f32 = 180.0;
+/// Minimum separation from the peer while playing (px).
+pub const PACK_PLAY_PEER_SEPARATION_PX: f32 = 32.0;
+/// Target orbit radius around the peer (px).
+pub const PACK_PLAY_ORBIT_RADIUS_PX: f32 = 42.0;
+/// Maximum tangential speed while orbiting the peer (px/s).
+pub const PACK_PLAY_TANGENTIAL_SPEED_MAX: f32 = 60.0;
+/// Maximum per-second turn rate applied to all dog angle updates (rad/s).
+pub const MAX_DOG_TURN_RATE: f32 = 8.0;
+
 /// Fetch timeout (seconds) before the fetch transition is abandoned.
 pub const FETCH_TIMER_S: f32 = 10.0;
 
@@ -1499,9 +1773,8 @@ pub enum SunnyRollStateId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackPlayStateId {
     None = 0,
-    Active = 1,
-    Breaking = 2,
-    Broken = 3,
+    PlayBow = 1,
+    PackPlay = 2,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1563,6 +1836,92 @@ fn distance_between(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
         0.0
     }
 }
+
+// ---------------------------------------------------------------------------
+// Peer resolution + angle steering helpers (pack social / anti-spin orbit)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug)]
+struct RuntimePeer {
+    id: f32,
+    x: f32,
+    y: f32,
+    distance: f32,
+}
+
+/// Resolve the nearest runtime peer from the `DOG_BUF_PEER0..3` slot array.
+///
+/// Reads `DOG_BUF_PEER_COUNT` (clamped to `0..=4`) and picks the nearest peer
+/// whose `(x, y)` slots are finite. The returned id is `(i + 1)` so pack play
+/// can track the exact runtime-selected partner. Returns `None` when no peers
+/// are present or none have finite positions.
+fn runtime_peer(buf: &DogSimBuffer, px: f32, py: f32) -> Option<RuntimePeer> {
+    let peer_count = (finite_or(buf.slots[DOG_BUF_PEER_COUNT], 0.0) as usize).min(4);
+    if peer_count == 0 {
+        return None;
+    }
+    let mut best: Option<RuntimePeer> = None;
+    for i in 0..peer_count {
+        let x = buf.slots[DOG_BUF_PEER0_X + i * 2];
+        let y = buf.slots[DOG_BUF_PEER0_Y + i * 2];
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        let distance = distance_between(px, py, x, y);
+        if best.map_or(true, |b| distance < b.distance) {
+            best = Some(RuntimePeer {
+                id: (i + 1) as f32,
+                x,
+                y,
+                distance,
+            });
+        }
+    }
+    best
+}
+
+/// Shortest-arc signed delta from `from` to `to`, wrapped into `(-PI, PI]`.
+fn wrapped_angle_delta(from: f32, to: f32) -> f32 {
+    let two_pi = core::f32::consts::TAU;
+    let mut d = to - from;
+    if !d.is_finite() {
+        return 0.0;
+    }
+    d %= two_pi;
+    if d > core::f32::consts::PI {
+        d -= two_pi;
+    } else if d < -core::f32::consts::PI {
+        d += two_pi;
+    }
+    if d.is_finite() {
+        d
+    } else {
+        0.0
+    }
+}
+
+/// Rotate `current` toward `target` by at most `max_delta` radians along the
+/// shortest arc. Non-finite inputs degrade gracefully (never produces NaN).
+fn rotate_toward(current: f32, target: f32, max_delta: f32) -> f32 {
+    if !current.is_finite() {
+        return if target.is_finite() { target } else { 0.0 };
+    }
+    if !target.is_finite() {
+        return current;
+    }
+    if !max_delta.is_finite() || max_delta <= 0.0 {
+        return current;
+    }
+    let delta = wrapped_angle_delta(current, target);
+    let step = delta.clamp(-max_delta, max_delta);
+    let next = current + step;
+    if next.is_finite() {
+        next
+    } else {
+        current
+    }
+}
+
 
 fn collect_command_flags(buf: &DogSimBuffer) -> u32 {
     let mut flags = 0;
@@ -1701,8 +2060,9 @@ fn advance_sunny_roll(
     // Entry detection also runs in the same step as cooldown expiry.
     if state == SunnyRollStateId::None as u32 {
         let was_sunny = (slot_value(buf, DOG_BUF_STATE_FLAGS) as u32) & 1 != 0;
-        let pack_active =
-            slot_state(buf, DOG_BUF_PACK_PLAY_STATE) == PackPlayStateId::Active as u32;
+        let pack_state = slot_state(buf, DOG_BUF_PACK_PLAY_STATE);
+        let pack_active = pack_state == PackPlayStateId::PlayBow as u32
+            || pack_state == PackPlayStateId::PackPlay as u32;
         let cooldown_ready = slot_value(buf, DOG_BUF_SUNNY_ROLL_TIMER) <= 0.0;
         if !was_sunny && sunny && !pack_active && cooldown_ready {
             state = SunnyRollStateId::Rolling as u32;
@@ -1722,28 +2082,184 @@ fn advance_sunny_roll(
     buf.slots[DOG_BUF_STATE_FLAGS] = flags as f32;
 }
 
-fn advance_pack_play(buf: &mut DogSimBuffer, ctx: &DogAiContext<'_>, events: &mut u32) {
+/// Clears pack-play state, zeroes its timer/partner/velocity, and emits
+/// `DOG_EVENT_PACK_PLAY_BROKEN` exactly once when a play state was active.
+/// When `exit_social` is set the dog state is reset to Idle (unless a
+/// higher-priority state already owns it).
+fn break_pack_play(buf: &mut DogSimBuffer, exit_social: bool, events: &mut u32) {
     let state = slot_state(buf, DOG_BUF_PACK_PLAY_STATE);
-    let timer = slot_value(buf, DOG_BUF_PACK_PLAY_TIMER);
-    let mut next = state;
-
-    if state == PackPlayStateId::Active as u32 {
-        let distance = distance_between(
-            slot_value(buf, DOG_BUF_DOG_X),
-            slot_value(buf, DOG_BUF_DOG_Y),
-            ctx.pack_partner_x,
-            ctx.pack_partner_y,
-        );
-        if distance > PACK_PLAY_BREAK_DISTANCE_PX || timer <= 0.0 {
-            next = PackPlayStateId::Breaking as u32;
-            buf.slots[DOG_BUF_PACK_PLAY_TIMER] = PACK_PLAY_BREAK_TIME_S;
+    let was_active = state == PackPlayStateId::PlayBow as u32
+        || state == PackPlayStateId::PackPlay as u32;
+    if !was_active {
+        return;
+    }
+    buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::None as u32 as f32;
+    buf.slots[DOG_BUF_PACK_PLAY_TIMER] = 0.0;
+    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 0.0;
+    // Only zero velocity on an actual social break/exit. When yielding to a
+    // higher-priority state (Recall/Fetch/Poop/Stray) the owning state keeps
+    // its own velocity.
+    if exit_social {
+        buf.slots[DOG_BUF_DOG_VX] = 0.0;
+        buf.slots[DOG_BUF_DOG_VY] = 0.0;
+        let dog_state = slot_state(buf, DOG_BUF_DOG_STATE_ID);
+        if dog_state == DogStateId::PlayBow as u32 || dog_state == DogStateId::PackPlay as u32 {
+            buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Idle as u32 as f32;
         }
-    } else if state == PackPlayStateId::Breaking as u32 && timer <= 0.0 {
-        next = PackPlayStateId::Broken as u32;
-        *events |= DOG_EVENT_PACK_PLAY_BROKEN;
+    }
+    *events |= DOG_EVENT_PACK_PLAY_BROKEN;
+}
+
+/// Orbit velocity (px/s) for the pack-play ring around a peer.
+///
+/// The radial term corrects toward the ~42px ring and the minimum-separation
+/// berth term pushes the dog out of the 32px zone. The tangential term makes
+/// the dog circle the peer without spinning in place.
+fn pack_orbit_velocity(
+    px: f32,
+    py: f32,
+    peer_x: f32,
+    peer_y: f32,
+    current_angle: f32,
+) -> (f32, f32) {
+    let rx = px - peer_x;
+    let ry = py - peer_y;
+    let dist = magnitude(rx, ry);
+    let (ux, uy) = if dist > 1e-4 {
+        (rx / dist, ry / dist)
+    } else {
+        let c = current_angle.cos();
+        let s = current_angle.sin();
+        if c.is_finite() && s.is_finite() {
+            (c, s)
+        } else {
+            (1.0, 0.0)
+        }
+    };
+
+    let radial_error = dist - PACK_PLAY_ORBIT_RADIUS_PX;
+    let mut outward_speed = if radial_error.abs() < 0.5 {
+        0.0
+    } else {
+        (-radial_error * 4.0).clamp(-80.0, 80.0)
+    };
+    if dist < PACK_PLAY_PEER_SEPARATION_PX {
+        let push =
+            ((PACK_PLAY_PEER_SEPARATION_PX - dist) / PACK_PLAY_PEER_SEPARATION_PX).clamp(0.0, 1.0);
+        outward_speed = outward_speed.max(push * 160.0);
     }
 
-    buf.slots[DOG_BUF_PACK_PLAY_STATE] = next as f32;
+    let taper = (radial_error.abs() / 6.0).clamp(0.0, 1.0);
+    let tangential_speed = (PACK_PLAY_TANGENTIAL_SPEED_MAX * taper)
+        .clamp(0.0, PACK_PLAY_TANGENTIAL_SPEED_MAX);
+
+    let tan_x = -uy;
+    let tan_y = ux;
+    let vx = ux * outward_speed + tan_x * tangential_speed;
+    let vy = uy * outward_speed + tan_y * tangential_speed;
+    (
+        if vx.is_finite() { vx } else { 0.0 },
+        if vy.is_finite() { vy } else { 0.0 },
+    )
+}
+
+/// Progress the PlayBow -> PackPlay social state machine. Orbit movement is
+/// driven through velocity/steering; no direct position writes happen here so
+/// world collision and boundary handling in the orchestration layer is kept.
+fn advance_pack_social(
+    buf: &mut DogSimBuffer,
+    dt_raw: f32,
+    started_this_step: bool,
+    events: &mut u32,
+) {
+    let state = slot_state(buf, DOG_BUF_PACK_PLAY_STATE);
+    if state != PackPlayStateId::PlayBow as u32 && state != PackPlayStateId::PackPlay as u32 {
+        return;
+    }
+    if !dt_raw.is_finite() || dt_raw <= 0.0 {
+        return;
+    }
+    let px = slot_value(buf, DOG_BUF_DOG_X);
+    let py = slot_value(buf, DOG_BUF_DOG_Y);
+
+    // Higher-priority states interrupt play without clobbering that state.
+    let dog_state = slot_state(buf, DOG_BUF_DOG_STATE_ID);
+    let high_priority = dog_state == DogStateId::Recall as u32
+        || dog_state == DogStateId::Fetch as u32
+        || dog_state == DogStateId::Poop as u32
+        || dog_state == DogStateId::Stray as u32;
+    if high_priority {
+        break_pack_play(buf, false, events);
+        return;
+    }
+
+    // Resolve the runtime-selected partner only. If it is unavailable, has
+    // changed identity, or its position is invalid, the play is broken and no
+    // substitute peer is chosen.
+    let stored_id = slot_value(buf, DOG_BUF_PACK_PLAY_PARTNER_ID);
+    let peer = match runtime_peer(buf, px, py) {
+        Some(p) if p.id == stored_id => p,
+        _ => {
+            break_pack_play(buf, true, events);
+            return;
+        }
+    };
+    if peer.distance > PACK_PLAY_MAX_PEER_DISTANCE_PX {
+        break_pack_play(buf, true, events);
+        return;
+    }
+
+    let current_angle = slot_value(buf, DOG_BUF_DOG_ANGLE);
+    let max_turn = MAX_DOG_TURN_RATE * dt_raw;
+
+    // Keep the partner id in sync with the resolved peer.
+    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = peer.id;
+
+    if state == PackPlayStateId::PlayBow as u32 {
+        // Face the peer, pause movement, count down the bow timer.
+        let dx = peer.x - px;
+        let dy = peer.y - py;
+        let dist = magnitude(dx, dy);
+        let next_angle = if dist > 1e-4 {
+            rotate_toward(current_angle, dy.atan2(dx), max_turn)
+        } else {
+            current_angle
+        };
+        buf.slots[DOG_BUF_DOG_ANGLE] = next_angle;
+        buf.slots[DOG_BUF_DOG_VX] = 0.0;
+        buf.slots[DOG_BUF_DOG_VY] = 0.0;
+        buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PlayBow as u32 as f32;
+
+        if !started_this_step {
+            let timer = slot_value(buf, DOG_BUF_PACK_PLAY_TIMER) - dt_raw;
+            if timer <= 0.0 {
+                buf.slots[DOG_BUF_PACK_PLAY_TIMER] = 0.0;
+                buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
+                buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
+                *events |= DOG_EVENT_PACK_PLAY_STARTED;
+            } else {
+                buf.slots[DOG_BUF_PACK_PLAY_TIMER] = timer;
+            }
+        }
+        return;
+    }
+
+    // --- PackPlay: anti-spinning orbit driven by velocity only. ---
+    // Position is intentionally NOT written here: the orchestration layer
+    // integrates velocity so collision/boundary handling is preserved.
+    buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
+    let (vx, vy) = pack_orbit_velocity(px, py, peer.x, peer.y, current_angle);
+    buf.slots[DOG_BUF_DOG_VX] = vx;
+    buf.slots[DOG_BUF_DOG_VY] = vy;
+
+    // Face the movement direction with the global turn-rate clamp.
+    let speed = magnitude(vx, vy);
+    let next_angle = if speed > 1e-4 {
+        rotate_toward(current_angle, vy.atan2(vx), max_turn)
+    } else {
+        current_angle
+    };
+    buf.slots[DOG_BUF_DOG_ANGLE] = next_angle;
 }
 
 fn advance_needs(buf: &mut DogSimBuffer, ctx: &DogAiContext<'_>, events: &mut u32) {
@@ -1788,7 +2304,6 @@ pub fn step_dog_utility_ai(buf: &mut DogSimBuffer, ctx: &DogAiContext<'_>, dt_s:
         DOG_BUF_BARK_TIMER,
         DOG_BUF_ZOOMIES_TIMER,
         DOG_BUF_SUNNY_ROLL_TIMER,
-        DOG_BUF_PACK_PLAY_TIMER,
         DOG_BUF_FETCH_TIMER,
     ] {
         decrement_slot(buf, index, dt_s);
@@ -1796,6 +2311,9 @@ pub fn step_dog_utility_ai(buf: &mut DogSimBuffer, ctx: &DogAiContext<'_>, dt_s:
 
     let mut events = 0u32;
     let mut events_hi = 0u64;
+    // Tracks whether PACK_PLAY_START was accepted this step so the PlayBow
+    // timer is not decremented on the very frame it is initialised.
+    let mut pack_started_this_step = false;
     let flags = collect_command_flags(buf);
     if flags != 0 {
         let selected = select_command(flags);
@@ -1881,44 +2399,46 @@ pub fn step_dog_utility_ai(buf: &mut DogSimBuffer, ctx: &DogAiContext<'_>, dt_s:
                 }
             }
             DOG_CMD_PACK_PLAY_START => {
-                let partner_valid = ctx.pack_partner_available
-                    && ctx.pack_partner_id.is_finite()
-                    && ctx.pack_partner_id > 0.0;
-                let distance = distance_between(
-                    slot_value(buf, DOG_BUF_DOG_X),
-                    slot_value(buf, DOG_BUF_DOG_Y),
-                    ctx.pack_partner_x,
-                    ctx.pack_partner_y,
-                );
+                // Rising edge only: a repeated start while play is already
+                // active is ignored (no counters, no duplicate events).
+                let current_pack_state = slot_state(buf, DOG_BUF_PACK_PLAY_STATE);
+                let already_active =
+                    current_pack_state == PackPlayStateId::PlayBow as u32
+                        || current_pack_state == PackPlayStateId::PackPlay as u32;
+                let px = slot_value(buf, DOG_BUF_DOG_X);
+                let py = slot_value(buf, DOG_BUF_DOG_Y);
+                let peer = runtime_peer(buf, px, py);
                 let sunny_rolling =
                     slot_state(buf, DOG_BUF_SUNNY_ROLL_STATE) == SunnyRollStateId::Rolling as u32;
                 let fetch_active =
                     slot_state(buf, DOG_BUF_TRANSITION_STATE) == TransitionStateId::ToBall as u32;
-                if !partner_valid
-                    || distance > PACK_PLAY_START_DISTANCE_PX
-                    || sunny_rolling
-                    || fetch_active
-                {
-                    increment_reject_count(buf);
-                    events |= DOG_EVENT_COMMAND_REJECTED;
+                // Only reject when no valid finite runtime peer is available.
+                // Distance is not a start gate; the play loop breaks later if
+                // the peer drifts beyond `PACK_PLAY_MAX_PEER_DISTANCE_PX`.
+                let peer_valid = peer.is_some();
+                if already_active || !peer_valid || sunny_rolling || fetch_active {
+                    // Invalid / redundant start: ignored.
                 } else {
+                    let p = peer.unwrap();
                     increment_accept_count(buf);
-                    buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::Active as u32 as f32;
-                    buf.slots[DOG_BUF_PACK_PLAY_TIMER] = PACK_PLAY_DURATION_S;
-                    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = ctx.pack_partner_id;
-                    buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Social as u32 as f32;
-                    events |= DOG_EVENT_PACK_PLAY_STARTED;
+                    buf.slots[DOG_BUF_PACK_PLAY_STATE] =
+                        PackPlayStateId::PlayBow as u32 as f32;
+                    buf.slots[DOG_BUF_PACK_PLAY_TIMER] = PACK_PLAY_BOW_DURATION_S;
+                    buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = p.id;
+                    buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PlayBow as u32 as f32;
+                    pack_started_this_step = true;
                 }
             }
             DOG_CMD_PACK_PLAY_BREAK => {
-                // Breaking is only meaningful while pack play is active. When it
-                // is not active this is a silent no-op: no counters, no events,
-                // no state mutation.
-                if slot_state(buf, DOG_BUF_PACK_PLAY_STATE) == PackPlayStateId::Active as u32 {
+                let pack_state = slot_state(buf, DOG_BUF_PACK_PLAY_STATE);
+                let active = pack_state == PackPlayStateId::PlayBow as u32
+                    || pack_state == PackPlayStateId::PackPlay as u32;
+                if active {
                     increment_accept_count(buf);
-                    buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::Breaking as u32 as f32;
-                    buf.slots[DOG_BUF_PACK_PLAY_TIMER] = PACK_PLAY_BREAK_TIME_S;
+                    // Exits the social state and emits PACK_PLAY_BROKEN once.
+                    break_pack_play(buf, true, &mut events);
                 }
+                // When not active: silent no-op (no counters, no events).
             }
             _ => {}
         }
@@ -1927,7 +2447,7 @@ pub fn step_dog_utility_ai(buf: &mut DogSimBuffer, ctx: &DogAiContext<'_>, dt_s:
     advance_recall(buf, ctx, dt_s, &mut events);
     advance_fetch(buf, ctx, &mut events);
     advance_sunny_roll(buf, ctx, &mut events, &mut events_hi);
-    advance_pack_play(buf, ctx, &mut events);
+    advance_pack_social(buf, dt_s, pack_started_this_step, &mut events);
     advance_needs(buf, ctx, &mut events);
 
     write_event_mask64(buf, events as u64 | events_hi);
@@ -2445,7 +2965,9 @@ mod tests {
                 traits,
                 obstacles: &obstacles,
             };
-            arrive_force(&input, UTIL_HEEL_FOLLOW, 100.0, 100.0)
+            // Recall targets the owner directly, so the arrival force scales
+            // with the dog->owner distance.
+            arrive_force(&input, UTIL_RECALL, 100.0, 100.0)
         };
         assert!(ax > 0.0);
         assert!(ay.abs() < 1e-4);
@@ -2459,7 +2981,7 @@ mod tests {
                 traits,
                 obstacles: &obstacles,
             };
-            arrive_force(&input, UTIL_HEEL_FOLLOW, 100.0, 100.0)
+            arrive_force(&input, UTIL_RECALL, 100.0, 100.0)
         };
         assert!(magnitude(ax2, ay2) >= magnitude(ax, ay) - 1e-4);
     }
@@ -3303,62 +3825,185 @@ mod tests {
     }
 
     #[test]
-    fn pack_play_start_and_break_distances() {
+    fn pack_play_start_bows_then_plays_and_breaks() {
         let obstacles: [WorldObstacle; 0] = [];
         let mut buf = ai_buffer();
-        let mut ctx = ai_context(&obstacles);
-        ctx.pack_partner_available = true;
-        ctx.pack_partner_id = 7.0;
-        ctx.pack_partner_x = 30.0;
-        ctx.pack_partner_y = 0.0;
+        let ctx = ai_context(&obstacles);
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = 30.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
         set_command(&mut buf, DOG_CMD_PACK_PLAY_START);
 
+        // Start enters PlayBow, sets timer to 0.6, copies the nearest peer id,
+        // and does NOT emit STARTED yet.
         let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
+        assert_eq!(
+            buf.slots[DOG_BUF_DOG_STATE_ID],
+            DogStateId::PlayBow as u32 as f32
+        );
+        assert_eq!(
+            buf.slots[DOG_BUF_PACK_PLAY_STATE],
+            PackPlayStateId::PlayBow as u32 as f32
+        );
+        assert!(
+            (buf.slots[DOG_BUF_PACK_PLAY_TIMER] - PACK_PLAY_BOW_DURATION_S).abs() < 1e-6
+        );
+        assert_eq!(buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID], 1.0);
+        assert_eq!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
+
+        // PlayBow holds position (no movement toward the peer).
+        let before_x = buf.slots[DOG_BUF_DOG_X];
+        let before_y = buf.slots[DOG_BUF_DOG_Y];
+        let _ = step_dog_utility_ai(&mut buf, &ctx, 0.1);
+        assert_eq!(buf.slots[DOG_BUF_DOG_X], before_x);
+        assert_eq!(buf.slots[DOG_BUF_DOG_Y], before_y);
+
+        // After the bow duration, transitions to PackPlay once and emits STARTED.
+        let events = step_dog_utility_ai(&mut buf, &ctx, PACK_PLAY_BOW_DURATION_S);
         assert_ne!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
         assert_eq!(
             buf.slots[DOG_BUF_PACK_PLAY_STATE],
-            PackPlayStateId::Active as u32 as f32
+            PackPlayStateId::PackPlay as u32 as f32
         );
-        assert_eq!(buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID], 7.0);
-
-        ctx.pack_partner_x = 100.0;
-        let _ = step_dog_utility_ai(&mut buf, &ctx, 0.1);
         assert_eq!(
-            buf.slots[DOG_BUF_PACK_PLAY_STATE],
-            PackPlayStateId::Breaking as u32 as f32
+            buf.slots[DOG_BUF_DOG_STATE_ID],
+            DogStateId::PackPlay as u32 as f32
         );
 
-        let events = step_dog_utility_ai(&mut buf, &ctx, PACK_PLAY_BREAK_TIME_S);
+        // Break exits social state and emits BROKEN exactly once.
+        set_command(&mut buf, DOG_CMD_PACK_PLAY_BREAK);
+        let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
         assert_ne!(events & DOG_EVENT_PACK_PLAY_BROKEN, 0);
         assert_eq!(
             buf.slots[DOG_BUF_PACK_PLAY_STATE],
-            PackPlayStateId::Broken as u32 as f32
+            PackPlayStateId::None as u32 as f32
         );
+        assert_eq!(
+            buf.slots[DOG_BUF_DOG_STATE_ID],
+            DogStateId::Idle as u32 as f32
+        );
+
+        // A subsequent frame must not re-emit BROKEN.
+        let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
+        assert_eq!(events & DOG_EVENT_PACK_PLAY_BROKEN, 0);
     }
 
     #[test]
-    fn pack_play_start_rejects_invalid_conditions() {
+    fn pack_play_start_ignored_without_valid_peer() {
         let obstacles: [WorldObstacle; 0] = [];
 
+        // No peers available: start is ignored silently.
         let mut buf = ai_buffer();
         let ctx = ai_context(&obstacles);
         set_command(&mut buf, DOG_CMD_PACK_PLAY_START);
         let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
-        assert_ne!(events & DOG_EVENT_COMMAND_REJECTED, 0);
+        assert_eq!(events & DOG_EVENT_COMMAND_REJECTED, 0);
+        assert_eq!(events & DOG_EVENT_PACK_PLAY_STARTED, 0);
         assert_eq!(
             buf.slots[DOG_BUF_PACK_PLAY_STATE],
             PackPlayStateId::None as u32 as f32
         );
 
+        // Peer too far away: start is ignored.
         let mut buf = ai_buffer();
-        let mut ctx = ai_context(&obstacles);
-        ctx.pack_partner_available = true;
-        ctx.pack_partner_id = 3.0;
-        ctx.pack_partner_x = 100.0;
-        ctx.pack_partner_y = 0.0;
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = 500.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
         set_command(&mut buf, DOG_CMD_PACK_PLAY_START);
         let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
-        assert_ne!(events & DOG_EVENT_COMMAND_REJECTED, 0);
+        assert_eq!(events & DOG_EVENT_COMMAND_REJECTED, 0);
+        assert_eq!(
+            buf.slots[DOG_BUF_PACK_PLAY_STATE],
+            PackPlayStateId::None as u32 as f32
+        );
+    }
+
+    #[test]
+    fn pack_play_breaks_once_when_peer_unavailable() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buf = ai_buffer();
+        let ctx = ai_context(&obstacles);
+        buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
+        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 0.0;
+        buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
+        // No peer slots populated.
+
+        let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
+        assert_ne!(events & DOG_EVENT_PACK_PLAY_BROKEN, 0);
+        assert_eq!(
+            buf.slots[DOG_BUF_PACK_PLAY_STATE],
+            PackPlayStateId::None as u32 as f32
+        );
+
+        // Exactly once.
+        let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
+        assert_eq!(events & DOG_EVENT_PACK_PLAY_BROKEN, 0);
+    }
+
+    #[test]
+    fn pack_play_orbit_holds_radius_and_clamps_turn() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buf = ai_buffer();
+        let ctx = ai_context(&obstacles);
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = 0.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
+        buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
+        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 1.0;
+        buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
+        // Start just inside the orbit ring; integration is driven by the
+        // velocities produced by the (steering-based) pack logic.
+        buf.slots[DOG_BUF_DOG_X] = 40.0;
+        buf.slots[DOG_BUF_DOG_Y] = 0.0;
+
+        let dt = 0.016;
+        let mut prev_angle = buf.slots[DOG_BUF_DOG_ANGLE];
+        for _ in 0..600 {
+            let _ = step_dog_utility_ai(&mut buf, &ctx, dt);
+            let vx = buf.slots[DOG_BUF_DOG_VX];
+            let vy = buf.slots[DOG_BUF_DOG_VY];
+            buf.slots[DOG_BUF_DOG_X] += vx * dt;
+            buf.slots[DOG_BUF_DOG_Y] += vy * dt;
+            let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER0_X];
+            let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER0_Y];
+            let sep = (dx * dx + dy * dy).sqrt();
+            assert!(sep >= PACK_PLAY_PEER_SEPARATION_PX - 2.0, "sep {} too small", sep);
+            let angle = buf.slots[DOG_BUF_DOG_ANGLE];
+            assert!(angle.is_finite());
+            let delta = (angle - prev_angle).abs();
+            assert!(
+                delta <= MAX_DOG_TURN_RATE * dt + 1e-3,
+                "angle delta {} exceeds clamp",
+                delta
+            );
+            prev_angle = angle;
+        }
+        let dx = buf.slots[DOG_BUF_DOG_X] - buf.slots[DOG_BUF_PEER0_X];
+        let dy = buf.slots[DOG_BUF_DOG_Y] - buf.slots[DOG_BUF_PEER0_Y];
+        let sep = (dx * dx + dy * dy).sqrt();
+        assert!((sep - PACK_PLAY_ORBIT_RADIUS_PX).abs() <= 6.0, "final radius {}", sep);
+    }
+
+    #[test]
+    fn pack_play_exact_radius_keeps_angle() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buf = ai_buffer();
+        let ctx = ai_context(&obstacles);
+        let start_angle = 1.2345_f32;
+        // Dog at (10,0), peer at (-32,0): exact 42px separation.
+        buf.slots[DOG_BUF_DOG_X] = 10.0;
+        buf.slots[DOG_BUF_DOG_Y] = 0.0;
+        buf.slots[DOG_BUF_DOG_ANGLE] = start_angle;
+        buf.slots[DOG_BUF_PEER_COUNT] = 1.0;
+        buf.slots[DOG_BUF_PEER0_X] = -32.0;
+        buf.slots[DOG_BUF_PEER0_Y] = 0.0;
+        buf.slots[DOG_BUF_PACK_PLAY_STATE] = PackPlayStateId::PackPlay as u32 as f32;
+        buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 1.0;
+        buf.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::PackPlay as u32 as f32;
+
+        let _ = step_dog_utility_ai(&mut buf, &ctx, 0.016);
+        assert!(buf.slots[DOG_BUF_DOG_ANGLE].is_finite());
+        assert!((buf.slots[DOG_BUF_DOG_ANGLE] - start_angle).abs() < 1e-6);
     }
 
     #[test]
@@ -3502,6 +4147,7 @@ mod tests {
         let events = step_dog_utility_ai(&mut buf, &ctx, 0.016);
 
         assert_eq!(events & DOG_EVENT_COMMAND_REJECTED, 0);
+        assert_eq!(events & DOG_EVENT_PACK_PLAY_BROKEN, 0);
         assert_eq!(buf.slots[DOG_BUF_COMMAND_ACCEPT_COUNT], 0.0);
         assert_eq!(buf.slots[DOG_BUF_COMMAND_REJECT_COUNT], 0.0);
         assert_eq!(
@@ -3732,6 +4378,220 @@ mod tests {
             let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
             assert_eq!(out.events & DOG_EVENT_POOP_DROPPED, 0);
         }
+    }
+
+    #[test]
+    fn owner_berth_force_applies_to_heel_and_check_in() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        // Dog inside the berth: force pushes away from the owner. The dog is to
+        // the owner's +x side, so the push is positive along x.
+        let (bx, by) = owner_berth_force(&input, UTIL_HEEL_FOLLOW, 110.0, 100.0);
+        assert!(bx > 0.0, "berth force must push away from owner, got {}", bx);
+        assert!(by.abs() < 1e-4);
+
+        let (cx, _cy) = owner_berth_force(&input, UTIL_CHECK_IN, 110.0, 100.0);
+        assert!(cx > 0.0);
+
+        // Outside the berth: no force.
+        let (ox, oy) = owner_berth_force(&input, UTIL_HEEL_FOLLOW, 200.0, 100.0);
+        assert_eq!((ox, oy), (0.0, 0.0));
+
+        // Non-owner-spacing utilities never apply the berth.
+        let (nx, ny) = owner_berth_force(&input, UTIL_ROAM_EXPLORE, 110.0, 100.0);
+        assert_eq!((nx, ny), (0.0, 0.0));
+    }
+
+    #[test]
+    fn owner_berth_force_skips_when_owner_unavailable() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = f32::NAN;
+        buffer.slots[DOG_BUF_OWNER_Y] = f32::NAN;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        assert_eq!(
+            owner_berth_force(&input, UTIL_HEEL_FOLLOW, 10.0, 10.0),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            owner_berth_force(&input, UTIL_CHECK_IN, 10.0, 10.0),
+            (0.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn owner_standoff_target_projects_onto_berth_ring() {
+        // Dog inside the berth: target is projected onto the ring.
+        let (tx, ty) = owner_standoff_target(110.0, 100.0, 100.0, 100.0);
+        let dist = magnitude(tx - 100.0, ty - 100.0);
+        assert!((dist - OWNER_BERTH_RADIUS_PX).abs() < 1e-3);
+
+        // Dog outside the berth: target is still projected onto the ring and
+        // never collapses to the owner's own position.
+        let (ox, oy) = owner_standoff_target(200.0, 100.0, 100.0, 100.0);
+        let odist = magnitude(ox - 100.0, oy - 100.0);
+        assert!((odist - OWNER_BERTH_RADIUS_PX).abs() < 1e-3);
+        assert!((ox - 100.0).abs() > 1e-3);
+
+        // Dog exactly on the owner: deterministic +x stand-off.
+        let (ex, ey) = owner_standoff_target(100.0, 100.0, 100.0, 100.0);
+        assert!((ex - (100.0 + OWNER_BERTH_RADIUS_PX)).abs() < 1e-3);
+        assert!((ey - 100.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn check_in_completes_and_enters_sniff_roam() {
+        let _obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_POS_X] = 130.0;
+        buffer.slots[DOG_BUF_POS_Y] = 100.0;
+
+        let completed = complete_check_in_if_arrived(&mut buffer, UTIL_CHECK_IN, blank_combo());
+        assert!(completed);
+        assert_eq!(
+            buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] as u32,
+            UTIL_LAG_AND_SNIFF
+        );
+        assert_eq!(
+            buffer.slots[DOG_BUF_ROAM_SUBMODE_ID] as u32,
+            RoamSubModeId::MicroPause as u32
+        );
+        assert!(
+            (buffer.slots[DOG_BUF_ROAM_MICROPAUSE_TIMER] - CHECK_IN_SNIFF_ROAM_DURATION_S).abs()
+                < 1e-6
+        );
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Sniff as u32
+        );
+    }
+
+    #[test]
+    fn check_in_does_not_complete_when_far() {
+        let _obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_POS_X] = 200.0;
+        buffer.slots[DOG_BUF_POS_Y] = 100.0;
+
+        let completed = complete_check_in_if_arrived(&mut buffer, UTIL_CHECK_IN, blank_combo());
+        assert!(!completed);
+        assert_eq!(
+            buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] as u32,
+            0,
+            "utility must be untouched when check-in is not complete"
+        );
+    }
+
+    #[test]
+    fn check_in_skips_when_owner_unavailable() {
+        let _obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = f32::NAN;
+        buffer.slots[DOG_BUF_OWNER_Y] = f32::NAN;
+
+        let completed = complete_check_in_if_arrived(&mut buffer, UTIL_CHECK_IN, blank_combo());
+        assert!(!completed);
+    }
+
+    #[test]
+    fn scout_lock_captures_heading_on_entry_and_clears_on_exit() {
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_HEADING] = 1.0;
+
+        // Entering scout with an invalid lock captures the owner heading.
+        update_scout_lock(&mut buffer, UTIL_SCOUT_AHEAD);
+        assert_eq!(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 1.0);
+        assert!((buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] - 1.0).abs() < 1e-6);
+
+        // Owner heading changes while scouting: lock must not change.
+        buffer.slots[DOG_BUF_OWNER_HEADING] = 2.5;
+        update_scout_lock(&mut buffer, UTIL_SCOUT_AHEAD);
+        assert!((buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] - 1.0).abs() < 1e-6);
+
+        // Leaving scout clears the lock.
+        update_scout_lock(&mut buffer, UTIL_ROAM_EXPLORE);
+        assert_eq!(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 0.0);
+
+        // Re-entry captures a fresh heading.
+        update_scout_lock(&mut buffer, UTIL_SCOUT_AHEAD);
+        assert_eq!(buffer.slots[DOG_BUF_SCOUT_LOCK_VALID], 1.0);
+        assert!((buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] - 2.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn scout_target_uses_locked_heading_not_live_owner_heading() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_HEADING] = 0.0;
+        buffer.slots[DOG_BUF_SCOUT_LOCK_HEADING] = 0.0;
+        buffer.slots[DOG_BUF_SCOUT_LOCK_VALID] = 1.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 0.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+        let (tx1, ty1) = target_for(UTIL_SCOUT_AHEAD, &input);
+
+        // Live owner heading changes; the locked heading keeps the target stable.
+        buffer.slots[DOG_BUF_OWNER_HEADING] = core::f32::consts::PI;
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+        let (tx2, ty2) = target_for(UTIL_SCOUT_AHEAD, &input);
+
+        assert!((tx1 - tx2).abs() < 1e-4);
+        assert!((ty1 - ty2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn off_leash_heel_keeps_dog_outside_berth() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+        buffer.slots[DOG_BUF_POS_X] = 105.0;
+        buffer.slots[DOG_BUF_POS_Y] = 100.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+        let (sx, sy) = compute_steering(&input, UTIL_HEEL_FOLLOW);
+        // The dog is on the owner's +x side, so the stand-off + berth forces
+        // push it further along +x (away from the owner).
+        assert!(sx > 0.0, "heel steering must push away from owner, got {}", sx);
+        assert!(magnitude(sx, sy) <= 1.0 + 1e-5);
     }
 
     #[test]

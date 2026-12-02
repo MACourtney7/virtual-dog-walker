@@ -418,6 +418,10 @@ export class Owner {
     // Last warp gate id observed from the Wasm buffer (used to detect arrivals).
     /** @type {number} */
     this._lastWarpGateId = 0;
+    // Signature of the last warp-gate coordinate set pushed to the Wasm sim.
+    // Used to skip redundant Float32Array allocations + setter calls per frame.
+    /** @type {string} */
+    this._lastWarpGateSig = '';
     // World reference captured for warp-arrival zone resolution.
     /** @type {WanderWorld|CollisionField|null} */
     this._warpWorld = null;
@@ -547,27 +551,23 @@ export class Owner {
       this.wanderMode = false;
     }
 
-    // Boundary block: the Wasm sim zeroes speed but keeps the gait. Do NOT
-    // force STAND here — the owner should keep meandering (WANDER) so the
-    // autopilot can steer away from the wall on subsequent steps.
+    // Boundary block: the Wasm sim zeroes speed but keeps the gait. Only
+    // preserve WANDER when the owner is actually in autopilot mode; a
+    // click-to-move/keyboard owner must NOT be switched into WANDER on a
+    // boundary collision.
     if (events & OWNER_EVENT_BOUNDARY_BLOCKED) {
-      if (this.gait !== Gait.WANDER) {
+      if (this.wanderMode && this.gait !== Gait.WANDER) {
         this.setGait(Gait.WANDER);
       }
     }
 
-    // Warp/zone arrival: record the zone we just came from so the next warp
-    // target selection does not immediately re-target the same gate.
+    // Warp/zone arrival: track the most recent warp gate id reported by the
+    // Wasm sim. NOTE: `_pushWarpGatesToWasm()` sends only [x, y, ...]
+    // coordinates (not gate ids), so we cannot resolve a gate by id here.
+    // `lastArrivedFromZoneId` is already updated by the zone-warp handler.
     const warpGateId = buf[OWNER_SLOT_WARP_GATE_ID];
     if (warpGateId && warpGateId !== this._lastWarpGateId) {
       this._lastWarpGateId = warpGateId;
-      /** @type {any} */
-      const world = /** @type {any} */ (this)._warpWorld || null;
-      const gates = this._getWarpGates(world);
-      const gate = gates.find(g => g && g.id === warpGateId);
-      if (gate && gate.targetZoneId) {
-        this.lastArrivedFromZoneId = gate.targetZoneId;
-      }
     }
   }
 
@@ -993,6 +993,16 @@ export class Owner {
       Number.isFinite(g.y) &&
       (!this.lastArrivedFromZoneId || g.targetZoneId !== this.lastArrivedFromZoneId)
     );
+
+    // Build a cheap signature of the filtered gate coordinates. When it
+    // matches the previous frame, skip the Float32Array allocation and the
+    // Wasm setter call entirely (avoids per-frame churn).
+    let sig = '';
+    for (let i = 0; i < filtered.length; i++) {
+      sig += filtered[i].x + ',' + filtered[i].y + ';';
+    }
+    if (sig === this._lastWarpGateSig) return;
+    this._lastWarpGateSig = sig;
 
     // Pack as [x, y, x, y, ...] into a Float32Array.
     const packed = new Float32Array(filtered.length * 2);

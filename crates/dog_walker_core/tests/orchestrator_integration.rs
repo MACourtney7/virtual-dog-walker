@@ -1,6 +1,7 @@
 //! Integration tests for the `WasmWorldSim` orchestrator wiring.
 
 use dog_walker_core::dog_contract::*;
+use dog_walker_core::dog_utility_ai::{DOG_CMD_PACK_PLAY_BREAK, DOG_CMD_PACK_PLAY_START};
 use dog_walker_core::owner_sim;
 use dog_walker_core::WasmWorldSim;
 

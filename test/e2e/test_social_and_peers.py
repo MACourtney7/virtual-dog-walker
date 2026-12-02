@@ -52,8 +52,12 @@ class SocialAndPeersTests(unittest.TestCase):
                 self.assertLessEqual(dog["y"], world["height"])
 
             self.assertTrue(
-                saw_social or saw_emote,
-                "expected a social state or emote reaction with nearby peer",
+                saw_social,
+                "expected a social state with nearby peer",
+            )
+            self.assertTrue(
+                saw_emote,
+                "expected an emote reaction with nearby peer",
             )
             gs.assert_no_errors()
 
@@ -62,6 +66,15 @@ class SocialAndPeersTests(unittest.TestCase):
             gs.set_leash(False)
             owner = gs.snapshot()["owner"]
             gs.spawn_remote_peer("peer-social-1", owner["x"] + 40, owner["y"])
+            gs.spawn_remote_peer(
+                "peer-social-2", owner["x"] + 220, owner["y"] + 120
+            )
+
+            dt = 1.0 / 60.0
+            max_allowed_delta = 8.0 * dt + 0.01
+            min_peer_separation = 28.0
+
+            # Settle for 10 frames before sampling.
             gs.step_frames(10)
 
             social_states = {"PLAY_BOW", "SOCIAL_GREET", "PACK_PLAY"}
@@ -70,8 +83,9 @@ class SocialAndPeersTests(unittest.TestCase):
             prev_angle = None
             max_angle_delta = 0.0
 
-            for _ in range(18):
-                gs.step_frames(10)
+            # Sample every frame for at least 3.0s (180 frames).
+            for _ in range(180):
+                gs.step_frames(1)
                 snap = gs.snapshot()
                 dog = snap["dog"]
                 if dog["state"] in social_states:
@@ -85,17 +99,39 @@ class SocialAndPeersTests(unittest.TestCase):
                         (angle - prev_angle + math.pi) % (2 * math.pi) - math.pi
                     )
                     max_angle_delta = max(max_angle_delta, delta)
+                    self.assertLessEqual(
+                        delta,
+                        max_allowed_delta,
+                        f"dog appears to be spinning (delta {delta:.4f} "
+                        f"> {max_allowed_delta:.4f})",
+                    )
                 prev_angle = angle
 
+                peers = snap.get("remotePeers") or []
+                for i in range(len(peers)):
+                    for j in range(i + 1, len(peers)):
+                        dx = peers[i]["x"] - peers[j]["x"]
+                        dy = peers[i]["y"] - peers[j]["y"]
+                        separation = math.hypot(dx, dy)
+                        self.assertGreaterEqual(
+                            separation,
+                            min_peer_separation,
+                            f"peers too close ({separation:.2f}px)",
+                        )
+
             self.assertTrue(
-                saw_social or saw_emote,
-                "expected social interaction or emote with nearby peer",
+                saw_social,
+                "expected social interaction with nearby peer",
+            )
+            self.assertTrue(
+                saw_emote,
+                "expected emote reaction with nearby peer",
             )
             # Anti-spinning: per-frame angle delta must stay bounded.
-            self.assertLess(
+            self.assertLessEqual(
                 max_angle_delta,
-                math.pi / 2,
-                f"dog appears to be spinning (max delta {max_angle_delta:.3f})",
+                max_allowed_delta,
+                f"dog appears to be spinning (max delta {max_angle_delta:.4f})",
             )
 
             gs.clear_remote_peers()

@@ -1,0 +1,147 @@
+//! Integration tests for the `WasmWorldSim` orchestrator wiring.
+
+use dog_walker_core::dog_contract::*;
+use dog_walker_core::owner_sim;
+use dog_walker_core::WasmWorldSim;
+
+#[test]
+fn owner_steers_toward_stored_warp_gate() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+
+    // Seed the owner buffer at a known position.
+    let owner_ptr = sim.owner_buffer_ptr();
+    unsafe {
+        *owner_ptr.add(owner_sim::OWNER_SLOT_X) = 100.0;
+        *owner_ptr.add(owner_sim::OWNER_SLOT_Y) = 100.0;
+    }
+
+    // Register a single warp gate ahead of the owner.
+    let stored = sim.set_owner_warp_gates(&[1.0, 2.0, 500.0, 100.0, 40.0]);
+    assert_eq!(stored, 1);
+    assert_eq!(sim.owner_warp_gate_count(), 1);
+
+    // Step the owner several times; it should move toward the gate (+x).
+    let start_x = unsafe { *owner_ptr.add(owner_sim::OWNER_SLOT_X) };
+    for _ in 0..30 {
+        let _ = sim.step_owner_buffer(0.016);
+    }
+    let end_x = unsafe { *owner_ptr.add(owner_sim::OWNER_SLOT_X) };
+    assert!(
+        end_x > start_x,
+        "owner should steer toward the warp gate: start={}, end={}",
+        start_x,
+        end_x
+    );
+
+    // The owner buffer must stay finite.
+    for i in 0..sim.owner_buffer_len() {
+        let v = unsafe { *owner_ptr.add(i) };
+        assert!(v.is_finite(), "owner slot {} must be finite", i);
+    }
+}
+
+#[test]
+fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let ptr = sim.dog_buffer_ptr();
+
+    // Drive the dog into the Poop state via the discrete combo.
+    unsafe {
+        *ptr.add(DOG_BUF_DT) = 0.016;
+        *ptr.add(DOG_BUF_DOG_STATE_ID) = DogStateId::Poop as u32 as f32;
+        *ptr.add(DOG_BUF_DOG_X) = 100.0;
+        *ptr.add(DOG_BUF_DOG_Y) = 100.0;
+    }
+
+    let mut dropped_count = 0;
+    let mut saw_poop_state = false;
+    for _ in 0..600 {
+        unsafe {
+            *ptr.add(DOG_BUF_DT) = 0.016;
+        }
+        sim.step_dog_buffer();
+        let state = unsafe { *ptr.add(DOG_BUF_DOG_STATE_ID) } as u32;
+        if state == DogStateId::Poop as u32 {
+            saw_poop_state = true;
+        }
+        let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
+        if events & DOG_EVENT_POOP_DROPPED != 0 {
+            dropped_count += 1;
+        }
+    }
+
+    assert!(saw_poop_state, "dog should enter the Poop state");
+    assert_eq!(
+        dropped_count, 1,
+        "DOG_EVENT_POOP_DROPPED must fire exactly once per squat completion"
+    );
+}
+
+#[test]
+fn dog_pack_play_start_and_break_events() {
+    let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+    let ptr = sim.dog_buffer_ptr();
+
+    // Seed a single nearby peer and request pack play.
+    unsafe {
+        *ptr.add(DOG_BUF_DT) = 0.016;
+        *ptr.add(DOG_BUF_DOG_X) = 100.0;
+        *ptr.add(DOG_BUF_DOG_Y) = 100.0;
+        *ptr.add(DOG_BUF_PEER_COUNT) = 1.0;
+        *ptr.add(DOG_BUF_PEER0_X) = 140.0;
+        *ptr.add(DOG_BUF_PEER0_Y) = 100.0;
+        *ptr.add(DOG_BUF_COMMAND_FLAGS) = DOG_CMD_PACK_PLAY_START as f32;
+    }
+
+    // Step until the pack-play start event fires (PlayBow -> PackPlay).
+    let mut started = false;
+    let mut saw_play_bow = false;
+    let mut saw_pack_play = false;
+    for _ in 0..300 {
+        unsafe {
+            *ptr.add(DOG_BUF_DT) = 0.016;
+        }
+        sim.step_dog_buffer();
+        let state = unsafe { *ptr.add(DOG_BUF_DOG_STATE_ID) } as u32;
+        if state == DogStateId::PlayBow as u32 {
+            saw_play_bow = true;
+        }
+        if state == DogStateId::PackPlay as u32 {
+            saw_pack_play = true;
+        }
+        let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
+        if events & DOG_EVENT_PACK_PLAY_STARTED != 0 {
+            started = true;
+            break;
+        }
+    }
+    assert!(saw_play_bow, "dog should enter PlayBow");
+    assert!(saw_pack_play, "dog should enter PackPlay");
+    assert!(started, "DOG_EVENT_PACK_PLAY_STARTED must fire");
+
+    // Slots 92..=94 must be untouched by pack play.
+    let s92 = unsafe { *ptr.add(92) };
+    let s93 = unsafe { *ptr.add(93) };
+    let s94 = unsafe { *ptr.add(94) };
+    assert_eq!(s92, 0.0, "slot 92 must be untouched by pack play");
+    assert_eq!(s93, 0.0, "slot 93 must be untouched by pack play");
+    assert_eq!(s94, 0.0, "slot 94 must be untouched by pack play");
+
+    // Request a break and verify the broken event fires.
+    unsafe {
+        *ptr.add(DOG_BUF_COMMAND_FLAGS) = DOG_CMD_PACK_PLAY_BREAK as f32;
+    }
+    let mut broken = false;
+    for _ in 0..300 {
+        unsafe {
+            *ptr.add(DOG_BUF_DT) = 0.016;
+        }
+        sim.step_dog_buffer();
+        let events = unsafe { *ptr.add(DOG_BUF_EVENT_BITMASK) } as u32;
+        if events & DOG_EVENT_PACK_PLAY_BROKEN != 0 {
+            broken = true;
+            break;
+        }
+    }
+    assert!(broken, "DOG_EVENT_PACK_PLAY_BROKEN must fire");
+}

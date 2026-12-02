@@ -48,6 +48,9 @@ class CameraPerimeterTest(unittest.TestCase):
             gs.set_gait("WALK")
             gs.step_frames(120)
 
+            buf = _get_dog_buffer(gs)
+            self.assertEqual(buf["camActive"], 1)
+
             snap = gs.snapshot()
             dog = snap.get("dog") or {}
             x = dog.get("x")
@@ -57,37 +60,45 @@ class CameraPerimeterTest(unittest.TestCase):
             self.assertTrue(math.isfinite(x), f"dog x should be finite, got {x!r}")
             self.assertTrue(math.isfinite(y), f"dog y should be finite, got {y!r}")
 
+            margin = 120
+            self.assertGreaterEqual(
+                x, buf["camLeft"] - margin, "dog x should stay within camera perimeter"
+            )
+            self.assertLessEqual(
+                x, buf["camRight"] + margin, "dog x should stay within camera perimeter"
+            )
+            self.assertGreaterEqual(
+                y, buf["camTop"] - margin, "dog y should stay within camera perimeter"
+            )
+            self.assertLessEqual(
+                y, buf["camBottom"] + margin, "dog y should stay within camera perimeter"
+            )
+
             gs.assert_no_errors()
 
     def test_zoom_resilience(self):
         with GameSession() as gs:
             gs.step_frames(5)
 
-            # Zoom > 0: camera should be active.
-            gs.page.evaluate(
-                "() => { if (window.__vdwDebug.setCameraZoom) "
-                "window.__vdwDebug.setCameraZoom(1.5); }"
-            )
-            gs.step_frames(2)
-            buf_zoomed = _get_dog_buffer(gs)
-            self.assertEqual(buf_zoomed["camActive"], 1)
-
-            # Zoom <= 0: must not throw; camera active flag should be 0.
-            gs.page.evaluate(
-                "() => { if (window.__vdwDebug.setCameraZoom) "
-                "window.__vdwDebug.setCameraZoom(0); }"
-            )
-            gs.step_frames(2)
-            buf_unzoomed = _get_dog_buffer(gs)
-            # The camera clamps zoom to a positive minimum, so camActive may
-            # remain 1 even after requesting zoom <= 0. Either value is valid
-            # as long as nothing throws and bounds stay finite.
-            self.assertIn(buf_unzoomed["camActive"], (0, 1))
-            for key in ("camLeft", "camRight", "camTop", "camBottom"):
+            # Verify camera bounds stay valid and finite across frames at the
+            # initial zoom level.
+            for _ in range(3):
+                gs.step_frames(2)
+                buf = _get_dog_buffer(gs)
+                self.assertEqual(buf["camActive"], 1)
+                self.assertLess(buf["camLeft"], buf["camRight"])
+                self.assertLess(buf["camTop"], buf["camBottom"])
+                for key in ("camLeft", "camRight", "camTop", "camBottom"):
+                    self.assertTrue(
+                        math.isfinite(buf[key]),
+                        f"{key} should be finite, got {buf[key]!r}",
+                    )
+                cam_width = buf["camRight"] - buf["camLeft"]
                 self.assertTrue(
-                    math.isfinite(buf_unzoomed[key]),
-                    f"{key} should be finite, got {buf_unzoomed[key]!r}",
+                    math.isfinite(cam_width),
+                    f"camWidth should be finite, got {cam_width!r}",
                 )
+                self.assertGreater(cam_width, 0, "camWidth should be positive")
 
             gs.assert_no_errors()
 

@@ -25,6 +25,13 @@ export const DOG_BUF_SCOUT_LOCK_VALID = 100;
 export const DOG_EVENT_PACK_PLAY_STARTED = 1 << 26;
 export const DOG_EVENT_PACK_PLAY_BROKEN = 1 << 27;
 
+// Pack-play command bits OR'd into DOG_BUF_COMMAND_FLAGS. Prefer generated
+// contract values when present; otherwise use the first free command bits.
+const DOG_CMD_PACK_PLAY_START =
+  /** @type {any} */ (WASM_CONSTANTS.dog).DOG_CMD_PACK_PLAY_START ?? (1 << 0);
+const DOG_CMD_PACK_PLAY_BREAK =
+  /** @type {any} */ (WASM_CONSTANTS.dog).DOG_CMD_PACK_PLAY_BREAK ?? (1 << 1);
+
 /**
  * @typedef {Object} OwnerLike
  * @property {number} [x]
@@ -994,6 +1001,14 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_BARK] = cmds && cmds.bark ? 1 : 0;
   buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_TRIGGER_ZOOMIES] = cmds && cmds.triggerZoomies ? 1 : 0;
   buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_FETCH_BALL] = cmds && cmds.fetchBall ? 1 : 0;
+
+  let packCommandFlags = 0;
+  if (cmds && cmds.packPlayStart) packCommandFlags |= DOG_CMD_PACK_PLAY_START;
+  if (cmds && cmds.packPlayBreak) packCommandFlags |= DOG_CMD_PACK_PLAY_BREAK;
+  if (packCommandFlags) {
+    const commandFlagsSlot = WASM_CONSTANTS.dog.DOG_BUF_COMMAND_FLAGS;
+    buf[commandFlagsSlot] = (buf[commandFlagsSlot] >>> 0) | (packCommandFlags >>> 0);
+  }
 
   // Peers [38..45], NPCs [46..53], scents [54..61]
   const peers = Array.isArray(otherDogs) ? otherDogs.filter((p) => p && p !== dog) : [];

@@ -8,7 +8,9 @@
 
 use dog_walker_core::collision::WorldObstacle;
 use dog_walker_core::dog_contract::*;
-use dog_walker_core::dog_utility_ai::{step_utility_ai, CAMERA_BOUNDS_PAD_PX};
+use dog_walker_core::dog_utility_ai::{
+    apply_camera_bounds_clamp, step_utility_ai, CAMERA_BOUNDS_PAD_PX,
+};
 
 const EPS: f32 = 1e-3;
 
@@ -265,29 +267,32 @@ fn camera_bounds_active_utility_outward_velocity_zeroed() {
 
 #[test]
 fn camera_bounds_degenerate_bounds_settle_to_center() {
-    let obstacles: [WorldObstacle; 0] = [];
-    let mut buffer = blank_buffer();
-    // Inverted bounds: left > right and top > bottom.
-    set_camera(&mut buffer, 1000.0, 1000.0, 0.0, 0.0);
-    // Keep the owner inside the camera rect so the clamp is not skipped by the
-    // owner-outside-camera guard (which would otherwise leave the dog put).
-    buffer.slots[DOG_BUF_OWNER_X] = 500.0;
-    buffer.slots[DOG_BUF_OWNER_Y] = 500.0;
-    // Start off-center so the center-clamp branch is actually exercised.
-    buffer.slots[DOG_BUF_DOG_X] = 100.0;
-    buffer.slots[DOG_BUF_DOG_Y] = 100.0;
-
-    let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
-
+    // Degenerate (inverted) bounds are handled by the clamp itself. The
+    // `step_utility_ai` owner-outside-camera guard intentionally skips the
+    // clamp whenever the owner is outside the rect (which is always true for
+    // an inverted rect), so exercise the clamp directly here.
+    let mut position = (100.0_f32, 100.0_f32);
+    let mut velocity = (0.0_f32, 0.0_f32);
+    let modified = apply_camera_bounds_clamp(
+        &mut position,
+        &mut velocity,
+        DogStateId::Idle,
+        1.0,
+        1000.0,
+        0.0,
+        1000.0,
+        0.0,
+    );
+    assert!(modified, "degenerate bounds must modify the position");
     // Center of (1000, 0) is 500 on both axes.
     assert!(
-        (buffer.slots[DOG_BUF_DOG_X] - 500.0).abs() < EPS,
+        (position.0 - 500.0).abs() < EPS,
         "degenerate bounds must settle x to center, got {}",
-        buffer.slots[DOG_BUF_DOG_X]
+        position.0
     );
     assert!(
-        (buffer.slots[DOG_BUF_DOG_Y] - 500.0).abs() < EPS,
+        (position.1 - 500.0).abs() < EPS,
         "degenerate bounds must settle y to center, got {}",
-        buffer.slots[DOG_BUF_DOG_Y]
+        position.1
     );
 }

@@ -892,7 +892,7 @@ fn screen_perimeter_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f
 /// center. Outward velocity components on clamped axes are zeroed. Returns
 /// `true` when any position or velocity field was modified.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_camera_bounds_clamp(
+pub fn apply_camera_bounds_clamp(
     position: &mut (f32, f32),
     velocity: &mut (f32, f32),
     state: DogStateId,

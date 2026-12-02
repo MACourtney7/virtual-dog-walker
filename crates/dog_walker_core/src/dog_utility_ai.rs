@@ -1898,8 +1898,16 @@ pub fn step_utility_ai(
         let py = finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0);
         let ox = finite_or(buffer.slots[DOG_BUF_OWNER_X], px);
         let oy = finite_or(buffer.slots[DOG_BUF_OWNER_Y], py);
-        if magnitude(px - ox, py - oy) < 85.0 {
+        let owner_distance = magnitude(px - ox, py - oy);
+        let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
+        if owner_distance < 85.0 {
             buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
+        } else if is_stray {
+            // While stray and recalling, keep the latch alive until the dog
+            // actually returns within the resolve distance. Otherwise the
+            // timer could expire mid-return and the stray would never resolve.
+            let timer = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0);
+            buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (timer - dt_clamped).max(0.5);
         } else {
             let timer = finite_or(buffer.slots[DOG_BUF_RECALL_HEEL_TIMER], 0.0);
             buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (timer - dt_clamped).max(0.0);
@@ -1907,9 +1915,10 @@ pub fn step_utility_ai(
     }
 
     // Off-leash stray timer: accumulate unattended off-leash time so default
-    // dogs can eventually run off. Reset when leashed, recalled, or interacting
-    // closely with the owner. The timer is intentionally NOT reset while the
-    // dog is already stray: it only clears on `DOG_EVENT_STRAY_RESOLVED`.
+    // dogs can eventually run off. Reset when leashed, recalled, interacting
+    // with the ball (fetch), or within `STRAY_ATTENDED_DISTANCE_PX` (40px) of
+    // the owner. The timer is intentionally NOT reset while the dog is already
+    // stray: it only clears on `DOG_EVENT_STRAY_RESOLVED`.
     {
         // Use the unified recall detection so native callers setting
         // `combo.is_recalled = true` also reset the stray timer.

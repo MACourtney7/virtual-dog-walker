@@ -49,10 +49,10 @@ pub const CHECK_IN_SNIFF_ROAM_DURATION_S: f32 = 0.75;
 /// begins to push the dog back inward. Kept close to `CAMERA_BOUNDS_PAD_PX`
 /// (32px) so off-leash dogs are repelled right before the hard edge without
 /// interfering with normal roaming.
-pub const SCREEN_PERIMETER_MARGIN_PX: f32 = 36.0;
+pub const SCREEN_PERIMETER_MARGIN_PX: f32 = 24.0;
 
 /// Weight applied to the inward perimeter repulsion force.
-pub const SCREEN_PERIMETER_WEIGHT: f32 = 1.5;
+pub const SCREEN_PERIMETER_WEIGHT: f32 = 1.0;
 
 /// Padding (px) kept between the dog and the camera edges by the hard clamp.
 pub const CAMERA_BOUNDS_PAD_PX: f32 = 32.0;

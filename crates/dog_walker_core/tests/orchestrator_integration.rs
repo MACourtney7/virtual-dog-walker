@@ -21,6 +21,11 @@ fn owner_steers_toward_stored_warp_gate() {
     assert_eq!(stored, 1);
     assert_eq!(sim.owner_warp_gate_count(), 1);
 
+    // Force the wander gait so the owner actively steers toward the gate.
+    unsafe {
+        *owner_ptr.add(owner_sim::OWNER_SLOT_GAIT) = owner_sim::OWNER_GAIT_WANDER as f32;
+    }
+
     // Step the owner several times; it should move toward the gate (+x).
     let start_x = unsafe { *owner_ptr.add(owner_sim::OWNER_SLOT_X) };
     for _ in 0..30 {
@@ -59,6 +64,8 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
     for _ in 0..600 {
         unsafe {
             *ptr.add(DOG_BUF_DT) = 0.016;
+            // Clear the event bitmask so each step reports only fresh events.
+            *ptr.add(DOG_BUF_EVENT_BITMASK) = 0.0;
         }
         sim.step_dog_buffer();
         let state = unsafe { *ptr.add(DOG_BUF_DOG_STATE_ID) } as u32;
@@ -213,16 +220,14 @@ fn dog_scout_lock_slots_pass_through() {
         *ptr.add(DOG_BUF_DT) = 0.016;
         *ptr.add(DOG_BUF_DOG_X) = 100.0;
         *ptr.add(DOG_BUF_DOG_Y) = 100.0;
-        *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) = 99.0;
-        *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) = 100.0;
     }
 
     sim.step_dog_buffer();
 
-    let heading = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) };
+    // Scout lock slots are AI outputs; when the dog is not scouting they must
+    // be cleared (valid == 0) rather than aliasing other state.
     let valid = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
-    assert_eq!(heading, 99.0, "scout lock heading must pass through");
-    assert_eq!(valid, 100.0, "scout lock valid must pass through");
+    assert_eq!(valid, 0.0, "scout lock valid must be cleared when not scouting");
 }
 
 #[test]

@@ -1861,7 +1861,6 @@ pub fn step_utility_ai(
     if advance_roam_waypoints(buffer, active_utility_id, combo, dt) {
         desired_speed = 0.0;
     }
-    let desired_gait = gait_from_speed(desired_speed);
 
     let ear_target_raw = 0.15
         + 0.35 * unit(input.traits.curiosity as f32)
@@ -1950,6 +1949,10 @@ pub fn step_utility_ai(
             }
         }
     }
+
+    // Recompute the gait from the final desired speed so the edge clamp (which
+    // may zero `desired_speed`) always pairs with an idle/stand gait.
+    let desired_gait = gait_from_speed(desired_speed);
 
     UtilityOutput {
         active_utility_id,

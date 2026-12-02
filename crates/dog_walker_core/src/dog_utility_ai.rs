@@ -306,6 +306,44 @@ fn stray_pressure(buffer: &DogSimBuffer) -> f32 {
     unit(timer / STRAY_UNATTENDED_THRESHOLD_S)
 }
 
+/// Returns `true` when the dog is outside the active camera rect (or the
+/// camera is inactive / has non-finite bounds). A dog still inside the visible
+/// area has not run off yet.
+fn dog_outside_active_camera(buffer: &DogSimBuffer, px: f32, py: f32) -> bool {
+    let b = &buffer.slots;
+    let cam_active = finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0);
+    if cam_active <= 0.5 {
+        return true;
+    }
+    let left = b[DOG_BUF_CAM_LEFT];
+    let top = b[DOG_BUF_CAM_TOP];
+    let right = b[DOG_BUF_CAM_RIGHT];
+    let bottom = b[DOG_BUF_CAM_BOTTOM];
+    if !left.is_finite() || !top.is_finite() || !right.is_finite() || !bottom.is_finite() {
+        return true;
+    }
+    px < left || px > right || py < top || py > bottom
+}
+
+/// Returns `true` when the dog is outside the active camera rect (or the
+/// camera is inactive / has non-finite bounds). A dog still inside the visible
+/// area has not run off yet.
+fn dog_outside_active_camera(buffer: &DogSimBuffer, px: f32, py: f32) -> bool {
+    let b = &buffer.slots;
+    let cam_active = finite_or(b[DOG_BUF_CAM_ACTIVE], 0.0);
+    if cam_active <= 0.5 {
+        return true;
+    }
+    let left = b[DOG_BUF_CAM_LEFT];
+    let top = b[DOG_BUF_CAM_TOP];
+    let right = b[DOG_BUF_CAM_RIGHT];
+    let bottom = b[DOG_BUF_CAM_BOTTOM];
+    if !left.is_finite() || !top.is_finite() || !right.is_finite() || !bottom.is_finite() {
+        return true;
+    }
+    px < left || px > right || py < top || py > bottom
+}
+
 /// Read the persisted roam/zoomies RNG seed as a numeric `f32`-backed `u32`.
 ///
 /// The global RNG slot keeps numeric `f32` semantics (no raw bit patterns), so
@@ -1509,10 +1547,15 @@ pub fn integrate_micro_expressions(
     let stray_timer = finite_or(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
     let stray_eligible = curiosity > 0.6
         || (curiosity >= 0.5 && stray_timer >= STRAY_UNATTENDED_THRESHOLD_S);
+    // A dog still inside the active camera rect has not run off yet: the
+    // camera clamp keeps it on-screen, so only trigger once it is outside the
+    // visible area (or the camera is inactive).
+    let outside_camera = dog_outside_active_camera(buffer, px, py);
     if !input.combo.is_on_leash
         && !is_stray
         && owner_distance > STRAY_TRIGGER_DISTANCE_PX
         && stray_eligible
+        && outside_camera
     {
         events |= DOG_EVENT_STRAY_TRIGGERED;
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;

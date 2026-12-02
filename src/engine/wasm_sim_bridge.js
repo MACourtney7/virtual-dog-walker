@@ -122,6 +122,7 @@ const DOG_CMD_PACK_PLAY_BREAK =
  * @property {number} [ownerClampedY]
  * @property {boolean} [ownerWasClamped]
  * @property {boolean} [ownerFrozen]
+ * @property {boolean} [disabled]
  */
 
 /** @type {InstanceType<typeof WasmWorldSim> | null} */

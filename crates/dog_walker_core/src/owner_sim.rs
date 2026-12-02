@@ -808,8 +808,16 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             } else {
                 normalize_angle(wander_heading + PI)
             };
+            // If the owner already faces inward, a pure inward target would
+            // produce a zero heading change. Add a tangent offset so the
+            // deflection always yields a bounded non-zero rotation.
+            let deflect_target = if angle_delta(heading, inward_angle).abs() < 0.1 {
+                normalize_angle(inward_angle + core::f32::consts::FRAC_PI_2)
+            } else {
+                inward_angle
+            };
             let deflected =
-                rotate_toward(wander_heading, inward_angle, WANDER_MAX_TURN_RATE_RAD_S * dt);
+                rotate_toward(wander_heading, deflect_target, WANDER_MAX_TURN_RATE_RAD_S * dt);
             wander_heading = deflected;
             // Apply the deflection as the steering target so it is not lost
             // when the heading is rotated below.

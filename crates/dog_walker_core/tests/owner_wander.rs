@@ -87,7 +87,7 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
     for _ in 0..400 {
         step_owner_buffer(&mut buf, &input);
         let heading = buf.data[OWNER_SLOT_ANGLE];
-        let delta = (heading - prev_heading).abs();
+        let delta = angle_delta(prev_heading, heading).abs();
         assert!(
             delta <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
             "heading change {} exceeds locked wander turn rate",
@@ -570,6 +570,83 @@ fn owner_wander_all_probes_blocked_rotates_and_keeps_speed() {
     assert!(
         (vx * vx + vy * vy).sqrt() > 0.0,
         "all-blocked probes must preserve non-zero speed"
+    );
+}
+
+#[test]
+fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
+    let gates: [WarpGate; 0] = [];
+    // Surround the owner with obstacles so every 120px probe is blocked,
+    // while staying far from the world boundaries.
+    let obstacles = [
+        WorldObstacle::Circle { x: 1600.0 + 60.0, y: 1200.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 - 60.0, y: 1200.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0, y: 1200.0 + 60.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0, y: 1200.0 - 60.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 + 45.0, y: 1200.0 + 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 - 45.0, y: 1200.0 - 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 + 45.0, y: 1200.0 - 45.0, r: 40.0 },
+        WorldObstacle::Circle { x: 1600.0 - 45.0, y: 1200.0 + 45.0, r: 40.0 },
+    ];
+    let input = base_input(&gates, &obstacles);
+
+    // Owner sits at the field centre, so the inward bearing points toward
+    // the centre. Start already facing inward (heading == inward bearing).
+    let mut buf = buf_at(1600.0, 1200.0);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = 0.0;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+    buf.data[OWNER_SLOT_ANGLE] = 0.0;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+    let h0 = buf.data[OWNER_SLOT_ANGLE];
+    let events = step_owner_buffer(&mut buf, &input);
+
+    assert_ne!(events & OWNER_EVENT_WANDER_BLOCKED, 0);
+    assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+
+    // Even when already facing inward, the heading must change by a bounded
+    // non-zero amount (tangent offset applied).
+    let h1 = buf.data[OWNER_SLOT_ANGLE];
+    let change = angle_delta(h0, h1).abs();
+    assert!(
+        change > 1e-3,
+        "facing-inward blocked wander must still rotate, got {}",
+        change
+    );
+    assert!(
+        change <= WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3,
+        "heading change must be bounded, got {}",
+        change
+    );
+}
+
+#[test]
+fn owner_wander_gate_selection_is_deterministic() {
+    let gates = [
+        WarpGate { id: 11, target_zone_id: 0, x: 1600.0 + 200.0, y: 1200.0, radius: 24.0 },
+        WarpGate { id: 22, target_zone_id: 0, x: 1600.0, y: 1200.0 + 200.0, radius: 24.0 },
+        WarpGate { id: 33, target_zone_id: 0, x: 1600.0 - 200.0, y: 1200.0, radius: 24.0 },
+    ];
+    let obstacles: [WorldObstacle; 0] = [];
+    let input = base_input(&gates, &obstacles);
+
+    let run = || {
+        let mut buf = buf_at(1600.0, 1200.0);
+        // Seed the persisted Mulberry32 state identically for both runs.
+        buf.data[OWNER_SLOT_RNG_HI] = 0x1234 as f32;
+        buf.data[OWNER_SLOT_RNG_LO] = 0x5678 as f32;
+        buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+        step_owner_buffer(&mut buf, &input);
+        selected_warp_gate_id(&buf)
+    };
+
+    let first = run();
+    let second = run();
+    assert!(first == 11 || first == 22 || first == 33);
+    assert_eq!(
+        first, second,
+        "identical seed + gate slice must select the same gate"
     );
 }
 

@@ -169,6 +169,8 @@ impl WasmWorldSim {
                 || slot_bool(&self.dog_buffer, DOG_BUF_NEEDS_GROOMING)
                 || slot_bool(&self.dog_buffer, DOG_BUF_IS_TIRED),
             has_ball: slot_bool(&self.dog_buffer, DOG_BUF_BALL_ACTIVE),
+            is_recalled: slot_bool(&self.dog_buffer, DOG_BUF_CMD_WHISTLE_RECALL)
+                || slot_f32(&self.dog_buffer, DOG_BUF_RECALL_HEEL_TIMER) > 0.0,
         };
 
         // 3. Resolve discrete leash/need transitions.

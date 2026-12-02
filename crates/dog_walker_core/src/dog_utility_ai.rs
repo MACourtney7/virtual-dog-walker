@@ -5421,7 +5421,7 @@ mod tests {
         let obstacles: [WorldObstacle; 0] = [];
         let dt = 0.1f32;
 
-        let mut frames_for = |curiosity: f32| -> u32 {
+        let frames_for = |curiosity: f32| -> u32 {
             let mut buffer = blank_buffer();
             buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = curiosity;
             buffer.slots[DOG_BUF_OWNER_X] = 0.0;

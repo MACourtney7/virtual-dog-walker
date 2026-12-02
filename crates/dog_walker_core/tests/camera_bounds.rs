@@ -225,8 +225,8 @@ fn camera_bounds_active_utility_outward_velocity_zeroed() {
     buffer.slots[DOG_BUF_DOG_VX] = 5000.0; // outward (+x)
     buffer.slots[DOG_BUF_DOG_VY] = 0.0;
     buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] = 3.0; // UTIL_ROAM_EXPLORE
-    buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 0.8;
-    buffer.slots[DOG_BUF_TRAIT_ENERGY] = 0.8;
+    buffer.slots[DOG_BUF_CURIOSITY] = 0.8;
+    buffer.slots[DOG_BUF_ENERGY] = 0.8;
     buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
     buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
 

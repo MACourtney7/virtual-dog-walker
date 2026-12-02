@@ -157,6 +157,13 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
             !has_active_warp_target(&buf),
             "arrival step must clear the active warp target"
         );
+    } else {
+        // Teleport arrival: the persisted target still references the gate we
+        // just entered. Clear it explicitly so the filtered-gate step below
+        // can select a fresh target (mirrors the JS `lastArrivedFromZoneId`
+        // consumption of the arrived gate).
+        buf.data[OWNER_SLOT_WARP_TARGET_VALID] = 0.0;
+        buf.data[OWNER_SLOT_WARP_TARGET_ID] = 0.0;
     }
 
     // The following step selects a new eligible gate. Simulate the JS

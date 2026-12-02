@@ -210,6 +210,11 @@ impl WasmWorldSim {
         let poop_dropped = (util.events & DOG_EVENT_POOP_DROPPED) != 0;
         let utility_pooping = !poop_dropped
             && self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Poop as u32;
+        // The utility AI owns the Stray state and its pressure accumulator.
+        // The command-driven AI must not run while stray, or it would reset
+        // the state and prevent the stray lifecycle from progressing.
+        let utility_stray_active =
+            self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Stray as u32;
 
         // 5b. Run the command-driven utility AI (pack play, etc.). This may
         // write DOG_BUF_DOG_STATE_ID (PlayBow/PackPlay), pack-play slots, and
@@ -219,7 +224,7 @@ impl WasmWorldSim {
         // The command-driven AI resets DOG_BUF_DOG_ANGLE to 0.0 when idle, so
         // save the pre-step angle and restore it below when not in pack play.
         let angle_before_cmd = self.dog_buffer.slots[DOG_BUF_DOG_ANGLE];
-        let cmd_events = if utility_pooping {
+        let cmd_events = if utility_pooping || utility_stray_active {
             0
         } else {
             self.step_dog_utility_ai(dt)

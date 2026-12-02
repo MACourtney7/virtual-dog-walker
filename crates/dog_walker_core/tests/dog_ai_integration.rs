@@ -128,8 +128,8 @@ fn dog_ai_pack_orbit_radius_and_berth() {
     buf.slots[DOG_BUF_PACK_PLAY_PARTNER_ID] = 1.0;
 
     // Berth steering: a dog inside 32px must be pushed straight out.
-    buf.slots[DOG_BUF_POS_X] = 20.0;
-    buf.slots[DOG_BUF_POS_Y] = 0.0;
+    buf.slots[DOG_BUF_DOG_X] = 20.0;
+    buf.slots[DOG_BUF_DOG_Y] = 0.0;
     let input = UtilityInput {
         buffer: &buf,
         combo: off_leash(),
@@ -145,8 +145,8 @@ fn dog_ai_pack_orbit_radius_and_berth() {
     let dt = 0.016f32;
     let mut min_sep = f32::INFINITY;
     for _ in 0..3000 {
-        buf.slots[DOG_BUF_POS_X] = px;
-        buf.slots[DOG_BUF_POS_Y] = py;
+        buf.slots[DOG_BUF_DOG_X] = px;
+        buf.slots[DOG_BUF_DOG_Y] = py;
         let input = UtilityInput {
             buffer: &buf,
             combo: off_leash(),
@@ -182,8 +182,8 @@ fn dog_ai_owner_standoff_and_check_in_completion() {
     let mut buf = blank();
     buf.slots[DOG_BUF_OWNER_X] = 100.0;
     buf.slots[DOG_BUF_OWNER_Y] = 100.0;
-    buf.slots[DOG_BUF_POS_X] = 105.0;
-    buf.slots[DOG_BUF_POS_Y] = 100.0;
+    buf.slots[DOG_BUF_DOG_X] = 105.0;
+    buf.slots[DOG_BUF_DOG_Y] = 100.0;
     let input = UtilityInput {
         buffer: &buf,
         combo: off_leash(),
@@ -192,7 +192,7 @@ fn dog_ai_owner_standoff_and_check_in_completion() {
     };
     let (sx, sy) = compute_steering(&input, UTIL_HEEL_FOLLOW);
     assert!(
-        magnitude(sx, sy) > 1e-3,
+        sx.hypot(sy) > 1e-3,
         "off-leash heel must apply a stand-off force"
     );
 
@@ -200,15 +200,15 @@ fn dog_ai_owner_standoff_and_check_in_completion() {
     let mut buf = blank();
     buf.slots[DOG_BUF_OWNER_X] = 100.0;
     buf.slots[DOG_BUF_OWNER_Y] = 100.0;
-    buf.slots[DOG_BUF_POS_X] = 142.0; // exactly 42px from the owner
-    buf.slots[DOG_BUF_POS_Y] = 100.0;
+    buf.slots[DOG_BUF_DOG_X] = 142.0; // exactly 42px from the owner
+    buf.slots[DOG_BUF_DOG_Y] = 100.0;
     // Invalid camera rect => openness proxy is 0, keeping roam/zoomies low so
     // check-in wins selection deterministically.
     buf.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
-    buf.slots[DOG_BUF_TRAIT_CURIOSITY] = 0.1;
-    buf.slots[DOG_BUF_TRAIT_ENERGY] = 0.5;
-    buf.slots[DOG_BUF_TRAIT_STUBBORNNESS] = 0.1;
-    buf.slots[DOG_BUF_TRAIT_LOYALTY] = 0.9;
+    buf.slots[DOG_BUF_CURIOSITY] = 0.1;
+    buf.slots[DOG_BUF_ENERGY] = 0.5;
+    buf.slots[DOG_BUF_STUBBORNNESS] = 0.1;
+    buf.slots[DOG_BUF_LOYALTY] = 0.9;
 
     let out = step_utility_ai(&mut buf, &obstacles, off_leash(), 0.016);
     assert_eq!(out.active_utility_id, UTIL_LAG_AND_SNIFF);
@@ -230,8 +230,8 @@ fn dog_ai_scout_lock_and_turn_rate_clamp() {
         let mut b = blank();
         b.slots[DOG_BUF_OWNER_X] = 100.0;
         b.slots[DOG_BUF_OWNER_Y] = 100.0;
-        b.slots[DOG_BUF_POS_X] = 100.0;
-        b.slots[DOG_BUF_POS_Y] = 100.0;
+        b.slots[DOG_BUF_DOG_X] = 100.0;
+        b.slots[DOG_BUF_DOG_Y] = 100.0;
         b.slots[DOG_BUF_OWNER_HEADING] = heading;
         b.slots[DOG_BUF_SCOUT_LOCK_VALID] = 1.0;
         b.slots[DOG_BUF_SCOUT_LOCK_HEADING] = 0.0;
@@ -307,8 +307,8 @@ fn dog_ai_owner_berth_holds_distance_for_heel_and_check_in() {
         let mut px = owner_x + 100.0;
         let mut py = owner_y;
         for _ in 0..1200 {
-            buf.slots[DOG_BUF_POS_X] = px;
-            buf.slots[DOG_BUF_POS_Y] = py;
+            buf.slots[DOG_BUF_DOG_X] = px;
+            buf.slots[DOG_BUF_DOG_Y] = py;
             let input = UtilityInput {
                 buffer: &buf,
                 combo: off_leash(),

@@ -24,6 +24,7 @@ export const wasmworldsim_sample_npc: (a: number, b: number, c: number, d: numbe
 export const wasmworldsim_sample_npc_path: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
 export const wasmworldsim_set_colliders: (a: number, b: number, c: number) => void;
 export const wasmworldsim_set_npc_path: (a: number, b: number, c: number, d: number, e: number) => void;
+export const wasmworldsim_set_owner_warp_gates: (a: number, b: number, c: number) => number;
 export const wasmworldsim_set_world_obstacles: (a: number, b: number, c: number) => number;
 export const wasmworldsim_step_all_buffers: (a: number, b: number) => bigint;
 export const wasmworldsim_step_ball: (a: number, b: number, c: number) => void;

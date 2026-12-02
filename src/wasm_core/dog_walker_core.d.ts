@@ -86,6 +86,18 @@ export class WasmWorldSim {
      */
     set_npc_path(slot: number, flat_xy: Float32Array | number[], phrase_count: number): void;
     /**
+     * Replace the owner warp gate list from a packed `f32` array.
+     *
+     * The array is a sequence of 5-float groups `[id, target_zone_id, x, y,
+     * radius]`. `id` and `target_zone_id` must be finite integers in
+     * `0..=65535`; `x` and `y` must be finite; `radius` must be finite and
+     * `> 0.0`. Invalid input (bad length, non-finite values, out-of-range
+     * ids, non-positive radius) or more than `MAX_OWNER_WARP_GATES` gates
+     * clears the list and returns `0`. On success returns the number of
+     * gates stored.
+     */
+    set_owner_warp_gates(packed: Float32Array | number[]): number;
+    /**
      * Replace the exact field obstacle set (JSON array of
      * `{"kind":"circle","x","y","r"}` / `{"kind":"rect","x","y","hw","hh"}`), in the same order as
      * `Field.resolveCircleCollision` applies them.
@@ -180,6 +192,7 @@ export interface InitOutput {
     readonly wasmworldsim_sample_npc_path: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly wasmworldsim_set_colliders: (a: number, b: number, c: number) => void;
     readonly wasmworldsim_set_npc_path: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly wasmworldsim_set_owner_warp_gates: (a: number, b: number, c: number) => number;
     readonly wasmworldsim_set_world_obstacles: (a: number, b: number, c: number) => number;
     readonly wasmworldsim_step_all_buffers: (a: number, b: number) => bigint;
     readonly wasmworldsim_step_ball: (a: number, b: number, c: number) => void;

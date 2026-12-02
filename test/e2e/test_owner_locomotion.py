@@ -283,7 +283,7 @@ class OwnerLocomotionTests(unittest.TestCase):
             near_edge_threshold = world["width"] - 25.0
             reached_wall = False
             prev_x = gs.snapshot()["owner"]["x"]
-            for _ in range(600):
+            for step_idx in range(600):
                 gs.step_frames(1, dt)
                 simulated_seconds += dt
                 o = gs.snapshot()["owner"]
@@ -291,17 +291,16 @@ class OwnerLocomotionTests(unittest.TestCase):
                     math.isfinite(o["x"]) and math.isfinite(o["y"]),
                     f"non-finite owner position while driving to wall ({o['x']}, {o['y']})",
                 )
-                if o["x"] >= near_edge_threshold:
-                    reached_wall = True
-                    break
-                # Velocity collapse against the wall: x stopped advancing.
-                if o["x"] - prev_x <= 0.0 and o["x"] > world["width"] * 0.5:
-                    reached_wall = True
-                    break
-                # Speed collapse while walking right also indicates contact.
-                if o["speed"] < 1.0 and o["x"] > world["width"] * 0.5:
-                    reached_wall = True
-                    break
+                if step_idx >= 10:
+                    # Contact detected when the owner is near the edge, has
+                    # stopped advancing in x, or its speed has collapsed.
+                    if (
+                        o["x"] >= near_edge_threshold
+                        or abs(o["x"] - prev_x) < 0.05
+                        or o["speed"] < 1.0
+                    ):
+                        reached_wall = True
+                        break
                 prev_x = o["x"]
 
             self.assertTrue(

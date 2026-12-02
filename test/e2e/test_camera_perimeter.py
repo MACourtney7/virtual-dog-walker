@@ -22,15 +22,15 @@ class CameraPerimeterTest(unittest.TestCase):
                 ".getDogBufferSnapshot()"
             )
 
-            self.assertEqual(buf["DOG_BUF_CAM_ACTIVE"], 1)
-            self.assertLess(buf["DOG_BUF_CAM_LEFT"], buf["DOG_BUF_CAM_RIGHT"])
-            self.assertLess(buf["DOG_BUF_CAM_TOP"], buf["DOG_BUF_CAM_BOTTOM"])
+            self.assertEqual(buf["camActive"], 1)
+            self.assertLess(buf["camLeft"], buf["camRight"])
+            self.assertLess(buf["camTop"], buf["camBottom"])
 
             for key in (
-                "DOG_BUF_CAM_LEFT",
-                "DOG_BUF_CAM_RIGHT",
-                "DOG_BUF_CAM_TOP",
-                "DOG_BUF_CAM_BOTTOM",
+                "camLeft",
+                "camRight",
+                "camTop",
+                "camBottom",
             ):
                 self.assertTrue(
                     math.isfinite(buf[key]), f"{key} should be finite, got {buf[key]!r}"
@@ -69,7 +69,7 @@ class CameraPerimeterTest(unittest.TestCase):
                 "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
                 ".getDogBufferSnapshot()"
             )
-            self.assertEqual(buf_zoomed["DOG_BUF_CAM_ACTIVE"], 1)
+            self.assertEqual(buf_zoomed["camActive"], 1)
 
             # Zoom <= 0: must not throw; camera active flag should be 0.
             gs.page.evaluate(
@@ -81,7 +81,7 @@ class CameraPerimeterTest(unittest.TestCase):
                 "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
                 ".getDogBufferSnapshot()"
             )
-            self.assertEqual(buf_unzoomed["DOG_BUF_CAM_ACTIVE"], 0)
+            self.assertEqual(buf_unzoomed["camActive"], 0)
 
             gs.assert_no_errors()
 

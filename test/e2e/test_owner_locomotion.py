@@ -244,6 +244,144 @@ class OwnerLocomotionTests(unittest.TestCase):
 
             gs.assert_no_errors()
 
+    def test_wander_autopilot_translation_and_boundary(self):
+        with GameSession() as gs:
+            world = gs.snapshot()["world"]
+            start = gs.snapshot()["owner"]
+
+            dt = 1 / 60
+            total_frames = 300
+            simulated_seconds = 0.0
+
+            gs.set_gait("WANDER")
+            gs.step_frames(total_frames, dt)
+            simulated_seconds += total_frames * dt
+
+            owner = gs.snapshot()["owner"]
+            self.assertIn(
+                owner["gait"],
+                {"WANDER", "WANDER_DEFLECT"},
+                "gait left WANDER during autopilot",
+            )
+            moved = math.hypot(owner["x"] - start["x"], owner["y"] - start["y"])
+            self.assertGreater(moved, 40, f"owner barely translated in WANDER ({moved:.1f}px)")
+            self.assertTrue(
+                math.isfinite(owner["x"]) and math.isfinite(owner["y"]),
+                f"non-finite owner position ({owner['x']}, {owner['y']})",
+            )
+
+            # Boundary resilience: deterministically drive the owner toward the
+            # right wall using JOG (fastest gait) until it is near the edge or
+            # its forward velocity collapses against the wall.
+            gs.set_heading(0.0)  # face +x toward the right wall
+            gs.set_gait("JOG")
+
+            # The owner is clamped at the right boundary accounting for its
+            # collision radius / half-width, so it may never reach exactly
+            # world["width"]. Treat being within 20px of the wall, or a
+            # collapse in forward velocity while walking right, as contact.
+            near_edge_threshold = world["width"] - 25.0
+            reached_wall = False
+            prev_x = gs.snapshot()["owner"]["x"]
+            for step_idx in range(1200):
+                gs.step_frames(1, dt)
+                simulated_seconds += dt
+                o = gs.snapshot()["owner"]
+                self.assertTrue(
+                    math.isfinite(o["x"]) and math.isfinite(o["y"]),
+                    f"non-finite owner position while driving to wall ({o['x']}, {o['y']})",
+                )
+                if step_idx >= 10:
+                    # Contact detected when the owner is near the edge, has
+                    # stopped advancing in x, or its speed has collapsed.
+                    if (
+                        o["x"] >= near_edge_threshold
+                        or abs(o["x"] - prev_x) < 0.05
+                        or o["speed"] < 1.0
+                    ):
+                        reached_wall = True
+                        break
+                prev_x = o["x"]
+
+            self.assertTrue(
+                reached_wall,
+                f"owner failed to reach right wall (x={gs.snapshot()['owner']['x']:.1f})",
+            )
+
+            # Record the wall contact position before switching to WANDER.
+            wall_snapshot = gs.snapshot()["owner"]
+            wall_x = wall_snapshot["x"]
+            wall_y = wall_snapshot["y"]
+
+            # Now switch to WANDER and keep stepping; the owner must remain in a
+            # wander gait (never STAND) and must not get stuck on the boundary.
+            # The 120px lookahead avoidance steers the owner away from the wall
+            # before it can hit it again, so we assert recovery (moving away
+            # from the wall) rather than repeated boundary contact.
+            gs.set_gait("WANDER")
+
+            for _ in range(300):
+                gs.step_frames(1, dt)
+                simulated_seconds += dt
+                o = gs.snapshot()["owner"]
+
+                self.assertNotEqual(o["gait"], "STAND", "gait became STAND at boundary")
+                self.assertTrue(
+                    math.isfinite(o["x"]) and math.isfinite(o["y"]),
+                    f"non-finite owner position at boundary ({o['x']}, {o['y']})",
+                )
+                self.assertGreaterEqual(o["x"], 0)
+                self.assertLessEqual(o["x"], world["width"])
+                self.assertGreaterEqual(o["y"], 0)
+                self.assertLessEqual(o["y"], world["height"])
+
+            # Explicitly assert the total simulated duration requirement.
+            self.assertGreaterEqual(
+                simulated_seconds, 5.0, "simulated duration below 5.0s requirement"
+            )
+
+            # The owner must have moved away from the wall (recovery) and stayed
+            # in a wander gait.
+            recovered = gs.snapshot()["owner"]
+            moved_away = (
+                recovered["x"] < wall_x - 10.0
+                or math.hypot(recovered["x"] - wall_x, recovered["y"] - wall_y) > 20.0
+            )
+            self.assertTrue(
+                moved_away,
+                f"owner did not move away from wall (wall_x={wall_x:.1f}, "
+                f"x={recovered['x']:.1f}, y={recovered['y']:.1f})",
+            )
+            self.assertIn(
+                recovered["gait"],
+                {"WANDER", "WANDER_DEFLECT"},
+                "gait left WANDER after wall recovery",
+            )
+
+            # Owner must continue moving and not be stuck on the final frame.
+            before = gs.snapshot()["owner"]
+            gs.step_frames(30, dt)
+            simulated_seconds += 30 * dt
+            after = gs.snapshot()["owner"]
+            moved_after = math.hypot(
+                after["x"] - before["x"], after["y"] - before["y"]
+            )
+            self.assertGreater(
+                moved_after, 1.0, "owner did not continue moving after boundary contact"
+            )
+            self.assertNotEqual(
+                after["gait"], "STAND", "gait became STAND after boundary contact"
+            )
+            self.assertFalse(
+                after["x"] <= 1.0
+                or after["x"] >= world["width"] - 1.0
+                or after["y"] <= 1.0
+                or after["y"] >= world["height"] - 1.0,
+                "owner ended stuck on a boundary",
+            )
+
+            gs.assert_no_errors()
+
     def test_keyboard_q_toggles_leash(self):
         with GameSession() as gs:
             self.assertTrue(gs.snapshot()["owner"]["isLeashed"], "expected start leashed")

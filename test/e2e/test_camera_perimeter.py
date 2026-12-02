@@ -13,6 +13,13 @@ import unittest
 from harness import GameSession
 
 
+def _get_dog_buffer(gs: GameSession):
+    return gs.page.evaluate(
+        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+        ".getDogBufferSnapshot()"
+    )
+
+
 class CameraPerimeterTest(unittest.TestCase):
     def test_live_camera_bounds_hydration(self):
         with GameSession() as gs:

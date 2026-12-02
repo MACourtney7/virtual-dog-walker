@@ -141,6 +141,16 @@ impl WasmWorldSim {
         self.dog_buffer.slots.as_mut_ptr()
     }
 
+    /// Read-only view of the persistent dog simulation buffer.
+    pub fn dog_buffer(&self) -> &DogSimBuffer {
+        &self.dog_buffer
+    }
+
+    /// Mutable view of the persistent dog simulation buffer.
+    pub fn dog_buffer_mut(&mut self) -> &mut DogSimBuffer {
+        &mut self.dog_buffer
+    }
+
     /// Advance the persistent dog simulation buffer by one tick.
     ///
     /// Orchestrates need resolution, leash slot, utility AI, movement

@@ -381,18 +381,21 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     let dt = 0.1f32;
 
     // Off-leash dog with default curiosity (0.5) near the owner.
-    sim.dog_buffer.slots[DOG_BUF_DT] = dt;
-    sim.dog_buffer.slots[DOG_BUF_IS_ON_LEASH] = 0.0;
-    sim.dog_buffer.slots[DOG_BUF_CURIOSITY] = 0.5;
-    sim.dog_buffer.slots[DOG_BUF_ENERGY] = 0.5;
-    sim.dog_buffer.slots[DOG_BUF_STUBBORNNESS] = 0.5;
-    sim.dog_buffer.slots[DOG_BUF_LOYALTY] = 0.5;
-    sim.dog_buffer.slots[DOG_BUF_OWNER_X] = 1000.0;
-    sim.dog_buffer.slots[DOG_BUF_OWNER_Y] = 1000.0;
-    sim.dog_buffer.slots[DOG_BUF_DOG_X] = 1000.0;
-    sim.dog_buffer.slots[DOG_BUF_DOG_Y] = 1000.0;
-    sim.dog_buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
-    sim.dog_buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+    {
+        let buf = sim.dog_buffer_mut();
+        buf.slots[DOG_BUF_DT] = dt;
+        buf.slots[DOG_BUF_IS_ON_LEASH] = 0.0;
+        buf.slots[DOG_BUF_CURIOSITY] = 0.5;
+        buf.slots[DOG_BUF_ENERGY] = 0.5;
+        buf.slots[DOG_BUF_STUBBORNNESS] = 0.5;
+        buf.slots[DOG_BUF_LOYALTY] = 0.5;
+        buf.slots[DOG_BUF_OWNER_X] = 1000.0;
+        buf.slots[DOG_BUF_OWNER_Y] = 1000.0;
+        buf.slots[DOG_BUF_DOG_X] = 1000.0;
+        buf.slots[DOG_BUF_DOG_Y] = 1000.0;
+        buf.slots[DOG_BUF_NOW_SEC] = 10.0;
+        buf.slots[DOG_BUF_RNG_SEED] = 12345.0;
+    }
 
     // Phase 1: run until the dog wanders past 120px and runs off. The trigger
     // must fire exactly once and the Stray state must persist across frames.
@@ -400,7 +403,7 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     let mut triggered = false;
     for _ in 0..4000 {
         sim.step_dog_buffer();
-        let events = read_event_bitmask(&sim.dog_buffer);
+        let events = read_event_bitmask(sim.dog_buffer());
         if events & DOG_EVENT_STRAY_TRIGGERED != 0 {
             trigger_count += 1;
             triggered = true;
@@ -412,7 +415,7 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     assert!(triggered, "default-curiosity dog must run off via step_dog_buffer");
     assert_eq!(trigger_count, 1, "stray trigger must fire exactly once");
     assert_eq!(
-        sim.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+        sim.dog_buffer().slots[DOG_BUF_DOG_STATE_ID] as u32,
         DogStateId::Stray as u32
     );
 
@@ -420,14 +423,14 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     // never re-trigger while the dog stays away from the owner.
     for _ in 0..200 {
         sim.step_dog_buffer();
-        let events = read_event_bitmask(&sim.dog_buffer);
+        let events = read_event_bitmask(sim.dog_buffer());
         assert_eq!(
             events & DOG_EVENT_STRAY_TRIGGERED,
             0,
             "stray trigger must not re-fire while already stray"
         );
         assert_eq!(
-            sim.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            sim.dog_buffer().slots[DOG_BUF_DOG_STATE_ID] as u32,
             DogStateId::Stray as u32,
             "Stray state must persist across step_dog_buffer frames"
         );
@@ -435,15 +438,15 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
 
     // Phase 2: pulse the whistle for exactly one frame, then clear it. The
     // recall latch must keep the dog returning until it resolves.
-    sim.dog_buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
+    sim.dog_buffer_mut().slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
     sim.step_dog_buffer();
-    sim.dog_buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 0.0;
+    sim.dog_buffer_mut().slots[DOG_BUF_CMD_WHISTLE_RECALL] = 0.0;
 
     let mut resolve_count = 0u32;
     let mut resolved = false;
     for _ in 0..4000 {
         sim.step_dog_buffer();
-        let events = read_event_bitmask(&sim.dog_buffer);
+        let events = read_event_bitmask(sim.dog_buffer());
         if events & DOG_EVENT_STRAY_RESOLVED != 0 {
             resolve_count += 1;
             resolved = true;
@@ -455,15 +458,15 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
     assert!(resolved, "recall must bring the stray dog back and resolve it");
     assert_eq!(resolve_count, 1, "stray resolve must fire exactly once");
     assert_ne!(
-        sim.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+        sim.dog_buffer().slots[DOG_BUF_DOG_STATE_ID] as u32,
         DogStateId::Stray as u32,
         "Stray state must be cleared after resolution"
     );
 
-    let px = sim.dog_buffer.slots[DOG_BUF_DOG_X];
-    let py = sim.dog_buffer.slots[DOG_BUF_DOG_Y];
-    let ox = sim.dog_buffer.slots[DOG_BUF_OWNER_X];
-    let oy = sim.dog_buffer.slots[DOG_BUF_OWNER_Y];
+    let px = sim.dog_buffer().slots[DOG_BUF_DOG_X];
+    let py = sim.dog_buffer().slots[DOG_BUF_DOG_Y];
+    let ox = sim.dog_buffer().slots[DOG_BUF_OWNER_X];
+    let oy = sim.dog_buffer().slots[DOG_BUF_OWNER_Y];
     let owner_distance = ((px - ox).powi(2) + (py - oy).powi(2)).sqrt();
     assert!(
         owner_distance < 80.0,

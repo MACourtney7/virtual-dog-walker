@@ -25,12 +25,10 @@ export const DOG_BUF_SCOUT_LOCK_VALID = 100;
 export const DOG_EVENT_PACK_PLAY_STARTED = 1 << 26;
 export const DOG_EVENT_PACK_PLAY_BROKEN = 1 << 27;
 
-// Pack-play command bits OR'd into DOG_BUF_COMMAND_FLAGS. Prefer generated
-// contract values when present; otherwise use the first free command bits.
-const DOG_CMD_PACK_PLAY_START =
-  /** @type {any} */ (WASM_CONSTANTS.dog).DOG_CMD_PACK_PLAY_START ?? (1 << 0);
-const DOG_CMD_PACK_PLAY_BREAK =
-  /** @type {any} */ (WASM_CONSTANTS.dog).DOG_CMD_PACK_PLAY_BREAK ?? (1 << 1);
+// Pack-play command bits OR'd into DOG_BUF_COMMAND_FLAGS. Sourced directly from the
+// generated contract values (single source of truth in dog_contract.rs).
+const DOG_CMD_PACK_PLAY_START = WASM_CONSTANTS.dog.DOG_CMD_PACK_PLAY_START;
+const DOG_CMD_PACK_PLAY_BREAK = WASM_CONSTANTS.dog.DOG_CMD_PACK_PLAY_BREAK;
 
 /**
  * @typedef {Object} OwnerLike
@@ -76,7 +74,7 @@ const DOG_CMD_PACK_PLAY_BREAK =
  * @property {boolean} [isSunny]
  * @property {boolean} [zoneIsSunny]
  * @property {{ sunny?: boolean }} [zoneConfig]
- * @property {{ active?: boolean, left?: number, top?: number, right?: number, bottom?: number } | null} [camera]
+ * @property {{ x?: number, y?: number, viewportWidth?: number, viewportHeight?: number, zoom?: number, active?: boolean } | null} [camera]
  * @property {() => unknown} [getWorldObstacles]
  * @property {(x: number, y: number, r: number) => { x: number, y: number }} [resolveCircleCollision]
  */
@@ -103,7 +101,7 @@ const DOG_CMD_PACK_PLAY_BREAK =
  * @property {number} [nowSec]
  * @property {OwnerLike} [owner]
  * @property {BallLike} [activeBall]
- * @property {{ active?: boolean, left?: number, top?: number, right?: number, bottom?: number } | null} [camera]
+ * @property {{ x?: number, y?: number, viewportWidth?: number, viewportHeight?: number, zoom?: number, active?: boolean } | null} [camera]
  * @property {Record<string, number>} [personality]
  * @property {{ whistleRecall?: boolean, pet?: boolean, praise?: boolean, bark?: boolean, triggerZoomies?: boolean, fetchBall?: boolean, packPlayStart?: boolean, packPlayBreak?: boolean }} [pendingCommands]
  * @property {Array<{ x: number, y: number }>} [scents]
@@ -133,6 +131,8 @@ let simWorldWidth = 3200.0;
 let simWorldHeight = 2400.0;
 // True once the exact field obstacle set has been uploaded to the Wasm sim (see syncWorldObstacles).
 let worldObstaclesReady = false;
+// Last event bitmask returned from stepCompanionDogWasm (for the debug hook).
+let lastDogEventBitmask = 0;
 
 // --- Zero-copy step bridge state -------------------------------------------------------------
 // Raw Wasm linear memory (from initSync / default()), used to build the Float32Array view.
@@ -983,6 +983,7 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   const cam = (field && field.camera) ? field.camera : ((dog && dog.camera) ? dog.camera : null);
   const camValid = Boolean(
     cam &&
+    cam.active !== false &&
     Number.isFinite(cam.x) &&
     Number.isFinite(cam.y) &&
     Number.isFinite(cam.viewportWidth) &&
@@ -1027,13 +1028,12 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_TRIGGER_ZOOMIES] = cmds && cmds.triggerZoomies ? 1 : 0;
   buf[WASM_CONSTANTS.dog.DOG_BUF_CMD_FETCH_BALL] = cmds && cmds.fetchBall ? 1 : 0;
 
+  const commandFlagsSlot = WASM_CONSTANTS.dog.DOG_BUF_COMMAND_FLAGS;
+  const packMask = (DOG_CMD_PACK_PLAY_START | DOG_CMD_PACK_PLAY_BREAK) >>> 0;
   let packCommandFlags = 0;
   if (cmds && cmds.packPlayStart) packCommandFlags |= DOG_CMD_PACK_PLAY_START;
   if (cmds && cmds.packPlayBreak) packCommandFlags |= DOG_CMD_PACK_PLAY_BREAK;
-  if (packCommandFlags) {
-    const commandFlagsSlot = WASM_CONSTANTS.dog.DOG_BUF_COMMAND_FLAGS;
-    buf[commandFlagsSlot] = (buf[commandFlagsSlot] >>> 0) | (packCommandFlags >>> 0);
-  }
+  buf[commandFlagsSlot] = ((buf[commandFlagsSlot] >>> 0) & ~packMask) | (packCommandFlags >>> 0);
 
   // Peers [38..45], NPCs [46..53], scents [54..61]
   // Eligible peers: exclude self, falsy, disabled, or non-finite positions. Sort by squared
@@ -1148,9 +1148,6 @@ export function stepCompanionDogWasm(dog, dt, field, otherDogs, activeBall, npcs
   return eventBitmask;
 }
 
-// Last event bitmask returned from stepCompanionDogWasm (for the debug hook).
-let lastDogEventBitmask = 0;
-
 /**
  * Returns a plain-object snapshot of the dog buffer for debugging. Includes camera bounds,
  * dog state id, pack-play slots (96..=98), and the last event bitmask. Returns null when the
@@ -1183,7 +1180,9 @@ export function getDogBufferSnapshot() {
 // Debug hook: expose the dog buffer snapshot on globalThis.__vdwDebug when available.
 if (typeof globalThis !== 'undefined') {
   const g = /** @type {any} */ (globalThis);
-  g.__vdwDebug = g.__vdwDebug || {};
+  if (typeof g.__vdwDebug !== 'object' || g.__vdwDebug === null) {
+    g.__vdwDebug = {};
+  }
   g.__vdwDebug.getDogBuffer = getDogBufferSnapshot;
 }
 

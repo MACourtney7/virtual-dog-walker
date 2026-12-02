@@ -240,8 +240,14 @@ impl WasmWorldSim {
 
         // 6. Resolve target state: forced states win, otherwise map utility -> state.
         // The Poop state set by the utility AI must never be overwritten.
+        // The Stray state set by the utility AI must also be preserved so the
+        // stray pressure accumulator can persist across frames.
+        let utility_stray =
+            self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Stray as u32;
         let mut next_state = if utility_pooping {
             DogStateId::Poop
+        } else if utility_stray {
+            DogStateId::Stray
         } else {
             // A completed squat invalidates the pre-step `force_state` (which
             // still says Poop); fall through to the utility-derived state.
@@ -270,6 +276,7 @@ impl WasmWorldSim {
         let effective_speed = (util.steer_x * util.steer_x + util.steer_y * util.steer_y).sqrt()
             * (util.desired_speed * decision.speed_multiplier).max(0.0);
         if !utility_pooping
+            && !utility_stray
             && !combo.is_on_leash
             && next_state == DogStateId::Roam
             && effective_speed < 5.0

@@ -213,6 +213,43 @@ fn camera_bounds_inactive_camera_not_clamped() {
 }
 
 #[test]
+fn camera_bounds_active_utility_outward_velocity_zeroed() {
+    let obstacles: [WorldObstacle; 0] = [];
+    let pad = pad();
+    let mut buffer = blank_buffer();
+    set_camera(&mut buffer, 0.0, 0.0, 1000.0, 1000.0);
+    // Pin the dog at the right edge with a large outward velocity while an
+    // active utility (roam explore) is running.
+    buffer.slots[DOG_BUF_DOG_X] = 1000.0 - pad;
+    buffer.slots[DOG_BUF_DOG_Y] = 500.0;
+    buffer.slots[DOG_BUF_DOG_VX] = 5000.0; // outward (+x)
+    buffer.slots[DOG_BUF_DOG_VY] = 0.0;
+    buffer.slots[DOG_BUF_ACTIVE_UTILITY_ID] = 3.0; // UTIL_ROAM_EXPLORE
+    buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 0.8;
+    buffer.slots[DOG_BUF_TRAIT_ENERGY] = 0.8;
+    buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+    buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+
+    let output = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+
+    assert_eq!(
+        buffer.slots[DOG_BUF_DOG_VX], 0.0,
+        "outward velocity must be zeroed after the full step"
+    );
+    assert!(
+        buffer.slots[DOG_BUF_DOG_X] <= 1000.0 - pad + EPS,
+        "dog must remain inside the right edge, got {}",
+        buffer.slots[DOG_BUF_DOG_X]
+    );
+    // Steering must not keep pushing outward once pinned at the edge.
+    assert!(
+        output.steer_x <= EPS,
+        "outward steering must be zeroed at the edge, got {}",
+        output.steer_x
+    );
+}
+
+#[test]
 fn camera_bounds_degenerate_bounds_settle_to_center() {
     let obstacles: [WorldObstacle; 0] = [];
     let mut buffer = blank_buffer();

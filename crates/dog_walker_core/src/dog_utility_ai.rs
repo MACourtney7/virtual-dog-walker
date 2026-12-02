@@ -1784,7 +1784,7 @@ pub fn step_utility_ai(
         obstacles,
     };
 
-    let (steer_x, steer_y) = compute_steering(&input, active_utility_id);
+    let (mut steer_x, mut steer_y) = compute_steering(&input, active_utility_id);
 
     // Clamp the facing angle toward the steering direction to the global max
     // turn rate. Skipped while pooping so the squat pose keeps its heading.
@@ -1851,9 +1851,32 @@ pub fn step_utility_ai(
         write_event_bitmask(buffer, events);
     }
 
+    let energy = unit(input.traits.energy);
+    let stubbornness = unit(input.traits.stubbornness);
+    let trait_scale = (0.85 + 0.25 * energy) * (1.0 - 0.10 * stubbornness);
+    let score_scale = 0.75 + 0.25 * unit(active_utility_score);
+    let base_speed = base_desired_speed(active_utility_id);
+    let mut desired_speed = (base_speed * score_scale * trait_scale).clamp(0.0, 340.0);
+    // A sniff/look-around pause stops the dog calmly instead of orbiting.
+    if advance_roam_waypoints(buffer, active_utility_id, combo, dt) {
+        desired_speed = 0.0;
+    }
+    let desired_gait = gait_from_speed(desired_speed);
+
+    let ear_target_raw = 0.15
+        + 0.35 * unit(input.traits.curiosity as f32)
+        + 0.20 * unit(input.traits.energy as f32)
+        + 0.10 * unit(input.traits.loyalty as f32);
+    let ear_target = if ear_target_raw.is_finite() {
+        ear_target_raw.clamp(0.0, 0.5)
+    } else {
+        0.0
+    };
+
     // Hard camera bounds clamp: keep the dog inside the active camera rect
-    // after position integration and force application. Skipped for Stray and
-    // inactive cameras.
+    // after position integration, force application, and roam waypoint
+    // advancement. Skipped for Stray and inactive cameras. Runs last so the
+    // clamp is authoritative over every earlier position/velocity write.
     {
         let raw_pos_x = buffer.slots[DOG_BUF_POS_X];
         let raw_pos_y = buffer.slots[DOG_BUF_POS_Y];
@@ -1897,29 +1920,36 @@ pub fn step_utility_ai(
             buffer.slots[DOG_BUF_VEL_X] = velocity.0;
             buffer.slots[DOG_BUF_VEL_Y] = velocity.1;
         }
-    }
 
-    let energy = unit(input.traits.energy);
-    let stubbornness = unit(input.traits.stubbornness);
-    let trait_scale = (0.85 + 0.25 * energy) * (1.0 - 0.10 * stubbornness);
-    let score_scale = 0.75 + 0.25 * unit(active_utility_score);
-    let base_speed = base_desired_speed(active_utility_id);
-    let mut desired_speed = (base_speed * score_scale * trait_scale).clamp(0.0, 340.0);
-    // A sniff/look-around pause stops the dog calmly instead of orbiting.
-    if advance_roam_waypoints(buffer, active_utility_id, combo, dt) {
-        desired_speed = 0.0;
+        // Zero any outward steering component when the dog is pinned at an
+        // edge, so the returned steering cannot keep pushing the dog out of
+        // bounds. When both components are zeroed the desired speed is also
+        // zeroed to stop the dog cleanly at the boundary.
+        if modified && cam_active.is_finite() && cam_active > 0.5 && !is_stray {
+            let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+            let min_x = cam_left + pad;
+            let max_x = cam_right - pad;
+            let min_y = cam_top + pad;
+            let max_y = cam_bottom - pad;
+            if min_x <= max_x {
+                if position.0 <= min_x && steer_x < 0.0 {
+                    steer_x = 0.0;
+                } else if position.0 >= max_x && steer_x > 0.0 {
+                    steer_x = 0.0;
+                }
+            }
+            if min_y <= max_y {
+                if position.1 <= min_y && steer_y < 0.0 {
+                    steer_y = 0.0;
+                } else if position.1 >= max_y && steer_y > 0.0 {
+                    steer_y = 0.0;
+                }
+            }
+            if steer_x == 0.0 && steer_y == 0.0 {
+                desired_speed = 0.0;
+            }
+        }
     }
-    let desired_gait = gait_from_speed(desired_speed);
-
-    let ear_target_raw = 0.15
-        + 0.35 * unit(input.traits.curiosity as f32)
-        + 0.20 * unit(input.traits.energy as f32)
-        + 0.10 * unit(input.traits.loyalty as f32);
-    let ear_target = if ear_target_raw.is_finite() {
-        ear_target_raw.clamp(0.0, 0.5)
-    } else {
-        0.0
-    };
 
     UtilityOutput {
         active_utility_id,

@@ -241,9 +241,14 @@ impl WasmWorldSim {
         }
 
         // 7. Integrate movement from desired speed, multiplier, and steer.
-        // Freeze the dog in place while pooping or during pack play.
+        // Freeze the dog in place while pooping. During pack play the
+        // command-driven AI owns DOG_BUF_DOG_VX/VY and DOG_BUF_DOG_ANGLE, so
+        // the orchestrator must not override them.
         let (vx, vy) = if in_pack_play {
-            (0.0_f32, 0.0_f32)
+            (
+                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VX)),
+                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VY)),
+            )
         } else if next_state == DogStateId::Poop || combo.is_pooping {
             (0.0_f32, 0.0_f32)
         } else {
@@ -280,8 +285,11 @@ impl WasmWorldSim {
 
         self.dog_buffer.slots[DOG_BUF_DOG_X] = next_x;
         self.dog_buffer.slots[DOG_BUF_DOG_Y] = next_y;
-        self.dog_buffer.slots[DOG_BUF_DOG_VX] = vx;
-        self.dog_buffer.slots[DOG_BUF_DOG_VY] = vy;
+        // During pack play the command-driven AI owns velocity; leave it as-is.
+        if !in_pack_play {
+            self.dog_buffer.slots[DOG_BUF_DOG_VX] = vx;
+            self.dog_buffer.slots[DOG_BUF_DOG_VY] = vy;
+        }
 
         // When settled at heel on the leash, align to the owner's heading so
         // the dog never pivots 90 degrees sideways as the owner stops.

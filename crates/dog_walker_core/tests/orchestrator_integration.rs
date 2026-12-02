@@ -57,7 +57,7 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
         *ptr.add(DOG_BUF_DT) = 0.016;
         *ptr.add(DOG_BUF_DOG_X) = 100.0;
         *ptr.add(DOG_BUF_DOG_Y) = 100.0;
-        *ptr.add(DOG_BUF_POOP_NEXT_TIME) = 0.05;
+        *ptr.add(DOG_BUF_NEXT_POOP_TIME) = 0.05;
     }
 
     let mut dropped_count = 0;
@@ -91,7 +91,9 @@ fn dog_pack_play_start_and_break_events() {
     let mut sim = WasmWorldSim::new(2000.0, 2000.0);
     let ptr = sim.dog_buffer_ptr();
 
-    // Seed a single nearby peer and request pack play.
+    // Seed a single nearby peer and request pack play. Also seed the
+    // roam/catch-up slots (92..=94) with sentinels to prove pack play does
+    // not touch them.
     unsafe {
         *ptr.add(DOG_BUF_DT) = 0.016;
         *ptr.add(DOG_BUF_DOG_X) = 100.0;
@@ -99,6 +101,9 @@ fn dog_pack_play_start_and_break_events() {
         *ptr.add(DOG_BUF_PEER_COUNT) = 1.0;
         *ptr.add(DOG_BUF_PEER0_X) = 140.0;
         *ptr.add(DOG_BUF_PEER0_Y) = 100.0;
+        *ptr.add(DOG_BUF_CATCH_UP_TIMER) = 111.0;
+        *ptr.add(DOG_BUF_ROAM_TARGET_SPEED) = 222.0;
+        *ptr.add(DOG_BUF_ROAM_CURRENT_SPEED) = 333.0;
         *ptr.add(DOG_BUF_COMMAND_FLAGS) = DOG_CMD_PACK_PLAY_START as f32;
     }
 
@@ -128,13 +133,19 @@ fn dog_pack_play_start_and_break_events() {
     assert!(saw_pack_play, "dog should enter PackPlay");
     assert!(started, "DOG_EVENT_PACK_PLAY_STARTED must fire");
 
-    // Slots 92..=94 must be untouched by pack play.
-    let s92 = unsafe { *ptr.add(92) };
-    let s93 = unsafe { *ptr.add(93) };
-    let s94 = unsafe { *ptr.add(94) };
-    assert_eq!(s92, 0.0, "slot 92 must be untouched by pack play");
-    assert_eq!(s93, 0.0, "slot 93 must be untouched by pack play");
-    assert_eq!(s94, 0.0, "slot 94 must be untouched by pack play");
+    // Slots 92..=94 must be untouched by pack play (sentinels preserved).
+    let s92 = unsafe { *ptr.add(DOG_BUF_CATCH_UP_TIMER) };
+    let s93 = unsafe { *ptr.add(DOG_BUF_ROAM_TARGET_SPEED) };
+    let s94 = unsafe { *ptr.add(DOG_BUF_ROAM_CURRENT_SPEED) };
+    assert_eq!(s92, 111.0, "slot 92 must be untouched by pack play");
+    assert_eq!(s93, 222.0, "slot 93 must be untouched by pack play");
+    assert_eq!(s94, 333.0, "slot 94 must be untouched by pack play");
+
+    // Pack-play state and partner id must be updated by the command AI.
+    let pack_state = unsafe { *ptr.add(DOG_BUF_PACK_PLAY_STATE) };
+    let partner_id = unsafe { *ptr.add(DOG_BUF_PACK_PLAY_PARTNER_ID) };
+    assert_ne!(pack_state, 0.0, "pack play state must be updated");
+    assert_ne!(partner_id, 0.0, "pack play partner id must be updated");
 
     // Request a break and verify the broken event fires.
     unsafe {
@@ -229,6 +240,21 @@ fn dog_scout_lock_slots_pass_through() {
     // be cleared (valid == 0) rather than aliasing other state.
     let valid = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
     assert_eq!(valid, 0.0, "scout lock valid must be cleared when not scouting");
+
+    // When scouting is active, a nonzero scout-lock state must pass through
+    // `step_dog_buffer()` without translation or overwrite.
+    unsafe {
+        *ptr.add(DOG_BUF_DT) = 0.016;
+        *ptr.add(DOG_BUF_DOG_X) = 100.0;
+        *ptr.add(DOG_BUF_DOG_Y) = 100.0;
+        *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) = 1.5;
+        *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) = 1.0;
+    }
+    sim.step_dog_buffer();
+    let heading = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_HEADING) };
+    let valid = unsafe { *ptr.add(DOG_BUF_SCOUT_LOCK_VALID) };
+    assert_eq!(heading, 1.5, "scout lock heading must pass through unchanged");
+    assert_eq!(valid, 1.0, "scout lock valid must pass through unchanged");
 }
 
 #[test]

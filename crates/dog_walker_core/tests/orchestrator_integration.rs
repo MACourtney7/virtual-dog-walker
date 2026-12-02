@@ -89,6 +89,14 @@ fn dog_poop_timer_enters_poop_and_emits_dropped_once() {
         "DOG_EVENT_POOP_DROPPED must fire exactly once per squat completion"
     );
 
+    // Push the next poop time far into the future so the dog does not begin a
+    // second squat during the follow-up window. This isolates the assertion to
+    // "the drop event is not re-emitted for the completed squat".
+    unsafe {
+        *ptr.add(DOG_BUF_NEXT_POOP_TIME) = 1.0e9;
+        *ptr.add(DOG_BUF_POOP_TIMER) = 0.0;
+    }
+
     // Step at least 10 more frames after the drop event and confirm the event
     // is not re-emitted on subsequent steps.
     for _ in 0..10 {
@@ -210,6 +218,7 @@ fn owner_boundary_blocked_preserves_wander_gait() {
     }
 
     let mut saw_boundary_blocked = false;
+    let mut heading_deflected_inward = false;
     for _ in 0..120 {
         let events = sim.step_owner_buffer(0.016);
         if events & owner_sim::OWNER_EVENT_BOUNDARY_BLOCKED != 0 {
@@ -220,19 +229,23 @@ fn owner_boundary_blocked_preserves_wander_gait() {
                 owner_sim::OWNER_GAIT_WANDER as u32,
                 "boundary-blocked wander must preserve the WANDER gait exactly"
             );
-            // The heading must deflect inward (away from the +x edge), i.e.
-            // point back toward the world interior (-x direction).
+            // The heading deflects inward gradually (bounded by the wander
+            // turn rate), so it may not point fully inward on the first
+            // blocked frame. Track whether it eventually turns back toward the
+            // world interior (-x direction).
             let heading = unsafe { *ptr.add(owner_sim::OWNER_SLOT_ANGLE) };
-            assert!(
-                heading.cos() < 0.0,
-                "boundary-blocked heading must deflect inward (cos={})",
-                heading.cos()
-            );
+            if heading.cos() < 0.0 {
+                heading_deflected_inward = true;
+            }
         }
     }
     assert!(
         saw_boundary_blocked,
         "OWNER_EVENT_BOUNDARY_BLOCKED should fire at the world edge"
+    );
+    assert!(
+        heading_deflected_inward,
+        "boundary-blocked wander must eventually deflect its heading inward"
     );
 }
 

@@ -58,6 +58,7 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 
 /**
  * @typedef {Object} WarpGate
+ * @property {number} [id]
  * @property {number} x
  * @property {number} y
  * @property {string} [targetZoneId]
@@ -143,6 +144,8 @@ const OWNER_SLOT_SPEED_MULTIPLIER = WASM_CONSTANTS.owner.OWNER_SLOT_SPEED_MULTIP
 // from teleports/warps that would otherwise leave the owner stuck in geometry.
 const OWNER_SLOT_LAST_SAFE_X = WASM_CONSTANTS.owner.OWNER_SLOT_LAST_SAFE_X;
 const OWNER_SLOT_LAST_SAFE_Y = WASM_CONSTANTS.owner.OWNER_SLOT_LAST_SAFE_Y;
+// Warp gate id the Wasm sim most recently routed the owner through (0 = none).
+const OWNER_SLOT_WARP_GATE_ID = WASM_CONSTANTS.owner.OWNER_SLOT_WARP_GATE_ID;
 
 // Gait ids.
 const OWNER_GAIT_STAND = 0;
@@ -411,6 +414,17 @@ export class Owner {
     // Wander heading mirrored from the Wasm buffer for external readers.
     /** @type {number} */
     this.wanderHeading = this.angle;
+
+    // Last warp gate id observed from the Wasm buffer (used to detect arrivals).
+    /** @type {number} */
+    this._lastWarpGateId = 0;
+    // Signature of the last warp-gate coordinate set pushed to the Wasm sim.
+    // Used to skip redundant Float32Array allocations + setter calls per frame.
+    /** @type {string} */
+    this._lastWarpGateSig = '';
+    // World reference captured for warp-arrival zone resolution.
+    /** @type {WanderWorld|CollisionField|null} */
+    this._warpWorld = null;
   }
 
   /**
@@ -537,10 +551,23 @@ export class Owner {
       this.wanderMode = false;
     }
 
-    // Boundary stop: the Wasm sim zeroes speed but keeps the gait; mirror the
-    // legacy JS behaviour of forcing STAND on a boundary block.
+    // Boundary block: the Wasm sim zeroes speed but keeps the gait. Only
+    // preserve WANDER when the owner is actually in autopilot mode; a
+    // click-to-move/keyboard owner must NOT be switched into WANDER on a
+    // boundary collision.
     if (events & OWNER_EVENT_BOUNDARY_BLOCKED) {
-      this.setGait(Gait.STAND);
+      if (this.wanderMode && this.gait !== Gait.WANDER) {
+        this.setGait(Gait.WANDER);
+      }
+    }
+
+    // Warp/zone arrival: track the most recent warp gate id reported by the
+    // Wasm sim. NOTE: `_pushWarpGatesToWasm()` sends only [x, y, ...]
+    // coordinates (not gate ids), so we cannot resolve a gate by id here.
+    // `lastArrivedFromZoneId` is already updated by the zone-warp handler.
+    const warpGateId = buf[OWNER_SLOT_WARP_GATE_ID];
+    if (warpGateId && warpGateId !== this._lastWarpGateId) {
+      this._lastWarpGateId = warpGateId;
     }
   }
 
@@ -909,6 +936,15 @@ export class Owner {
     if (!buf) return null;
     this._seedOwnerBuffer(buf);
 
+    // Capture the world reference so warp-arrival hydration can resolve the
+    // gate's target zone id.
+    this._warpWorld = _field || null;
+
+    // Push the current warp-gate targets into the Wasm sim before stepping so
+    // the authoritative autopilot can route toward them. Exclude the gate we
+    // most recently arrived from to avoid immediately bouncing back.
+    this._pushWarpGatesToWasm(_field);
+
     // Inputs: steering vector + queued command flags (consumed this step).
     buf[OWNER_SLOT_INPUT_X] = this._inputX;
     buf[OWNER_SLOT_INPUT_Y] = this._inputY;
@@ -928,6 +964,60 @@ export class Owner {
 
     this._hydrateFromOwnerBuffer(outBuf, events);
     return events;
+  }
+
+  /**
+   * Packs the world's warp gates (excluding the gate matching
+   * `lastArrivedFromZoneId`) into a flat Float32Array and hands it to the Wasm
+   * sim via `set_owner_warp_gates`. Invalid packing (setter returns 0) is
+   * tolerated: the owner simply meanders without a warp target.
+   * @param {CollisionField|WanderWorld|null} world
+   * @returns {void}
+   */
+  _pushWarpGatesToWasm(world) {
+    let sim = null;
+    try {
+      sim = getWasmSim();
+    } catch {
+      return;
+    }
+    if (!sim || typeof sim.set_owner_warp_gates !== 'function') return;
+
+    const gates = this._getWarpGates(world);
+    // Exclude the gate we most recently arrived from.
+    const filtered = gates.filter(g =>
+      g &&
+      typeof g.x === 'number' &&
+      typeof g.y === 'number' &&
+      Number.isFinite(g.x) &&
+      Number.isFinite(g.y) &&
+      (!this.lastArrivedFromZoneId || g.targetZoneId !== this.lastArrivedFromZoneId)
+    );
+
+    // Build a cheap signature of the filtered gate coordinates. When it
+    // matches the previous frame, skip the Float32Array allocation and the
+    // Wasm setter call entirely (avoids per-frame churn).
+    let sig = '';
+    for (let i = 0; i < filtered.length; i++) {
+      sig += filtered[i].x + ',' + filtered[i].y + ';';
+    }
+    if (sig === this._lastWarpGateSig) return;
+    this._lastWarpGateSig = sig;
+
+    // Pack as [x, y, x, y, ...] into a Float32Array.
+    const packed = new Float32Array(filtered.length * 2);
+    for (let i = 0; i < filtered.length; i++) {
+      packed[i * 2] = filtered[i].x;
+      packed[i * 2 + 1] = filtered[i].y;
+    }
+
+    try {
+      // A 0 return means the sim rejected the packing; meander without a
+      // warp target rather than throwing.
+      sim.set_owner_warp_gates(packed);
+    } catch {
+      // Swallow: invalid packing must never crash the owner step.
+    }
   }
 
   // --- Wander mode (autopilot stroll) ---
@@ -1192,7 +1282,8 @@ export class Owner {
     const probeDist = WANDER_LOOKAHEAD_PX;
 
     // Warp-journey steering: bias the base heading toward the next warp gate.
-    const gate = this._pickWanderWarpGate(wanderWorld);
+    // Skipped when Wasm ownership is active (the sim handles warp routing).
+    const gate = this._ownerBuffer ? null : this._pickWanderWarpGate(wanderWorld);
     if (gate) {
       const gateAngle = Math.atan2(gate.y - this.y, gate.x - this.x);
       if (!this._isWanderRayBlocked(gateAngle, probeDist, wanderWorld)) {
@@ -1481,9 +1572,13 @@ export class Owner {
       this.stepOffTimer = Math.max(0, this.stepOffTimer - dt);
     }
 
-    // 3. Wander mode overrides normal heading integration.
+    // 3. Wander mode overrides normal heading integration. When Wasm ownership
+    //    is active the authoritative sim drives wander steering, so the JS
+    //    autopilot (updateWander / _pickWanderWarpGate) is skipped entirely.
     if (this.wanderMode) {
-      this.updateWander(dt, /** @type {WanderWorld|CollisionField|null} */ (field));
+      if (!this._ownerBuffer) {
+        this.updateWander(dt, /** @type {WanderWorld|CollisionField|null} */ (field));
+      }
     } else {
       this._updateHeading(dt);
     }

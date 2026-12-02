@@ -17,12 +17,6 @@ set -u
 cd "$(dirname "$0")/.."
 ROOT_DIR="$(pwd)"
 
-# Self-heal missing submodule checkouts (e.g. in freshly created git worktrees).
-if [ ! -f "$ROOT_DIR/zero_protocol/Cargo.toml" ]; then
-  echo "Submodules not populated; running git submodule update --init --recursive..."
-  (cd "$ROOT_DIR" && git submodule update --init --recursive)
-fi
-
 # --- Stage registry ---------------------------------------------------------
 # Every stage is known before execution. Statuses start as NOT RUN.
 STAGE_NAMES="Rust tests
@@ -93,7 +87,7 @@ if [ "${RUN_E2E}" = "0" ]; then
   STATUS_E2E="SKIPPED"
 else
   run_stage STATUS_E2E "Playwright E2E" \
-    npx playwright test
+    python3 "${ROOT_DIR}/test/e2e/run_e2e.py"
 fi
 
 print_summary

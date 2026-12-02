@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from harness import GameSession, KeyD
+from harness import GameSession
 
 
 class PoopAndWasteTests(unittest.TestCase):

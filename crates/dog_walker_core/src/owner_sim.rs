@@ -505,6 +505,9 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
     let prev_x = x;
     let prev_y = y;
     let mut heading = buf.data[OWNER_SLOT_ANGLE];
+    // Heading at the start of the step, used to bound the total per-frame
+    // rotation while wandering (see the clamp after collision response).
+    let step_start_heading = heading;
     let mut walk_phase = buf.data[OWNER_SLOT_WALK_PHASE];
 
     let prev_gait = coerce_gait(to_u32(buf.data[OWNER_SLOT_GAIT]));
@@ -1034,6 +1037,22 @@ pub fn step_owner_buffer(buf: &mut OwnerSimBuffer, input: &OwnerStepInput<'_>) -
             actual_speed = 0.0;
             vx = 0.0;
             vy = 0.0;
+        }
+    }
+
+    // --- Bound total per-frame rotation while wandering. ---
+    // The all-probes-blocked path and the boundary-deflection path can both
+    // rotate the heading in the same frame. Clamp the net change so the
+    // locked wander turn rate is never exceeded across the whole step.
+    if desired_gait == OWNER_GAIT_WANDER {
+        let max_delta = WANDER_MAX_TURN_RATE_RAD_S * dt;
+        let total_delta = angle_delta(step_start_heading, heading);
+        if total_delta.abs() > max_delta {
+            heading = normalize_angle(step_start_heading + max_delta * total_delta.signum());
+            wander_heading = heading;
+            target_heading = Some(heading);
+            vx = sanitize_f32(heading.cos() * actual_speed);
+            vy = sanitize_f32(heading.sin() * actual_speed);
         }
     }
 

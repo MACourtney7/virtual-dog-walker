@@ -104,12 +104,65 @@ fn owner_wander_smooth_meandering_and_gate_steering() {
         "arrival step must clear the active warp target"
     );
 
-    // The following step selects a new eligible gate.
-    step_owner_buffer(&mut buf, &input);
+    // The following step selects a new eligible gate. Simulate the JS
+    // `lastArrivedFromZoneId` exclusion by passing a filtered gate list that
+    // omits the gate we just arrived at, so the next selection is
+    // deterministically different.
+    let filtered_gates: Vec<WarpGate> = gates
+        .iter()
+        .copied()
+        .filter(|g| g.id as u32 != first_target)
+        .collect();
+    let filtered_input = base_input(&filtered_gates, &obstacles);
+    step_owner_buffer(&mut buf, &filtered_input);
     assert!(has_active_warp_target(&buf));
     let next_target = selected_warp_gate_id(&buf);
     assert_ne!(next_target, first_target, "next gate must differ from the first");
     assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+}
+
+#[test]
+fn owner_wander_heading_delta_bounded_under_blocked_conditions() {
+    let gates: [WarpGate; 0] = [];
+    let obstacles: [WorldObstacle; 0] = [];
+    let mut input = base_input(&gates, &obstacles);
+
+    // Place the owner in the far corner so every 120px probe leaves the field
+    // AND the boundary clamp triggers in the same frame. This exercises the
+    // combined all-probes-blocked + boundary-blocked path.
+    let max_x = 3200.0 - OWNER_BODY_RADIUS;
+    let max_y = 2400.0 - OWNER_BODY_RADIUS;
+
+    let mut buf = buf_at(max_x, max_y);
+    buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+    buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+    buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+    buf.data[OWNER_SLOT_ANGLE] = PI * 0.25;
+    buf.data[OWNER_SLOT_SPEED] = WANDER_SPEED;
+
+    let max_delta = WANDER_MAX_TURN_RATE_RAD_S * input.dt_s + 1e-3;
+
+    // Run several steps, each time pinning the heading toward the corner so
+    // both blocked paths fire, and assert the per-step angle delta stays
+    // within the locked wander turn rate.
+    for _ in 0..20 {
+        buf.data[OWNER_SLOT_WANDER_HEADING] = PI * 0.25;
+        buf.data[OWNER_SLOT_ANGLE] = PI * 0.25;
+        buf.data[OWNER_SLOT_WANDER_TIMER] = 10.0;
+        buf.data[OWNER_SLOT_CMD_FLAGS] = OWNER_CMD_WANDER as f32;
+
+        let before = buf.data[OWNER_SLOT_ANGLE];
+        step_owner_buffer(&mut buf, &input);
+        let after = buf.data[OWNER_SLOT_ANGLE];
+        let delta = (after - before).abs();
+        assert!(
+            delta <= max_delta,
+            "per-step heading delta {} exceeds locked wander turn rate {}",
+            delta,
+            max_delta
+        );
+        assert_eq!(buf.data[OWNER_SLOT_GAIT] as u32, OWNER_GAIT_WANDER);
+    }
 }
 
 #[test]

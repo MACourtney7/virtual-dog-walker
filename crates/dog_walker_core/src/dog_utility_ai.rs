@@ -1514,9 +1514,6 @@ fn clamp_waypoint_to_camera(buffer: &DogSimBuffer, wx: f32, wy: f32) -> (f32, f3
     let cam_right = finite_or(buffer.slots[DOG_BUF_CAM_RIGHT], 0.0);
     let cam_top = finite_or(buffer.slots[DOG_BUF_CAM_TOP], 0.0);
     let cam_bottom = finite_or(buffer.slots[DOG_BUF_CAM_BOTTOM], 0.0);
-    if !(cam_right > cam_left) || !(cam_bottom > cam_top) {
-        return (wx, wy);
-    }
     let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
     let min_x = cam_left + pad;
     let max_x = cam_right - pad;

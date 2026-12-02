@@ -592,8 +592,8 @@ fn owner_wander_all_probes_blocked_facing_inward_still_rotates() {
     // Place the owner off-center so the inward bearing is well-defined and
     // distinct from the divergent meander heading. The obstacle ring is
     // re-centred on the owner so every probe is blocked.
-    let owner_x = 1600.0 + 300.0;
-    let owner_y = 1200.0 + 200.0;
+    let owner_x: f32 = 1600.0 + 300.0;
+    let owner_y: f32 = 1200.0 + 200.0;
     let obstacles = [
         WorldObstacle::Circle { x: owner_x + 60.0, y: owner_y, r: 40.0 },
         WorldObstacle::Circle { x: owner_x - 60.0, y: owner_y, r: 40.0 },

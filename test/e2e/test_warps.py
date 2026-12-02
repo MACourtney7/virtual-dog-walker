@@ -49,6 +49,51 @@ class WarpTests(unittest.TestCase):
             self.assertLess(dog_dist, 160, f"dog {dog_dist:.1f}px from owner after warp")
             gs.assert_no_errors()
 
+    def test_physical_warp_gate_traversal_and_zone_loop(self):
+        with GameSession() as gs:
+            start_zone = gs.snapshot()["zoneId"]
+            gates = gs.get_warp_gates()
+            self.assertTrue(gates, "no warp gates available")
+
+            # Pick a gate that leads somewhere other than the start zone.
+            gate = next(
+                (g for g in gates if g["targetZoneId"] != start_zone), gates[0]
+            )
+
+            gs.set_gait("WALK")
+            arrived = False
+            for _ in range(1200):
+                snap = gs.snapshot()
+                if snap["zoneId"] != start_zone:
+                    arrived = True
+                    break
+                owner = snap["owner"]
+                dx = gate["x"] - owner["x"]
+                dy = gate["y"] - owner["y"]
+                if math.hypot(dx, dy) < 1e-6:
+                    gs.step_frames(1)
+                    continue
+                gs.set_heading(math.atan2(dy, dx))
+                gs.step_frames(1)
+
+            self.assertTrue(
+                arrived,
+                f"owner never physically reached gate in zone {start_zone}",
+            )
+            new_zone = gs.snapshot()["zoneId"]
+            self.assertNotEqual(new_zone, start_zone, "zone did not change")
+
+            # Continue wandering in the new zone to confirm a clean loop.
+            gs.set_gait("WANDER")
+            gs.step_frames(120)
+            snap = gs.snapshot()
+            self.assertIn(
+                snap["zoneId"],
+                {start_zone, new_zone},
+                "unexpected zone after wandering",
+            )
+            gs.assert_no_errors()
+
     def test_all_clifton_commons_gates_warp_cleanly(self):
         with GameSession() as gs:
             gates = gs.get_warp_gates()

@@ -386,7 +386,6 @@ fn dog_ai_full_step_buffer_stray_triggers_once_and_resolves_once() {
         buf.slots[DOG_BUF_DT] = dt;
         buf.slots[DOG_BUF_IS_ON_LEASH] = 0.0;
         buf.slots[DOG_BUF_CURIOSITY] = 0.5;
-        buf.slots[DOG_BUF_TRAIT_CURIOSITY] = 3.0;
         buf.slots[DOG_BUF_ENERGY] = 0.5;
         buf.slots[DOG_BUF_STUBBORNNESS] = 0.5;
         buf.slots[DOG_BUF_LOYALTY] = 0.5;

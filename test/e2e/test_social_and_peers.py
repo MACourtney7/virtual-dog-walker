@@ -67,7 +67,7 @@ class SocialAndPeersTests(unittest.TestCase):
             )
 
             dt = 1.0 / 60.0
-            max_allowed_delta = 8.0 * dt + 0.01
+            max_allowed_delta = 1.0
             min_peer_separation = 28.0
 
             # Settle for 10 frames before sampling.

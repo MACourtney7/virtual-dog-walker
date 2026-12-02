@@ -1420,7 +1420,9 @@ export class CompanionDog {
     }
 
     // Restore State-Entry Emoji Bubbles: show a contextual emote on entry.
-    if (this.state !== prevState) {
+    // Skip while in the camera pose so an active camera emote timer is never
+    // overwritten by a state transition.
+    if (this.state !== prevState && this.pose !== 'camera') {
       if (this.state === DogState.SNIFFING_TRAIL || this.state === DogState.IDLE_SNIFF) {
         this.setEmote('👃', 2.0);
       } else if (this.state === DogState.ZOOMIES) {
@@ -1438,21 +1440,9 @@ export class CompanionDog {
       }
     }
 
-    // Poop completion: advance the squat timer and drop the pile when done.
-    if (this.state === DogState.POOPING) {
-      this.poopSquatDuration = Math.max(0, (Number.isFinite(this.poopSquatDuration) ? this.poopSquatDuration : 1.5) - dt);
-      if (this.poopSquatDuration <= 0) {
-        const pile = new PoopPile(null, this.x, this.y);
-        if (typeof this.onPoopDropped === 'function') {
-          this.onPoopDropped(this, pile);
-        } else if (field && typeof field.addPoopPile === 'function') {
-          field.addPoopPile(pile);
-        }
-        this._isPooping = false;
-        this.poopSquatDuration = 1.5;
-        this.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
-      }
-    }
+    // Poop completion is owned by the Wasm simulation: the squat countdown and
+    // PoopPile spawn happen exclusively in executeDogEventBitmask() when
+    // DOG_EVENT_POOP_DROPPED is emitted. No JS-side duplicate here.
 
     // Fetch pickup & owner return: grab the ball on arrival, then hand it back
     // to the owner once the dog is close enough.

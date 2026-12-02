@@ -4973,3 +4973,122 @@ mod tests {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Camera bounds regression tests (brief-02)
+//
+// `screen_perimeter_force` and `apply_camera_bounds_clamp` are not part of the
+// public API, so their focused regression coverage lives here as unit tests.
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod camera_bounds_unit_tests {
+    use super::*;
+
+    fn blank_buffer() -> DogSimBuffer {
+        DogSimBuffer {
+            slots: [0.0; DOG_SIM_BUFFER_LEN],
+        }
+    }
+
+    fn base_traits() -> PersonalityTraits {
+        PersonalityTraits {
+            curiosity: 0.5,
+            energy: 0.5,
+            stubbornness: 0.5,
+            loyalty: 0.5,
+        }
+    }
+
+    fn blank_combo() -> DiscreteCombo {
+        DiscreteCombo {
+            is_on_leash: false,
+            is_pooping: false,
+            has_need: false,
+            has_ball: false,
+        }
+    }
+
+    #[test]
+    fn camera_bounds_screen_perimeter_force_points_inward() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_CAM_ACTIVE] = 1.0;
+        buffer.slots[DOG_BUF_CAM_LEFT] = 0.0;
+        buffer.slots[DOG_BUF_CAM_TOP] = 0.0;
+        buffer.slots[DOG_BUF_CAM_RIGHT] = 1000.0;
+        buffer.slots[DOG_BUF_CAM_BOTTOM] = 1000.0;
+
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo: blank_combo(),
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        // Near the left edge: inward (+x).
+        let (lx, ly) = screen_perimeter_force(&input, 10.0, 500.0);
+        assert!(lx > 0.0, "left edge must push inward (+x), got {}", lx);
+        assert!(lx.is_finite() && ly.is_finite());
+
+        // Near the right edge: inward (-x).
+        let (rx, ry) = screen_perimeter_force(&input, 990.0, 500.0);
+        assert!(rx < 0.0, "right edge must push inward (-x), got {}", rx);
+        assert!(rx.is_finite() && ry.is_finite());
+
+        // Near the top edge: inward (+y).
+        let (tx, ty) = screen_perimeter_force(&input, 500.0, 10.0);
+        assert!(ty > 0.0, "top edge must push inward (+y), got {}", ty);
+        assert!(tx.is_finite() && ty.is_finite());
+
+        // Near the bottom edge: inward (-y).
+        let (bx, by) = screen_perimeter_force(&input, 500.0, 990.0);
+        assert!(by < 0.0, "bottom edge must push inward (-y), got {}", by);
+        assert!(bx.is_finite() && by.is_finite());
+
+        // Center: zero force.
+        let (cx, cy) = screen_perimeter_force(&input, 500.0, 500.0);
+        assert!(magnitude(cx, cy) < 1e-6);
+    }
+
+    #[test]
+    fn camera_bounds_clamp_zeroes_outward_preserves_inward() {
+        let pad = CAMERA_BOUNDS_PAD_PX.max(24.0);
+
+        // Outward at the right edge: velocity zeroed.
+        let mut pos = (1000.0 - pad, 500.0);
+        let mut vel = (500.0, 0.0);
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            1.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(modified);
+        assert_eq!(vel.0, 0.0, "outward velocity must be zeroed");
+
+        // Inward at the right edge: velocity preserved.
+        let mut pos = (1000.0 - pad, 500.0);
+        let mut vel = (-500.0, 0.0);
+        let modified = apply_camera_bounds_clamp(
+            &mut pos,
+            &mut vel,
+            DogStateId::Idle,
+            1.0,
+            0.0,
+            1000.0,
+            0.0,
+            1000.0,
+        );
+        assert!(!modified);
+        assert!(
+            (vel.0 - (-500.0)).abs() < 1e-3,
+            "inward velocity must be preserved, got {}",
+            vel.0
+        );
+    }
+}

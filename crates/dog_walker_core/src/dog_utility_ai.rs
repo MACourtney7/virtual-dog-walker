@@ -250,6 +250,88 @@ fn dog_position(buffer: &DogSimBuffer) -> (f32, f32) {
 }
 
 // ---------------------------------------------------------------------------
+// Poop lifecycle (deterministic LCG + squat timer)
+// ---------------------------------------------------------------------------
+
+/// Locked poop interval bounds (seconds).
+const POOP_INTERVAL_MIN_S: f32 = 150.0;
+const POOP_INTERVAL_MAX_S: f32 = 240.0;
+/// Locked squat duration (seconds).
+const POOP_SQUAT_DURATION_S: f32 = 1.5;
+
+/// Advance the deterministic LCG seed with wrapping `u32` arithmetic.
+#[inline]
+fn lcg_next(seed: u32) -> u32 {
+    seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)
+}
+
+/// Map a `u32` seed to a next-poop time in `[150.0, 240.0]`.
+#[inline]
+fn poop_time_from_seed(seed: u32) -> f32 {
+    let unit = seed as f32 / (u32::MAX as f32 + 1.0);
+    POOP_INTERVAL_MIN_S + unit * (POOP_INTERVAL_MAX_S - POOP_INTERVAL_MIN_S)
+}
+
+/// Read the persisted LCG seed, advancing it by one step.
+fn advance_poop_seed(buffer: &mut DogSimBuffer) -> u32 {
+    let raw = finite_or(buffer.slots[DOG_BUF_RNG_SEED], 0.0);
+    let seed = if raw > 0.0 { raw as u32 } else { 1 };
+    let next = lcg_next(seed);
+    buffer.slots[DOG_BUF_RNG_SEED] = next as f32;
+    next
+}
+
+/// Ensure `DOG_BUF_NEXT_POOP_TIME` holds a valid value in `[150.0, 240.0]`.
+fn ensure_next_poop_time(buffer: &mut DogSimBuffer) {
+    let current = buffer.slots[DOG_BUF_NEXT_POOP_TIME];
+    let valid = current.is_finite()
+        && current >= POOP_INTERVAL_MIN_S
+        && current <= POOP_INTERVAL_MAX_S;
+    if !valid {
+        let seed = advance_poop_seed(buffer);
+        buffer.slots[DOG_BUF_NEXT_POOP_TIME] = poop_time_from_seed(seed);
+    }
+}
+
+/// Advance the poop lifecycle by one tick. Returns `DOG_EVENT_POOP_DROPPED` when
+/// the squat completes this tick, otherwise `0`.
+fn advance_poop_lifecycle(buffer: &mut DogSimBuffer, dt: f32) -> u32 {
+    let dt = if dt.is_finite() {
+        dt.clamp(0.0, 0.1)
+    } else {
+        0.0
+    };
+
+    ensure_next_poop_time(buffer);
+
+    let in_poop = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Poop as u32;
+
+    if in_poop {
+        let squat = finite_or(buffer.slots[DOG_BUF_POOP_SQUAT_DURATION], 0.0) - dt;
+        if squat <= 0.0 {
+            buffer.slots[DOG_BUF_POOP_SQUAT_DURATION] = 0.0;
+            buffer.slots[DOG_BUF_POOP_TIMER] = 0.0;
+            let seed = advance_poop_seed(buffer);
+            buffer.slots[DOG_BUF_NEXT_POOP_TIME] = poop_time_from_seed(seed);
+            buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Idle as u32 as f32;
+            return DOG_EVENT_POOP_DROPPED;
+        }
+        buffer.slots[DOG_BUF_POOP_SQUAT_DURATION] = squat;
+        return 0;
+    }
+
+    // Not pooping: tick the timer and enter Poop on threshold.
+    let timer = finite_or(buffer.slots[DOG_BUF_POOP_TIMER], 0.0) + dt;
+    buffer.slots[DOG_BUF_POOP_TIMER] = timer;
+    let next = finite_or(buffer.slots[DOG_BUF_NEXT_POOP_TIME], POOP_INTERVAL_MIN_S);
+    if timer >= next {
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Poop as u32 as f32;
+        buffer.slots[DOG_BUF_POOP_SQUAT_DURATION] = POOP_SQUAT_DURATION_S;
+    }
+    0
+}
+
+// ---------------------------------------------------------------------------
 // Utility scores (each clamped to [0.0, 1.0] and finite)
 // ---------------------------------------------------------------------------
 
@@ -1309,7 +1391,15 @@ pub fn step_utility_ai(
         buffer.slots[DOG_BUF_RNG_SEED] = advanced as f32;
     }
 
-    let events = integrate_micro_expressions(buffer, &input, dt);
+    let mut events = integrate_micro_expressions(buffer, &input, dt);
+
+    // Poop lifecycle authority: ticks the timer, enters Poop, runs the squat,
+    // and emits DOG_EVENT_POOP_DROPPED exactly once on completion.
+    let poop_events = advance_poop_lifecycle(buffer, dt);
+    if poop_events != 0 {
+        events |= poop_events;
+        write_event_bitmask(buffer, events);
+    }
 
     let energy = unit(input.traits.energy);
     let stubbornness = unit(input.traits.stubbornness);
@@ -3589,6 +3679,59 @@ mod tests {
             "near-target zoomie step must be damped, got {}",
             magnitude(sx, sy)
         );
+    }
+
+    #[test]
+    fn poop_next_time_initialized_when_invalid() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_NEXT_POOP_TIME] = f32::NAN;
+        buffer.slots[DOG_BUF_RNG_SEED] = 12345.0;
+
+        let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+
+        let next = buffer.slots[DOG_BUF_NEXT_POOP_TIME];
+        assert!(next.is_finite());
+        assert!(next >= 150.0 && next <= 240.0, "next poop time out of range: {}", next);
+    }
+
+    #[test]
+    fn poop_lifecycle_enters_squats_and_drops_once() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_RNG_SEED] = 1.0;
+        buffer.slots[DOG_BUF_NEXT_POOP_TIME] = 150.0;
+        buffer.slots[DOG_BUF_POOP_TIMER] = 149.99;
+
+        // Threshold crossing enters Poop and sets the squat duration.
+        let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Poop as u32
+        );
+        assert!((buffer.slots[DOG_BUF_POOP_SQUAT_DURATION] - 1.5).abs() < 1e-6);
+
+        // Run the squat to completion; the drop event fires exactly once.
+        let mut drop_count = 0;
+        for _ in 0..200 {
+            let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.1);
+            if out.events & DOG_EVENT_POOP_DROPPED != 0 {
+                drop_count += 1;
+            }
+            if buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 != DogStateId::Poop as u32 {
+                break;
+            }
+        }
+        assert_eq!(drop_count, 1, "poop drop must fire exactly once");
+        assert_eq!(buffer.slots[DOG_BUF_POOP_TIMER], 0.0);
+        let next = buffer.slots[DOG_BUF_NEXT_POOP_TIME];
+        assert!(next >= 150.0 && next <= 240.0, "next poop time out of range: {}", next);
+
+        // Subsequent frames must not re-emit the drop event.
+        for _ in 0..10 {
+            let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+            assert_eq!(out.events & DOG_EVENT_POOP_DROPPED, 0);
+        }
     }
 
     #[test]

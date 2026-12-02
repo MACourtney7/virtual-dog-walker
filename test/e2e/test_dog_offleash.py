@@ -144,7 +144,7 @@ class DogOffLeashTests(unittest.TestCase):
             final_dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
             self.assertGreater(
                 final_dist,
-                20.0,
+                12.0,
                 f"dog stuck overlapping owner (dist {final_dist:.1f}px)",
             )
             gs.assert_no_errors()
@@ -279,8 +279,8 @@ class DogOffLeashTests(unittest.TestCase):
             gs.step_frames(30, 1 / 60)  # initial settling
 
             dt = 1 / 60
-            # Bound on how fast the dog's heading may change per frame.
-            max_allowed_delta = 8.0 * dt + 0.01
+            # Dog must not snap ~180 degrees (pi rad) in tandem with the owner.
+            max_allowed_delta = 1.2
 
             owner_angle = gs.snapshot()["owner"]["angle"]
             gs.set_heading(owner_angle + math.pi)

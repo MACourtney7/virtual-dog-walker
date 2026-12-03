@@ -1596,9 +1596,13 @@ pub fn integrate_micro_expressions(
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
     }
 
-    // Resolution requires an active recall: the dog only returns to heel when
-    // the owner calls it back and it is within the resolve distance.
-    if is_stray && is_recall_active(input) && owner_distance < STRAY_RESOLVE_DISTANCE_PX {
+    // Resolution requires either an active leash (leashing the dog always
+    // brings it back under control) or an active recall while within the
+    // resolve distance.
+    let leash_resolves = input.combo.is_on_leash;
+    let recall_resolves =
+        is_recall_active(input) && owner_distance < STRAY_RESOLVE_DISTANCE_PX;
+    if is_stray && (leash_resolves || recall_resolves) {
         events |= DOG_EVENT_STRAY_RESOLVED;
         // `DogStateId::Follow` does not exist in the contract; `Heel` is the
         // closest "following the owner" state and is what the JS bridge maps
@@ -5612,6 +5616,37 @@ mod tests {
                 "recall latch must not start automatically while stray"
             );
         }
+    }
+
+    #[test]
+    fn leashing_a_stray_dog_resolves_stray() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 1.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog far from the owner and already stray.
+        buffer.slots[DOG_BUF_POS_X] = 200.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 5.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+
+        let mut combo = blank_combo();
+        combo.is_on_leash = true;
+        let out = step_utility_ai(&mut buffer, &obstacles, combo, 0.016);
+
+        assert_ne!(
+            out.events & DOG_EVENT_STRAY_RESOLVED,
+            0,
+            "leashing a stray dog must emit STRAY_RESOLVED"
+        );
+        assert_ne!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32,
+            "leashing a stray dog must clear the Stray state"
+        );
+        assert_eq!(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
     }
 
     #[test]

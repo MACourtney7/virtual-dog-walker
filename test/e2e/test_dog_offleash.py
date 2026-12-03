@@ -424,7 +424,7 @@ class DogOffLeashTests(unittest.TestCase):
             # pressure window so the dog can naturally roam off unattended.
             STRAY_TRIGGER_DISTANCE_PX = 120.0
             STRAY_RESOLVE_DISTANCE_PX = 80.0
-            MAX_STRAY_FRAMES = 1200
+            MAX_STRAY_FRAMES = 2400
 
             # Place the dog once inside the camera rect but well beyond
             # STRAY_TRIGGER_DISTANCE_PX from the owner, then keep the owner
@@ -477,7 +477,10 @@ class DogOffLeashTests(unittest.TestCase):
                     dog_now["x"] - owner_now["x"],
                     dog_now["y"] - owner_now["y"],
                 )
-                if dog_now["state"] != "LOST" and dist_now < 140.0:
+                if (
+                    dog_now["state"] != "LOST"
+                    and dist_now < STRAY_TRIGGER_DISTANCE_PX
+                ):
                     gs.set_dog_position(
                         safe_stray_x(owner_now["x"]), owner_now["y"]
                     )

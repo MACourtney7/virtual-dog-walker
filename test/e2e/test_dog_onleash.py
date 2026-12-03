@@ -98,32 +98,50 @@ class DogOnLeashTests(unittest.TestCase):
                 with GameSession() as gs:
                     gs.set_leash(True)
                     gs.set_keys(**keys)
-                    # Let the dog settle into its heel slot. Sample the
-                    # lateral offset over the final stretch and take the
-                    # most-negative value so transient lag on the
-                    # centerline does not mask the settled flank.
-                    gs.step_frames(300)
-                    best_lateral = None
-                    for _ in range(30):
-                        gs.step_frames(10)
-                        snap = gs.snapshot()
+                    # Hold the key long enough for the dog to settle into
+                    # its heel slot before sampling the settled state.
+                    gs.step_frames(150)
+
+                    right_x = -math.sin(theta)
+                    right_y = math.cos(theta)
+
+                    def _lateral(snap):
                         owner = snap["owner"]
                         dog = snap["dog"]
-                        actual_theta = owner.get("angle", theta)
-                        right_x = -math.sin(actual_theta)
-                        right_y = math.cos(actual_theta)
-                        lateral = (dog["x"] - owner["x"]) * right_x + (
+                        return (dog["x"] - owner["x"]) * right_x + (
                             dog["y"] - owner["y"]
                         ) * right_y
-                        if best_lateral is None or lateral < best_lateral:
-                            best_lateral = lateral
 
+                    # Owner heading must match the requested cardinal direction.
+                    settled = gs.snapshot()
+                    heading_diff = abs(_wrap(settled["owner"]["angle"] - theta))
                     self.assertLess(
-                        best_lateral,
-                        -1.5,
-                        f"dog not on owner's left flank while walking {name} "
-                        f"(best lateral {best_lateral:.2f}px)",
+                        heading_diff,
+                        0.25,
+                        f"owner heading {settled['owner']['angle']:.3f} rad "
+                        f"does not match {name} ({theta:.3f} rad)",
                     )
+
+                    # Settled final state must place the dog on the left flank.
+                    settled_lateral = _lateral(settled)
+                    self.assertLess(
+                        settled_lateral,
+                        -2.0,
+                        f"dog not on owner's left flank while walking {name} "
+                        f"(settled lateral {settled_lateral:.2f}px)",
+                    )
+
+                    # The flank must hold across the last 10 settled frames.
+                    for i in range(10):
+                        gs.step_frames(1)
+                        lateral = _lateral(gs.snapshot())
+                        self.assertLess(
+                            lateral,
+                            -2.0,
+                            f"dog left flank not held while walking {name} "
+                            f"(frame {i}, lateral {lateral:.2f}px)",
+                        )
+
                     gs.assert_no_errors()
 
     def test_leash_reclip_refuses_when_dog_too_far(self):

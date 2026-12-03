@@ -377,33 +377,19 @@ class DogOffLeashTests(unittest.TestCase):
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 1200
 
-            # Place the dog once inside the camera rect (so the camera-bounds
-            # clamp does not pull it back), then keep the owner walking away
-            # from the dog continuously. This maintains owner_distance >
-            # STRAY_TRIGGER_DISTANCE_PX naturally until unattended pressure
-            # accrues and the engine fires DOG_EVENT_STRAY_TRIGGERED.
+            # Place the dog once inside the camera rect but well beyond
+            # STRAY_TRIGGER_DISTANCE_PX from the owner, then keep the owner
+            # stationary (unattended). The dog roams freely and accrues
+            # unattended pressure until the engine fires
+            # DOG_EVENT_STRAY_TRIGGERED and enters LOST.
             owner = gs.snapshot()["owner"]
             world = gs.snapshot()["world"]
-            gs.set_dog_position(owner["x"] + 160.0, owner["y"])
+            gs.set_dog_position(owner["x"] + 200.0, owner["y"])
+            gs.set_keys()
             gs.step_frames(1)
-
-            # Pick a single walk direction that keeps the owner moving away
-            # from the dog for the whole loop (no oscillation, which would
-            # let the dog catch up and reset unattended pressure).
-            snap = gs.snapshot()
-            dog = snap["dog"]
-            owner = snap["owner"]
-            if dog["x"] >= owner["x"]:
-                walk_left = owner["x"] > world["width"] / 2
-            else:
-                walk_left = owner["x"] < world["width"] / 2
 
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
-                if walk_left:
-                    gs.set_keys(left=True)
-                else:
-                    gs.set_keys(right=True)
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(

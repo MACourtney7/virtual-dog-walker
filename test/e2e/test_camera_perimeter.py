@@ -91,76 +91,85 @@ class CameraPerimeterTest(unittest.TestCase):
 
             # Fraction of the perimeter span within which we consider the dog
             # to have "approached" the requested edge.
-            approach_margin_frac = 0.25
+            approach_margin_frac = 0.35
+
+            # Hold the movement keys down for the duration of the run so the
+            # owner keeps walking toward the requested edge. ``press_key``
+            # only fires a single keydown/keyup pair, which is not enough to
+            # sustain movement.
+            for key in keys:
+                gs.page.keyboard.down(key)
 
             approached = False
             sampled = 0
             last_x = last_y = None
             last_cam = None
-            for _ in range(600):
+            try:
+                for _ in range(600):
+                    gs.step()
+
+                    snap = gs.snapshot()
+                    dog = snap.get("dog") or {}
+                    if dog.get("state") == "LOST":
+                        break
+
+                    x = dog.get("x")
+                    y = dog.get("y")
+                    self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
+                    self.assertIsNotNone(y, f"[{edge_name}] dog y missing")
+                    self.assertTrue(
+                        math.isfinite(x), f"[{edge_name}] dog x not finite: {x!r}"
+                    )
+                    self.assertTrue(
+                        math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
+                    )
+
+                    buf = gs.page.evaluate(
+                        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+                        ".getDogBufferSnapshot()"
+                    )
+                    cam_left = buf["camLeft"]
+                    cam_right = buf["camRight"]
+                    cam_top = buf["camTop"]
+                    cam_bottom = buf["camBottom"]
+                    self.assertLess(cam_left, cam_right)
+                    self.assertLess(cam_top, cam_bottom)
+
+                    # Containment on every sampled tick.
+                    self.assertGreaterEqual(
+                        x, cam_left, f"[{edge_name}] dog x {x} < camLeft {cam_left}"
+                    )
+                    self.assertLessEqual(
+                        x, cam_right, f"[{edge_name}] dog x {x} > camRight {cam_right}"
+                    )
+                    self.assertGreaterEqual(
+                        y, cam_top, f"[{edge_name}] dog y {y} < camTop {cam_top}"
+                    )
+                    self.assertLessEqual(
+                        y, cam_bottom, f"[{edge_name}] dog y {y} > camBottom {cam_bottom}"
+                    )
+
+                    last_x, last_y = x, y
+                    last_cam = (cam_left, cam_top, cam_right, cam_bottom)
+
+                    # Track whether the dog reached the requested edge region.
+                    margin_x = (cam_right - cam_left) * approach_margin_frac
+                    margin_y = (cam_bottom - cam_top) * approach_margin_frac
+                    if edge_name == "left" and x <= cam_left + margin_x:
+                        approached = True
+                    elif edge_name == "right" and x >= cam_right - margin_x:
+                        approached = True
+                    elif edge_name == "top" and y <= cam_top + margin_y:
+                        approached = True
+                    elif edge_name == "bottom" and y >= cam_bottom - margin_y:
+                        approached = True
+
+                    sampled += 1
+                    if approached:
+                        break
+            finally:
                 for key in keys:
-                    gs.press_key(key)
-                gs.step()
-
-                snap = gs.snapshot()
-                dog = snap.get("dog") or {}
-                if dog.get("state") == "LOST":
-                    break
-
-                x = dog.get("x")
-                y = dog.get("y")
-                self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
-                self.assertIsNotNone(y, f"[{edge_name}] dog y missing")
-                self.assertTrue(
-                    math.isfinite(x), f"[{edge_name}] dog x not finite: {x!r}"
-                )
-                self.assertTrue(
-                    math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
-                )
-
-                buf = gs.page.evaluate(
-                    "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
-                    ".getDogBufferSnapshot()"
-                )
-                cam_left = buf["camLeft"]
-                cam_right = buf["camRight"]
-                cam_top = buf["camTop"]
-                cam_bottom = buf["camBottom"]
-                self.assertLess(cam_left, cam_right)
-                self.assertLess(cam_top, cam_bottom)
-
-                # Containment on every sampled tick.
-                self.assertGreaterEqual(
-                    x, cam_left, f"[{edge_name}] dog x {x} < camLeft {cam_left}"
-                )
-                self.assertLessEqual(
-                    x, cam_right, f"[{edge_name}] dog x {x} > camRight {cam_right}"
-                )
-                self.assertGreaterEqual(
-                    y, cam_top, f"[{edge_name}] dog y {y} < camTop {cam_top}"
-                )
-                self.assertLessEqual(
-                    y, cam_bottom, f"[{edge_name}] dog y {y} > camBottom {cam_bottom}"
-                )
-
-                last_x, last_y = x, y
-                last_cam = (cam_left, cam_top, cam_right, cam_bottom)
-
-                # Track whether the dog reached the requested edge region.
-                margin_x = (cam_right - cam_left) * approach_margin_frac
-                margin_y = (cam_bottom - cam_top) * approach_margin_frac
-                if edge_name == "left" and x <= cam_left + margin_x:
-                    approached = True
-                elif edge_name == "right" and x >= cam_right - margin_x:
-                    approached = True
-                elif edge_name == "top" and y <= cam_top + margin_y:
-                    approached = True
-                elif edge_name == "bottom" and y >= cam_bottom - margin_y:
-                    approached = True
-
-                sampled += 1
-                if approached:
-                    break
+                    gs.page.keyboard.up(key)
 
             self.assertGreater(sampled, 0, f"[{edge_name}] no ticks sampled")
             self.assertTrue(

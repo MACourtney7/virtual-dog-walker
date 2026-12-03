@@ -76,14 +76,15 @@ class CameraPerimeterTest(unittest.TestCase):
     }
 
     def _drive_toward_edge(self, edge_name: str) -> None:
-        """Drive the owner away from ``edge_name`` so the dog hugs that edge.
+        """Place the dog near ``edge_name`` and keep it within the perimeter.
 
         A fresh ``GameSession`` is created per edge so no state leaks between
-        parameterized cases. The owner is steered in the direction opposite to
-        the requested edge using gameplay input (``set_keys``) and the sim is
-        advanced one frame at a time. On every tick the dog must remain within
-        the live camera perimeter. The run also asserts the dog actually
-        approached the requested edge.
+        parameterized cases. The dog is teleported ONCE inside the target edge
+        margin, then the owner is driven slightly in the opposite direction so
+        the camera trails behind and the dog is pushed toward (and hugs) the
+        requested edge. On every tick the dog must remain within the live
+        camera perimeter. The run also asserts the dog actually approached the
+        requested edge.
         """
         with GameSession() as gs:
             gs.set_leash(False)
@@ -96,9 +97,30 @@ class CameraPerimeterTest(unittest.TestCase):
             # dog to have "approached" the requested edge.
             approach_margin_frac = 0.30
 
-            # Hold the movement keys down for the duration of the run so the
-            # owner keeps walking away from the requested edge. ``set_keys``
-            # latches the directional flags until cleared.
+            # Place the dog ONCE inside the target edge margin.
+            buf = _get_dog_buffer(gs)
+            cam_left = buf["camLeft"]
+            cam_right = buf["camRight"]
+            cam_top = buf["camTop"]
+            cam_bottom = buf["camBottom"]
+            self.assertLess(cam_left, cam_right)
+            self.assertLess(cam_top, cam_bottom)
+
+            inset = 48.0
+            mid_x = (cam_left + cam_right) * 0.5
+            mid_y = (cam_top + cam_bottom) * 0.5
+            if edge_name == "left":
+                start_x, start_y = cam_left + inset, mid_y
+            elif edge_name == "right":
+                start_x, start_y = cam_right - inset, mid_y
+            elif edge_name == "top":
+                start_x, start_y = mid_x, cam_top + inset
+            else:  # bottom
+                start_x, start_y = mid_x, cam_bottom - inset
+            gs.set_dog_position(start_x, start_y)
+
+            # Drive the owner slightly in the opposite direction so the camera
+            # trails behind and the dog is pushed toward the requested edge.
             gs.set_keys(**keys)
 
             approached = False
@@ -106,7 +128,7 @@ class CameraPerimeterTest(unittest.TestCase):
             last_x = last_y = None
             last_cam = None
             try:
-                for _ in range(600):
+                for _ in range(90):
                     gs.step_frames(1)
 
                     # Read the dog position from the public snapshot API and

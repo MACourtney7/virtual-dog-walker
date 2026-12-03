@@ -113,8 +113,16 @@ class CameraPerimeterTest(unittest.TestCase):
                     if dog.get("state") == "LOST":
                         break
 
-                    x = dog.get("x")
-                    y = dog.get("y")
+                    # Read the dog position and camera bounds from the SAME
+                    # buffer snapshot so both come from one atomic read. Mixing
+                    # gs.snapshot() (dog) with getDogBufferSnapshot() (camera)
+                    # introduces sub-pixel skew between the two sources.
+                    buf = gs.page.evaluate(
+                        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+                        ".getDogBufferSnapshot()"
+                    )
+                    x = buf["x"]
+                    y = buf["y"]
                     self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
                     self.assertIsNotNone(y, f"[{edge_name}] dog y missing")
                     self.assertTrue(
@@ -124,10 +132,6 @@ class CameraPerimeterTest(unittest.TestCase):
                         math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
                     )
 
-                    buf = gs.page.evaluate(
-                        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
-                        ".getDogBufferSnapshot()"
-                    )
                     cam_left = buf["camLeft"]
                     cam_right = buf["camRight"]
                     cam_top = buf["camTop"]

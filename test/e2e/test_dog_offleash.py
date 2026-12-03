@@ -454,6 +454,13 @@ class DogOffLeashTests(unittest.TestCase):
                 f"camera bounds too narrow for this test",
             )
 
+            # Do NOT re-place the dog during the loop: every
+            # set_dog_position() call resets DOG_BUF_STRAY_CHECK_TIMER, which
+            # would prevent unattended pressure from ever accumulating to the
+            # 10s window. The initial placement is already beyond
+            # STRAY_TRIGGER_DISTANCE_PX, and the engine's roam AI keeps the
+            # dog away from the (stationary) owner, so pressure accrues
+            # naturally.
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
@@ -466,26 +473,6 @@ class DogOffLeashTests(unittest.TestCase):
                 snap = gs.snapshot()
                 if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
-                # Keep the dog beyond STRAY_TRIGGER_DISTANCE_PX so unattended
-                # pressure accrues while the owner is idle. Roam waypoints are
-                # chosen near the owner, so the dog would otherwise drift back
-                # inside the trigger radius and never run off. Only re-place
-                # when the dog has drifted inside the trigger radius (not a
-                # wider threshold) to minimise resets of the stray check
-                # timer.
-                dog_now = snap["dog"]
-                owner_now = snap["owner"]
-                if (
-                    dog_now["state"] != "LOST"
-                    and math.hypot(
-                        dog_now["x"] - owner_now["x"],
-                        dog_now["y"] - owner_now["y"],
-                    )
-                    < STRAY_TRIGGER_DISTANCE_PX + 20.0
-                ):
-                    gs.set_dog_position(
-                        safe_stray_x(owner_now["x"]), owner_now["y"]
-                    )
 
             gs.set_keys()
 

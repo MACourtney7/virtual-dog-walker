@@ -101,25 +101,19 @@ class CameraPerimeterTest(unittest.TestCase):
             last_cam = None
             for _ in range(200):
                 # Nudge the dog toward the requested edge by a large step each
-                # tick. The bridge clamps the written position to the live
-                # camera perimeter, so the dog can never escape the viewport.
-                # The step is large enough to overcome the dog AI's inward
-                # steering so the dog actually reaches the edge region.
-                gs.page.evaluate(
-                    "async ([dx, dy]) => {"
-                    "  const bridge = await import('/src/engine/wasm_sim_bridge.js');"
-                    "  const buf = bridge.getDogBufferSnapshot();"
-                    "  const step = 400;"
-                    "  const nx = buf.x + dx * step;"
-                    "  const ny = buf.y + dy * step;"
-                    "  if (typeof bridge.setDogPosition === 'function') {"
-                    "    bridge.setDogPosition(nx, ny);"
-                    "  } else if (typeof bridge.writeDogPosition === 'function') {"
-                    "    bridge.writeDogPosition(nx, ny);"
-                    "  }"
-                    "}",
-                    [dx, dy],
+                # tick via the harness helper (which writes through the WASM
+                # sim bridge). The sim's camera-bounds clamp keeps the dog
+                # inside the live perimeter, so it can never escape the
+                # viewport. The step is large enough to overcome the dog AI's
+                # inward steering so the dog actually reaches the edge region.
+                buf = gs.page.evaluate(
+                    "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+                    ".getDogBufferSnapshot()"
                 )
+                step = 400
+                nx = buf["x"] + dx * step
+                ny = buf["y"] + dy * step
+                gs.set_dog_position(nx, ny)
                 gs.step_frames(1)
                 buf = gs.page.evaluate(
                     "async () => (await import('/src/engine/wasm_sim_bridge.js'))"

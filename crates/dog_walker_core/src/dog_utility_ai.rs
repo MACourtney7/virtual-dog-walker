@@ -770,13 +770,10 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
                 if slot.target_x.is_finite() && slot.target_y.is_finite() {
                     return (slot.target_x, slot.target_y);
                 }
-                // Defensive fallback: use the persisted slot if the direct
-                // computation ever produced a non-finite target.
-                let slot_x = b[DOG_BUF_TARGET_SLOT_X];
-                let slot_y = b[DOG_BUF_TARGET_SLOT_Y];
-                if slot_x.is_finite() && slot_y.is_finite() && (slot_x != 0.0 || slot_y != 0.0) {
-                    return (slot_x, slot_y);
-                }
+                // Defensive fallback: if the direct computation ever produced a
+                // non-finite target, fall back to the owner position rather than
+                // a stale persisted slot.
+                return (ox, oy);
             }
             // Off-leash heel: stand off on the owner berth ring instead of
             // targeting the owner's exact position.
@@ -2101,11 +2098,14 @@ pub fn step_utility_ai(
     let score_scale = 0.75 + 0.25 * unit(active_utility_score);
     let base_speed = base_desired_speed(active_utility_id);
     let mut desired_speed = (base_speed * score_scale * trait_scale).clamp(0.0, 340.0);
+    let mut steer_x = steer_x;
+    let mut steer_y = steer_y;
 
-    // On-leash heel speed matching: match the owner's walking speed and add a
-    // bounded catch-up gain proportional to the distance from the left-flank
-    // leash slot. When settled at the slot the dog matches the owner exactly;
-    // when behind it catches up cleanly without overshooting.
+    // On-leash heel 2D velocity feed-forward: match the owner's walking
+    // velocity and add a bounded catch-up vector toward the live left-flank
+    // leash slot. When settled at the slot the resulting velocity equals the
+    // owner's velocity exactly; when behind it catches up cleanly without
+    // overshooting.
     if combo.is_on_leash && active_utility_id == UTIL_HEEL_FOLLOW {
         let owner_vx = finite_or(input.buffer.slots[DOG_BUF_OWNER_VX], 0.0);
         let owner_vy = finite_or(input.buffer.slots[DOG_BUF_OWNER_VY], 0.0);
@@ -2121,10 +2121,47 @@ pub fn step_utility_ai(
         );
         let px = finite_or(input.buffer.slots[DOG_BUF_POS_X], 0.0);
         let py = finite_or(input.buffer.slots[DOG_BUF_POS_Y], 0.0);
-        let slot_error = magnitude(px - slot.target_x, py - slot.target_y);
-        let excess = (slot_error - HEEL_SLOT_SLOP_PX).max(0.0);
-        let catch_up = (excess * HEEL_CATCH_UP_GAIN_PER_PX).clamp(0.0, HEEL_CATCH_UP_MAX);
-        desired_speed = (owner_speed + catch_up).clamp(0.0, 340.0);
+        let err_x = slot.target_x - px;
+        let err_y = slot.target_y - py;
+        let err_dist = magnitude(err_x, err_y);
+
+        // Bounded catch-up vector toward the slot.
+        let gain = 4.0_f32;
+        let max_catchup = 90.0_f32;
+        let mut catchup_x = err_x * gain;
+        let mut catchup_y = err_y * gain;
+        let catchup_mag = magnitude(catchup_x, catchup_y);
+        if catchup_mag > max_catchup && catchup_mag > 1e-4 {
+            let scale = max_catchup / catchup_mag;
+            catchup_x *= scale;
+            catchup_y *= scale;
+        }
+
+        // Combine with the owner velocity.
+        let mut vx = owner_vx + catchup_x;
+        let mut vy = owner_vy + catchup_y;
+        let max_heel_speed = (owner_speed + max_catchup).max(base_speed);
+        let v_mag = magnitude(vx, vy);
+        if v_mag > max_heel_speed && v_mag > 1e-4 {
+            let scale = max_heel_speed / v_mag;
+            vx *= scale;
+            vy *= scale;
+        }
+
+        let final_mag = magnitude(vx, vy);
+        if final_mag > 1e-4 {
+            steer_x = vx / final_mag;
+            steer_y = vy / final_mag;
+            desired_speed = final_mag.clamp(0.0, 340.0);
+        } else {
+            steer_x = 0.0;
+            steer_y = 0.0;
+            desired_speed = 0.0;
+        }
+
+        // `err_dist` is intentionally read to keep the slot error explicit for
+        // future tuning; the catch-up vector already encodes it.
+        let _ = err_dist;
     }
 
     // A sniff/look-around pause stops the dog calmly instead of orbiting.
@@ -5135,6 +5172,33 @@ mod tests {
     }
 
     #[test]
+    fn owner_berth_force_skips_when_on_leash() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 100.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 100.0;
+
+        let mut combo = blank_combo();
+        combo.is_on_leash = true;
+        let input = UtilityInput {
+            buffer: &buffer,
+            combo,
+            traits: base_traits(),
+            obstacles: &obstacles,
+        };
+
+        // Dog well inside the berth, but on-leash: no berth force.
+        assert_eq!(
+            owner_berth_force(&input, UTIL_HEEL_FOLLOW, 110.0, 100.0),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            owner_berth_force(&input, UTIL_CHECK_IN, 110.0, 100.0),
+            (0.0, 0.0)
+        );
+    }
+
+    #[test]
     fn owner_berth_force_skips_when_owner_unavailable() {
         let obstacles: [WorldObstacle; 0] = [];
         let mut buffer = blank_buffer();
@@ -6043,7 +6107,7 @@ mod tests {
         let owner_speed = 100.0_f32;
         let dt = 0.016_f32;
         let half_width = 10.5_f32;
-        let preferred_side = 0.0_f32;
+        let preferred_side = -1.0_f32;
         let owner_vx = heading.cos() * owner_speed;
         let owner_vy = heading.sin() * owner_speed;
 
@@ -6120,6 +6184,25 @@ mod tests {
             heading,
             lateral
         );
+
+        // Settled 2D velocity must approximately match the owner velocity.
+        let out = step_utility_ai(&mut buffer, &obstacles, combo, dt);
+        let settled_vx = out.steer_x * out.desired_speed;
+        let settled_vy = out.steer_y * out.desired_speed;
+        assert!(
+            (settled_vx - owner_vx).abs() < 5.0,
+            "heading {}: settled vx ({}) must match owner vx ({})",
+            heading,
+            settled_vx,
+            owner_vx
+        );
+        assert!(
+            (settled_vy - owner_vy).abs() < 5.0,
+            "heading {}: settled vy ({}) must match owner vy ({})",
+            heading,
+            settled_vy,
+            owner_vy
+        );
     }
 
     #[test]
@@ -6158,7 +6241,7 @@ mod tests {
         buffer.slots[DOG_BUF_IS_ON_LEASH] = 1.0;
         buffer.slots[DOG_BUF_OWNER_HEADING] = heading;
         buffer.slots[DOG_BUF_OWNER_HALF_WIDTH] = half_width;
-        buffer.slots[DOG_BUF_PREFERRED_SIDE_SIGN] = 0.0;
+        buffer.slots[DOG_BUF_PREFERRED_SIDE_SIGN] = -1.0;
         buffer.slots[DOG_BUF_OWNER_X] = 0.0;
         buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
         buffer.slots[DOG_BUF_OWNER_VX] = owner_speed;
@@ -6166,7 +6249,7 @@ mod tests {
 
         // Place the dog exactly on the left-flank slot and step once.
         let slot = crate::dog_leash_needs::compute_leash_slot(
-            0.0, 0.0, owner_speed, 0.0, heading, half_width, 0.0,
+            0.0, 0.0, owner_speed, 0.0, heading, half_width, -1.0,
         );
         buffer.slots[DOG_BUF_POS_X] = slot.target_x;
         buffer.slots[DOG_BUF_POS_Y] = slot.target_y;

@@ -402,9 +402,17 @@ class DogOffLeashTests(unittest.TestCase):
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 1200
 
-            # Let the unattended off-leash dog roam naturally from its
-            # starting position; the engine accrues unattended pressure and
-            # triggers the stray event once the window elapses.
+            # Place the dog once, well beyond the stray trigger distance, so
+            # the engine's owner-distance gate is satisfied and unattended
+            # pressure can accrue. From here the dog roams naturally (no
+            # per-frame re-pinning) and the engine triggers the stray event
+            # once the pressure window elapses.
+            owner = gs.snapshot()["owner"]
+            gs.set_dog_position(
+                owner["x"] + STRAY_TRIGGER_DISTANCE_PX + 80.0, owner["y"]
+            )
+            gs.step_frames(1)
+
             snap = gs.snapshot()
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):

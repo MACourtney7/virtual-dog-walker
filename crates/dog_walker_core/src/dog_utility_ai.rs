@@ -795,7 +795,7 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
                 } else {
                     0.0
                 };
-                let radius = 120.0 + drift;
+                let radius = STRAY_TRIGGER_DISTANCE_PX + drift;
                 (
                     ox + (now * 0.7).sin() * radius,
                     oy + (now * 0.9).cos() * radius,
@@ -1605,6 +1605,9 @@ pub fn integrate_micro_expressions(
         // to `DogState.FOLLOW`.
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Heel as u32 as f32;
         buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
+        // Clear the recall latch only AFTER the resolve event is emitted so
+        // the resolve check above still observes an active recall.
+        buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
     }
 
     // Leashing a stray dog resolves it immediately: the owner has physically
@@ -1613,7 +1616,12 @@ pub fn integrate_micro_expressions(
     // closest "following the owner" state and is what the JS bridge maps to
     // `DogState.FOLLOW`.
     if is_stray && input.combo.is_on_leash {
-        events |= DOG_EVENT_STRAY_RESOLVED;
+        // Only emit the resolve event when the dog is actually within the
+        // resolve distance; leashing alone clears state without a spurious
+        // event.
+        if owner_distance < STRAY_RESOLVE_DISTANCE_PX {
+            events |= DOG_EVENT_STRAY_RESOLVED;
+        }
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Heel as u32 as f32;
         buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
         buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
@@ -1918,14 +1926,12 @@ pub fn step_utility_ai(
         let owner_distance = magnitude(px - ox, py - oy);
         let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
         if is_stray {
-            // While stray, only clear the latch once the dog is within the
-            // resolve distance. The 80..85px dead-band must not clear it.
-            if owner_distance < STRAY_RESOLVE_DISTANCE_PX {
-                buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
-            } else if recall_already_active {
-                // Keep the latch alive until the dog actually returns within
-                // the resolve distance. Otherwise the timer could expire
-                // mid-return and the stray would never resolve.
+            // While stray and recall is active, keep the latch alive even when
+            // the dog is already within the resolve distance. The latch is
+            // cleared inside `integrate_micro_expressions()` only AFTER
+            // `DOG_EVENT_STRAY_RESOLVED` is emitted, so the resolve check there
+            // still observes an active recall.
+            if recall_already_active {
                 buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = (latch_before - dt_clamped).max(0.5);
             } else {
                 buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;

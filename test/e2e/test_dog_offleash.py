@@ -393,7 +393,7 @@ class DogOffLeashTests(unittest.TestCase):
                 snap_cur = gs.snapshot()
                 dog_cur = snap_cur["dog"]
                 owner_cur = snap_cur["owner"]
-                if math.hypot(dog_cur["x"] - owner_cur["x"], dog_cur["y"] - owner_cur["y"]) < 130.0:
+                if math.hypot(dog_cur["x"] - owner_cur["x"], dog_cur["y"] - owner_cur["y"]) < 125.0:
                     if dog_cur["x"] >= owner_cur["x"] and owner_cur["x"] > 200.0:
                         gs.set_keys(left=True)
                     else:

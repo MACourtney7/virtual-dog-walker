@@ -412,10 +412,13 @@ class DogOffLeashTests(unittest.TestCase):
             # is within STRAY_ATTENDED_DISTANCE_PX (40px) of the owner, so we
             # start the dog far enough away that natural roam cannot carry it
             # back inside that radius before the 10s pressure window elapses.
+            # We also place the dog near the world edge opposite the owner so
+            # its roam waypoint is unlikely to steer it back toward the owner.
             owner = gs.snapshot()["owner"]
-            gs.set_dog_position(
-                owner["x"] + STRAY_TRIGGER_DISTANCE_PX + 400.0, owner["y"]
-            )
+            world = gs.snapshot()["world"]
+            far_x = world["width"] - 60.0 if owner["x"] < world["width"] / 2 else 60.0
+            far_y = world["height"] - 60.0 if owner["y"] < world["height"] / 2 else 60.0
+            gs.set_dog_position(far_x, far_y)
             gs.step_frames(1)
 
             snap = gs.snapshot()

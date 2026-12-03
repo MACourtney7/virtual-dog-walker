@@ -360,6 +360,54 @@ class DogOffLeashTests(unittest.TestCase):
                     """
                 )
 
+            def read_camera_bounds():
+                # Camera bounds are needed so set_dog_position never places the
+                # dog outside [camLeft, camRight]; otherwise
+                # apply_camera_bounds_clamp() would clamp the dog back onto the
+                # owner and reset DOG_BUF_STRAY_CHECK_TIMER.
+                return gs.page.evaluate(
+                    """
+                    async () => {
+                        const mod = await import('/src/engine/wasm_sim_bridge.js');
+                        const bridge = mod.default || mod;
+                        const buf = bridge.getDogBufferSnapshot();
+                        if (!buf) {
+                            return null;
+                        }
+                        return {
+                            camLeft: buf.camLeft,
+                            camRight: buf.camRight,
+                        };
+                    }
+                    """
+                )
+
+            def safe_stray_x(owner_x):
+                # Pick a +/-220px offset from the owner, then clamp the target
+                # x inside [camLeft + 60, camRight - 60] so the dog stays
+                # within the camera rect and is never clamped back onto the
+                # owner.
+                bounds = read_camera_bounds()
+                self.assertIsNotNone(
+                    bounds, "dog buffer snapshot missing camera bounds"
+                )
+                cam_left = bounds["camLeft"]
+                cam_right = bounds["camRight"]
+                self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
+                self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
+                offset_x = (
+                    -220.0
+                    if (owner_x + 220.0 > cam_right - 60.0)
+                    else 220.0
+                )
+                target_x = owner_x + offset_x
+                lo = cam_left + 60.0
+                hi = cam_right - 60.0
+                if lo > hi:
+                    # Degenerate camera rect; fall back to the midpoint.
+                    return (cam_left + cam_right) / 2.0
+                return max(lo, min(hi, target_x))
+
             # Owner stays stationary/unattended. The dog AI naturally accrues
             # unattended pressure while the owner is idle; we step one frame
             # at a time so we can observe the transient event bitmask.
@@ -374,6 +422,7 @@ class DogOffLeashTests(unittest.TestCase):
             #     => recall resolves once the dog is within 80px of the owner.
             # Allow a 600-frame (10s) roam margin on top of the 600-frame
             # pressure window so the dog can naturally roam off unattended.
+            STRAY_TRIGGER_DISTANCE_PX = 120.0
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 1200
 
@@ -384,12 +433,39 @@ class DogOffLeashTests(unittest.TestCase):
             # DOG_EVENT_STRAY_TRIGGERED and enters LOST.
             owner = gs.snapshot()["owner"]
             world = gs.snapshot()["world"]
-            gs.set_dog_position(owner["x"] + 200.0, owner["y"])
+            initial_x = safe_stray_x(owner["x"])
+            gs.set_dog_position(initial_x, owner["y"])
             gs.set_keys()
             gs.step_frames(1)
 
+            # Sanity check: the initial placement must be beyond the stray
+            # trigger distance, otherwise unattended pressure can never
+            # accumulate into a stray.
+            snap = gs.snapshot()
+            initial_dist = math.hypot(
+                snap["dog"]["x"] - snap["owner"]["x"],
+                snap["dog"]["y"] - snap["owner"]["y"],
+            )
+            self.assertGreater(
+                initial_dist,
+                STRAY_TRIGGER_DISTANCE_PX,
+                f"initial dog placement {initial_dist:.1f}px is not beyond "
+                f"STRAY_TRIGGER_DISTANCE_PX ({STRAY_TRIGGER_DISTANCE_PX}px); "
+                f"camera bounds too narrow for this test",
+            )
+
+            # The engine's roam AI picks waypoints near the owner, so the dog
+            # drifts back inside STRAY_TRIGGER_DISTANCE_PX and the stray check
+            # timer resets. Re-place the dog whenever it drifts inside the
+            # trigger radius, but only after a grace period so the timer has
+            # time to accumulate between re-placements. We track the last
+            # re-placement frame and require at least
+            # UNATTENDED_PRESSURE_WINDOW_FRAMES frames of continuous distance
+            # before re-placing again.
+            UNATTENDED_PRESSURE_WINDOW_FRAMES = 600  # 10s * 60Hz
             saw_stray_event = False
-            for _ in range(MAX_STRAY_FRAMES):
+            last_replace_frame = 0
+            for frame in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(
@@ -400,21 +476,25 @@ class DogOffLeashTests(unittest.TestCase):
                 snap = gs.snapshot()
                 if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
-                # Keep the dog beyond STRAY_TRIGGER_DISTANCE_PX so unattended
-                # pressure accrues while the owner is idle. Roam waypoints are
-                # chosen near the owner, so the dog would otherwise drift back
-                # inside the trigger radius and never run off.
                 dog_now = snap["dog"]
                 owner_now = snap["owner"]
+                dist_now = math.hypot(
+                    dog_now["x"] - owner_now["x"],
+                    dog_now["y"] - owner_now["y"],
+                )
+                # Re-place only if the dog has drifted inside the trigger
+                # radius AND enough frames have passed since the last
+                # re-placement for the stray timer to accumulate.
                 if (
                     dog_now["state"] != "LOST"
-                    and math.hypot(
-                        dog_now["x"] - owner_now["x"],
-                        dog_now["y"] - owner_now["y"],
-                    )
-                    < 200.0
+                    and dist_now < STRAY_TRIGGER_DISTANCE_PX
+                    and (frame - last_replace_frame)
+                    >= UNATTENDED_PRESSURE_WINDOW_FRAMES
                 ):
-                    gs.set_dog_position(owner_now["x"] + 200.0, owner_now["y"])
+                    gs.set_dog_position(
+                        safe_stray_x(owner_now["x"]), owner_now["y"]
+                    )
+                    last_replace_frame = frame
 
             gs.set_keys()
 

@@ -99,15 +99,17 @@ class CameraPerimeterTest(unittest.TestCase):
             sampled = 0
             last_x = last_y = None
             last_cam = None
-            for _ in range(80):
-                # Nudge the dog toward the requested edge by a small step each
+            for _ in range(200):
+                # Nudge the dog toward the requested edge by a large step each
                 # tick. The bridge clamps the written position to the live
                 # camera perimeter, so the dog can never escape the viewport.
+                # The step is large enough to overcome the dog AI's inward
+                # steering so the dog actually reaches the edge region.
                 gs.page.evaluate(
                     "async ([dx, dy]) => {"
                     "  const bridge = await import('/src/engine/wasm_sim_bridge.js');"
                     "  const buf = bridge.getDogBufferSnapshot();"
-                    "  const step = 40;"
+                    "  const step = 400;"
                     "  const nx = buf.x + dx * step;"
                     "  const ny = buf.y + dy * step;"
                     "  if (typeof bridge.setDogPosition === 'function') {"
@@ -118,7 +120,7 @@ class CameraPerimeterTest(unittest.TestCase):
                     "}",
                     [dx, dy],
                 )
-                gs.step_frames(5)
+                gs.step_frames(1)
                 buf = gs.page.evaluate(
                     "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
                     ".getDogBufferSnapshot()"

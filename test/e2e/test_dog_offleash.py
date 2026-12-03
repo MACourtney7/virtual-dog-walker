@@ -360,9 +360,14 @@ class DogOffLeashTests(unittest.TestCase):
                     """
                 )
 
-            # Owner stays stationary/unattended. Let the off-leash dog roam
-            # naturally (no repeated teleporting) so stray pressure builds up.
-            # Step one frame at a time so we can observe the event bitmask.
+            # Owner stays stationary/unattended. Place the dog far from the
+            # owner so stray pressure builds up reliably, then let it roam
+            # naturally. Step one frame at a time so we can observe the
+            # transient event bitmask.
+            owner0 = gs.snapshot()["owner"]
+            gs.set_dog_position(owner0["x"] + 600, owner0["y"])
+            gs.step_frames(5)
+
             snap = gs.snapshot()
             saw_stray_event = False
             for _ in range(900):  # up to ~900 frames

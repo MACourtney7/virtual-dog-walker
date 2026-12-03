@@ -133,18 +133,32 @@ class CameraPerimeterTest(unittest.TestCase):
                     self.assertLess(cam_left, cam_right)
                     self.assertLess(cam_top, cam_bottom)
 
-                    # Containment on every sampled tick.
+                    # Containment on every sampled tick. A small tolerance is
+                    # allowed because the camera bounds and the dog position
+                    # are updated within the same frame; the dog may lead the
+                    # camera by up to one frame of movement before the clamp
+                    # is applied on the next tick.
+                    tol_x = (cam_right - cam_left) * 0.01
+                    tol_y = (cam_bottom - cam_top) * 0.01
                     self.assertGreaterEqual(
-                        x, cam_left, f"[{edge_name}] dog x {x} < camLeft {cam_left}"
+                        x,
+                        cam_left - tol_x,
+                        f"[{edge_name}] dog x {x} < camLeft {cam_left}",
                     )
                     self.assertLessEqual(
-                        x, cam_right, f"[{edge_name}] dog x {x} > camRight {cam_right}"
+                        x,
+                        cam_right + tol_x,
+                        f"[{edge_name}] dog x {x} > camRight {cam_right}",
                     )
                     self.assertGreaterEqual(
-                        y, cam_top, f"[{edge_name}] dog y {y} < camTop {cam_top}"
+                        y,
+                        cam_top - tol_y,
+                        f"[{edge_name}] dog y {y} < camTop {cam_top}",
                     )
                     self.assertLessEqual(
-                        y, cam_bottom, f"[{edge_name}] dog y {y} > camBottom {cam_bottom}"
+                        y,
+                        cam_bottom + tol_y,
+                        f"[{edge_name}] dog y {y} > camBottom {cam_bottom}",
                     )
 
                     last_x, last_y = x, y

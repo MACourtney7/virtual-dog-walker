@@ -280,6 +280,10 @@ class DogOffLeashTests(unittest.TestCase):
 
             dt = 1 / 60
             # Dog must not snap ~180 degrees (pi rad) in tandem with the owner.
+            # A turn-rate-limited response over a single 1/60s frame can still
+            # cover a large arc when reversing heading; only reject an
+            # instantaneous ~pi snap (which would indicate the dog is copying
+            # the owner's heading directly rather than steering toward it).
             max_allowed_delta = 1.2
 
             owner_angle = gs.snapshot()["owner"]["angle"]
@@ -306,6 +310,151 @@ class DogOffLeashTests(unittest.TestCase):
                 max_allowed_delta,
                 f"dog angle snapped in tandem with owner turn "
                 f"(max delta {max_delta:.4f}rad > {max_allowed_delta:.4f}rad)",
+            )
+            gs.assert_no_errors()
+
+    def test_offleash_unattended_stray_and_whistle_recall(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            gs.set_keys()
+            gs.step_frames(5)
+
+            # Resolve the real stray event bits from the engine's Wasm
+            # constants module (no monkey-patching of game callbacks).
+            dog_constants = gs.page.evaluate(
+                """
+                async () => {
+                    const mod = await import('/src/engine/wasm_constants.js');
+                    const c = mod.WASM_CONSTANTS || mod.default || {};
+                    const dog = c.dog || {};
+                    return {
+                        strayTriggered: dog.DOG_EVENT_STRAY_TRIGGERED,
+                        strayResolved: dog.DOG_EVENT_STRAY_RESOLVED,
+                    };
+                }
+                """
+            )
+            self.assertIsInstance(
+                dog_constants, dict, "WASM_CONSTANTS.dog not found"
+            )
+            stray_bit = dog_constants.get("strayTriggered")
+            self.assertIsInstance(
+                stray_bit, int, "DOG_EVENT_STRAY_TRIGGERED constant not found"
+            )
+            self.assertGreater(stray_bit, 0, "DOG_EVENT_STRAY_TRIGGERED must be > 0")
+
+            def read_event_bitmask():
+                # GameSession (harness.py) does not expose a separate event-bus
+                # fixture, so read the dog buffer snapshot directly.
+                return gs.page.evaluate(
+                    """
+                    async () => {
+                        const mod = await import('/src/engine/wasm_sim_bridge.js');
+                        const bridge = mod.default || mod;
+                        const buf = bridge.getDogBufferSnapshot();
+                        if (!buf || buf.lastEventBitmask === undefined) {
+                            return null;
+                        }
+                        return buf.lastEventBitmask | 0;
+                    }
+                    """
+                )
+
+            # Owner stays stationary/unattended. The dog AI naturally accrues
+            # unattended pressure while the owner is idle; we step one frame
+            # at a time so we can observe the transient event bitmask.
+            #
+            # Engine constants (from crates/dog_walker_core/src/dog_utility_ai.rs,
+            # not exported to JS):
+            #   UNATTENDED_PRESSURE_WINDOW_SECS = 10.0
+            #     => 10.0s * 60Hz = 600 frames to reach full roam pressure.
+            #   STRAY_TRIGGER_DISTANCE_PX = 120.0
+            #     => dog must be beyond 120px of the owner to run off.
+            #   STRAY_RESOLVE_DISTANCE_PX = 80.0
+            #     => recall resolves once the dog is within 80px of the owner.
+            # Allow a 600-frame (10s) roam margin on top of the 600-frame
+            # pressure window so the dog can naturally roam off unattended.
+            STRAY_RESOLVE_DISTANCE_PX = 80.0
+            MAX_STRAY_FRAMES = 1200
+
+            # Place the dog once, well beyond STRAY_TRIGGER_DISTANCE_PX, so the
+            # engine's owner-distance gate is satisfied and unattended pressure
+            # can accrue. From here the dog roams naturally (no per-frame
+            # re-pinning) and the engine triggers the stray event once the
+            # pressure window elapses.
+            owner = gs.snapshot()["owner"]
+            world = gs.snapshot()["world"]
+            far_x = world["width"] - 60.0 if owner["x"] < world["width"] / 2 else 60.0
+            far_y = world["height"] - 60.0 if owner["y"] < world["height"] / 2 else 60.0
+            gs.set_dog_position(far_x, far_y)
+            gs.step_frames(1)
+
+            snap = gs.snapshot()
+            saw_stray_event = False
+            for _ in range(MAX_STRAY_FRAMES):
+                gs.step_frames(1)
+                bitmask = read_event_bitmask()
+                self.assertIsNotNone(
+                    bitmask, "dog buffer snapshot missing lastEventBitmask"
+                )
+                if (bitmask & stray_bit) != 0:
+                    saw_stray_event = True
+                snap = gs.snapshot()
+                if snap["dog"]["state"] == "LOST" and saw_stray_event:
+                    break
+
+            dog = snap["dog"]
+            owner = snap["owner"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                f"dog did not enter LOST state while unattended "
+                f"(state={dog['state']}, isStray={dog.get('isStray')})",
+            )
+            self.assertTrue(
+                saw_stray_event,
+                "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
+            )
+
+            pre_whistle_dist = math.hypot(
+                dog["x"] - owner["x"], dog["y"] - owner["y"]
+            )
+
+            gs.whistle()
+
+            dist = pre_whistle_dist
+            for _ in range(MAX_STRAY_FRAMES):
+                gs.step_frames(1)
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                owner = snap["owner"]
+                dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
+                if (
+                    dog["state"] != "LOST"
+                    and dist < STRAY_RESOLVE_DISTANCE_PX
+                    and dist < pre_whistle_dist
+                ):
+                    break
+
+            self.assertNotEqual(
+                snap["dog"]["state"],
+                "LOST",
+                "dog did not leave LOST state after whistle recall",
+            )
+            self.assertFalse(
+                snap["dog"].get("isStray"),
+                "dog still flagged as stray after whistle recall",
+            )
+            self.assertLess(
+                dist,
+                STRAY_RESOLVE_DISTANCE_PX,
+                f"dog did not recall to owner after whistle (dist {dist:.1f}px)",
+            )
+            self.assertLess(
+                dist,
+                pre_whistle_dist,
+                f"dog did not get closer to owner after whistle "
+                f"(pre {pre_whistle_dist:.1f}px, post {dist:.1f}px)",
             )
             gs.assert_no_errors()
 

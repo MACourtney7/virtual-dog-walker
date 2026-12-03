@@ -62,14 +62,14 @@ class CameraPerimeterTest(unittest.TestCase):
 
             gs.assert_no_errors()
 
-    # Keys used to drive the owner/camera toward each viewport edge. The dog
-    # follows the owner while leashed; off-leash roaming then keeps it inside
-    # the camera perimeter.
-    _EDGE_KEYS = {
-        "left": ["ArrowLeft"],
-        "right": ["ArrowRight"],
-        "top": ["ArrowUp"],
-        "bottom": ["ArrowDown"],
+    # Direction vector (dx, dy) used to nudge the owner/camera toward each
+    # viewport edge via the debug API. The dog follows the owner while leashed;
+    # off-leash roaming then keeps it inside the camera perimeter.
+    _EDGE_DIRECTIONS = {
+        "left": (-1.0, 0.0),
+        "right": (1.0, 0.0),
+        "top": (0.0, -1.0),
+        "bottom": (0.0, 1.0),
     }
 
     def _drive_toward_edge(self, edge_name: str) -> None:
@@ -77,17 +77,17 @@ class CameraPerimeterTest(unittest.TestCase):
 
         A fresh ``GameSession`` is created per edge so no state leaks between
         parameterized cases. The dog is never teleported; instead the owner is
-        driven with keys and off-leash roaming is allowed to run over bounded
-        ticks. Every sampled tick asserts the dog stays within the live camera
-        perimeter, and the run asserts the dog actually approached the edge.
+        nudged toward the edge via the debug API (when available) and off-leash
+        roaming is allowed to run over bounded ticks. Every sampled tick
+        asserts the dog stays within the live camera perimeter, and the run
+        asserts the dog actually approached the edge.
         """
         with GameSession() as gs:
             gs.set_leash(False)
             gs.set_gait("WALK")
             gs.step_frames(5)
 
-            keys = self._EDGE_KEYS[edge_name]
-            gs.set_keys(keys)
+            dx, dy = self._EDGE_DIRECTIONS[edge_name]
 
             # Fraction of the perimeter span within which we consider the dog
             # to have "approached" the requested edge.
@@ -95,7 +95,24 @@ class CameraPerimeterTest(unittest.TestCase):
 
             approached = False
             sampled = 0
+            last_x = last_y = None
+            last_cam = None
             for _ in range(60):
+                # Nudge the owner/camera toward the requested edge each tick.
+                # The debug hook is optional; if absent we rely on off-leash
+                # roaming to wander the dog around the perimeter.
+                gs.page.evaluate(
+                    "([dx, dy]) => {"
+                    "  const dbg = window.__vdwDebug;"
+                    "  if (!dbg) return;"
+                    "  if (typeof dbg.nudgeOwner === 'function') {"
+                    "    dbg.nudgeOwner(dx, dy);"
+                    "  } else if (typeof dbg.setOwnerInput === 'function') {"
+                    "    dbg.setOwnerInput(dx, dy);"
+                    "  }"
+                    "}",
+                    [dx, dy],
+                )
                 gs.step_frames(5)
                 buf = gs.page.evaluate(
                     "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
@@ -135,6 +152,9 @@ class CameraPerimeterTest(unittest.TestCase):
                     y, cam_bottom, f"[{edge_name}] dog y {y} > camBottom {cam_bottom}"
                 )
 
+                last_x, last_y = x, y
+                last_cam = (cam_left, cam_top, cam_right, cam_bottom)
+
                 # Track whether the dog reached the requested edge region.
                 margin_x = (cam_right - cam_left) * approach_margin_frac
                 margin_y = (cam_bottom - cam_top) * approach_margin_frac
@@ -151,13 +171,11 @@ class CameraPerimeterTest(unittest.TestCase):
                 if approached:
                     break
 
-            gs.set_keys([])
             self.assertGreater(sampled, 0, f"[{edge_name}] no ticks sampled")
             self.assertTrue(
                 approached,
                 f"[{edge_name}] dog never approached the {edge_name} edge "
-                f"(last x={x}, y={y}, cam=({cam_left},{cam_top})-"
-                f"({cam_right},{cam_bottom}))",
+                f"(last x={last_x}, y={last_y}, cam={last_cam})",
             )
 
             gs.assert_no_errors()

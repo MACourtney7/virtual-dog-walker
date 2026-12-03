@@ -62,9 +62,10 @@ class CameraPerimeterTest(unittest.TestCase):
 
             gs.assert_no_errors()
 
-    # Direction vector (dx, dy) used to nudge the owner/camera toward each
-    # viewport edge via the debug API. The dog follows the owner while leashed;
-    # off-leash roaming then keeps it inside the camera perimeter.
+    # Unit direction (dx, dy) toward each viewport edge. The dog is driven
+    # toward the edge by writing its position incrementally through the WASM
+    # sim bridge each tick; the sim's camera-bounds clamp then keeps it inside
+    # the live perimeter.
     _EDGE_DIRECTIONS = {
         "left": (-1.0, 0.0),
         "right": (1.0, 0.0),
@@ -73,14 +74,15 @@ class CameraPerimeterTest(unittest.TestCase):
     }
 
     def _drive_toward_edge(self, edge_name: str) -> None:
-        """Drive the owner/camera toward ``edge_name`` and assert containment.
+        """Drive the dog toward ``edge_name`` and assert containment.
 
         A fresh ``GameSession`` is created per edge so no state leaks between
-        parameterized cases. The dog is never teleported; instead the owner is
-        nudged toward the edge via the debug API (when available) and off-leash
-        roaming is allowed to run over bounded ticks. Every sampled tick
-        asserts the dog stays within the live camera perimeter, and the run
-        asserts the dog actually approached the edge.
+        parameterized cases. The dog is never teleported in a single jump;
+        instead its position is nudged toward the edge in small increments
+        each tick via the WASM sim bridge, and the sim's camera-bounds clamp
+        keeps it inside the live perimeter. Every sampled tick asserts the dog
+        stays within the camera perimeter, and the run asserts the dog actually
+        approached the requested edge.
         """
         with GameSession() as gs:
             gs.set_leash(False)
@@ -97,18 +99,21 @@ class CameraPerimeterTest(unittest.TestCase):
             sampled = 0
             last_x = last_y = None
             last_cam = None
-            for _ in range(60):
-                # Nudge the owner/camera toward the requested edge each tick.
-                # The debug hook is optional; if absent we rely on off-leash
-                # roaming to wander the dog around the perimeter.
+            for _ in range(80):
+                # Nudge the dog toward the requested edge by a small step each
+                # tick. The bridge clamps the written position to the live
+                # camera perimeter, so the dog can never escape the viewport.
                 gs.page.evaluate(
-                    "([dx, dy]) => {"
-                    "  const dbg = window.__vdwDebug;"
-                    "  if (!dbg) return;"
-                    "  if (typeof dbg.nudgeOwner === 'function') {"
-                    "    dbg.nudgeOwner(dx, dy);"
-                    "  } else if (typeof dbg.setOwnerInput === 'function') {"
-                    "    dbg.setOwnerInput(dx, dy);"
+                    "async ([dx, dy]) => {"
+                    "  const bridge = await import('/src/engine/wasm_sim_bridge.js');"
+                    "  const buf = bridge.getDogBufferSnapshot();"
+                    "  const step = 40;"
+                    "  const nx = buf.x + dx * step;"
+                    "  const ny = buf.y + dy * step;"
+                    "  if (typeof bridge.setDogPosition === 'function') {"
+                    "    bridge.setDogPosition(nx, ny);"
+                    "  } else if (typeof bridge.writeDogPosition === 'function') {"
+                    "    bridge.writeDogPosition(nx, ny);"
                     "  }"
                     "}",
                     [dx, dy],

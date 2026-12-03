@@ -960,7 +960,6 @@ impl WasmWorldSim {
     }
 
     /// Mutable view of the persistent dog simulation buffer.
-    #[cfg(test)]
     pub fn dog_buffer_mut(&mut self) -> &mut DogSimBuffer {
         &mut self.dog_buffer
     }

@@ -1605,26 +1605,10 @@ pub fn integrate_micro_expressions(
         // to `DogState.FOLLOW`.
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Heel as u32 as f32;
         buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
-        // Clear the recall latch only AFTER the resolve event is emitted so
-        // the resolve check above still observes an active recall.
-        buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
-    }
-
-    // Leashing a stray dog resolves it immediately: the owner has physically
-    // regained control, so the dog leaves Stray and the recall latch clears.
-    // `DogStateId::Follow` does not exist in the contract; `Heel` is the
-    // closest "following the owner" state and is what the JS bridge maps to
-    // `DogState.FOLLOW`.
-    if is_stray && input.combo.is_on_leash {
-        // Only emit the resolve event when the dog is actually within the
-        // resolve distance; leashing alone clears state without a spurious
-        // event.
-        if owner_distance < STRAY_RESOLVE_DISTANCE_PX {
-            events |= DOG_EVENT_STRAY_RESOLVED;
-        }
-        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Heel as u32 as f32;
-        buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] = 0.0;
-        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
+        // Keep the recall latch alive after resolution so recall remains
+        // active until the dog is leashed or the latch naturally expires.
+        // This prevents an immediate stray re-trigger while the owner is
+        // still recalling the dog.
     }
 
     if score_social_greet(input) > 0.8 {
@@ -5766,6 +5750,83 @@ mod tests {
         );
         assert!(output.steer_y.abs() < 1e-3);
         assert!(output.desired_speed > 0.0);
+    }
+
+    #[test]
+    fn one_shot_whistle_keeps_recall_active_after_resolve() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 1.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        buffer.slots[DOG_BUF_POS_X] = 200.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+
+        let dt = 0.1f32;
+
+        // Drive the dog into Stray.
+        let mut triggered = false;
+        for _ in 0..200 {
+            let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+            if out.events & DOG_EVENT_STRAY_TRIGGERED != 0 {
+                triggered = true;
+                break;
+            }
+        }
+        assert!(triggered, "dog must run off first");
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32
+        );
+
+        // Pulse the whistle for exactly one frame, then clear it. The recall
+        // latch must persist via DOG_BUF_RECALL_HEEL_TIMER even though
+        // `combo.is_recalled` stays false.
+        buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 1.0;
+        let _ = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+        buffer.slots[DOG_BUF_CMD_WHISTLE_RECALL] = 0.0;
+        assert!(
+            buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] > 0.0,
+            "recall latch must be active after a one-frame whistle"
+        );
+
+        // Place the dog within the resolve distance and step: the stray must
+        // resolve exactly once and the recall latch must remain active.
+        buffer.slots[DOG_BUF_POS_X] = 50.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+        assert_ne!(
+            out.events & DOG_EVENT_STRAY_RESOLVED,
+            0,
+            "stray must resolve within the resolve distance"
+        );
+        assert_ne!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32
+        );
+        assert!(
+            buffer.slots[DOG_BUF_RECALL_HEEL_TIMER] > 0.0,
+            "recall latch must remain active after stray resolution"
+        );
+
+        // Move the dog beyond the 120px trigger distance with a saturated
+        // stray timer while recall is still active: the stray must NOT
+        // re-trigger.
+        buffer.slots[DOG_BUF_POS_X] = 150.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 10.0;
+        let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), dt);
+        assert_eq!(
+            out.events & DOG_EVENT_STRAY_TRIGGERED,
+            0,
+            "recall must suppress stray re-trigger beyond 120px"
+        );
+        assert_ne!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32,
+            "dog must not re-enter Stray while recall is active"
+        );
     }
 
     #[test]

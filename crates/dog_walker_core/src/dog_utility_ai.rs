@@ -5509,8 +5509,10 @@ mod tests {
         buffer.slots[DOG_BUF_POS_X] = 500.0;
         buffer.slots[DOG_BUF_POS_Y] = 0.0;
         buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
-        // Already in the Poop state with a saturated stray timer.
+        // Already in the Poop state with a saturated stray timer and a live
+        // squat duration so the poop lifecycle does not complete mid-loop.
         buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Poop as u32 as f32;
+        buffer.slots[DOG_BUF_POOP_SQUAT_DURATION] = 1000.0;
         buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 10.0;
 
         let mut combo = blank_combo();

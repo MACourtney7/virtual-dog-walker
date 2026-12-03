@@ -87,7 +87,7 @@ class CameraPerimeterTest(unittest.TestCase):
             gs.step_frames(5)
 
             keys = self._EDGE_KEYS[edge_name]
-            gs.set_keys(*keys)
+            gs.set_keys(keys)
 
             # Fraction of the perimeter span within which we consider the dog
             # to have "approached" the requested edge.
@@ -151,7 +151,7 @@ class CameraPerimeterTest(unittest.TestCase):
                 if approached:
                     break
 
-            gs.set_keys()
+            gs.set_keys([])
             self.assertGreater(sampled, 0, f"[{edge_name}] no ticks sampled")
             self.assertTrue(
                 approached,

@@ -390,16 +390,6 @@ class DogOffLeashTests(unittest.TestCase):
 
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
-                snap_cur = gs.snapshot()
-                dog_cur = snap_cur["dog"]
-                owner_cur = snap_cur["owner"]
-                if math.hypot(dog_cur["x"] - owner_cur["x"], dog_cur["y"] - owner_cur["y"]) < 118.0:
-                    if dog_cur["x"] >= owner_cur["x"] and owner_cur["x"] > 200.0:
-                        gs.set_keys(left=True)
-                    else:
-                        gs.set_keys(right=True)
-                else:
-                    gs.set_keys()
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(
@@ -410,6 +400,21 @@ class DogOffLeashTests(unittest.TestCase):
                 snap = gs.snapshot()
                 if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
+                # Keep the dog beyond STRAY_TRIGGER_DISTANCE_PX so unattended
+                # pressure accrues while the owner is idle. Roam waypoints are
+                # chosen near the owner, so the dog would otherwise drift back
+                # inside the trigger radius and never run off.
+                dog_now = snap["dog"]
+                owner_now = snap["owner"]
+                if (
+                    dog_now["state"] != "LOST"
+                    and math.hypot(
+                        dog_now["x"] - owner_now["x"],
+                        dog_now["y"] - owner_now["y"],
+                    )
+                    < 200.0
+                ):
+                    gs.set_dog_position(owner_now["x"] + 200.0, owner_now["y"])
 
             gs.set_keys()
 

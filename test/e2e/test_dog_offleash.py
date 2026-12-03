@@ -377,21 +377,30 @@ class DogOffLeashTests(unittest.TestCase):
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 1200
 
-            # Place the dog once, well beyond STRAY_TRIGGER_DISTANCE_PX, so the
-            # engine's owner-distance gate is satisfied and unattended pressure
-            # can accrue. From here the dog roams naturally (no per-frame
-            # re-pinning) and the engine triggers the stray event once the
-            # pressure window elapses.
+            # Place the dog once inside the camera rect (so the camera-bounds
+            # clamp does not pull it back), then keep the owner walking away
+            # whenever the dog gets close. This maintains owner_distance >
+            # STRAY_TRIGGER_DISTANCE_PX naturally until unattended pressure
+            # accrues and the engine fires DOG_EVENT_STRAY_TRIGGERED.
             owner = gs.snapshot()["owner"]
             world = gs.snapshot()["world"]
-            far_x = world["width"] - 60.0 if owner["x"] < world["width"] / 2 else 60.0
-            far_y = world["height"] - 60.0 if owner["y"] < world["height"] / 2 else 60.0
-            gs.set_dog_position(far_x, far_y)
+            gs.set_dog_position(owner["x"] + 160.0, owner["y"])
             gs.step_frames(1)
 
             snap = gs.snapshot()
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                owner = snap["owner"]
+                dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
+                if dist < 150.0:
+                    if dog["x"] >= owner["x"]:
+                        gs.set_keys(left=True)
+                    else:
+                        gs.set_keys(right=True)
+                else:
+                    gs.set_keys()
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(
@@ -402,6 +411,8 @@ class DogOffLeashTests(unittest.TestCase):
                 snap = gs.snapshot()
                 if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
+
+            gs.set_keys()
 
             dog = snap["dog"]
             owner = snap["owner"]
@@ -420,6 +431,7 @@ class DogOffLeashTests(unittest.TestCase):
                 dog["x"] - owner["x"], dog["y"] - owner["y"]
             )
 
+            gs.set_keys()
             gs.whistle()
 
             dist = pre_whistle_dist

@@ -6,6 +6,7 @@
 
 use crate::collision::WorldObstacle;
 use crate::dog_contract::*;
+use crate::dog_leash_needs::compute_leash_slot;
 use crate::math::Mulberry32;
 
 // ---------------------------------------------------------------------------
@@ -40,6 +41,17 @@ pub const CHECK_IN_COMPLETE_DISTANCE_PX: f32 = 48.0;
 
 /// Duration (s) of the SNIFF_ROAM pause entered after a completed check-in.
 pub const CHECK_IN_SNIFF_ROAM_DURATION_S: f32 = 0.75;
+
+/// Distance (px) around the left-flank leash slot treated as "settled": no
+/// catch-up boost is applied while the dog is inside this slop.
+pub const HEEL_SLOT_SLOP_PX: f32 = 2.0;
+
+/// Catch-up speed gain (px/s per px of slot error) applied on top of the
+/// owner's walking speed while heeling on-leash.
+pub const HEEL_CATCH_UP_GAIN_PER_PX: f32 = 4.0;
+
+/// Maximum catch-up speed (px/s) added on top of the owner's walking speed.
+pub const HEEL_CATCH_UP_MAX: f32 = 160.0;
 
 // ---------------------------------------------------------------------------
 // Screen perimeter + camera bounds constants (brief-01)
@@ -741,9 +753,25 @@ fn target_for(active: u32, input: &UtilityInput<'_>) -> (f32, f32) {
 
     match active {
         UTIL_HEEL_FOLLOW => {
-            // Prefer the forward-flank heel slot when leashed so the dog walks
-            // beside the owner instead of trailing behind the owner's center.
+            // On-leash heel targets the owner's anatomical left-flank slot.
+            // Compute that slot directly from the live owner slots so this path
+            // never depends on the `write_leash_slot` ordering relative to
+            // `step_utility_ai`: the slot must always be fresh when evaluated.
             if input.combo.is_on_leash {
+                let slot = compute_leash_slot(
+                    ox,
+                    oy,
+                    finite_or(b[DOG_BUF_OWNER_VX], 0.0),
+                    finite_or(b[DOG_BUF_OWNER_VY], 0.0),
+                    finite_or(b[DOG_BUF_OWNER_HEADING], 0.0),
+                    finite_or(b[DOG_BUF_OWNER_HALF_WIDTH], 0.0),
+                    finite_or(b[DOG_BUF_PREFERRED_SIDE_SIGN], 0.0),
+                );
+                if slot.target_x.is_finite() && slot.target_y.is_finite() {
+                    return (slot.target_x, slot.target_y);
+                }
+                // Defensive fallback: use the persisted slot if the direct
+                // computation ever produced a non-finite target.
                 let slot_x = b[DOG_BUF_TARGET_SLOT_X];
                 let slot_y = b[DOG_BUF_TARGET_SLOT_Y];
                 if slot_x.is_finite() && slot_y.is_finite() && (slot_x != 0.0 || slot_y != 0.0) {
@@ -1091,6 +1119,13 @@ fn owner_berth_force(
     py: f32,
 ) -> (f32, f32) {
     if active_utility_id != UTIL_HEEL_FOLLOW && active_utility_id != UTIL_CHECK_IN {
+        return (0.0, 0.0);
+    }
+
+    // The leash slot already encodes the owner's left-flank stand-off. While
+    // on-leash the berth must never fight that slot by pushing the dog away
+    // from its left-flank target.
+    if input.combo.is_on_leash {
         return (0.0, 0.0);
     }
 
@@ -2066,6 +2101,32 @@ pub fn step_utility_ai(
     let score_scale = 0.75 + 0.25 * unit(active_utility_score);
     let base_speed = base_desired_speed(active_utility_id);
     let mut desired_speed = (base_speed * score_scale * trait_scale).clamp(0.0, 340.0);
+
+    // On-leash heel speed matching: match the owner's walking speed and add a
+    // bounded catch-up gain proportional to the distance from the left-flank
+    // leash slot. When settled at the slot the dog matches the owner exactly;
+    // when behind it catches up cleanly without overshooting.
+    if combo.is_on_leash && active_utility_id == UTIL_HEEL_FOLLOW {
+        let owner_vx = finite_or(input.buffer.slots[DOG_BUF_OWNER_VX], 0.0);
+        let owner_vy = finite_or(input.buffer.slots[DOG_BUF_OWNER_VY], 0.0);
+        let owner_speed = magnitude(owner_vx, owner_vy);
+        let slot = compute_leash_slot(
+            finite_or(input.buffer.slots[DOG_BUF_OWNER_X], 0.0),
+            finite_or(input.buffer.slots[DOG_BUF_OWNER_Y], 0.0),
+            owner_vx,
+            owner_vy,
+            finite_or(input.buffer.slots[DOG_BUF_OWNER_HEADING], 0.0),
+            finite_or(input.buffer.slots[DOG_BUF_OWNER_HALF_WIDTH], 0.0),
+            finite_or(input.buffer.slots[DOG_BUF_PREFERRED_SIDE_SIGN], 0.0),
+        );
+        let px = finite_or(input.buffer.slots[DOG_BUF_POS_X], 0.0);
+        let py = finite_or(input.buffer.slots[DOG_BUF_POS_Y], 0.0);
+        let slot_error = magnitude(px - slot.target_x, py - slot.target_y);
+        let excess = (slot_error - HEEL_SLOT_SLOP_PX).max(0.0);
+        let catch_up = (excess * HEEL_CATCH_UP_GAIN_PER_PX).clamp(0.0, HEEL_CATCH_UP_MAX);
+        desired_speed = (owner_speed + catch_up).clamp(0.0, 340.0);
+    }
+
     // A sniff/look-around pause stops the dog calmly instead of orbiting.
     if advance_roam_waypoints(buffer, active_utility_id, combo, dt) {
         desired_speed = 0.0;
@@ -5963,6 +6024,160 @@ mod tests {
             buffer.slots[DOG_BUF_DOG_STATE_ID],
             DogStateId::Stray as u32 as f32,
             "dog must not enter Stray while recall is active"
+        );
+    }
+
+    // -----------------------------------------------------------------
+    // On-leash left-flank heel positioning + owner speed matching
+    // -----------------------------------------------------------------
+
+    fn leash_heel_combo() -> DiscreteCombo {
+        let mut combo = blank_combo();
+        combo.is_on_leash = true;
+        combo
+    }
+
+    fn run_cardinal_heel_convergence(heading: f32) {
+        let obstacles: [WorldObstacle; 0] = [];
+        let combo = leash_heel_combo();
+        let owner_speed = 100.0_f32;
+        let dt = 0.016_f32;
+        let half_width = 10.5_f32;
+        let preferred_side = 0.0_f32;
+        let owner_vx = heading.cos() * owner_speed;
+        let owner_vy = heading.sin() * owner_speed;
+
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_ENERGY] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_STUBBORNNESS] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_LOYALTY] = 0.5;
+        buffer.slots[DOG_BUF_IS_ON_LEASH] = 1.0;
+        buffer.slots[DOG_BUF_OWNER_HEADING] = heading;
+        buffer.slots[DOG_BUF_OWNER_HALF_WIDTH] = half_width;
+        buffer.slots[DOG_BUF_PREFERRED_SIDE_SIGN] = preferred_side;
+        buffer.slots[DOG_BUF_OWNER_VX] = owner_vx;
+        buffer.slots[DOG_BUF_OWNER_VY] = owner_vy;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        buffer.slots[DOG_BUF_POS_X] = 0.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+
+        for _ in 0..3000 {
+            let out = step_utility_ai(&mut buffer, &obstacles, combo, dt);
+            assert_eq!(
+                out.active_utility_id, UTIL_HEEL_FOLLOW,
+                "heading {}: heel must stay selected",
+                heading
+            );
+            // Integrate the dog from steering and desired speed, then advance
+            // the walking owner at a constant velocity.
+            let vx = out.steer_x * out.desired_speed;
+            let vy = out.steer_y * out.desired_speed;
+            buffer.slots[DOG_BUF_POS_X] += vx * dt;
+            buffer.slots[DOG_BUF_POS_Y] += vy * dt;
+            buffer.slots[DOG_BUF_VEL_X] = vx;
+            buffer.slots[DOG_BUF_VEL_Y] = vy;
+            buffer.slots[DOG_BUF_OWNER_X] += owner_vx * dt;
+            buffer.slots[DOG_BUF_OWNER_Y] += owner_vy * dt;
+        }
+
+        let ox = buffer.slots[DOG_BUF_OWNER_X];
+        let oy = buffer.slots[DOG_BUF_OWNER_Y];
+        let px = buffer.slots[DOG_BUF_POS_X];
+        let py = buffer.slots[DOG_BUF_POS_Y];
+
+        let slot = crate::dog_leash_needs::compute_leash_slot(
+            ox, oy, owner_vx, owner_vy, heading, half_width, preferred_side,
+        );
+
+        let slot_error = magnitude(px - slot.target_x, py - slot.target_y);
+        assert!(
+            slot_error < 24.0,
+            "heading {}: dog must converge to the left-flank slot (error {})",
+            heading,
+            slot_error
+        );
+
+        let rel_x = px - ox;
+        let rel_y = py - oy;
+        let forward = rel_x * heading.cos() + rel_y * heading.sin();
+        assert!(
+            forward > 0.0,
+            "heading {}: dog must sit ahead of the owner (forward {})",
+            heading,
+            forward
+        );
+
+        // The "right" unit vector is (-sin, cos); the owner's anatomical left
+        // flank lies at a negative offset along it.
+        let right_x = -heading.sin();
+        let right_y = heading.cos();
+        let lateral = rel_x * right_x + rel_y * right_y;
+        assert!(
+            lateral < 0.0,
+            "heading {}: dog must sit on the owner's left flank (lateral {})",
+            heading,
+            lateral
+        );
+    }
+
+    #[test]
+    fn on_leash_heel_converges_to_left_flank_heading_zero() {
+        run_cardinal_heel_convergence(0.0);
+    }
+
+    #[test]
+    fn on_leash_heel_converges_to_left_flank_heading_down() {
+        run_cardinal_heel_convergence(core::f32::consts::FRAC_PI_2);
+    }
+
+    #[test]
+    fn on_leash_heel_converges_to_left_flank_heading_pi() {
+        run_cardinal_heel_convergence(core::f32::consts::PI);
+    }
+
+    #[test]
+    fn on_leash_heel_converges_to_left_flank_heading_up() {
+        run_cardinal_heel_convergence(-core::f32::consts::FRAC_PI_2);
+    }
+
+    #[test]
+    fn on_leash_heel_matches_owner_speed_when_settled_on_slot() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let combo = leash_heel_combo();
+        let heading = 0.0_f32;
+        let owner_speed = 100.0_f32;
+        let half_width = 10.5_f32;
+
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_ENERGY] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_STUBBORNNESS] = 0.5;
+        buffer.slots[DOG_BUF_TRAIT_LOYALTY] = 0.5;
+        buffer.slots[DOG_BUF_IS_ON_LEASH] = 1.0;
+        buffer.slots[DOG_BUF_OWNER_HEADING] = heading;
+        buffer.slots[DOG_BUF_OWNER_HALF_WIDTH] = half_width;
+        buffer.slots[DOG_BUF_PREFERRED_SIDE_SIGN] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_VX] = owner_speed;
+        buffer.slots[DOG_BUF_OWNER_VY] = 0.0;
+
+        // Place the dog exactly on the left-flank slot and step once.
+        let slot = crate::dog_leash_needs::compute_leash_slot(
+            0.0, 0.0, owner_speed, 0.0, heading, half_width, 0.0,
+        );
+        buffer.slots[DOG_BUF_POS_X] = slot.target_x;
+        buffer.slots[DOG_BUF_POS_Y] = slot.target_y;
+
+        let out = step_utility_ai(&mut buffer, &obstacles, combo, 0.016);
+        assert_eq!(out.active_utility_id, UTIL_HEEL_FOLLOW);
+        assert!(
+            (out.desired_speed - owner_speed).abs() < 1.0,
+            "settled heel speed must match owner speed ({}), got {}",
+            owner_speed,
+            out.desired_speed
         );
     }
 }

@@ -14,6 +14,8 @@ from harness import GameSession
 
 
 def _get_dog_buffer(gs: GameSession):
+    # Uses getDogBufferSnapshot() because GameSession.snapshot() does not
+    # expose the live camLeft/camRight/camTop/camBottom bounds.
     return gs.page.evaluate(
         "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
         ".getDogBufferSnapshot()"
@@ -111,8 +113,27 @@ class CameraPerimeterTest(unittest.TestCase):
                     if dog.get("state") == "LOST":
                         break
 
-                    x = dog.get("x")
-                    y = dog.get("y")
+                    # Read the dog position and camera bounds in a SINGLE
+                    # atomic page.evaluate call so both come from the same
+                    # frame. getDogBufferSnapshot() only exposes camera bounds,
+                    # so the dog position is read from the live game state in
+                    # the same JS turn to avoid cross-source timing skew.
+                    buf = gs.page.evaluate(
+                        "async () => {"
+                        "  const m = await import('/src/engine/wasm_sim_bridge.js');"
+                        "  const cam = m.getDogBufferSnapshot();"
+                        "  const g = (window.__vdwDebug && window.__vdwDebug.getState)"
+                        "    ? window.__vdwDebug.getState() : null;"
+                        "  const dog = (g && g.dog) || {};"
+                        "  return {"
+                        "    x: dog.x, y: dog.y,"
+                        "    camLeft: cam.camLeft, camRight: cam.camRight,"
+                        "    camTop: cam.camTop, camBottom: cam.camBottom,"
+                        "  };"
+                        "}"
+                    )
+                    x = buf["x"]
+                    y = buf["y"]
                     self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
                     self.assertIsNotNone(y, f"[{edge_name}] dog y missing")
                     self.assertTrue(
@@ -122,10 +143,6 @@ class CameraPerimeterTest(unittest.TestCase):
                         math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
                     )
 
-                    buf = gs.page.evaluate(
-                        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
-                        ".getDogBufferSnapshot()"
-                    )
                     cam_left = buf["camLeft"]
                     cam_right = buf["camRight"]
                     cam_top = buf["camTop"]
@@ -133,34 +150,26 @@ class CameraPerimeterTest(unittest.TestCase):
                     self.assertLess(cam_left, cam_right)
                     self.assertLess(cam_top, cam_bottom)
 
-                    # Containment on every sampled tick. A tolerance is
-                    # allowed because the camera bounds and the dog position
-                    # are updated within the same frame; the dog may lead the
-                    # camera by up to one frame of movement before the clamp
-                    # is applied on the next tick. The margin is a fixed
-                    # number of world units (generous enough to absorb a
-                    # single frame of movement at full gallop) while still
-                    # catching real escapes from the perimeter.
-                    tol_x = 64.0
-                    tol_y = 64.0
+                    # Strict closed-rectangle containment on every sampled
+                    # tick: the dog must lie within the live camera bounds.
                     self.assertGreaterEqual(
                         x,
-                        cam_left - tol_x,
+                        cam_left,
                         f"[{edge_name}] dog x {x} < camLeft {cam_left}",
                     )
                     self.assertLessEqual(
                         x,
-                        cam_right + tol_x,
+                        cam_right,
                         f"[{edge_name}] dog x {x} > camRight {cam_right}",
                     )
                     self.assertGreaterEqual(
                         y,
-                        cam_top - tol_y,
+                        cam_top,
                         f"[{edge_name}] dog y {y} < camTop {cam_top}",
                     )
                     self.assertLessEqual(
                         y,
-                        cam_bottom + tol_y,
+                        cam_bottom,
                         f"[{edge_name}] dog y {y} > camBottom {cam_bottom}",
                     )
 

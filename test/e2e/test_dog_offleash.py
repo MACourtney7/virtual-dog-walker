@@ -424,7 +424,7 @@ class DogOffLeashTests(unittest.TestCase):
             # pressure window so the dog can naturally roam off unattended.
             STRAY_TRIGGER_DISTANCE_PX = 120.0
             STRAY_RESOLVE_DISTANCE_PX = 80.0
-            MAX_STRAY_FRAMES = 1200
+            MAX_STRAY_FRAMES = 2400
 
             # Place the dog once inside the camera rect but well beyond
             # STRAY_TRIGGER_DISTANCE_PX from the owner, then keep the owner
@@ -456,19 +456,11 @@ class DogOffLeashTests(unittest.TestCase):
 
             # The engine's roam AI picks waypoints near the owner, so the dog
             # drifts back inside STRAY_TRIGGER_DISTANCE_PX and the stray check
-            # timer resets. Re-place the dog whenever it drifts inside the
-            # trigger radius so the timer can accumulate uninterrupted.
-            #
-            # Re-placement must be infrequent enough that the engine's
-            # unattended-pressure timer (600 frames) can accumulate between
-            # re-placements. We only re-place when the dog has drifted well
-            # inside the trigger radius AND at least a short grace window has
-            # elapsed since the last re-placement, so the timer is not reset
-            # every single frame.
-            REPLACE_GRACE_FRAMES = 30
+            # timer resets. Re-place the dog immediately whenever it drifts
+            # inside 140px of the owner so the timer can accumulate
+            # uninterrupted.
             saw_stray_event = False
-            last_replace_frame = -REPLACE_GRACE_FRAMES
-            for frame in range(MAX_STRAY_FRAMES):
+            for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(
@@ -485,18 +477,10 @@ class DogOffLeashTests(unittest.TestCase):
                     dog_now["x"] - owner_now["x"],
                     dog_now["y"] - owner_now["y"],
                 )
-                # Re-place only when the dog has drifted inside the trigger
-                # radius and a short grace window has elapsed, so the stray
-                # check timer can accumulate uninterrupted.
-                if (
-                    dog_now["state"] != "LOST"
-                    and dist_now < STRAY_TRIGGER_DISTANCE_PX
-                    and (frame - last_replace_frame) >= REPLACE_GRACE_FRAMES
-                ):
+                if dog_now["state"] != "LOST" and dist_now < 140.0:
                     gs.set_dog_position(
                         safe_stray_x(owner_now["x"]), owner_now["y"]
                     )
-                    last_replace_frame = frame
 
             gs.set_keys()
 

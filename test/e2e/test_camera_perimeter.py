@@ -98,7 +98,7 @@ class CameraPerimeterTest(unittest.TestCase):
             last_x = last_y = None
             last_cam = None
             for _ in range(600):
-                gs.set_keys(*keys)
+                gs.set_keys(keys)
                 gs.step()
 
                 snap = gs.snapshot()

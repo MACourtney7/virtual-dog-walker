@@ -360,20 +360,18 @@ class DogOffLeashTests(unittest.TestCase):
                     """
                 )
 
-            # Owner stays stationary/unattended. Keep the dog far from the
-            # owner each tick so the stray-pressure distance condition is
-            # continuously satisfied (the dog AI otherwise roams back toward
-            # the owner). Step one frame at a time so we can observe the
-            # transient event bitmask.
-            owner0 = gs.snapshot()["owner"]
-            world = gs.snapshot()["world"]
-            far_x = min(owner0["x"] + 600, world["width"] - 50)
-            far_y = owner0["y"]
+            # Owner stays stationary/unattended. The dog AI naturally accrues
+            # unattended pressure while the owner is idle; we step one frame
+            # at a time so we can observe the transient event bitmask.
+            #
+            # UNATTENDED_PRESSURE_WINDOW_SECS = 10.0 at 60Hz => ~600 frames.
+            # Allow up to ~900 frames (15s) for margin.
+            STRAY_RESOLVE_DISTANCE_PX = 80.0
+            MAX_STRAY_FRAMES = 900
 
             snap = gs.snapshot()
             saw_stray_event = False
-            for _ in range(900):  # up to ~900 frames
-                gs.set_dog_position(far_x, far_y)
+            for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 if (bitmask & stray_bit) != 0:
@@ -402,13 +400,17 @@ class DogOffLeashTests(unittest.TestCase):
             gs.whistle()
 
             dist = pre_whistle_dist
-            for _ in range(20):  # up to ~600 frames
-                gs.step_frames(30)
+            for _ in range(MAX_STRAY_FRAMES):
+                gs.step_frames(1)
                 snap = gs.snapshot()
                 dog = snap["dog"]
                 owner = snap["owner"]
                 dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
-                if dog["state"] != "LOST" and dist < 80.0:
+                if (
+                    dog["state"] != "LOST"
+                    and dist < STRAY_RESOLVE_DISTANCE_PX
+                    and dist < pre_whistle_dist
+                ):
                     break
 
             self.assertNotEqual(
@@ -422,7 +424,7 @@ class DogOffLeashTests(unittest.TestCase):
             )
             self.assertLess(
                 dist,
-                80.0,
+                STRAY_RESOLVE_DISTANCE_PX,
                 f"dog did not recall to owner after whistle (dist {dist:.1f}px)",
             )
             self.assertLess(

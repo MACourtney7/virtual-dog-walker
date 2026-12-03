@@ -62,34 +62,32 @@ class CameraPerimeterTest(unittest.TestCase):
 
             gs.assert_no_errors()
 
-    # Unit direction (dx, dy) toward each viewport edge. The dog is driven
-    # toward the edge by writing its position incrementally through the WASM
-    # sim bridge each tick; the sim's camera-bounds clamp then keeps it inside
-    # the live perimeter.
-    _EDGE_DIRECTIONS = {
-        "left": (-1.0, 0.0),
-        "right": (1.0, 0.0),
-        "top": (0.0, -1.0),
-        "bottom": (0.0, 1.0),
+    # Keys that steer the owner (and thus the camera) toward each viewport
+    # edge. The dog follows the owner off-leash, so driving the owner toward
+    # an edge drives the dog toward that edge as well.
+    _EDGE_KEYS = {
+        "left": ("KeyA",),
+        "right": ("KeyD",),
+        "top": ("KeyW",),
+        "bottom": ("KeyS",),
     }
 
     def _drive_toward_edge(self, edge_name: str) -> None:
-        """Drive the dog toward ``edge_name`` and assert containment.
+        """Drive the owner/camera toward ``edge_name`` and assert containment.
 
         A fresh ``GameSession`` is created per edge so no state leaks between
-        parameterized cases. The dog is never teleported in a single jump;
-        instead its position is nudged toward the edge in small increments
-        each tick via the WASM sim bridge, and the sim's camera-bounds clamp
-        keeps it inside the live perimeter. Every sampled tick asserts the dog
-        stays within the camera perimeter, and the run asserts the dog actually
-        approached the requested edge.
+        parameterized cases. The owner is steered toward the requested edge
+        using gameplay input (``set_keys``) and the sim is advanced one frame
+        at a time. On every tick the dog must remain within the live camera
+        perimeter. The run also asserts the dog actually approached the
+        requested edge.
         """
         with GameSession() as gs:
             gs.set_leash(False)
             gs.set_gait("WALK")
             gs.step_frames(5)
 
-            dx, dy = self._EDGE_DIRECTIONS[edge_name]
+            keys = self._EDGE_KEYS[edge_name]
 
             # Fraction of the perimeter span within which we consider the dog
             # to have "approached" the requested edge.
@@ -99,28 +97,15 @@ class CameraPerimeterTest(unittest.TestCase):
             sampled = 0
             last_x = last_y = None
             last_cam = None
-            for _ in range(200):
-                # Nudge the dog toward the requested edge by a large step each
-                # tick via the harness helper (which writes through the WASM
-                # sim bridge). The sim's camera-bounds clamp keeps the dog
-                # inside the live perimeter, so it can never escape the
-                # viewport. The step is large enough to overcome the dog AI's
-                # inward steering so the dog actually reaches the edge region.
-                buf = gs.page.evaluate(
-                    "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
-                    ".getDogBufferSnapshot()"
-                )
-                step = 400
-                nx = buf["x"] + dx * step
-                ny = buf["y"] + dy * step
-                gs.set_dog_position(nx, ny)
-                gs.step_frames(1)
-                buf = gs.page.evaluate(
-                    "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
-                    ".getDogBufferSnapshot()"
-                )
+            for _ in range(600):
+                gs.set_keys(*keys)
+                gs.step()
+
                 snap = gs.snapshot()
                 dog = snap.get("dog") or {}
+                if dog.get("state") == "LOST":
+                    break
+
                 x = dog.get("x")
                 y = dog.get("y")
                 self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
@@ -132,6 +117,10 @@ class CameraPerimeterTest(unittest.TestCase):
                     math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
                 )
 
+                buf = gs.page.evaluate(
+                    "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+                    ".getDogBufferSnapshot()"
+                )
                 cam_left = buf["camLeft"]
                 cam_right = buf["camRight"]
                 cam_top = buf["camTop"]

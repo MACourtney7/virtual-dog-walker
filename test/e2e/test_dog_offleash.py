@@ -477,10 +477,7 @@ class DogOffLeashTests(unittest.TestCase):
                     dog_now["x"] - owner_now["x"],
                     dog_now["y"] - owner_now["y"],
                 )
-                if (
-                    dog_now["state"] != "LOST"
-                    and dist_now < STRAY_TRIGGER_DISTANCE_PX
-                ):
+                if dog_now["state"] != "LOST" and dist_now < 140.0:
                     gs.set_dog_position(
                         safe_stray_x(owner_now["x"]), owner_now["y"]
                     )

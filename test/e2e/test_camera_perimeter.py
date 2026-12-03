@@ -62,14 +62,14 @@ class CameraPerimeterTest(unittest.TestCase):
 
             gs.assert_no_errors()
 
-    # Keys that steer the owner (and thus the camera) toward each viewport
-    # edge. The dog follows the owner off-leash, so driving the owner toward
-    # an edge drives the dog toward that edge as well.
+    # Directional flags that steer the owner (and thus the camera) toward each
+    # viewport edge. The dog follows the owner off-leash, so driving the owner
+    # toward an edge drives the dog toward that edge as well.
     _EDGE_KEYS = {
-        "left": ("KeyA",),
-        "right": ("KeyD",),
-        "top": ("KeyW",),
-        "bottom": ("KeyS",),
+        "left": {"left": True},
+        "right": {"right": True},
+        "top": {"up": True},
+        "bottom": {"down": True},
     }
 
     def _drive_toward_edge(self, edge_name: str) -> None:
@@ -94,11 +94,9 @@ class CameraPerimeterTest(unittest.TestCase):
             approach_margin_frac = 0.35
 
             # Hold the movement keys down for the duration of the run so the
-            # owner keeps walking toward the requested edge. ``press_key``
-            # only fires a single keydown/keyup pair, which is not enough to
-            # sustain movement.
-            for key in keys:
-                gs.page.keyboard.down(key)
+            # owner keeps walking toward the requested edge. ``set_keys``
+            # latches the directional flags until cleared.
+            gs.set_keys(**keys)
 
             approached = False
             sampled = 0
@@ -106,7 +104,7 @@ class CameraPerimeterTest(unittest.TestCase):
             last_cam = None
             try:
                 for _ in range(600):
-                    gs.step()
+                    gs.step_frames(1)
 
                     snap = gs.snapshot()
                     dog = snap.get("dog") or {}
@@ -168,8 +166,7 @@ class CameraPerimeterTest(unittest.TestCase):
                     if approached:
                         break
             finally:
-                for key in keys:
-                    gs.page.keyboard.up(key)
+                gs.set_keys()
 
             self.assertGreater(sampled, 0, f"[{edge_name}] no ticks sampled")
             self.assertTrue(

@@ -1136,14 +1136,14 @@ fn soft_tether_force(input: &UtilityInput<'_>, px: f32, py: f32) -> (f32, f32) {
 
     // Off-leash soft tether: gently pull the dog back toward the owner once it
     // strays beyond the soft tether radius. Suppressed while recalling.
-    if !is_recall_active(input)
-        && distance > OFF_LEASH_SOFT_TETHER_RADIUS
-        && distance > 1e-4
-    {
-        let strength = ((distance - OFF_LEASH_SOFT_TETHER_RADIUS)
-            / OFF_LEASH_SOFT_TETHER_RADIUS)
-            .clamp(0.0, 1.0)
-            * OFF_LEASH_SOFT_TETHER_FORCE_SCALE;
+    if is_recall_active(input) || distance <= OFF_LEASH_SOFT_TETHER_RADIUS {
+        return (0.0, 0.0);
+    }
+    if distance > 1e-4 {
+        // Reuse the leash ramp shape (saturates at 1.0 beyond 52.5px) and scale
+        // it by the off-leash force scale so the pull stays weak.
+        let existing_strength = ((distance - 39.0) / (52.5 - 39.0)).clamp(0.0, 1.0);
+        let strength = existing_strength * OFF_LEASH_SOFT_TETHER_FORCE_SCALE;
         return (dx / distance * strength, dy / distance * strength);
     }
 
@@ -1930,11 +1930,13 @@ pub fn step_utility_ai(
     // Off-leash stray timer: accumulate unattended off-leash time so default
     // dogs can eventually run off. Reset when leashed, recalled, interacting
     // with the ball (fetch), or within `STRAY_ATTENDED_DISTANCE_PX` (40px) of
-    // the owner. The timer is intentionally NOT reset while the dog is already
-    // stray: it only clears on `DOG_EVENT_STRAY_RESOLVED`.
+    // the owner. The timer is intentionally NOT reset merely because the dog is
+    // in the `Stray` state: it only clears on `DOG_EVENT_STRAY_RESOLVED` (or
+    // one of the reset conditions above).
     {
-        // Use the unified recall detection so native callers setting
-        // `combo.is_recalled = true` also reset the stray timer.
+        // Use the unified recall detection so native callers setting the held
+        // `combo.is_recalled` state flag (or the whistle slot / recall latch)
+        // also reset the stray timer.
         let recall_active = is_recall_active_raw(buffer, combo);
         let px = finite_or(buffer.slots[DOG_BUF_POS_X], 0.0);
         let py = finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0);
@@ -3480,7 +3482,8 @@ mod tests {
             assert_eq!(soft_tether_force(&input, 0.0, 0.0), (0.0, 0.0));
         }
 
-        // Off-leash beyond the soft tether radius: weak pull toward owner.
+        // Off-leash beyond the soft tether radius: weak pull toward owner with
+        // an exact magnitude of `OFF_LEASH_SOFT_TETHER_FORCE_SCALE` (0.35).
         {
             let combo = blank_combo();
             let input = UtilityInput {
@@ -3489,12 +3492,16 @@ mod tests {
                 traits,
                 obstacles: &obstacles,
             };
+            // Owner at (100, 0), dog at (-100, 0): distance = 200px.
             let (ox, oy) = soft_tether_force(&input, -100.0, 0.0);
             assert!(ox > 0.0, "off-leash soft tether must pull toward owner");
             assert!(oy.abs() < 1e-4);
+            let mag = magnitude(ox, oy);
             assert!(
-                magnitude(ox, oy) <= OFF_LEASH_SOFT_TETHER_FORCE_SCALE + 1e-4,
-                "off-leash soft tether must be weak"
+                (OFF_LEASH_SOFT_TETHER_FORCE_SCALE - mag).abs() < 1e-4,
+                "off-leash soft tether magnitude must be exactly {}, got {}",
+                OFF_LEASH_SOFT_TETHER_FORCE_SCALE,
+                mag
             );
         }
 

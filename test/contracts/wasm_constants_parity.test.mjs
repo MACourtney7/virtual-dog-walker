@@ -180,6 +180,20 @@ test("wasm_sim_bridge.js contract constants match Rust export", async () => {
   assert.deepStrictEqual(failures, [], failures.join("\n"));
 });
 
+test("WASM_CONSTANTS exposes non-zero stray event and state constants", async () => {
+  const { WASM_CONSTANTS } = await import("../../src/engine/wasm_constants.js");
+  const dog = WASM_CONSTANTS.dog ?? {};
+  assert.ok(
+    dog.DOG_EVENT_STRAY_TRIGGERED > 0,
+    "DOG_EVENT_STRAY_TRIGGERED must be > 0",
+  );
+  assert.ok(
+    dog.DOG_EVENT_STRAY_RESOLVED > 0,
+    "DOG_EVENT_STRAY_RESOLVED must be > 0",
+  );
+  assert.ok(dog.DOG_STATE_STRAY > 0, "DOG_STATE_STRAY must be > 0");
+});
+
 test("committed wasm_constants.js matches fresh exporter output byte-for-byte", () => {
   const fresh = runRustExportJs();
   const committed = fs.readFileSync(WASM_CONSTANTS_PATH, "utf8");

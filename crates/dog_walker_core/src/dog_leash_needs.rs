@@ -518,6 +518,7 @@ mod tests {
             is_pooping: pooping,
             has_need: need,
             has_ball: ball,
+            is_recalled: false,
         }
     }
 

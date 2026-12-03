@@ -169,6 +169,8 @@ impl WasmWorldSim {
                 || slot_bool(&self.dog_buffer, DOG_BUF_NEEDS_GROOMING)
                 || slot_bool(&self.dog_buffer, DOG_BUF_IS_TIRED),
             has_ball: slot_bool(&self.dog_buffer, DOG_BUF_BALL_ACTIVE),
+            is_recalled: slot_bool(&self.dog_buffer, DOG_BUF_CMD_WHISTLE_RECALL)
+                || slot_f32(&self.dog_buffer, DOG_BUF_RECALL_HEEL_TIMER) > 0.0,
         };
 
         // 3. Resolve discrete leash/need transitions.
@@ -208,6 +210,11 @@ impl WasmWorldSim {
         let poop_dropped = (util.events & DOG_EVENT_POOP_DROPPED) != 0;
         let utility_pooping = !poop_dropped
             && self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Poop as u32;
+        // The utility AI owns the Stray state and its pressure accumulator.
+        // The command-driven AI must not run while stray, or it would reset
+        // the state and prevent the stray lifecycle from progressing.
+        let utility_stray_active =
+            self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Stray as u32;
 
         // 5b. Run the command-driven utility AI (pack play, etc.). This may
         // write DOG_BUF_DOG_STATE_ID (PlayBow/PackPlay), pack-play slots, and
@@ -217,7 +224,7 @@ impl WasmWorldSim {
         // The command-driven AI resets DOG_BUF_DOG_ANGLE to 0.0 when idle, so
         // save the pre-step angle and restore it below when not in pack play.
         let angle_before_cmd = self.dog_buffer.slots[DOG_BUF_DOG_ANGLE];
-        let cmd_events = if utility_pooping {
+        let cmd_events = if utility_pooping || utility_stray_active {
             0
         } else {
             self.step_dog_utility_ai(dt)
@@ -238,6 +245,11 @@ impl WasmWorldSim {
 
         // 6. Resolve target state: forced states win, otherwise map utility -> state.
         // The Poop state set by the utility AI must never be overwritten.
+        // The Stray state set by the utility AI is preserved only while
+        // off-leash so the stray pressure accumulator can persist across
+        // frames; leashing the dog (or a forced state) clears it.
+        let utility_stray =
+            self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Stray as u32;
         let mut next_state = if utility_pooping {
             DogStateId::Poop
         } else {
@@ -247,7 +259,9 @@ impl WasmWorldSim {
             match forced {
                 Some(state) => state,
                 None => {
-                    if matches!(
+                    if utility_stray && !combo.is_on_leash {
+                        DogStateId::Stray
+                    } else if matches!(
                         util.active_utility_id,
                         dog_utility_ai::UTIL_ROAM_EXPLORE | dog_utility_ai::UTIL_LAG_AND_SNIFF
                     ) && util.desired_speed <= 0.01
@@ -268,6 +282,7 @@ impl WasmWorldSim {
         let effective_speed = (util.steer_x * util.steer_x + util.steer_y * util.steer_y).sqrt()
             * (util.desired_speed * decision.speed_multiplier).max(0.0);
         if !utility_pooping
+            && !utility_stray
             && !combo.is_on_leash
             && next_state == DogStateId::Roam
             && effective_speed < 5.0
@@ -939,6 +954,16 @@ impl WasmWorldSim {
 }
 
 impl WasmWorldSim {
+    /// Read-only view of the persistent dog simulation buffer.
+    pub fn dog_buffer(&self) -> &DogSimBuffer {
+        &self.dog_buffer
+    }
+
+    /// Mutable view of the persistent dog simulation buffer.
+    pub fn dog_buffer_mut(&mut self) -> &mut DogSimBuffer {
+        &mut self.dog_buffer
+    }
+
     /// Number of owner warp gates currently stored.
     pub fn owner_warp_gate_count(&self) -> usize {
         self.owner_warp_gate_count
@@ -1162,6 +1187,26 @@ mod tests {
             (0.0..=2000.0).contains(&y),
             "dog y must be clamped within [0, world_height], got {}",
             y
+        );
+    }
+
+    #[test]
+    fn leash_clears_stray_state_in_step_dog_buffer() {
+        let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+        sim.dog_buffer.slots[DOG_BUF_DT] = 0.016;
+        sim.dog_buffer.slots[DOG_BUF_IS_ON_LEASH] = 1.0;
+        sim.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
+        sim.dog_buffer.slots[DOG_BUF_DOG_X] = 1000.0;
+        sim.dog_buffer.slots[DOG_BUF_DOG_Y] = 1000.0;
+        sim.dog_buffer.slots[DOG_BUF_OWNER_X] = 1000.0;
+        sim.dog_buffer.slots[DOG_BUF_OWNER_Y] = 1000.0;
+
+        sim.step_dog_buffer();
+
+        assert_ne!(
+            sim.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32,
+            "leashing must clear the Stray state"
         );
     }
 

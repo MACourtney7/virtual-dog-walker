@@ -11,14 +11,6 @@ An open-world 2D social dog-walking simulation where players explore a shared pa
 - **`zero_mesh`** — P2P WebRTC mesh powering real-time presence, movement sync, and the `ZeroChatWidget`.
 - **`zero_network`** — Cloudflare Worker + Durable Object signaling layer that brokers peer connections.
 
-## Controls
-
-- **WASD / Arrow keys** — move your character
-- **Space / click** — throw the ball
-- **L** — toggle leash on/off
-- **R** — recall whistle (call your dog back)
-- **Chat & Emote** — open the chat widget to message or emote with nearby players
-
 ## Development
 
 Prerequisites:

@@ -106,6 +106,10 @@ pub struct WasmWorldSim {
     npc_phrase_counts: [u32; MAX_PARK_NPCS],
     owner_warp_gates: [WarpGate; MAX_OWNER_WARP_GATES],
     owner_warp_gate_count: usize,
+    // Isolated stray-check accumulator. `DOG_BUF_STRAY_CHECK_TIMER` aliases
+    // `DOG_BUF_PET_TIMER` (both slot 87), so the orchestrator keeps the stray
+    // timer here and swaps it into the buffer only around `step_utility_ai`.
+    stray_timer: f32,
 }
 
 #[wasm_bindgen]
@@ -133,6 +137,7 @@ impl WasmWorldSim {
             npc_phrase_counts: [0; MAX_PARK_NPCS],
             owner_warp_gates: [WarpGate::zeroed(); MAX_OWNER_WARP_GATES],
             owner_warp_gate_count: 0,
+            stray_timer: 0.0,
         }
     }
 
@@ -196,7 +201,16 @@ impl WasmWorldSim {
         // lifecycle, while `step_dog_utility_ai` (below) handles
         // command-authority states (PACK_PLAY/PLAY_BOW). Both event streams
         // are combined into DOG_BUF_EVENT_BITMASK.
+        //
+        // `DOG_BUF_STRAY_CHECK_TIMER` aliases `DOG_BUF_PET_TIMER` (both slot
+        // 87). Save the pet timer, load the isolated stray accumulator, run
+        // the utility AI, then persist the stray timer and restore the pet
+        // timer so the command-driven AI cannot zero the stray accumulator.
+        let pet_timer_saved = self.dog_buffer.slots[DOG_BUF_PET_TIMER];
+        self.dog_buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = self.stray_timer;
         let util = dog_utility_ai::step_utility_ai(&mut self.dog_buffer, &self.obstacles, combo, dt);
+        self.stray_timer = self.dog_buffer.slots[DOG_BUF_STRAY_CHECK_TIMER];
+        self.dog_buffer.slots[DOG_BUF_PET_TIMER] = pet_timer_saved;
 
         // 5a. Detect whether the utility AI transitioned the dog into the Poop
         // state. If so, the command-driven AI must not run (it would overwrite
@@ -1207,6 +1221,36 @@ mod tests {
             sim.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
             DogStateId::Stray as u32,
             "leashing must clear the Stray state"
+        );
+    }
+
+    #[test]
+    fn step_dog_buffer_triggers_stray_after_ten_seconds_off_leash() {
+        let mut sim = WasmWorldSim::new(2000.0, 2000.0);
+        // Default curiosity (0.5), off-leash, dog far from the owner.
+        sim.dog_buffer.slots[DOG_BUF_CURIOSITY] = 0.5;
+        sim.dog_buffer.slots[DOG_BUF_IS_ON_LEASH] = 0.0;
+        sim.dog_buffer.slots[DOG_BUF_DOG_X] = 1000.0;
+        sim.dog_buffer.slots[DOG_BUF_DOG_Y] = 1000.0;
+        sim.dog_buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        sim.dog_buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+
+        let dt = 0.1_f32;
+        let mut stray_triggered = false;
+        // Run slightly past 10s to absorb per-tick rounding.
+        for _ in 0..110 {
+            sim.dog_buffer.slots[DOG_BUF_DT] = dt;
+            sim.step_dog_buffer();
+            let events = read_event_bitmask(&sim.dog_buffer);
+            if events & DOG_EVENT_STRAY_TRIGGERED != 0 {
+                stray_triggered = true;
+                break;
+            }
+        }
+
+        assert!(
+            stray_triggered,
+            "off-leash dog with default curiosity must trigger STRAY after 10s"
         );
     }
 

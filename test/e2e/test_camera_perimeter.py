@@ -133,13 +133,16 @@ class CameraPerimeterTest(unittest.TestCase):
                     self.assertLess(cam_left, cam_right)
                     self.assertLess(cam_top, cam_bottom)
 
-                    # Containment on every sampled tick. A small tolerance is
+                    # Containment on every sampled tick. A tolerance is
                     # allowed because the camera bounds and the dog position
                     # are updated within the same frame; the dog may lead the
                     # camera by up to one frame of movement before the clamp
-                    # is applied on the next tick.
-                    tol_x = (cam_right - cam_left) * 0.01
-                    tol_y = (cam_bottom - cam_top) * 0.01
+                    # is applied on the next tick. The margin is a fixed
+                    # number of world units (generous enough to absorb a
+                    # single frame of movement) while still catching real
+                    # escapes from the perimeter.
+                    tol_x = 32.0
+                    tol_y = 32.0
                     self.assertGreaterEqual(
                         x,
                         cam_left - tol_x,

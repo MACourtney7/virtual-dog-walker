@@ -319,22 +319,46 @@ class DogOffLeashTests(unittest.TestCase):
             gs.set_keys()
             gs.step_frames(5)
 
-            # Resolve the real DOG_EVENT_STRAY_TRIGGERED bit from the engine's
-            # Wasm constants module (no monkey-patching of game callbacks).
-            stray_bit = gs.page.evaluate(
+            # Resolve the real stray event bits from the engine's Wasm
+            # constants module (no monkey-patching of game callbacks).
+            dog_constants = gs.page.evaluate(
                 """
                 async () => {
                     const mod = await import('/src/engine/wasm_constants.js');
                     const c = mod.WASM_CONSTANTS || mod.default || {};
                     const dog = c.dog || {};
-                    return dog.DOG_EVENT_STRAY_TRIGGERED;
+                    return {
+                        strayTriggered: dog.DOG_EVENT_STRAY_TRIGGERED,
+                        strayResolved: dog.DOG_EVENT_STRAY_RESOLVED,
+                    };
                 }
                 """
             )
             self.assertIsInstance(
+                dog_constants, dict, "WASM_CONSTANTS.dog not found"
+            )
+            stray_bit = dog_constants.get("strayTriggered")
+            stray_resolved_bit = dog_constants.get("strayResolved")
+            self.assertIsInstance(
                 stray_bit, int, "DOG_EVENT_STRAY_TRIGGERED constant not found"
             )
             self.assertGreater(stray_bit, 0, "DOG_EVENT_STRAY_TRIGGERED must be > 0")
+            # DOG_EVENT_STRAY_RESOLVED may not be exported to JS; when it is,
+            # assert it is a distinct non-zero bit.
+            if stray_resolved_bit is not None:
+                self.assertIsInstance(
+                    stray_resolved_bit,
+                    int,
+                    "DOG_EVENT_STRAY_RESOLVED must be an int when exported",
+                )
+                self.assertGreater(
+                    stray_resolved_bit, 0, "DOG_EVENT_STRAY_RESOLVED must be > 0"
+                )
+                self.assertNotEqual(
+                    stray_resolved_bit,
+                    stray_bit,
+                    "STRAY_TRIGGERED and STRAY_RESOLVED must be distinct bits",
+                )
 
             def read_event_bitmask():
                 return gs.page.evaluate(
@@ -364,8 +388,13 @@ class DogOffLeashTests(unittest.TestCase):
             # unattended pressure while the owner is idle; we step one frame
             # at a time so we can observe the transient event bitmask.
             #
-            # UNATTENDED_PRESSURE_WINDOW_SECS = 10.0 at 60Hz => ~600 frames.
-            # Allow up to ~900 frames (15s) for margin.
+            # Engine constants (from crates/dog_walker_core/src/dog_utility_ai.rs,
+            # not exported to JS):
+            #   UNATTENDED_PRESSURE_WINDOW_SECS = 10.0
+            #     => 10.0s * 60Hz = 600 frames to reach full roam pressure.
+            #   STRAY_RESOLVE_DISTANCE_PX = 80.0
+            #     => recall resolves once the dog is within 80px of the owner.
+            # Allow a 300-frame (5s) margin on top of the 600-frame window.
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 900
 
@@ -400,8 +429,14 @@ class DogOffLeashTests(unittest.TestCase):
             gs.whistle()
 
             dist = pre_whistle_dist
+            saw_resolved_event = False
             for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
+                bitmask = read_event_bitmask()
+                if stray_resolved_bit is not None and (
+                    bitmask & stray_resolved_bit
+                ) != 0:
+                    saw_resolved_event = True
                 snap = gs.snapshot()
                 dog = snap["dog"]
                 owner = snap["owner"]
@@ -418,6 +453,14 @@ class DogOffLeashTests(unittest.TestCase):
                 "LOST",
                 "dog did not leave LOST state after whistle recall",
             )
+            # When the engine exports DOG_EVENT_STRAY_RESOLVED, the recall
+            # completion within STRAY_RESOLVE_DISTANCE_PX must have emitted it.
+            if stray_resolved_bit is not None:
+                self.assertTrue(
+                    saw_resolved_event,
+                    "DOG_EVENT_STRAY_RESOLVED was not observed in "
+                    "lastEventBitmask after whistle recall",
+                )
             self.assertFalse(
                 snap["dog"].get("isStray"),
                 "dog still flagged as stray after whistle recall",

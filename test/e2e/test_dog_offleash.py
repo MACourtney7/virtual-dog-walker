@@ -404,15 +404,23 @@ class DogOffLeashTests(unittest.TestCase):
             # Place the dog well beyond the stray trigger distance so the
             # engine's owner-distance gate is satisfied deterministically.
             # The dog then only needs to accrue unattended pressure to run off.
+            #
+            # The engine resets the unattended stray timer whenever the dog is
+            # within STRAY_ATTENDED_DISTANCE_PX (40px) of the owner, so we
+            # re-pin the dog far from the owner each frame until the stray
+            # trigger fires. This guarantees the timer accumulates to the full
+            # UNATTENDED_PRESSURE_WINDOW_SECS without being reset by the dog's
+            # own roam steering wandering back toward the owner.
             owner = gs.snapshot()["owner"]
-            gs.set_dog_position(
-                owner["x"] + STRAY_TRIGGER_DISTANCE_PX + 80.0, owner["y"]
-            )
+            far_x = owner["x"] + STRAY_TRIGGER_DISTANCE_PX + 80.0
+            far_y = owner["y"]
+            gs.set_dog_position(far_x, far_y)
             gs.step_frames(1)
 
             snap = gs.snapshot()
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
+                gs.set_dog_position(far_x, far_y)
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 if (bitmask & stray_bit) != 0:

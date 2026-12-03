@@ -143,10 +143,6 @@ class CameraPerimeterTest(unittest.TestCase):
                         math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
                     )
 
-                    buf = gs.page.evaluate(
-                        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
-                        ".getDogBufferSnapshot()"
-                    )
                     cam_left = buf["camLeft"]
                     cam_right = buf["camRight"]
                     cam_top = buf["camTop"]

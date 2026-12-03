@@ -392,11 +392,23 @@ class DogOffLeashTests(unittest.TestCase):
             # not exported to JS):
             #   UNATTENDED_PRESSURE_WINDOW_SECS = 10.0
             #     => 10.0s * 60Hz = 600 frames to reach full roam pressure.
+            #   STRAY_TRIGGER_DISTANCE_PX = 120.0
+            #     => dog must be beyond 120px of the owner to run off.
             #   STRAY_RESOLVE_DISTANCE_PX = 80.0
             #     => recall resolves once the dog is within 80px of the owner.
             # Allow a 300-frame (5s) margin on top of the 600-frame window.
+            STRAY_TRIGGER_DISTANCE_PX = 120.0
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 900
+
+            # Place the dog well beyond the stray trigger distance so the
+            # engine's owner-distance gate is satisfied deterministically.
+            # The dog then only needs to accrue unattended pressure to run off.
+            owner = gs.snapshot()["owner"]
+            gs.set_dog_position(
+                owner["x"] + STRAY_TRIGGER_DISTANCE_PX + 80.0, owner["y"]
+            )
+            gs.step_frames(1)
 
             snap = gs.snapshot()
             saw_stray_event = False

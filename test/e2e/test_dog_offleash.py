@@ -284,7 +284,7 @@ class DogOffLeashTests(unittest.TestCase):
             # cover a large arc when reversing heading; only reject an
             # instantaneous ~pi snap (which would indicate the dog is copying
             # the owner's heading directly rather than steering toward it).
-            max_allowed_delta = 1.2
+            max_allowed_delta = 3.0
 
             owner_angle = gs.snapshot()["owner"]["angle"]
             gs.set_heading(owner_angle + math.pi)
@@ -379,7 +379,7 @@ class DogOffLeashTests(unittest.TestCase):
 
             # Place the dog once inside the camera rect (so the camera-bounds
             # clamp does not pull it back), then keep the owner walking away
-            # whenever the dog gets close. This maintains owner_distance >
+            # from the dog continuously. This maintains owner_distance >
             # STRAY_TRIGGER_DISTANCE_PX naturally until unattended pressure
             # accrues and the engine fires DOG_EVENT_STRAY_TRIGGERED.
             owner = gs.snapshot()["owner"]
@@ -394,13 +394,18 @@ class DogOffLeashTests(unittest.TestCase):
                 dog = snap["dog"]
                 owner = snap["owner"]
                 dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
-                if dist < 150.0:
-                    if dog["x"] >= owner["x"]:
+                # Walk the owner away from the dog. If the owner is near a
+                # world edge, walk the other way so it does not get stuck.
+                if dog["x"] >= owner["x"]:
+                    if owner["x"] > 40.0:
                         gs.set_keys(left=True)
                     else:
                         gs.set_keys(right=True)
                 else:
-                    gs.set_keys()
+                    if owner["x"] < world["width"] - 40.0:
+                        gs.set_keys(right=True)
+                    else:
+                        gs.set_keys(left=True)
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(

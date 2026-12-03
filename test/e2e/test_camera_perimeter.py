@@ -62,6 +62,64 @@ class CameraPerimeterTest(unittest.TestCase):
 
             gs.assert_no_errors()
 
+    def test_offleash_dog_clamped_within_camera_perimeter_edges(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            gs.set_gait("WALK")
+            gs.step_frames(5)
+
+            buf = gs.page.evaluate(
+                "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+                ".getDogBufferSnapshot()"
+            )
+            cam_left = buf["camLeft"]
+            cam_right = buf["camRight"]
+            cam_top = buf["camTop"]
+            cam_bottom = buf["camBottom"]
+            self.assertLess(cam_left, cam_right)
+            self.assertLess(cam_top, cam_bottom)
+
+            # Sample points near each edge (slightly inside the perimeter).
+            margin_x = (cam_right - cam_left) * 0.05
+            margin_y = (cam_bottom - cam_top) * 0.05
+            edge_targets = [
+                ("left", cam_left + margin_x, (cam_top + cam_bottom) / 2.0),
+                ("right", cam_right - margin_x, (cam_top + cam_bottom) / 2.0),
+                ("top", (cam_left + cam_right) / 2.0, cam_top + margin_y),
+                ("bottom", (cam_left + cam_right) / 2.0, cam_bottom - margin_y),
+            ]
+
+            for edge_name, tx, ty in edge_targets:
+                gs.set_dog_position(tx, ty)
+                for _ in range(10):
+                    gs.step_frames(1)
+                    snap = gs.snapshot()
+                    dog = snap.get("dog") or {}
+                    x = dog.get("x")
+                    y = dog.get("y")
+                    self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
+                    self.assertIsNotNone(y, f"[{edge_name}] dog y missing")
+                    self.assertTrue(
+                        math.isfinite(x), f"[{edge_name}] dog x not finite: {x!r}"
+                    )
+                    self.assertTrue(
+                        math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
+                    )
+                    self.assertGreaterEqual(
+                        x, cam_left, f"[{edge_name}] dog x {x} < camLeft {cam_left}"
+                    )
+                    self.assertLessEqual(
+                        x, cam_right, f"[{edge_name}] dog x {x} > camRight {cam_right}"
+                    )
+                    self.assertGreaterEqual(
+                        y, cam_top, f"[{edge_name}] dog y {y} < camTop {cam_top}"
+                    )
+                    self.assertLessEqual(
+                        y, cam_bottom, f"[{edge_name}] dog y {y} > camBottom {cam_bottom}"
+                    )
+
+            gs.assert_no_errors()
+
     def test_zoom_resilience(self):
         with GameSession() as gs:
             gs.step_frames(5)

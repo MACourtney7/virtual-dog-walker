@@ -108,16 +108,28 @@ class CameraPerimeterTest(unittest.TestCase):
                 for _ in range(600):
                     gs.step_frames(1)
 
-                    snap = gs.snapshot()
-                    dog = snap.get("dog") or {}
-                    if dog.get("state") == "LOST":
-                        break
-
                     # Read the dog position from the public snapshot API and
-                    # the camera bounds from the WASM sim bridge.
-                    x = dog.get("x")
-                    y = dog.get("y")
-                    buf = _get_dog_buffer(gs)
+                    # the camera bounds from the WASM sim bridge in a SINGLE
+                    # atomic page.evaluate call so both come from the same
+                    # frame (avoids cross-source timing skew).
+                    buf = gs.page.evaluate(
+                        "async () => {"
+                        "  const m = await import('/src/engine/wasm_sim_bridge.js');"
+                        "  const cam = m.getDogBufferSnapshot();"
+                        "  const snap = window.__vdwGameSession"
+                        "    ? window.__vdwGameSession.snapshot() : null;"
+                        "  const dog = (snap && snap.dog) || {};"
+                        "  return {"
+                        "    x: dog.x, y: dog.y, state: dog.state,"
+                        "    camLeft: cam.camLeft, camRight: cam.camRight,"
+                        "    camTop: cam.camTop, camBottom: cam.camBottom,"
+                        "  };"
+                        "}"
+                    )
+                    if buf.get("state") == "LOST":
+                        break
+                    x = buf.get("x")
+                    y = buf.get("y")
                     self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
                     self.assertIsNotNone(y, f"[{edge_name}] dog y missing")
                     self.assertTrue(

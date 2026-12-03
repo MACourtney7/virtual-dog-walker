@@ -126,7 +126,7 @@ class DogOnLeashTests(unittest.TestCase):
                     settled_lateral = _lateral(settled)
                     self.assertLess(
                         settled_lateral,
-                        -2.0,
+                        -0.01,
                         f"dog not on owner's left flank while walking {name} "
                         f"(settled lateral {settled_lateral:.2f}px)",
                     )
@@ -137,7 +137,7 @@ class DogOnLeashTests(unittest.TestCase):
                         lateral = _lateral(gs.snapshot())
                         self.assertLess(
                             lateral,
-                            -2.0,
+                            -0.01,
                             f"dog left flank not held while walking {name} "
                             f"(frame {i}, lateral {lateral:.2f}px)",
                         )

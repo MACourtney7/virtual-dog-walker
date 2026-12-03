@@ -387,25 +387,23 @@ class DogOffLeashTests(unittest.TestCase):
             gs.set_dog_position(owner["x"] + 160.0, owner["y"])
             gs.step_frames(1)
 
+            # Pick a single walk direction that keeps the owner moving away
+            # from the dog for the whole loop (no oscillation, which would
+            # let the dog catch up and reset unattended pressure).
             snap = gs.snapshot()
+            dog = snap["dog"]
+            owner = snap["owner"]
+            if dog["x"] >= owner["x"]:
+                walk_left = owner["x"] > world["width"] / 2
+            else:
+                walk_left = owner["x"] < world["width"] / 2
+
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
-                snap = gs.snapshot()
-                dog = snap["dog"]
-                owner = snap["owner"]
-                dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
-                # Walk the owner away from the dog. If the owner is near a
-                # world edge, walk the other way so it does not get stuck.
-                if dog["x"] >= owner["x"]:
-                    if owner["x"] > 40.0:
-                        gs.set_keys(left=True)
-                    else:
-                        gs.set_keys(right=True)
+                if walk_left:
+                    gs.set_keys(left=True)
                 else:
-                    if owner["x"] < world["width"] - 40.0:
-                        gs.set_keys(right=True)
-                    else:
-                        gs.set_keys(left=True)
+                    gs.set_keys(right=True)
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(

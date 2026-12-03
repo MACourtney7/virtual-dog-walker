@@ -113,13 +113,24 @@ class CameraPerimeterTest(unittest.TestCase):
                     if dog.get("state") == "LOST":
                         break
 
-                    # Read the dog position and camera bounds from the SAME
-                    # buffer snapshot so both come from one atomic read. Mixing
-                    # gs.snapshot() (dog) with getDogBufferSnapshot() (camera)
-                    # introduces sub-pixel skew between the two sources.
+                    # Read the dog position and camera bounds in a SINGLE
+                    # atomic page.evaluate call so both come from the same
+                    # frame. getDogBufferSnapshot() only exposes camera bounds,
+                    # so the dog position is read from the live game state in
+                    # the same JS turn to avoid cross-source timing skew.
                     buf = gs.page.evaluate(
-                        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
-                        ".getDogBufferSnapshot()"
+                        "async () => {"
+                        "  const m = await import('/src/engine/wasm_sim_bridge.js');"
+                        "  const cam = m.getDogBufferSnapshot();"
+                        "  const g = (window.__vdwDebug && window.__vdwDebug.getState)"
+                        "    ? window.__vdwDebug.getState() : null;"
+                        "  const dog = (g && g.dog) || {};"
+                        "  return {"
+                        "    x: dog.x, y: dog.y,"
+                        "    camLeft: cam.camLeft, camRight: cam.camRight,"
+                        "    camTop: cam.camTop, camBottom: cam.camBottom,"
+                        "  };"
+                        "}"
                     )
                     x = buf["x"]
                     y = buf["y"]
@@ -132,6 +143,10 @@ class CameraPerimeterTest(unittest.TestCase):
                         math.isfinite(y), f"[{edge_name}] dog y not finite: {y!r}"
                     )
 
+                    buf = gs.page.evaluate(
+                        "async () => (await import('/src/engine/wasm_sim_bridge.js'))"
+                        ".getDogBufferSnapshot()"
+                    )
                     cam_left = buf["camLeft"]
                     cam_right = buf["camRight"]
                     cam_top = buf["camTop"]

@@ -315,14 +315,18 @@ class DogOffLeashTests(unittest.TestCase):
             gs.set_keys()
             gs.step_frames(5)
 
-            # Owner stays stationary/unattended. Place the dog far from the
-            # owner so stray pressure builds, then let it roam unattended.
+            # Owner stays stationary/unattended. Keep the dog far from the
+            # owner so stray pressure accumulates, then let it roam unattended.
             owner = gs.snapshot()["owner"]
             gs.set_dog_position(owner["x"] + 260, owner["y"])
             gs.step_frames(5)
 
             snap = gs.snapshot()
             for _ in range(60):  # up to ~1800 frames / 30s
+                # Re-anchor the dog far from the owner each chunk so it stays
+                # beyond the stray distance threshold while pressure builds.
+                owner = gs.snapshot()["owner"]
+                gs.set_dog_position(owner["x"] + 260, owner["y"])
                 gs.step_frames(30)
                 snap = gs.snapshot()
                 dog = snap["dog"]

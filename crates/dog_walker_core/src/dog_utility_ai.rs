@@ -1586,6 +1586,7 @@ pub fn integrate_micro_expressions(
     // the trigger distance runs off regardless of whether it is still inside
     // the visible camera rect.
     if !input.combo.is_on_leash
+        && !input.combo.is_pooping
         && !is_recall_active(input)
         && !is_stray
         && owner_distance > STRAY_TRIGGER_DISTANCE_PX
@@ -1951,7 +1952,7 @@ pub fn step_utility_ai(
         // Ball/fetch interaction counts as owner interaction and resets the
         // unattended stray timer alongside leash, recall, and close proximity.
         let ball_interaction = combo.has_ball || ball_active(buffer);
-        if combo.is_on_leash || recall_active || attended || ball_interaction {
+        if combo.is_on_leash || combo.is_pooping || recall_active || attended || ball_interaction {
             buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
         } else {
             let timer = finite_or(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
@@ -5495,6 +5496,43 @@ mod tests {
             DogStateId::Heel as u32
         );
         assert_eq!(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
+    }
+
+    #[test]
+    fn pooping_dog_never_triggers_stray_and_preserves_poop_state() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 1.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog far beyond the 120px trigger distance.
+        buffer.slots[DOG_BUF_POS_X] = 500.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+        // Already in the Poop state with a saturated stray timer.
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Poop as u32 as f32;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 10.0;
+
+        let mut combo = blank_combo();
+        combo.is_pooping = true;
+        let dt = 0.1f32;
+        for _ in 0..200 {
+            let out = step_utility_ai(&mut buffer, &obstacles, combo, dt);
+            assert_eq!(
+                out.events & DOG_EVENT_STRAY_TRIGGERED,
+                0,
+                "pooping dog must never emit STRAY_TRIGGERED"
+            );
+            assert_eq!(
+                buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+                DogStateId::Poop as u32,
+                "pooping dog must preserve the Poop state"
+            );
+            assert_eq!(
+                buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0,
+                "stray timer must be reset while pooping"
+            );
+        }
     }
 
     #[test]

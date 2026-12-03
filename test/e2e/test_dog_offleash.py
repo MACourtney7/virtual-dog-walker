@@ -309,6 +309,70 @@ class DogOffLeashTests(unittest.TestCase):
             )
             gs.assert_no_errors()
 
+    def test_offleash_unattended_stray_and_whistle_recall(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            gs.set_keys()
+            gs.step_frames(5)
+
+            # Owner stays stationary/unattended; dog should eventually stray.
+            snap = gs.snapshot()
+            for _ in range(30):  # up to ~900 frames / 15s
+                gs.step_frames(30)
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                owner = snap["owner"]
+                owner_distance = math.hypot(
+                    dog["x"] - owner["x"], dog["y"] - owner["y"]
+                )
+                if dog["state"] == "LOST" or dog.get("isStray"):
+                    break
+                if dog["state"] == "LOST" and owner_distance > 120.0:
+                    break
+
+            dog = snap["dog"]
+            owner = snap["owner"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                f"dog did not enter LOST state while unattended "
+                f"(state={dog['state']}, isStray={dog.get('isStray')})",
+            )
+
+            pre_whistle_dist = math.hypot(
+                dog["x"] - owner["x"], dog["y"] - owner["y"]
+            )
+
+            gs.whistle()
+
+            dist = pre_whistle_dist
+            for _ in range(20):  # up to ~600 frames
+                gs.step_frames(30)
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                owner = snap["owner"]
+                dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
+                if dog["state"] != "LOST" and dist < 80.0:
+                    break
+
+            self.assertNotEqual(
+                snap["dog"]["state"],
+                "LOST",
+                "dog did not leave LOST state after whistle recall",
+            )
+            self.assertLess(
+                dist,
+                80.0,
+                f"dog did not recall to owner after whistle (dist {dist:.1f}px)",
+            )
+            self.assertLess(
+                dist,
+                pre_whistle_dist,
+                f"dog did not get closer to owner after whistle "
+                f"(pre {pre_whistle_dist:.1f}px, post {dist:.1f}px)",
+            )
+            gs.assert_no_errors()
+
     def test_offleash_zoomies_patterns_and_expiry(self):
         with GameSession() as gs:
             gs.set_leash(False)

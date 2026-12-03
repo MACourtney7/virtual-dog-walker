@@ -360,6 +360,54 @@ class DogOffLeashTests(unittest.TestCase):
                     """
                 )
 
+            def read_camera_bounds():
+                # Camera bounds are needed so set_dog_position never places the
+                # dog outside [camLeft, camRight]; otherwise
+                # apply_camera_bounds_clamp() would clamp the dog back onto the
+                # owner and reset DOG_BUF_STRAY_CHECK_TIMER.
+                return gs.page.evaluate(
+                    """
+                    async () => {
+                        const mod = await import('/src/engine/wasm_sim_bridge.js');
+                        const bridge = mod.default || mod;
+                        const buf = bridge.getDogBufferSnapshot();
+                        if (!buf) {
+                            return null;
+                        }
+                        return {
+                            camLeft: buf.camLeft,
+                            camRight: buf.camRight,
+                        };
+                    }
+                    """
+                )
+
+            def safe_stray_x(owner_x):
+                # Pick a +/-220px offset from the owner, then clamp the target
+                # x inside [camLeft + 60, camRight - 60] so the dog stays
+                # within the camera rect and is never clamped back onto the
+                # owner.
+                bounds = read_camera_bounds()
+                self.assertIsNotNone(
+                    bounds, "dog buffer snapshot missing camera bounds"
+                )
+                cam_left = bounds["camLeft"]
+                cam_right = bounds["camRight"]
+                self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
+                self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
+                offset_x = (
+                    -220.0
+                    if (owner_x + 220.0 > cam_right - 60.0)
+                    else 220.0
+                )
+                target_x = owner_x + offset_x
+                lo = cam_left + 60.0
+                hi = cam_right - 60.0
+                if lo > hi:
+                    # Degenerate camera rect; fall back to the midpoint.
+                    return (cam_left + cam_right) / 2.0
+                return max(lo, min(hi, target_x))
+
             # Owner stays stationary/unattended. The dog AI naturally accrues
             # unattended pressure while the owner is idle; we step one frame
             # at a time so we can observe the transient event bitmask.
@@ -384,7 +432,7 @@ class DogOffLeashTests(unittest.TestCase):
             # DOG_EVENT_STRAY_TRIGGERED and enters LOST.
             owner = gs.snapshot()["owner"]
             world = gs.snapshot()["world"]
-            gs.set_dog_position(owner["x"] + 200.0, owner["y"])
+            gs.set_dog_position(safe_stray_x(owner["x"]), owner["y"])
             gs.set_keys()
             gs.step_frames(1)
 
@@ -414,7 +462,9 @@ class DogOffLeashTests(unittest.TestCase):
                     )
                     < 200.0
                 ):
-                    gs.set_dog_position(owner_now["x"] + 200.0, owner_now["y"])
+                    gs.set_dog_position(
+                        safe_stray_x(owner_now["x"]), owner_now["y"]
+                    )
 
             gs.set_keys()
 

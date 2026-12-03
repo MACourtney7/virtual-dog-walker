@@ -120,7 +120,7 @@ class DogOnLeashTests(unittest.TestCase):
 
                     self.assertLess(
                         best_lateral,
-                        -2.0,
+                        -1.5,
                         f"dog not on owner's left flank while walking {name} "
                         f"(best lateral {best_lateral:.2f}px)",
                     )

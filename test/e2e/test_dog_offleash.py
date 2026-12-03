@@ -326,21 +326,13 @@ class DogOffLeashTests(unittest.TestCase):
             gs.step_frames(5)
 
             snap = gs.snapshot()
-            for _ in range(60):  # up to ~1800 frames / 30s
-                # Re-anchor the dog far from the owner each chunk so it stays
-                # beyond the stray distance threshold while pressure builds.
-                owner = gs.snapshot()["owner"]
-                gs.set_dog_position(owner["x"] + 260, owner["y"])
+            for _ in range(120):  # up to ~3600 frames / 60s
+                # Let the dog roam unattended so stray pressure accumulates
+                # naturally; do not re-anchor it (that would reset pressure).
                 gs.step_frames(30)
                 snap = gs.snapshot()
                 dog = snap["dog"]
-                owner = snap["owner"]
-                owner_distance = math.hypot(
-                    dog["x"] - owner["x"], dog["y"] - owner["y"]
-                )
                 if dog["state"] == "LOST" or dog.get("isStray"):
-                    break
-                if dog["state"] == "LOST" and owner_distance > 120.0:
                     break
 
             dog = snap["dog"]

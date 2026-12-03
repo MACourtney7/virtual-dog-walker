@@ -212,6 +212,19 @@ class CameraPerimeterTest(unittest.TestCase):
                     sampled += 1
                     if approached:
                         break
+
+                    # Re-pin the dog inside the target edge margin each tick
+                    # so autonomous AI wander cannot drift it away from the
+                    # edge before the containment check observes it there.
+                    if edge_name == "left":
+                        pin_x, pin_y = cam_left + inset, mid_y
+                    elif edge_name == "right":
+                        pin_x, pin_y = cam_right - inset, mid_y
+                    elif edge_name == "top":
+                        pin_x, pin_y = mid_x, cam_top + inset
+                    else:  # bottom
+                        pin_x, pin_y = mid_x, cam_bottom - inset
+                    gs.set_dog_position(pin_x, pin_y)
             finally:
                 gs.set_keys()
 

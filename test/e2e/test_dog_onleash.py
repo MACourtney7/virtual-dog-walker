@@ -86,6 +86,39 @@ class DogOnLeashTests(unittest.TestCase):
             )
             gs.assert_no_errors()
 
+    def test_onleash_left_flank_all_cardinal_directions(self):
+        directions = [
+            ("right", {"right": True}, 0.0),
+            ("down", {"down": True}, math.pi / 2),
+            ("left", {"left": True}, math.pi),
+            ("up", {"up": True}, -math.pi / 2),
+        ]
+        for name, keys, theta in directions:
+            with self.subTest(direction=name):
+                with GameSession() as gs:
+                    gs.set_leash(True)
+                    gs.set_keys(**keys)
+                    gs.step_frames(150)
+
+                    snap = gs.snapshot()
+                    owner = snap["owner"]
+                    dog = snap["dog"]
+                    actual_theta = owner.get("heading", theta)
+
+                    right_x = -math.sin(actual_theta)
+                    right_y = math.cos(actual_theta)
+                    lateral = (dog["x"] - owner["x"]) * right_x + (
+                        dog["y"] - owner["y"]
+                    ) * right_y
+
+                    self.assertLess(
+                        lateral,
+                        -2.0,
+                        f"dog not on owner's left flank while walking {name} "
+                        f"(lateral {lateral:.2f}px)",
+                    )
+                    gs.assert_no_errors()
+
     def test_leash_reclip_refuses_when_dog_too_far(self):
         with GameSession() as gs:
             gs.set_leash(False)

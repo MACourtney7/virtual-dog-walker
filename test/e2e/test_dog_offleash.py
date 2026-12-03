@@ -422,6 +422,7 @@ class DogOffLeashTests(unittest.TestCase):
             #     => recall resolves once the dog is within 80px of the owner.
             # Allow a 600-frame (10s) roam margin on top of the 600-frame
             # pressure window so the dog can naturally roam off unattended.
+            STRAY_TRIGGER_DISTANCE_PX = 120.0
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 1200
 
@@ -432,9 +433,26 @@ class DogOffLeashTests(unittest.TestCase):
             # DOG_EVENT_STRAY_TRIGGERED and enters LOST.
             owner = gs.snapshot()["owner"]
             world = gs.snapshot()["world"]
-            gs.set_dog_position(safe_stray_x(owner["x"]), owner["y"])
+            initial_x = safe_stray_x(owner["x"])
+            gs.set_dog_position(initial_x, owner["y"])
             gs.set_keys()
             gs.step_frames(1)
+
+            # Sanity check: the initial placement must be beyond the stray
+            # trigger distance, otherwise unattended pressure can never
+            # accumulate into a stray.
+            snap = gs.snapshot()
+            initial_dist = math.hypot(
+                snap["dog"]["x"] - snap["owner"]["x"],
+                snap["dog"]["y"] - snap["owner"]["y"],
+            )
+            self.assertGreater(
+                initial_dist,
+                STRAY_TRIGGER_DISTANCE_PX,
+                f"initial dog placement {initial_dist:.1f}px is not beyond "
+                f"STRAY_TRIGGER_DISTANCE_PX ({STRAY_TRIGGER_DISTANCE_PX}px); "
+                f"camera bounds too narrow for this test",
+            )
 
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
@@ -451,7 +469,10 @@ class DogOffLeashTests(unittest.TestCase):
                 # Keep the dog beyond STRAY_TRIGGER_DISTANCE_PX so unattended
                 # pressure accrues while the owner is idle. Roam waypoints are
                 # chosen near the owner, so the dog would otherwise drift back
-                # inside the trigger radius and never run off.
+                # inside the trigger radius and never run off. Only re-place
+                # when the dog has drifted inside the trigger radius (not a
+                # wider threshold) to minimise resets of the stray check
+                # timer.
                 dog_now = snap["dog"]
                 owner_now = snap["owner"]
                 if (
@@ -460,7 +481,7 @@ class DogOffLeashTests(unittest.TestCase):
                         dog_now["x"] - owner_now["x"],
                         dog_now["y"] - owner_now["y"],
                     )
-                    < 200.0
+                    < STRAY_TRIGGER_DISTANCE_PX + 20.0
                 ):
                     gs.set_dog_position(
                         safe_stray_x(owner_now["x"]), owner_now["y"]

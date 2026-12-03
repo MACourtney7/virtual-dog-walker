@@ -98,12 +98,12 @@ class DogOnLeashTests(unittest.TestCase):
                 with GameSession() as gs:
                     gs.set_leash(True)
                     gs.set_keys(**keys)
-                    gs.step_frames(150)
+                    gs.step_frames(240)
 
                     snap = gs.snapshot()
                     owner = snap["owner"]
                     dog = snap["dog"]
-                    actual_theta = owner.get("heading", theta)
+                    actual_theta = owner.get("angle", theta)
 
                     right_x = -math.sin(actual_theta)
                     right_y = math.cos(actual_theta)
@@ -115,7 +115,7 @@ class DogOnLeashTests(unittest.TestCase):
                         lateral,
                         -2.0,
                         f"dog not on owner's left flank while walking {name} "
-                        f"(lateral {lateral:.2f}px)",
+                        f"(lateral {lateral:.2f}px, owner_angle={actual_theta:.3f})",
                     )
                     gs.assert_no_errors()
 

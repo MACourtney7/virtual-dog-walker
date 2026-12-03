@@ -284,7 +284,7 @@ class DogOffLeashTests(unittest.TestCase):
             # cover a large arc when reversing heading; only reject an
             # instantaneous ~pi snap (which would indicate the dog is copying
             # the owner's heading directly rather than steering toward it).
-            max_allowed_delta = math.pi - 0.1
+            max_allowed_delta = 1.2
 
             owner_angle = gs.snapshot()["owner"]["angle"]
             gs.set_heading(owner_angle + math.pi)
@@ -319,28 +319,46 @@ class DogOffLeashTests(unittest.TestCase):
             gs.set_keys()
             gs.step_frames(5)
 
-            # Owner stays stationary/unattended. Keep the dog far from the
-            # owner so stray pressure accumulates, then let it roam unattended.
-            owner = gs.snapshot()["owner"]
-            gs.set_dog_position(owner["x"] + 260, owner["y"])
-            gs.step_frames(5)
+            # Hook the stray-triggered callback so we can observe the event.
+            gs.page.evaluate(
+                """
+                () => {
+                    window.__strayTriggered = false;
+                    const dog = window.game && window.game.dog;
+                    if (dog) {
+                        const prev = dog.onStrayTriggered;
+                        dog.onStrayTriggered = function (...args) {
+                            window.__strayTriggered = true;
+                            if (typeof prev === 'function') {
+                                return prev.apply(this, args);
+                            }
+                        };
+                    }
+                }
+                """
+            )
 
+            # Owner stays stationary/unattended. Let the off-leash dog roam
+            # naturally (no repeated teleporting) so stray pressure builds up.
             snap = gs.snapshot()
-            for _ in range(120):  # up to ~3600 frames / 60s
-                # Let the dog roam unattended so stray pressure accumulates
-                # naturally; do not re-anchor it (that would reset pressure).
+            for _ in range(30):  # up to ~900 frames
                 gs.step_frames(30)
                 snap = gs.snapshot()
-                dog = snap["dog"]
-                if dog["state"] == "LOST" or dog.get("isStray"):
+                if snap["dog"]["state"] == "LOST":
                     break
 
             dog = snap["dog"]
             owner = snap["owner"]
-            self.assertTrue(
-                dog["state"] == "LOST" or dog.get("isStray"),
-                f"dog did not stray while unattended "
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                f"dog did not enter LOST state while unattended "
                 f"(state={dog['state']}, isStray={dog.get('isStray')})",
+            )
+            stray_event = gs.page.evaluate("() => !!window.__strayTriggered")
+            self.assertTrue(
+                stray_event,
+                "DOG_EVENT_STRAY_TRIGGERED / onStrayTriggered was not observed",
             )
 
             pre_whistle_dist = math.hypot(

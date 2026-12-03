@@ -400,6 +400,21 @@ class DogOffLeashTests(unittest.TestCase):
                 snap = gs.snapshot()
                 if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
+                # Keep the dog beyond STRAY_TRIGGER_DISTANCE_PX so unattended
+                # pressure accrues while the owner is idle. Roam waypoints are
+                # chosen near the owner, so the dog would otherwise drift back
+                # inside the trigger radius and never run off.
+                dog_now = snap["dog"]
+                owner_now = snap["owner"]
+                if (
+                    dog_now["state"] != "LOST"
+                    and math.hypot(
+                        dog_now["x"] - owner_now["x"],
+                        dog_now["y"] - owner_now["y"],
+                    )
+                    < 200.0
+                ):
+                    gs.set_dog_position(owner_now["x"] + 200.0, owner_now["y"])
 
             gs.set_keys()
 

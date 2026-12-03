@@ -390,6 +390,16 @@ class DogOffLeashTests(unittest.TestCase):
 
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
+                snap_cur = gs.snapshot()
+                dog_cur = snap_cur["dog"]
+                owner_cur = snap_cur["owner"]
+                if math.hypot(dog_cur["x"] - owner_cur["x"], dog_cur["y"] - owner_cur["y"]) < 118.0:
+                    if dog_cur["x"] >= owner_cur["x"] and owner_cur["x"] > 200.0:
+                        gs.set_keys(left=True)
+                    else:
+                        gs.set_keys(right=True)
+                else:
+                    gs.set_keys()
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
                 self.assertIsNotNone(

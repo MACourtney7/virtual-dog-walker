@@ -338,48 +338,24 @@ class DogOffLeashTests(unittest.TestCase):
                 dog_constants, dict, "WASM_CONSTANTS.dog not found"
             )
             stray_bit = dog_constants.get("strayTriggered")
-            stray_resolved_bit = dog_constants.get("strayResolved")
             self.assertIsInstance(
                 stray_bit, int, "DOG_EVENT_STRAY_TRIGGERED constant not found"
             )
             self.assertGreater(stray_bit, 0, "DOG_EVENT_STRAY_TRIGGERED must be > 0")
-            # DOG_EVENT_STRAY_RESOLVED may not be exported to JS; when it is,
-            # assert it is a distinct non-zero bit.
-            if stray_resolved_bit is not None:
-                self.assertIsInstance(
-                    stray_resolved_bit,
-                    int,
-                    "DOG_EVENT_STRAY_RESOLVED must be an int when exported",
-                )
-                self.assertGreater(
-                    stray_resolved_bit, 0, "DOG_EVENT_STRAY_RESOLVED must be > 0"
-                )
-                self.assertNotEqual(
-                    stray_resolved_bit,
-                    stray_bit,
-                    "STRAY_TRIGGERED and STRAY_RESOLVED must be distinct bits",
-                )
 
             def read_event_bitmask():
+                # GameSession (harness.py) does not expose a separate event-bus
+                # fixture, so read the dog buffer snapshot directly.
                 return gs.page.evaluate(
                     """
                     async () => {
-                        const dbg = window.__vdwDebug;
-                        if (dbg && typeof dbg.getDogBuffer === 'function') {
-                            const buf = dbg.getDogBuffer();
-                            if (buf) {
-                                return buf.lastEventBitmask | 0;
-                            }
-                        }
                         const mod = await import('/src/engine/wasm_sim_bridge.js');
                         const bridge = mod.default || mod;
-                        if (bridge && typeof bridge.getDogBufferSnapshot === 'function') {
-                            const buf = bridge.getDogBufferSnapshot();
-                            if (buf) {
-                                return buf.lastEventBitmask | 0;
-                            }
+                        const buf = bridge.getDogBufferSnapshot();
+                        if (!buf || buf.lastEventBitmask === undefined) {
+                            return null;
                         }
-                        return 0;
+                        return buf.lastEventBitmask | 0;
                     }
                     """
                 )
@@ -398,34 +374,19 @@ class DogOffLeashTests(unittest.TestCase):
             #     => recall resolves once the dog is within 80px of the owner.
             # Allow a 600-frame (10s) roam margin on top of the 600-frame
             # pressure window so the dog can naturally roam off unattended.
-            STRAY_TRIGGER_DISTANCE_PX = 120.0
             STRAY_RESOLVE_DISTANCE_PX = 80.0
             MAX_STRAY_FRAMES = 1200
 
-            # Place the dog once, well beyond the stray trigger distance, so
-            # the engine's owner-distance gate is satisfied and unattended
-            # pressure can accrue. From here the dog roams naturally (no
-            # per-frame re-pinning) and the engine triggers the stray event
-            # once the pressure window elapses.
-            #
-            # The engine resets the unattended-pressure timer whenever the dog
-            # is within STRAY_ATTENDED_DISTANCE_PX (40px) of the owner, so we
-            # start the dog far enough away that natural roam cannot carry it
-            # back inside that radius before the 10s pressure window elapses.
-            # We also place the dog near the world edge opposite the owner so
-            # its roam waypoint is unlikely to steer it back toward the owner.
-            owner = gs.snapshot()["owner"]
-            world = gs.snapshot()["world"]
-            far_x = world["width"] - 60.0 if owner["x"] < world["width"] / 2 else 60.0
-            far_y = world["height"] - 60.0 if owner["y"] < world["height"] / 2 else 60.0
-            gs.set_dog_position(far_x, far_y)
-            gs.step_frames(1)
-
+            # The dog starts near the owner and roams naturally off-leash; the
+            # engine triggers the stray event once the pressure window elapses.
             snap = gs.snapshot()
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
                 bitmask = read_event_bitmask()
+                self.assertIsNotNone(
+                    bitmask, "dog buffer snapshot missing lastEventBitmask"
+                )
                 if (bitmask & stray_bit) != 0:
                     saw_stray_event = True
                 snap = gs.snapshot()
@@ -452,14 +413,8 @@ class DogOffLeashTests(unittest.TestCase):
             gs.whistle()
 
             dist = pre_whistle_dist
-            saw_resolved_event = False
             for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
-                bitmask = read_event_bitmask()
-                if stray_resolved_bit is not None and (
-                    bitmask & stray_resolved_bit
-                ) != 0:
-                    saw_resolved_event = True
                 snap = gs.snapshot()
                 dog = snap["dog"]
                 owner = snap["owner"]

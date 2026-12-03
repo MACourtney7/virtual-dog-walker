@@ -407,9 +407,14 @@ class DogOffLeashTests(unittest.TestCase):
             # pressure can accrue. From here the dog roams naturally (no
             # per-frame re-pinning) and the engine triggers the stray event
             # once the pressure window elapses.
+            #
+            # The engine resets the unattended-pressure timer whenever the dog
+            # is within STRAY_ATTENDED_DISTANCE_PX (40px) of the owner, so we
+            # start the dog far enough away that natural roam cannot carry it
+            # back inside that radius before the 10s pressure window elapses.
             owner = gs.snapshot()["owner"]
             gs.set_dog_position(
-                owner["x"] + STRAY_TRIGGER_DISTANCE_PX + 80.0, owner["y"]
+                owner["x"] + STRAY_TRIGGER_DISTANCE_PX + 400.0, owner["y"]
             )
             gs.step_frames(1)
 

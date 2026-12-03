@@ -64,25 +64,26 @@ class CameraPerimeterTest(unittest.TestCase):
 
             gs.assert_no_errors()
 
-    # Directional flags that steer the owner (and thus the camera) toward each
-    # viewport edge. The dog follows the owner off-leash, so driving the owner
-    # toward an edge drives the dog toward that edge as well.
+    # Directional flags that steer the owner (and thus the camera) AWAY from
+    # each viewport edge. The dog follows the owner off-leash; by moving the
+    # owner away from the requested edge the camera trails behind and the dog
+    # is pushed toward (and hugs) that edge.
     _EDGE_KEYS = {
-        "left": {"left": True},
-        "right": {"right": True},
-        "top": {"up": True},
-        "bottom": {"down": True},
+        "left": {"right": True},
+        "right": {"left": True},
+        "top": {"down": True},
+        "bottom": {"up": True},
     }
 
     def _drive_toward_edge(self, edge_name: str) -> None:
-        """Drive the owner/camera toward ``edge_name`` and assert containment.
+        """Drive the owner away from ``edge_name`` so the dog hugs that edge.
 
         A fresh ``GameSession`` is created per edge so no state leaks between
-        parameterized cases. The owner is steered toward the requested edge
-        using gameplay input (``set_keys``) and the sim is advanced one frame
-        at a time. On every tick the dog must remain within the live camera
-        perimeter. The run also asserts the dog actually approached the
-        requested edge.
+        parameterized cases. The owner is steered in the direction opposite to
+        the requested edge using gameplay input (``set_keys``) and the sim is
+        advanced one frame at a time. On every tick the dog must remain within
+        the live camera perimeter. The run also asserts the dog actually
+        approached the requested edge.
         """
         with GameSession() as gs:
             gs.set_leash(False)
@@ -91,12 +92,12 @@ class CameraPerimeterTest(unittest.TestCase):
 
             keys = self._EDGE_KEYS[edge_name]
 
-            # Fraction of the perimeter span within which we consider the dog
-            # to have "approached" the requested edge.
-            approach_margin_frac = 0.35
+            # Fraction of the half-viewport span within which we consider the
+            # dog to have "approached" the requested edge.
+            approach_margin_frac = 0.30
 
             # Hold the movement keys down for the duration of the run so the
-            # owner keeps walking toward the requested edge. ``set_keys``
+            # owner keeps walking away from the requested edge. ``set_keys``
             # latches the directional flags until cleared.
             gs.set_keys(**keys)
 
@@ -116,20 +117,19 @@ class CameraPerimeterTest(unittest.TestCase):
                         "async () => {"
                         "  const m = await import('/src/engine/wasm_sim_bridge.js');"
                         "  const cam = m.getDogBufferSnapshot();"
-                        "  const snap = window.__vdwGameSession"
-                        "    ? window.__vdwGameSession.snapshot() : null;"
-                        "  const dog = (snap && snap.dog) || {};"
                         "  return {"
-                        "    x: dog.x, y: dog.y, state: dog.state,"
                         "    camLeft: cam.camLeft, camRight: cam.camRight,"
                         "    camTop: cam.camTop, camBottom: cam.camBottom,"
                         "  };"
                         "}"
                     )
-                    if buf.get("state") == "LOST":
+                    snap = gs.snapshot()
+                    dog = snap.get("dog") or {}
+                    state = dog.get("state")
+                    if state == "LOST":
                         break
-                    x = buf.get("x")
-                    y = buf.get("y")
+                    x = dog.get("x")
+                    y = dog.get("y")
                     self.assertIsNotNone(x, f"[{edge_name}] dog x missing")
                     self.assertIsNotNone(y, f"[{edge_name}] dog y missing")
                     self.assertTrue(
@@ -172,9 +172,12 @@ class CameraPerimeterTest(unittest.TestCase):
                     last_x, last_y = x, y
                     last_cam = (cam_left, cam_top, cam_right, cam_bottom)
 
-                    # Track whether the dog reached the requested edge region.
-                    margin_x = (cam_right - cam_left) * approach_margin_frac
-                    margin_y = (cam_bottom - cam_top) * approach_margin_frac
+                    # Track whether the dog reached the requested edge region,
+                    # measured against 30% of the half-viewport span.
+                    half_x = (cam_right - cam_left) * 0.5
+                    half_y = (cam_bottom - cam_top) * 0.5
+                    margin_x = half_x * approach_margin_frac
+                    margin_y = half_y * approach_margin_frac
                     if edge_name == "left" and x <= cam_left + margin_x:
                         approached = True
                     elif edge_name == "right" and x >= cam_right - margin_x:

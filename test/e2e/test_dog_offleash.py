@@ -319,32 +319,59 @@ class DogOffLeashTests(unittest.TestCase):
             gs.set_keys()
             gs.step_frames(5)
 
-            # Hook the stray-triggered callback so we can observe the event.
-            gs.page.evaluate(
+            # Resolve the real DOG_EVENT_STRAY_TRIGGERED bit from the engine's
+            # Wasm constants module (no monkey-patching of game callbacks).
+            stray_bit = gs.page.evaluate(
                 """
-                () => {
-                    window.__strayTriggered = false;
-                    const dog = window.game && window.game.dog;
-                    if (dog) {
-                        const prev = dog.onStrayTriggered;
-                        dog.onStrayTriggered = function (...args) {
-                            window.__strayTriggered = true;
-                            if (typeof prev === 'function') {
-                                return prev.apply(this, args);
-                            }
-                        };
-                    }
+                async () => {
+                    const mod = await import('/src/engine/wasm_constants.js');
+                    const c = mod.WASM_CONSTANTS || mod.default || {};
+                    const dog = c.dog || {};
+                    return dog.DOG_EVENT_STRAY_TRIGGERED;
                 }
                 """
             )
+            self.assertIsInstance(
+                stray_bit, int, "DOG_EVENT_STRAY_TRIGGERED constant not found"
+            )
+            self.assertGreater(stray_bit, 0, "DOG_EVENT_STRAY_TRIGGERED must be > 0")
+
+            def read_event_bitmask():
+                return gs.page.evaluate(
+                    """
+                    async () => {
+                        const dbg = window.__vdwDebug;
+                        if (dbg && typeof dbg.getDogBuffer === 'function') {
+                            const buf = dbg.getDogBuffer();
+                            if (buf) {
+                                return buf.lastEventBitmask | 0;
+                            }
+                        }
+                        const mod = await import('/src/engine/wasm_sim_bridge.js');
+                        const bridge = mod.default || mod;
+                        if (bridge && typeof bridge.getDogBufferSnapshot === 'function') {
+                            const buf = bridge.getDogBufferSnapshot();
+                            if (buf) {
+                                return buf.lastEventBitmask | 0;
+                            }
+                        }
+                        return 0;
+                    }
+                    """
+                )
 
             # Owner stays stationary/unattended. Let the off-leash dog roam
             # naturally (no repeated teleporting) so stray pressure builds up.
+            # Step one frame at a time so we can observe the event bitmask.
             snap = gs.snapshot()
-            for _ in range(30):  # up to ~900 frames
-                gs.step_frames(30)
+            saw_stray_event = False
+            for _ in range(900):  # up to ~900 frames
+                gs.step_frames(1)
+                bitmask = read_event_bitmask()
+                if (bitmask & stray_bit) != 0:
+                    saw_stray_event = True
                 snap = gs.snapshot()
-                if snap["dog"]["state"] == "LOST":
+                if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
 
             dog = snap["dog"]
@@ -355,10 +382,9 @@ class DogOffLeashTests(unittest.TestCase):
                 f"dog did not enter LOST state while unattended "
                 f"(state={dog['state']}, isStray={dog.get('isStray')})",
             )
-            stray_event = gs.page.evaluate("() => !!window.__strayTriggered")
             self.assertTrue(
-                stray_event,
-                "DOG_EVENT_STRAY_TRIGGERED / onStrayTriggered was not observed",
+                saw_stray_event,
+                "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
             )
 
             pre_whistle_dist = math.hypot(

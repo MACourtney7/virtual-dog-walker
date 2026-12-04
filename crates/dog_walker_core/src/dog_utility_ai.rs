@@ -1992,6 +1992,32 @@ pub fn step_utility_ai(
         }
     }
 
+    // Stray resolution runs before any steering is computed: a stray dog that
+    // is reunited with the owner by proximity or leash attachment returns to
+    // the Heel state and emits STRAY_RESOLVED exactly once for the transition.
+    let mut resolution_events = 0u32;
+    {
+        let is_stray = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32;
+        if is_stray {
+            let px = finite_or(buffer.slots[DOG_BUF_POS_X], 0.0);
+            let py = finite_or(buffer.slots[DOG_BUF_POS_Y], 0.0);
+            let ox = finite_or(buffer.slots[DOG_BUF_OWNER_X], px);
+            let oy = finite_or(buffer.slots[DOG_BUF_OWNER_Y], py);
+            let owner_distance = magnitude(px - ox, py - oy);
+            if owner_distance < STRAY_RESOLVE_DISTANCE_PX || combo.is_on_leash {
+                buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Heel as u32 as f32;
+                buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 0.0;
+                resolution_events |= DOG_EVENT_STRAY_RESOLVED;
+            }
+        }
+    }
+
+    // A stray dog without an active recall holds position: every steer/speed
+    // value written below is discarded so roam/zoomies steering cannot drag
+    // the dog around while it is lost.
+    let stray_standstill = slot_state(buffer, DOG_BUF_DOG_STATE_ID) == DogStateId::Stray as u32
+        && !is_recall_active_raw(buffer, combo);
+
     let (active_utility_id, active_utility_score) = select_best_utility(&input);
 
     // Maintain the scout heading lock across utility transitions. This must run
@@ -2025,7 +2051,13 @@ pub fn step_utility_ai(
         obstacles,
     };
 
-    let (steer_x, steer_y) = compute_steering(&input, active_utility_id);
+    let (mut steer_x, mut steer_y) = compute_steering(&input, active_utility_id);
+
+    // Stray stand-still takes precedence over roam/zoomies steering.
+    if stray_standstill {
+        steer_x = 0.0;
+        steer_y = 0.0;
+    }
 
     // Clamp the facing angle toward the steering direction to the global max
     // turn rate. Skipped while pooping so the squat pose keeps its heading.
@@ -2083,6 +2115,10 @@ pub fn step_utility_ai(
     }
 
     let mut events = integrate_micro_expressions(buffer, &input, dt);
+    if resolution_events != 0 {
+        events |= resolution_events;
+        write_event_bitmask(buffer, events);
+    }
 
     // Poop lifecycle authority: ticks the timer, enters Poop, runs the squat,
     // and emits DOG_EVENT_POOP_DROPPED exactly once on completion.
@@ -2098,8 +2134,6 @@ pub fn step_utility_ai(
     let score_scale = 0.75 + 0.25 * unit(active_utility_score);
     let base_speed = base_desired_speed(active_utility_id);
     let mut desired_speed = (base_speed * score_scale * trait_scale).clamp(0.0, 340.0);
-    let mut steer_x = steer_x;
-    let mut steer_y = steer_y;
 
     // On-leash heel 2D velocity feed-forward: match the owner's walking
     // velocity and add a bounded catch-up vector toward the live left-flank
@@ -2165,6 +2199,13 @@ pub fn step_utility_ai(
 
     // A sniff/look-around pause stops the dog calmly instead of orbiting.
     if advance_roam_waypoints(buffer, active_utility_id, combo, dt) {
+        desired_speed = 0.0;
+    }
+
+    // Stray stand-still is authoritative over every steering/waypoint write.
+    if stray_standstill {
+        steer_x = 0.0;
+        steer_y = 0.0;
         desired_speed = 0.0;
     }
 
@@ -5861,6 +5902,60 @@ mod tests {
             "leashing a stray dog must clear the Stray state"
         );
         assert_eq!(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
+    }
+
+    #[test]
+    fn stray_without_recall_holds_position() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_TRAIT_CURIOSITY] = 1.0;
+        buffer.slots[DOG_BUF_TRAIT_ENERGY] = 1.0;
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog far beyond the resolve distance.
+        buffer.slots[DOG_BUF_POS_X] = 300.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 10.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+
+        let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+
+        assert_eq!(out.desired_speed, 0.0);
+        assert_eq!(out.steer_x, 0.0);
+        assert_eq!(out.steer_y, 0.0);
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Stray as u32
+        );
+        assert_eq!(out.events & DOG_EVENT_STRAY_RESOLVED, 0);
+    }
+
+    #[test]
+    fn stray_resolves_on_proximity_without_recall() {
+        let obstacles: [WorldObstacle; 0] = [];
+        let mut buffer = blank_buffer();
+        buffer.slots[DOG_BUF_OWNER_X] = 0.0;
+        buffer.slots[DOG_BUF_OWNER_Y] = 0.0;
+        // Dog within the strict `< STRAY_RESOLVE_DISTANCE_PX` circle.
+        buffer.slots[DOG_BUF_POS_X] = 50.0;
+        buffer.slots[DOG_BUF_POS_Y] = 0.0;
+        buffer.slots[DOG_BUF_DOG_STATE_ID] = DogStateId::Stray as u32 as f32;
+        buffer.slots[DOG_BUF_STRAY_CHECK_TIMER] = 5.0;
+        buffer.slots[DOG_BUF_NOW_SEC] = 10.0;
+
+        let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+
+        assert_ne!(out.events & DOG_EVENT_STRAY_RESOLVED, 0);
+        assert_eq!(
+            buffer.slots[DOG_BUF_DOG_STATE_ID] as u32,
+            DogStateId::Heel as u32
+        );
+        assert_eq!(buffer.slots[DOG_BUF_STRAY_CHECK_TIMER], 0.0);
+
+        // Resolution must not repeat on the following tick.
+        let out = step_utility_ai(&mut buffer, &obstacles, blank_combo(), 0.016);
+        assert_eq!(out.events & DOG_EVENT_STRAY_RESOLVED, 0);
     }
 
     #[test]

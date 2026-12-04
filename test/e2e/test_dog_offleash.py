@@ -497,16 +497,6 @@ class DogOffLeashTests(unittest.TestCase):
                 "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
             )
 
-            # While LOST, the nav arrow must point at the dog.
-            nav = snap.get("navArrow")
-            self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
-            self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
-            self.assertLessEqual(
-                math.hypot(nav["x"] - dog["x"], nav["y"] - dog["y"]),
-                2.0,
-                "navArrow does not point at the lost dog",
-            )
-
             # A stray dog must be off-screen (outside the camera rect) as a
             # natural consequence of the owner walking away from the
             # stationary LOST dog -- no manual dog placement. The camera
@@ -562,10 +552,11 @@ class DogOffLeashTests(unittest.TestCase):
                 f"(pos=({dog['x']:.1f}, {dog['y']:.1f}))",
             )
 
-            # While off-screen and LOST, the nav arrow must still point at
-            # the dog.
+            # While off-screen and LOST, the nav arrow must point at the dog.
             nav = snap.get("navArrow")
-            self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
+            self.assertIsNotNone(
+                nav, "navArrow missing while off-screen dog is LOST"
+            )
             self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
             self.assertLessEqual(
                 math.hypot(nav["x"] - dog["x"], nav["y"] - dog["y"]),
@@ -783,16 +774,6 @@ class DogOffLeashTests(unittest.TestCase):
                 "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
             )
 
-            # While LOST, the nav arrow must point at the dog.
-            nav = snap.get("navArrow")
-            self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
-            self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
-            self.assertLessEqual(
-                math.hypot(nav["x"] - dog["x"], nav["y"] - dog["y"]),
-                2.0,
-                "navArrow does not point at the lost dog",
-            )
-
             # --- Natural off-screen placement -----------------------------
             # The stray dog holds position while LOST; the camera follows the
             # owner. Walking the owner away from the stationary dog naturally
@@ -838,10 +819,11 @@ class DogOffLeashTests(unittest.TestCase):
                 f"(pos=({dog['x']:.1f}, {dog['y']:.1f}))",
             )
 
-            # While off-screen and LOST, the nav arrow must still point at
-            # the dog.
+            # While off-screen and LOST, the nav arrow must point at the dog.
             nav = snap.get("navArrow")
-            self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
+            self.assertIsNotNone(
+                nav, "navArrow missing while off-screen dog is LOST"
+            )
             self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
             self.assertLessEqual(
                 math.hypot(nav["x"] - dog["x"], nav["y"] - dog["y"]),

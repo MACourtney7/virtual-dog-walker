@@ -36,6 +36,10 @@ function originYOf(camera) {
   return camera && Number.isFinite(camera.y) ? camera.y : DEFAULT_ORIGIN;
 }
 
+/**
+ * @param {any} value
+ * @returns {number}
+ */
 function coordinateOf(value) {
   return Number.isFinite(value) ? value : 0;
 }
@@ -88,9 +92,9 @@ export function worldCircleToScreen(circle, camera) {
   const zoom = zoomOf(camera);
   const centre = worldToScreen({ x: circle && circle.x, y: circle && circle.y }, camera);
   const radius = Number.isFinite(circle && circle.radius)
-    ? circle.radius
+    ? /** @type {number} */ (circle.radius)
     : Number.isFinite(circle && circle.r)
-      ? circle.r
+      ? /** @type {number} */ (circle.r)
       : 0;
 
   return {
@@ -133,9 +137,9 @@ export function pointInScreenCircle(point, circle) {
   }
 
   const radius = Number.isFinite(circle.radius)
-    ? circle.radius
+    ? /** @type {number} */ (circle.radius)
     : Number.isFinite(circle.r)
-      ? circle.r
+      ? /** @type {number} */ (circle.r)
       : 0;
   const dx = point.x - circle.x;
   const dy = point.y - circle.y;

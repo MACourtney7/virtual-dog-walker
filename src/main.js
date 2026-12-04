@@ -272,6 +272,7 @@ export class CliftonDownGame {
     // Dog Stray Run-Off and Waste Drop Event Callbacks
     this.dog.onStrayTriggered = (dog) => {
       this.hud.showToast(`${this.dog.name || 'Your dog'} ran off! Check the compass arrow 🐕`);
+      this.placeStrayDogOffScreen(dog);
       this.navArrow.setTarget(dog.x, dog.y, 'DOG', 'Find your dog!', '#f59e0b');
     };
 
@@ -1059,6 +1060,146 @@ export class CliftonDownGame {
         }, DOUBLE_CLICK_MS);
       }
     });
+  }
+
+  /**
+   * Relocate a straying dog to a valid off-screen waiting position, then sync
+   * the new coordinates into the Wasm dog buffer.
+   *
+   * The candidate is chosen ~700-850px from the owner (or the dog itself when
+   * the owner is unavailable), clamped inside the field bounds, and required to
+   * sit outside the active camera viewport on at least one axis. When no
+   * candidate satisfies every preference, the best clamped candidate farthest
+   * from the viewport center and closest to the desired distance is used.
+   *
+   * @param {any} dog
+   */
+  placeStrayDogOffScreen(dog) {
+    if (!dog) return;
+
+    const field = this.field;
+    const camera = this.camera;
+    const fieldWidth = (field && typeof field.width === 'number' && isFinite(field.width)) ? field.width : 2600;
+    const fieldHeight = (field && typeof field.height === 'number' && isFinite(field.height)) ? field.height : 1900;
+
+    const minX = 80;
+    const maxX = Math.max(minX, fieldWidth - 80);
+    const minY = 80;
+    const maxY = Math.max(minY, fieldHeight - 80);
+
+    // Distance anchor: prefer the owner/player, fall back to the dog itself.
+    const owner = this.owner;
+    const anchorX = (owner && typeof owner.x === 'number' && isFinite(owner.x))
+      ? owner.x
+      : (typeof dog.x === 'number' && isFinite(dog.x) ? dog.x : (minX + maxX) / 2);
+    const anchorY = (owner && typeof owner.y === 'number' && isFinite(owner.y))
+      ? owner.y
+      : (typeof dog.y === 'number' && isFinite(dog.y) ? dog.y : (minY + maxY) / 2);
+
+    // Camera viewport in world coordinates (with a small safety margin).
+    const zoom = (camera && typeof camera.zoom === 'number' && camera.zoom > 0) ? camera.zoom : 1;
+    const viewW = (camera && typeof camera.viewportWidth === 'number' && isFinite(camera.viewportWidth))
+      ? camera.viewportWidth / zoom
+      : 1280;
+    const viewH = (camera && typeof camera.viewportHeight === 'number' && isFinite(camera.viewportHeight))
+      ? camera.viewportHeight / zoom
+      : 720;
+    const camX = (camera && typeof camera.x === 'number' && isFinite(camera.x)) ? camera.x : 0;
+    const camY = (camera && typeof camera.y === 'number' && isFinite(camera.y)) ? camera.y : 0;
+    const camLeft = camX;
+    const camRight = camX + viewW;
+    const camTop = camY;
+    const camBottom = camY + viewH;
+    const camCenterX = (camLeft + camRight) / 2;
+    const camCenterY = (camTop + camBottom) / 2;
+
+    const SAFETY_MARGIN = 40;
+    const MIN_DIST = 700;
+    const MAX_DIST = 850;
+    const TARGET_DIST = (MIN_DIST + MAX_DIST) / 2;
+
+    const clampX = (x) => Math.max(minX, Math.min(maxX, x));
+    const clampY = (y) => Math.max(minY, Math.min(maxY, y));
+
+    const isOutsideViewport = (x, y, margin) =>
+      x < camLeft - margin ||
+      x > camRight + margin ||
+      y < camTop - margin ||
+      y > camBottom + margin;
+
+    // Deterministic candidate ring: 16 evenly spaced headings at 3 radii.
+    const radii = [MIN_DIST, TARGET_DIST, MAX_DIST];
+    const headings = 16;
+
+    /** @type {{ x: number, y: number, dist: number, outside: boolean, marginOk: boolean, centerDist: number } | null} */
+    let best = null;
+
+    for (const radius of radii) {
+      for (let i = 0; i < headings; i++) {
+        const angle = (i / headings) * Math.PI * 2;
+        const rawX = anchorX + Math.cos(angle) * radius;
+        const rawY = anchorY + Math.sin(angle) * radius;
+        const x = clampX(rawX);
+        const y = clampY(rawY);
+        if (!isFinite(x) || !isFinite(y)) continue;
+
+        const dist = Math.hypot(x - anchorX, y - anchorY);
+        const outside = isOutsideViewport(x, y, 0);
+        const marginOk = isOutsideViewport(x, y, SAFETY_MARGIN);
+        const centerDist = Math.hypot(x - camCenterX, y - camCenterY);
+
+        const candidate = { x, y, dist, outside, marginOk, centerDist };
+
+        if (!best) {
+          best = candidate;
+          continue;
+        }
+
+        // Preference order:
+        // 1. Outside the viewport (hard requirement when possible).
+        // 2. Outside with safety margin.
+        // 3. Distance closest to the desired target distance.
+        // 4. Farthest from the viewport center.
+        const bestScore = [
+          best.outside ? 1 : 0,
+          best.marginOk ? 1 : 0,
+          -Math.abs(best.dist - TARGET_DIST),
+          best.centerDist
+        ];
+        const candScore = [
+          candidate.outside ? 1 : 0,
+          candidate.marginOk ? 1 : 0,
+          -Math.abs(candidate.dist - TARGET_DIST),
+          candidate.centerDist
+        ];
+
+        let better = false;
+        for (let s = 0; s < bestScore.length; s++) {
+          if (candScore[s] > bestScore[s]) { better = true; break; }
+          if (candScore[s] < bestScore[s]) { break; }
+        }
+        if (better) best = candidate;
+      }
+    }
+
+    if (!best) {
+      // Absolute fallback: clamp the anchor itself.
+      best = {
+        x: clampX(anchorX),
+        y: clampY(anchorY),
+        dist: 0,
+        outside: false,
+        marginOk: false,
+        centerDist: 0
+      };
+    }
+
+    dog.x = best.x;
+    dog.y = best.y;
+    if (typeof dog.vx === 'number') dog.vx = 0;
+    if (typeof dog.vy === 'number') dog.vy = 0;
+
+    syncDogPositionToWasm(dog.x, dog.y);
   }
 
   /**

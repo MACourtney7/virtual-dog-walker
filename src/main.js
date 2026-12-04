@@ -22,6 +22,17 @@ import { weatherClient } from './systems/weather.js';
 import { environmentSystem } from './world/environment.js';
 import { initWasmSim, getWasmSim, syncWorldObstacles, syncDogPositionToWasm, syncDogLeashToWasm, triggerDogPoopWasm } from './engine/wasm_sim_bridge.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
+import {
+  PointerAction,
+  PET_DISTANCE,
+  POOP_PICKUP_RADIUS,
+  TRASH_DEPOSIT_RADIUS,
+  POOP_HIT_RADIUS_PX,
+  TRASH_HIT_RADIUS_PX,
+  hitTestPoop,
+  hitTestTrashBin,
+  resolvePointerAction
+} from './input/pointer_priority.js';
 
 /**
  * Structural view of the members `main.js` reads/writes on `NetworkManager`.
@@ -924,93 +935,66 @@ export class CliftonDownGame {
         this.owner.wanderMode = false;
       }
 
-      // --- Avatar click → brake gesture (REQ-004) ---
-      // Detect clicks on the player avatar body. A standing avatar is an
-      // explicit no-op for locomotion. A moving avatar is routed through the
-      // deferred `captured.type = 'brake'` path below so single/double click
-      // semantics are handled uniformly by resolveCapturedPress().
-      const avatarWorld = this.camera.screenToWorld(e.clientX, e.clientY);
+      // Resolve the pressed screen point into world space once. Every
+      // candidate below is derived from this single press sample.
+      const worldTarget = this.camera.screenToWorld(e.clientX, e.clientY);
+
+      // --- Candidate capture in resolver priority order (vdw-core4-03) ---
+      // Waste candidates are captured BEFORE the owner/dog body hitboxes so a
+      // click landing on the standing owner (or on a dog standing over a pile)
+      // can never swallow a valid pickup/deposit action.
+      const projectToScreen = (x, y) => this.camera.worldToScreen(x, y);
+
+      const poopCandidate = hitTestPoop({
+        pointerX: e.clientX,
+        pointerY: e.clientY,
+        poopPiles: (this.field && Array.isArray(this.field.poopPiles)) ? this.field.poopPiles : [],
+        ownerX: this.owner.x,
+        ownerY: this.owner.y,
+        project: projectToScreen,
+        pickupRadius: POOP_PICKUP_RADIUS,
+        hitRadiusPx: POOP_HIT_RADIUS_PX
+      });
+
+      const trashCandidate = hitTestTrashBin({
+        pointerX: e.clientX,
+        pointerY: e.clientY,
+        bins: (this.field && Array.isArray(this.field.bins)) ? this.field.bins : [],
+        ownerX: this.owner.x,
+        ownerY: this.owner.y,
+        project: projectToScreen,
+        depositRadius: TRASH_DEPOSIT_RADIUS,
+        hitRadiusPx: TRASH_HIT_RADIUS_PX
+      });
+
+      // Owner candidate: only a STANDING avatar body click counts as an owner
+      // interaction. Clicks on a moving avatar keep their brake meaning and
+      // are routed through the deferred movement gesture below.
       const hitRadius = (Owner && typeof Owner.PLAYER_HIT_RADIUS === 'number')
         ? Owner.PLAYER_HIT_RADIUS
         : 26;
-      const avatarDistSq = (avatarWorld.x - this.owner.x) ** 2 + (avatarWorld.y - this.owner.y) ** 2;
+      const avatarDistSq = (worldTarget.x - this.owner.x) ** 2 + (worldTarget.y - this.owner.y) ** 2;
       const onPlayer = avatarDistSq < (hitRadius * hitRadius) ||
         (typeof this.owner.isPointOnPlayer === 'function' &&
-          this.owner.isPointOnPlayer(avatarWorld.x, avatarWorld.y));
+          this.owner.isPointOnPlayer(worldTarget.x, worldTarget.y));
+      const ownerCandidate = (onPlayer && this.owner.gait === 'STAND')
+        ? { x: this.owner.x, y: this.owner.y }
+        : null;
 
-      if (onPlayer && this.owner.gait === 'STAND') {
-        // Standing avatar: no brake, no gait change. Cancel any pending
-        // deferred gesture so it cannot fire later.
-        if (this.owner.wanderMode) this.owner.wanderMode = false;
-        cancelPendingSingle();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        return;
-      }
-
-      // --- Immediate hits (no double-click delay) ---
-
-      // 1. Companion dog
-      // On-leash petting is only allowed while the owner is STAND; otherwise
-      // dog clicks must not hijack brake/movement gestures.
+      // Dog candidate: screen-space hit within the shared PET_DISTANCE
+      // contract, gated by the on-leash stand-still petting rule.
       const dogScreen = this.camera.worldToScreen(this.dog.x, this.dog.y);
       const distToDog = Math.hypot(e.clientX - dogScreen.x, e.clientY - dogScreen.y);
       const dogPetAllowed = !this.owner.isLeashed || this.owner.gait === 'STAND';
-      if (distToDog < 48 && dogPetAllowed) {
-        // Immediate interaction supersedes any pending deferred field gesture
-        // and resets double-click state so the next field tap is a fresh single.
-        cancelPendingSingle();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        this.petDog();
-        this.owner.setGait('STAND');
-        return;
-      }
+      const dogCandidate = (dogPetAllowed && distToDog < PET_DISTANCE) ? this.dog : null;
 
-      // 2. Poop pile
-      if (this.activePoopPileNearPlayer) {
-        const poopScreen = this.camera.worldToScreen(this.activePoopPileNearPlayer.x, this.activePoopPileNearPlayer.y);
-        const distToPoopScreen = Math.hypot(e.clientX - poopScreen.x, e.clientY - poopScreen.y);
-        if (distToPoopScreen < 40) {
-          cancelPendingSingle();
-          this._lastClickTime = 0;
-          this._lastClickX = 0;
-          this._lastClickY = 0;
-          this.pickUpPoop();
-          return;
-        }
-      }
-
-      // 3. Dog bin
-      if (this.activeBinNearPlayer && this.hasPoopBag) {
-        const binScreen = this.camera.worldToScreen(this.activeBinNearPlayer.x, this.activeBinNearPlayer.y);
-        const distToBinScreen = Math.hypot(e.clientX - binScreen.x, e.clientY - binScreen.y);
-        if (distToBinScreen < 44) {
-          cancelPendingSingle();
-          this._lastClickTime = 0;
-          this._lastClickX = 0;
-          this._lastClickY = 0;
-          this.disposePoopBag();
-          return;
-        }
-      }
-
-      // --- Deferred gestures (single vs double click) ---
-      // Capture hit type + heading AT PRESS TIME so the owner's later movement
-      // does not change what the press meant.
-      const worldTarget = this.camera.screenToWorld(e.clientX, e.clientY);
+      // Movement fallback payload, captured AT PRESS TIME so the owner's later
+      // movement does not change what the press meant.
       const isBrake = this.owner.gait !== 'STAND' && (
         onPlayer ||
         (typeof this.owner.isPointOnRearBrakeArc === 'function' &&
           this.owner.isPointOnRearBrakeArc(worldTarget.x, worldTarget.y))
       );
-
-      // Avatar click or rear-brake-arc click cancels wander mode immediately.
-      if (isBrake && this.owner.wanderMode) {
-        this.owner.wanderMode = false;
-      }
 
       const captured = {
         type: isBrake ? 'brake' : 'field',
@@ -1020,6 +1004,63 @@ export class CliftonDownGame {
         worldY: worldTarget.y
       };
 
+      // Exactly one resolution per press.
+      const resolution = resolvePointerAction({
+        poopCandidate,
+        trashCandidate,
+        hasPoopBag: this.hasPoopBag,
+        ownerCandidate,
+        dogCandidate,
+        fallback: captured
+      });
+      const action = resolution ? resolution.action : PointerAction.MOVE;
+
+      // --- Immediate actions (no double-click delay) ---
+      // Every immediate interaction supersedes any pending deferred field
+      // gesture and resets the double-click chain so the next field tap is a
+      // fresh single press.
+      if (action === PointerAction.PICKUP_POOP) {
+        cancelPendingSingle();
+        this._lastClickTime = 0;
+        this._lastClickX = 0;
+        this._lastClickY = 0;
+        this.activePoopPileNearPlayer = resolution.candidate;
+        this.pickUpPoop();
+        return;
+      }
+
+      if (action === PointerAction.DEPOSIT_TRASH) {
+        cancelPendingSingle();
+        this._lastClickTime = 0;
+        this._lastClickX = 0;
+        this._lastClickY = 0;
+        this.activeBinNearPlayer = resolution.candidate;
+        this.disposePoopBag();
+        return;
+      }
+
+      if (action === PointerAction.OWNER_INTERACT) {
+        // Standing avatar: no brake, no gait change, no movement.
+        cancelPendingSingle();
+        this._lastClickTime = 0;
+        this._lastClickX = 0;
+        this._lastClickY = 0;
+        return;
+      }
+
+      if (action === PointerAction.PET_DOG) {
+        cancelPendingSingle();
+        this._lastClickTime = 0;
+        this._lastClickX = 0;
+        this._lastClickY = 0;
+        this.petDog();
+        this.owner.setGait('STAND');
+        return;
+      }
+
+      // --- Deferred movement gesture (single vs double click) ---
+      // Wander mode was already cancelled above, so the captured field/brake
+      // press is resolved by the existing single/double click semantics.
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
       const lastTime = this._lastClickTime ?? 0;
       const lastX = this._lastClickX ?? 0;
@@ -1469,12 +1510,8 @@ export class CliftonDownGame {
       this.hud.updateInventory(true);
     }
 
-    if (this.field && typeof this.field.getNearestBin === 'function') {
-      const nearestBin = this.field.getNearestBin(this.owner.x, this.owner.y);
-      if (nearestBin && this.navArrow) {
-        this.navArrow.setTarget(nearestBin.x, nearestBin.y, 'BIN', 'Nearest Bin', '#10b981');
-      }
-    }
+    // NavigationArrow.update() is the single source of truth for the 'BIN'
+    // target (vdw-core4-03). No one-off BIN target side effects here.
   }
 
   disposePoopBag() {
@@ -1937,19 +1974,26 @@ export class CliftonDownGame {
     }
 
     // 7. Navigation Arrow & Waste/Bin Proximity Tracking
+    // The frame update is the single source of truth for the 'BIN' target:
+    // no click handler sets it directly (vdw-core4-03).
     if (this.navArrow) {
       this.navArrow.update(dt);
       if (this.dog && this.dog.isLost) {
         this.navArrow.setTarget(this.dog.x, this.dog.y, 'DOG', 'Find your dog!', '#f59e0b');
+      } else if (this.hasPoopBag && this.field && typeof this.field.getNearestBin === 'function') {
+        const nearestBin = this.field.getNearestBin(this.owner.x, this.owner.y);
+        if (nearestBin) {
+          this.navArrow.setTarget(nearestBin.x, nearestBin.y, 'BIN', 'Nearest Bin', '#10b981');
+        }
       }
     }
 
-    // Proximity to poop piles (< 38px)
+    // Proximity to poop piles (shared pickup radius contract).
     let foundPoop = null;
     if (this.field && Array.isArray(this.field.poopPiles) && !this.hasPoopBag) {
       for (const pile of this.field.poopPiles) {
         const distToPile = Math.hypot(pile.x - this.owner.x, pile.y - this.owner.y);
-        if (distToPile < 38) {
+        if (distToPile < POOP_PICKUP_RADIUS) {
           foundPoop = pile;
           break;
         }
@@ -1957,12 +2001,12 @@ export class CliftonDownGame {
     }
     this.activePoopPileNearPlayer = foundPoop;
 
-    // Proximity to dog bins (< 42px)
+    // Proximity to dog bins (shared deposit radius contract).
     let foundBin = null;
     if (this.field && Array.isArray(this.field.bins) && this.hasPoopBag) {
       for (const bin of this.field.bins) {
         const distToBin = Math.hypot(bin.x - this.owner.x, bin.y - this.owner.y);
-        if (distToBin < 42) {
+        if (distToBin < TRASH_DEPOSIT_RADIUS) {
           foundBin = bin;
           break;
         }

@@ -820,16 +820,16 @@ class DogOffLeashTests(unittest.TestCase):
                 # Steer the owner toward the dog using directional keys.
                 dx = dog_now["x"] - owner_now["x"]
                 dy = dog_now["y"] - owner_now["y"]
-                keys = []
-                if dx > 4.0:
-                    keys.append("KeyD")
-                elif dx < -4.0:
-                    keys.append("KeyA")
-                if dy > 4.0:
-                    keys.append("KeyS")
-                elif dy < -4.0:
-                    keys.append("KeyW")
-                gs.set_keys(keys)
+                if abs(dx) >= abs(dy):
+                    if dx > 4.0:
+                        gs.press_key("KeyD")
+                    elif dx < -4.0:
+                        gs.press_key("KeyA")
+                else:
+                    if dy > 4.0:
+                        gs.press_key("KeyS")
+                    elif dy < -4.0:
+                        gs.press_key("KeyW")
                 gs.step_frames(1)
 
             gs.set_keys()

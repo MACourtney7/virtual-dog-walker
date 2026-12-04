@@ -1118,9 +1118,12 @@ export class CliftonDownGame {
     const MAX_DIST = 850;
     const TARGET_DIST = (MIN_DIST + MAX_DIST) / 2;
 
+    /** @type {(x: number) => number} */
     const clampX = (x) => Math.max(minX, Math.min(maxX, x));
+    /** @type {(y: number) => number} */
     const clampY = (y) => Math.max(minY, Math.min(maxY, y));
 
+    /** @type {(x: number, y: number, margin: number) => boolean} */
     const isOutsideViewport = (x, y, margin) =>
       x < camLeft - margin ||
       x > camRight + margin ||

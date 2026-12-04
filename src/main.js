@@ -1106,10 +1106,10 @@ export class CliftonDownGame {
       : 720;
     const camX = (camera && typeof camera.x === 'number' && isFinite(camera.x)) ? camera.x : 0;
     const camY = (camera && typeof camera.y === 'number' && isFinite(camera.y)) ? camera.y : 0;
-    const camLeft = camX;
-    const camRight = camX + viewW;
-    const camTop = camY;
-    const camBottom = camY + viewH;
+    const camLeft = camX - viewW / 2;
+    const camRight = camX + viewW / 2;
+    const camTop = camY - viewH / 2;
+    const camBottom = camY + viewH / 2;
     const camCenterX = (camLeft + camRight) / 2;
     const camCenterY = (camTop + camBottom) / 2;
 

@@ -497,6 +497,35 @@ class DogOffLeashTests(unittest.TestCase):
                 "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
             )
 
+            # A stray dog must be off-screen (outside the camera rect).
+            # The engine skips camera-bounds clamping for stray dogs, so once
+            # LOST we can place the dog outside the camera rect and it will
+            # stay there (stand-still while LOST).
+            bounds = read_camera_bounds()
+            self.assertIsNotNone(bounds, "dog buffer snapshot missing camera bounds")
+            cam_left = bounds["camLeft"]
+            cam_right = bounds["camRight"]
+            self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
+            self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
+
+            offscreen_x = cam_right + 200.0
+            gs.set_dog_position(offscreen_x, dog["y"])
+            gs.step_frames(1)
+
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            owner = snap["owner"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                "dog left LOST state after being placed off-screen",
+            )
+            self.assertTrue(
+                dog["x"] < cam_left or dog["x"] > cam_right,
+                f"stray dog not off-screen horizontally "
+                f"(x={dog['x']:.1f}, cam=[{cam_left:.1f}, {cam_right:.1f}])",
+            )
+
             pre_whistle_dist = math.hypot(
                 dog["x"] - owner["x"], dog["y"] - owner["y"]
             )
@@ -555,6 +584,358 @@ class DogOffLeashTests(unittest.TestCase):
             self.assertNotEqual(dog["state"], "ZOOMIES", "zoomies did not expire")
             self.assertLessEqual(
                 dog["zoomiesTimer"], 0.01, "zoomiesTimer did not reset after expiry"
+            )
+            gs.assert_no_errors()
+
+    def test_offleash_stray_offscreen_standstill_and_proximity_reunion(self):
+        with GameSession() as gs:
+            gs.set_leash(False)
+            gs.set_keys()
+            gs.step_frames(5)
+
+            # Resolve stray event bits from the engine's Wasm constants module.
+            dog_constants = gs.page.evaluate(
+                """
+                async () => {
+                    const mod = await import('/src/engine/wasm_constants.js');
+                    const c = mod.WASM_CONSTANTS || mod.default || {};
+                    const dog = c.dog || {};
+                    return {
+                        strayTriggered: dog.DOG_EVENT_STRAY_TRIGGERED,
+                        strayResolved: dog.DOG_EVENT_STRAY_RESOLVED,
+                    };
+                }
+                """
+            )
+            self.assertIsInstance(
+                dog_constants, dict, "WASM_CONSTANTS.dog not found"
+            )
+            stray_triggered_bit = dog_constants.get("strayTriggered")
+            stray_resolved_bit = dog_constants.get("strayResolved")
+            self.assertIsInstance(
+                stray_triggered_bit, int, "DOG_EVENT_STRAY_TRIGGERED constant not found"
+            )
+            self.assertIsInstance(
+                stray_resolved_bit, int, "DOG_EVENT_STRAY_RESOLVED constant not found"
+            )
+            self.assertGreater(
+                stray_triggered_bit, 0, "DOG_EVENT_STRAY_TRIGGERED must be > 0"
+            )
+            self.assertGreater(
+                stray_resolved_bit, 0, "DOG_EVENT_STRAY_RESOLVED must be > 0"
+            )
+
+            def read_dog_buffer():
+                return gs.page.evaluate(
+                    """
+                    async () => {
+                        const mod = await import('/src/engine/wasm_sim_bridge.js');
+                        const bridge = mod.default || mod;
+                        const buf = bridge.getDogBufferSnapshot();
+                        if (!buf) {
+                            return null;
+                        }
+                        return {
+                            lastEventBitmask: buf.lastEventBitmask | 0,
+                            camLeft: buf.camLeft,
+                            camRight: buf.camRight,
+                            camTop: buf.camTop,
+                            camBottom: buf.camBottom,
+                        };
+                    }
+                    """
+                )
+
+            def safe_stray_x(owner_x):
+                bounds = read_dog_buffer()
+                self.assertIsNotNone(
+                    bounds, "dog buffer snapshot missing camera bounds"
+                )
+                cam_left = bounds["camLeft"]
+                cam_right = bounds["camRight"]
+                self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
+                self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
+                offset_x = (
+                    -220.0
+                    if (owner_x + 220.0 > cam_right - 60.0)
+                    else 220.0
+                )
+                target_x = owner_x + offset_x
+                lo = cam_left + 60.0
+                hi = cam_right - 60.0
+                if lo > hi:
+                    return (cam_left + cam_right) / 2.0
+                return max(lo, min(hi, target_x))
+
+            STRAY_TRIGGER_DISTANCE_PX = 120.0
+            STRAY_RESOLVE_DISTANCE_PX = 80.0
+            MAX_STRAY_FRAMES = 2400
+
+            # Place the dog beyond the stray trigger distance and keep the
+            # owner stationary so unattended pressure accrues into a stray.
+            owner = gs.snapshot()["owner"]
+            gs.set_dog_position(safe_stray_x(owner["x"]), owner["y"])
+            gs.set_keys()
+            gs.step_frames(1)
+
+            snap = gs.snapshot()
+            initial_dist = math.hypot(
+                snap["dog"]["x"] - snap["owner"]["x"],
+                snap["dog"]["y"] - snap["owner"]["y"],
+            )
+            self.assertGreater(
+                initial_dist,
+                STRAY_TRIGGER_DISTANCE_PX,
+                f"initial dog placement {initial_dist:.1f}px is not beyond "
+                f"STRAY_TRIGGER_DISTANCE_PX ({STRAY_TRIGGER_DISTANCE_PX}px)",
+            )
+
+            # Drive the dog into LOST, re-placing it whenever it drifts back
+            # inside the trigger distance so the timer accumulates.
+            saw_stray_event = False
+            for _ in range(MAX_STRAY_FRAMES):
+                gs.step_frames(1)
+                buf = read_dog_buffer()
+                self.assertIsNotNone(
+                    buf, "dog buffer snapshot missing lastEventBitmask"
+                )
+                if (buf["lastEventBitmask"] & stray_triggered_bit) != 0:
+                    saw_stray_event = True
+                snap = gs.snapshot()
+                if snap["dog"]["state"] == "LOST" and saw_stray_event:
+                    break
+                dog_now = snap["dog"]
+                owner_now = snap["owner"]
+                dist_now = math.hypot(
+                    dog_now["x"] - owner_now["x"],
+                    dog_now["y"] - owner_now["y"],
+                )
+                if dog_now["state"] != "LOST" and dist_now < 140.0:
+                    gs.set_dog_position(
+                        safe_stray_x(owner_now["x"]), owner_now["y"]
+                    )
+
+            gs.set_keys()
+
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                f"dog did not enter LOST state while unattended "
+                f"(state={dog['state']}, isStray={dog.get('isStray')})",
+            )
+            self.assertTrue(
+                saw_stray_event,
+                "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
+            )
+
+            # --- Off-screen placement -------------------------------------
+            # The engine skips camera-bounds clamping for stray dogs, so once
+            # LOST we can place the dog outside the camera rect and it will
+            # stay there (stand-still while LOST).
+            buf = read_dog_buffer()
+            self.assertIsNotNone(buf, "dog buffer snapshot missing camera bounds")
+            cam_left = buf["camLeft"]
+            cam_right = buf["camRight"]
+            cam_top = buf["camTop"]
+            cam_bottom = buf["camBottom"]
+            self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
+            self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
+            self.assertIsNotNone(cam_top, "camTop missing from dog buffer")
+            self.assertIsNotNone(cam_bottom, "camBottom missing from dog buffer")
+
+            gs.set_dog_position(cam_right + 200.0, dog["y"])
+            gs.step_frames(1)
+
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                "dog left LOST state after being placed off-screen",
+            )
+
+            dog_x = dog["x"]
+            dog_y = dog["y"]
+            offscreen_x = dog_x < cam_left or dog_x > cam_right
+            offscreen_y = dog_y < cam_top or dog_y > cam_bottom
+            self.assertTrue(
+                offscreen_x or offscreen_y,
+                f"stray dog not off-screen "
+                f"(pos=({dog_x:.1f}, {dog_y:.1f}), "
+                f"cam=[{cam_left:.1f}, {cam_right:.1f}]x"
+                f"[{cam_top:.1f}, {cam_bottom:.1f}])",
+            )
+
+            # --- Stand-still while LOST -----------------------------------
+            lost_start = gs.snapshot()["dog"]
+            gs.step_frames(30)
+            lost_after = gs.snapshot()["dog"]
+            self.assertEqual(
+                lost_after["state"],
+                "LOST",
+                "dog left LOST state without whistle or owner proximity",
+            )
+            standstill_delta = math.hypot(
+                lost_after["x"] - lost_start["x"],
+                lost_after["y"] - lost_start["y"],
+            )
+            self.assertLess(
+                standstill_delta,
+                1.0,
+                f"lost dog moved while standing still ({standstill_delta:.3f}px)",
+            )
+
+            # --- Proximity reunion (no whistle) ---------------------------
+            # Walk the owner toward the lost dog until within resolve range.
+            # The dog is off-screen; steer the owner toward it each frame.
+            resolved_by_proximity = False
+            saw_resolved_event = False
+            for _ in range(MAX_STRAY_FRAMES):
+                snap = gs.snapshot()
+                dog_now = snap["dog"]
+                owner_now = snap["owner"]
+                dist_now = math.hypot(
+                    dog_now["x"] - owner_now["x"],
+                    dog_now["y"] - owner_now["y"],
+                )
+                if dog_now["state"] != "LOST":
+                    resolved_by_proximity = True
+                    break
+                if dist_now < STRAY_RESOLVE_DISTANCE_PX:
+                    # Within resolve range; step a few frames to let the
+                    # engine resolve the stray.
+                    gs.set_keys()
+                    gs.step_frames(5)
+                    buf = read_dog_buffer()
+                    if buf and (buf["lastEventBitmask"] & stray_resolved_bit) != 0:
+                        saw_resolved_event = True
+                    snap = gs.snapshot()
+                    if snap["dog"]["state"] != "LOST":
+                        resolved_by_proximity = True
+                        break
+                    continue
+
+                # Steer the owner toward the dog using directional keys.
+                dx = dog_now["x"] - owner_now["x"]
+                dy = dog_now["y"] - owner_now["y"]
+                if abs(dx) >= abs(dy):
+                    if dx > 4.0:
+                        gs.press_key("KeyD")
+                    elif dx < -4.0:
+                        gs.press_key("KeyA")
+                else:
+                    if dy > 4.0:
+                        gs.press_key("KeyS")
+                    elif dy < -4.0:
+                        gs.press_key("KeyW")
+                gs.step_frames(1)
+
+            gs.set_keys()
+
+            self.assertTrue(
+                resolved_by_proximity,
+                "dog did not resolve LOST via owner proximity (no whistle)",
+            )
+            snap = gs.snapshot()
+            self.assertNotEqual(
+                snap["dog"]["state"],
+                "LOST",
+                "dog still LOST after owner proximity reunion",
+            )
+            self.assertFalse(
+                snap["dog"].get("isStray"),
+                "dog still flagged as stray after proximity reunion",
+            )
+            buf = read_dog_buffer()
+            self.assertIsNotNone(buf, "dog buffer snapshot missing lastEventBitmask")
+            self.assertTrue(
+                saw_resolved_event
+                or (buf["lastEventBitmask"] & stray_resolved_bit) != 0,
+                "DOG_EVENT_STRAY_RESOLVED was not observed in lastEventBitmask",
+            )
+            proximity_dist = math.hypot(
+                snap["dog"]["x"] - snap["owner"]["x"],
+                snap["dog"]["y"] - snap["owner"]["y"],
+            )
+            self.assertLess(
+                proximity_dist,
+                STRAY_RESOLVE_DISTANCE_PX,
+                f"dog not within resolve distance after proximity reunion "
+                f"({proximity_dist:.1f}px)",
+            )
+
+            # --- Whistle recall from LOST --------------------------------
+            # Drive the dog into LOST again, then recall via whistle.
+            gs.set_dog_position(safe_stray_x(snap["owner"]["x"]), snap["owner"]["y"])
+            gs.set_keys()
+            gs.step_frames(1)
+
+            saw_stray_event_2 = False
+            for _ in range(MAX_STRAY_FRAMES):
+                gs.step_frames(1)
+                buf = read_dog_buffer()
+                self.assertIsNotNone(
+                    buf, "dog buffer snapshot missing lastEventBitmask"
+                )
+                if (buf["lastEventBitmask"] & stray_triggered_bit) != 0:
+                    saw_stray_event_2 = True
+                snap = gs.snapshot()
+                if snap["dog"]["state"] == "LOST" and saw_stray_event_2:
+                    break
+                dog_now = snap["dog"]
+                owner_now = snap["owner"]
+                dist_now = math.hypot(
+                    dog_now["x"] - owner_now["x"],
+                    dog_now["y"] - owner_now["y"],
+                )
+                if dog_now["state"] != "LOST" and dist_now < 140.0:
+                    gs.set_dog_position(
+                        safe_stray_x(owner_now["x"]), owner_now["y"]
+                    )
+
+            gs.set_keys()
+            snap = gs.snapshot()
+            self.assertEqual(
+                snap["dog"]["state"],
+                "LOST",
+                "dog did not re-enter LOST state for whistle recall check",
+            )
+            pre_whistle_dist = math.hypot(
+                snap["dog"]["x"] - snap["owner"]["x"],
+                snap["dog"]["y"] - snap["owner"]["y"],
+            )
+
+            gs.whistle()
+
+            dist = pre_whistle_dist
+            for _ in range(MAX_STRAY_FRAMES):
+                gs.step_frames(1)
+                snap = gs.snapshot()
+                dog = snap["dog"]
+                owner = snap["owner"]
+                dist = math.hypot(dog["x"] - owner["x"], dog["y"] - owner["y"])
+                if (
+                    dog["state"] != "LOST"
+                    and dist < STRAY_RESOLVE_DISTANCE_PX
+                    and dist < pre_whistle_dist
+                ):
+                    break
+
+            self.assertNotEqual(
+                snap["dog"]["state"],
+                "LOST",
+                "dog did not leave LOST state after whistle recall",
+            )
+            self.assertFalse(
+                snap["dog"].get("isStray"),
+                "dog still flagged as stray after whistle recall",
+            )
+            self.assertLess(
+                dist,
+                STRAY_RESOLVE_DISTANCE_PX,
+                f"dog did not recall to owner after whistle (dist {dist:.1f}px)",
             )
             gs.assert_no_errors()
 

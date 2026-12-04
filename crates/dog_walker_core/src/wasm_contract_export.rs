@@ -330,6 +330,9 @@ fn owner_entries() -> Vec<WasmConstantEntry> {
 
 fn care_entries() -> Vec<WasmConstantEntry> {
     module_entries!("care", care_sim, [
+        DEFAULT_GROOMING_DURATION_MS,
+        DEFAULT_HUNGER_DURATION_MS,
+        DEFAULT_TIREDNESS_DURATION_MS,
         CARE_CMD_FEED,
         CARE_CMD_GROOM,
         CARE_CMD_RESET,

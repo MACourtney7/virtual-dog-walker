@@ -25,6 +25,18 @@ const EXPECTED_NAMESPACES = [
   "collision",
 ];
 
+const REQUIRED_WASM_CONSTANT_KEYS = Object.freeze([
+  "DEFAULT_HUNGER_DURATION_MS",
+  "DEFAULT_GROOMING_DURATION_MS",
+  "DEFAULT_TIREDNESS_DURATION_MS",
+]);
+
+const EXPECTED_CARE_DURATIONS = Object.freeze({
+  DEFAULT_HUNGER_DURATION_MS: 120000,
+  DEFAULT_GROOMING_DURATION_MS: 180000,
+  DEFAULT_TIREDNESS_DURATION_MS: 180000,
+});
+
 function runRustExport() {
   const stdout = execFileSync(
     "cargo",
@@ -192,6 +204,69 @@ test("WASM_CONSTANTS exposes non-zero stray event and state constants", async ()
     "DOG_EVENT_STRAY_RESOLVED must be > 0",
   );
   assert.ok(dog.DOG_STATE_STRAY > 0, "DOG_STATE_STRAY must be > 0");
+});
+
+test("REQUIRED_WASM_CONSTANT_KEYS is frozen and lists exactly the care duration keys", () => {
+  assert.ok(
+    Object.isFrozen(REQUIRED_WASM_CONSTANT_KEYS),
+    "REQUIRED_WASM_CONSTANT_KEYS must be frozen",
+  );
+  assert.deepStrictEqual(
+    [...REQUIRED_WASM_CONSTANT_KEYS].sort(),
+    Object.keys(EXPECTED_CARE_DURATIONS).sort(),
+  );
+});
+
+test("WASM_CONSTANTS.care exposes the required duration constants with exact values", async () => {
+  const { WASM_CONSTANTS } = await import("../../src/engine/wasm_constants.js");
+  const care = WASM_CONSTANTS.care ?? {};
+
+  const failures = [];
+  for (const key of REQUIRED_WASM_CONSTANT_KEYS) {
+    if (!(key in care)) {
+      failures.push(`care.${key} is missing`);
+      continue;
+    }
+    if (typeof care[key] !== "number" || !Number.isFinite(care[key])) {
+      failures.push(
+        `care.${key} must be numeric, got ${JSON.stringify(care[key])}`,
+      );
+      continue;
+    }
+    if (care[key] !== EXPECTED_CARE_DURATIONS[key]) {
+      failures.push(
+        `care.${key} expected ${EXPECTED_CARE_DURATIONS[key]}, got ${care[key]}`,
+      );
+    }
+  }
+
+  assert.deepStrictEqual(failures, [], failures.join("\n"));
+});
+
+test("care duration constants match the Rust export", async () => {
+  const rust = runRustExport();
+  const rustCare = rust.care ?? {};
+  const failures = [];
+
+  for (const key of REQUIRED_WASM_CONSTANT_KEYS) {
+    if (!(key in rustCare)) {
+      failures.push(`Rust export is missing care.${key}`);
+      continue;
+    }
+    if (typeof rustCare[key] !== "number") {
+      failures.push(
+        `Rust care.${key} must be numeric, got ${JSON.stringify(rustCare[key])}`,
+      );
+      continue;
+    }
+    if (rustCare[key] !== EXPECTED_CARE_DURATIONS[key]) {
+      failures.push(
+        `Rust care.${key} expected ${EXPECTED_CARE_DURATIONS[key]}, got ${rustCare[key]}`,
+      );
+    }
+  }
+
+  assert.deepStrictEqual(failures, [], failures.join("\n"));
 });
 
 test("committed wasm_constants.js matches fresh exporter output byte-for-byte", () => {

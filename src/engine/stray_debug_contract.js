@@ -13,11 +13,6 @@
  */
 
 /**
- * @typedef {Object} WasmConstants
- * @property {number} dogStateStray The dog state id for the stray state.
- */
-
-/**
  * @typedef {Object} StrayDebugContract
  * @property {number} dogStateStray Dog state id that represents the stray state.
  * @property {string} triggerStrayPath Path suffix of the debug trigger

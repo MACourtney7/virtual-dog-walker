@@ -12,14 +12,26 @@
 const DEFAULT_ZOOM = 1;
 const DEFAULT_ORIGIN = 0;
 
+/**
+ * @param {any} camera
+ * @returns {number}
+ */
 function zoomOf(camera) {
   return camera && Number.isFinite(camera.zoom) ? camera.zoom : DEFAULT_ZOOM;
 }
 
+/**
+ * @param {any} camera
+ * @returns {number}
+ */
 function originXOf(camera) {
   return camera && Number.isFinite(camera.x) ? camera.x : DEFAULT_ORIGIN;
 }
 
+/**
+ * @param {any} camera
+ * @returns {number}
+ */
 function originYOf(camera) {
   return camera && Number.isFinite(camera.y) ? camera.y : DEFAULT_ORIGIN;
 }

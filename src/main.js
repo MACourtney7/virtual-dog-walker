@@ -1281,7 +1281,9 @@ export class CliftonDownGame {
     }
   }
 
-  /** @param {any} vec */
+  /**
+   * @param {any} vec
+   */
   handleJoystickMove(vec) {
     if (vec.active) {
       this.joystickActive = true;

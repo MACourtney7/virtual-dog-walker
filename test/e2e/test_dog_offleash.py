@@ -817,19 +817,26 @@ class DogOffLeashTests(unittest.TestCase):
                         break
                     continue
 
-                # Steer the owner toward the dog using directional keys.
+                # Steer the owner toward the dog using the debug movement API.
+                # NOTE: press_key() only dispatches a KeyboardEvent, which the
+                # game's bindInputs() handler ignores for WASD movement. Owner
+                # locomotion is driven by owner.keys via set_keys().
                 dx = dog_now["x"] - owner_now["x"]
                 dy = dog_now["y"] - owner_now["y"]
                 if abs(dx) >= abs(dy):
                     if dx > 4.0:
-                        gs.press_key("KeyD")
+                        gs.set_keys(right=True)
                     elif dx < -4.0:
-                        gs.press_key("KeyA")
+                        gs.set_keys(left=True)
+                    else:
+                        gs.set_keys()
                 else:
                     if dy > 4.0:
-                        gs.press_key("KeyS")
+                        gs.set_keys(down=True)
                     elif dy < -4.0:
-                        gs.press_key("KeyW")
+                        gs.set_keys(up=True)
+                    else:
+                        gs.set_keys()
                 gs.step_frames(1)
 
             gs.set_keys()

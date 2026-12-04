@@ -1015,40 +1015,24 @@ export class CliftonDownGame {
       });
       const action = resolution ? resolution.action : PointerAction.MOVE;
 
-      // --- Immediate actions (no double-click delay) ---
+      // --- Avatar click ---
+      // Standing avatar clicks are a no-op (no brake, no gait change, no
+      // movement). Moving avatar clicks fall through to the deferred brake
+      // gesture below.
+      if (onPlayer && this.owner.gait === 'STAND') {
+        cancelPendingSingle();
+        this._lastClickTime = 0;
+        this._lastClickX = 0;
+        this._lastClickY = 0;
+        return;
+      }
+
+      // --- Immediate hits ---
       // Every immediate interaction supersedes any pending deferred field
       // gesture and resets the double-click chain so the next field tap is a
       // fresh single press.
-      if (action === PointerAction.PICKUP_POOP) {
-        cancelPendingSingle();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        this.activePoopPileNearPlayer = resolution.candidate;
-        this.pickUpPoop();
-        return;
-      }
 
-      if (action === PointerAction.DEPOSIT_TRASH) {
-        cancelPendingSingle();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        this.activeBinNearPlayer = resolution.candidate;
-        this.disposePoopBag();
-        return;
-      }
-
-      // --- Avatar click ---
-      if (action === PointerAction.OWNER_INTERACT) {
-        // Standing avatar: no brake, no gait change, no movement.
-        cancelPendingSingle();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        return;
-      }
-
+      // 1. Companion dog
       if (action === PointerAction.PET_DOG) {
         cancelPendingSingle();
         this._lastClickTime = 0;
@@ -1059,7 +1043,29 @@ export class CliftonDownGame {
         return;
       }
 
-      // --- Deferred movement gesture (single vs double click) ---
+      // 2. Poop pile
+      if (action === PointerAction.PICKUP_POOP) {
+        cancelPendingSingle();
+        this._lastClickTime = 0;
+        this._lastClickX = 0;
+        this._lastClickY = 0;
+        this.activePoopPileNearPlayer = resolution.candidate;
+        this.pickUpPoop();
+        return;
+      }
+
+      // 3. Dog bin
+      if (action === PointerAction.DEPOSIT_TRASH) {
+        cancelPendingSingle();
+        this._lastClickTime = 0;
+        this._lastClickX = 0;
+        this._lastClickY = 0;
+        this.activeBinNearPlayer = resolution.candidate;
+        this.disposePoopBag();
+        return;
+      }
+
+      // --- Deferred gestures (single vs double click) ---
       // Wander mode was already cancelled above, so the captured field/brake
       // press is resolved by the existing single/double click semantics.
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());

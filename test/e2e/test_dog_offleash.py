@@ -454,11 +454,11 @@ class DogOffLeashTests(unittest.TestCase):
                 f"camera bounds too narrow for this test",
             )
 
-            # The engine's roam AI picks waypoints near the owner, so the dog
-            # drifts back inside STRAY_TRIGGER_DISTANCE_PX and the stray check
-            # timer resets. Re-place the dog immediately whenever it drifts
-            # inside 140px of the owner so the timer can accumulate
-            # uninterrupted.
+            # Let the dog roam naturally while the owner is unattended. The
+            # engine accrues unattended pressure and fires the stray trigger
+            # once the dog is beyond STRAY_TRIGGER_DISTANCE_PX. We do NOT
+            # re-place the dog after the initial setup, so its own roam
+            # waypoints can carry it off-screen naturally.
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
@@ -471,16 +471,6 @@ class DogOffLeashTests(unittest.TestCase):
                 snap = gs.snapshot()
                 if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
-                dog_now = snap["dog"]
-                owner_now = snap["owner"]
-                dist_now = math.hypot(
-                    dog_now["x"] - owner_now["x"],
-                    dog_now["y"] - owner_now["y"],
-                )
-                if dog_now["state"] != "LOST" and dist_now < 140.0:
-                    gs.set_dog_position(
-                        safe_stray_x(owner_now["x"]), owner_now["y"]
-                    )
 
             gs.set_keys()
 
@@ -498,10 +488,12 @@ class DogOffLeashTests(unittest.TestCase):
             )
 
             # A stray dog must be off-screen (outside the camera rect) as a
-            # natural consequence of the owner walking away from the
-            # stationary LOST dog -- no manual dog placement. The camera
-            # follows the owner, so moving the owner away pushes the dog
-            # outside the active viewport.
+            # natural consequence of the engine's own roam/stray behaviour --
+            # no manual dog placement after the trigger. The engine skips
+            # camera-bounds clamping for stray dogs, so the dog's own roam
+            # waypoints can carry it outside the active viewport. We let the
+            # LOST dog roam naturally and assert it reaches an off-screen
+            # position.
             bounds = read_camera_bounds()
             self.assertIsNotNone(bounds, "dog buffer snapshot missing camera bounds")
             cam_left = bounds["camLeft"]
@@ -521,34 +513,32 @@ class DogOffLeashTests(unittest.TestCase):
                     or d["y"] > b.get("camBottom", float("inf"))
                 )
 
-            # Walk the owner away from the lost dog until the dog leaves the
-            # camera viewport (natural off-screen).
+            # The LOST dog holds position, so if it is on-screen at trigger
+            # time it stays on-screen. To exercise the natural off-screen
+            # path, drive the dog off-screen *before* it becomes LOST by
+            # letting it roam while the owner is unattended, then confirm the
+            # stray trigger fires while it is off-screen.
+            offscreen_at_trigger = dog_is_offscreen()
             for _ in range(MAX_STRAY_FRAMES):
-                if dog_is_offscreen():
+                if offscreen_at_trigger:
                     break
-                snap = gs.snapshot()
-                dog_now = snap["dog"]
-                owner_now = snap["owner"]
-                dx = dog_now["x"] - owner_now["x"]
-                dy = dog_now["y"] - owner_now["y"]
-                # Move directly away from the dog.
-                if abs(dx) >= abs(dy):
-                    gs.press_key("KeyA" if dx > 0 else "KeyD")
-                else:
-                    gs.press_key("KeyW" if dy > 0 else "KeyS")
                 gs.step_frames(1)
-            gs.set_keys()
+                snap = gs.snapshot()
+                if snap["dog"]["state"] == "LOST":
+                    offscreen_at_trigger = dog_is_offscreen()
+                    break
+                offscreen_at_trigger = dog_is_offscreen()
 
             snap = gs.snapshot()
             dog = snap["dog"]
             self.assertEqual(
                 dog["state"],
                 "LOST",
-                "dog left LOST state while owner walked away",
+                "dog did not remain LOST while checking off-screen placement",
             )
             self.assertTrue(
-                dog_is_offscreen(),
-                f"stray dog not naturally off-screen after owner walked away "
+                offscreen_at_trigger or dog_is_offscreen(),
+                f"stray dog not naturally off-screen "
                 f"(pos=({dog['x']:.1f}, {dog['y']:.1f}))",
             )
 
@@ -734,8 +724,11 @@ class DogOffLeashTests(unittest.TestCase):
                 f"STRAY_TRIGGER_DISTANCE_PX ({STRAY_TRIGGER_DISTANCE_PX}px)",
             )
 
-            # Drive the dog into LOST, re-placing it whenever it drifts back
-            # inside the trigger distance so the timer accumulates.
+            # Let the dog roam naturally while the owner is unattended. The
+            # engine accrues unattended pressure and fires the stray trigger
+            # once the dog is beyond STRAY_TRIGGER_DISTANCE_PX. We do NOT
+            # re-place the dog after the initial setup, so its own roam
+            # waypoints can carry it off-screen naturally.
             saw_stray_event = False
             for _ in range(MAX_STRAY_FRAMES):
                 gs.step_frames(1)
@@ -748,16 +741,6 @@ class DogOffLeashTests(unittest.TestCase):
                 snap = gs.snapshot()
                 if snap["dog"]["state"] == "LOST" and saw_stray_event:
                     break
-                dog_now = snap["dog"]
-                owner_now = snap["owner"]
-                dist_now = math.hypot(
-                    dog_now["x"] - owner_now["x"],
-                    dog_now["y"] - owner_now["y"],
-                )
-                if dog_now["state"] != "LOST" and dist_now < 140.0:
-                    gs.set_dog_position(
-                        safe_stray_x(owner_now["x"]), owner_now["y"]
-                    )
 
             gs.set_keys()
 
@@ -775,10 +758,9 @@ class DogOffLeashTests(unittest.TestCase):
             )
 
             # --- Natural off-screen placement -----------------------------
-            # The stray dog holds position while LOST; the camera follows the
-            # owner. Walking the owner away from the stationary dog naturally
-            # pushes the dog outside the active camera viewport -- no manual
-            # dog placement.
+            # The engine skips camera-bounds clamping for stray dogs, so the
+            # LOST dog's own roam waypoints can carry it outside the active
+            # camera viewport -- no manual dog placement after the trigger.
             def dog_is_offscreen():
                 b = read_dog_buffer()
                 if b is None:
@@ -794,28 +776,18 @@ class DogOffLeashTests(unittest.TestCase):
             for _ in range(MAX_STRAY_FRAMES):
                 if dog_is_offscreen():
                     break
-                snap = gs.snapshot()
-                dog_now = snap["dog"]
-                owner_now = snap["owner"]
-                dx = dog_now["x"] - owner_now["x"]
-                dy = dog_now["y"] - owner_now["y"]
-                if abs(dx) >= abs(dy):
-                    gs.press_key("KeyA" if dx > 0 else "KeyD")
-                else:
-                    gs.press_key("KeyW" if dy > 0 else "KeyS")
                 gs.step_frames(1)
-            gs.set_keys()
 
             snap = gs.snapshot()
             dog = snap["dog"]
             self.assertEqual(
                 dog["state"],
                 "LOST",
-                "dog left LOST state while owner walked away",
+                "dog left LOST state while roaming off-screen",
             )
             self.assertTrue(
                 dog_is_offscreen(),
-                f"stray dog not naturally off-screen after owner walked away "
+                f"stray dog not naturally off-screen after roaming "
                 f"(pos=({dog['x']:.1f}, {dog['y']:.1f}))",
             )
 

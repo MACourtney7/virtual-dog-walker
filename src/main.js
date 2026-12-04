@@ -2455,6 +2455,14 @@ export class CliftonDownGame {
         width: (this.field && this.field.width) || 0,
         height: (this.field && this.field.height) || 0
       },
+      navArrow: (this.navArrow && this.navArrow.target)
+        ? {
+            x: this.navArrow.target.x,
+            y: this.navArrow.target.y,
+            type: this.navArrow.target.type,
+            label: this.navArrow.target.label
+          }
+        : null,
       owner: {
         x: owner.x,
         y: owner.y,

@@ -943,6 +943,7 @@ export class CliftonDownGame {
       // Waste candidates are captured BEFORE the owner/dog body hitboxes so a
       // click landing on the standing owner (or on a dog standing over a pile)
       // can never swallow a valid pickup/deposit action.
+      /** @type {(x: number, y: number) => { x: number, y: number }} */
       const projectToScreen = (x, y) => this.camera.worldToScreen(x, y);
 
       const poopCandidate = hitTestPoop({
@@ -1281,7 +1282,9 @@ export class CliftonDownGame {
     }
   }
 
-  /** @param {any} vec */
+  /**
+   * @param {any} vec
+   */
   handleJoystickMove(vec) {
     if (vec.active) {
       this.joystickActive = true;

@@ -6,14 +6,30 @@ const FALLBACK_TRASH_BIN_PROMPT_WIDTH = 32;
 const FALLBACK_TRASH_BIN_PROMPT_HEIGHT = 24;
 const TRASH_BIN_PROMPT_GAP = 4;
 
+/**
+ * @param {any} value
+ * @param {number} fallback
+ * @returns {number}
+ */
 function sizeOr(value, fallback) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+/**
+ * @param {any} value
+ * @param {number} fallback
+ * @returns {number}
+ */
 function coordinateOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
 }
 
+/**
+ * @param {any} hitbox
+ * @param {any} screenPoint
+ * @param {any} camera
+ * @returns {boolean}
+ */
 function hitTestWorldRect(hitbox, screenPoint, camera) {
   return pointInScreenRect(screenPoint, worldRectToScreen(hitbox, camera));
 }

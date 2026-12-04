@@ -24,6 +24,7 @@
  * @property {number} [height]
  * @property {number} [viewportWidth]
  * @property {number} [viewportHeight]
+ * @property {number} [zoom]
  */
 
 export class NavigationArrow {

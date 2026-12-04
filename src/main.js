@@ -1039,6 +1039,7 @@ export class CliftonDownGame {
         return;
       }
 
+      // --- Avatar click ---
       if (action === PointerAction.OWNER_INTERACT) {
         // Standing avatar: no brake, no gait change, no movement.
         cancelPendingSingle();

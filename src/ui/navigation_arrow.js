@@ -77,11 +77,45 @@ export class NavigationArrow {
   }
 
   /**
-   * Advance pulse timer for smooth animations
+   * Advance pulse timer and recompute target from current game state.
+   * When `hasPoopBag` is true and the dog is not lost, the BIN target is
+   * (re)asserted on every call so warp / stray-resolution transitions cannot
+   * clear it. When `hasPoopBag` becomes false, the BIN target is cleared
+   * unless another active target requires it.
    * @param {number} dt Delta time in seconds
+   * @param {Object} [state] Current game state
+   * @param {boolean} [state.hasPoopBag]
+   * @param {{ isLost?: boolean }} [state.dog]
+   * @param {{ x: number, y: number } | null} [state.bin] Bin world position
+   * @param {string} [state.binLabel]
+   * @param {string} [state.binColor]
    */
-  update(dt = 0) {
+  update(dt = 0, state = undefined) {
     this.pulseTimer += dt;
+
+    if (!state) return;
+
+    const hasPoopBag = state.hasPoopBag === true;
+    const dogLost = !!(state.dog && state.dog.isLost === true);
+
+    if (hasPoopBag && !dogLost) {
+      const bin = state.bin;
+      if (bin && typeof bin.x === 'number' && typeof bin.y === 'number') {
+        this.setTarget(
+          bin.x,
+          bin.y,
+          'BIN',
+          state.binLabel || 'Bin',
+          state.binColor || '#10b981'
+        );
+      }
+      return;
+    }
+
+    // hasPoopBag false (or dog lost): clear BIN unless another target requires it
+    if (this.target && this.target.type === 'BIN') {
+      this.clearTarget();
+    }
   }
 
   /**
@@ -98,41 +132,49 @@ export class NavigationArrow {
   }
 
   /**
-   * Draw directional arrow HUD
-   * @param {CanvasRenderingContext2D} ctx
-   * @param {CameraLike} camera Camera object with x, y, width/viewportWidth, height/viewportHeight
+   * Pure helper computing zoom-aware arrow draw parameters.
+   * Applies the shared world-to-screen transform exactly once and scales
+   * arrow size and offsets by `camera.zoom`.
+   * @param {NavigationTarget} target
+   * @param {CameraLike} camera
    * @param {number} playerX
    * @param {number} playerY
-   * @returns {void}
+   * @param {number} viewW
+   * @param {number} viewH
+   * @param {number} padding
+   * @returns {{
+   *   screenX: number,
+   *   screenY: number,
+   *   angle: number,
+   *   dist: number,
+   *   zoom: number,
+   *   radius: number,
+   *   chevronOffset: number,
+   *   beaconOffset: number,
+   *   pillOffset: number,
+   *   isOnScreen: boolean,
+   *   isClose: boolean
+   * }}
    */
-  draw(ctx, camera, playerX, playerY) {
-    if (!this.active || !this.target || !ctx) {
-      return;
-    }
-
-    // Safety checks for coordinates and camera
+  computeArrowDrawParams(target, camera, playerX, playerY, viewW, viewH, padding) {
     const px = typeof playerX === 'number' ? playerX : 0;
     const py = typeof playerY === 'number' ? playerY : 0;
 
     const camX = camera && typeof camera.x === 'number' ? camera.x : 0;
     const camY = camera && typeof camera.y === 'number' ? camera.y : 0;
-    const viewW = camera && (camera.viewportWidth || camera.width || (ctx.canvas ? ctx.canvas.width : 1280));
-    const viewH = camera && (camera.viewportHeight || camera.height || (ctx.canvas ? ctx.canvas.height : 720));
+    const zoom = camera && typeof camera.zoom === 'number' && camera.zoom > 0 ? camera.zoom : 1;
 
-    if (!viewW || !viewH) return;
-
-    // Calculate displacement from player to target
-    const dx = this.target.x - px;
-    const dy = this.target.y - py;
+    // World displacement (unaffected by zoom)
+    const dx = target.x - px;
+    const dy = target.y - py;
     const dist = Math.hypot(dx, dy);
     const angle = Math.atan2(dy, dx);
 
-    // Target position in screen coordinates
-    const targetScreenX = this.target.x - camX;
-    const targetScreenY = this.target.y - camY;
+    // Shared world-to-screen transform: apply zoom exactly once
+    const targetScreenX = (target.x - camX) * zoom;
+    const targetScreenY = (target.y - camY) * zoom;
 
-    // Viewport bounds with padding
-    const pad = Math.max(10, this.padding);
+    const pad = Math.max(10, padding);
     const minX = pad;
     const maxX = viewW - pad;
     const minY = pad;
@@ -145,22 +187,14 @@ export class NavigationArrow {
       targetScreenY <= maxY
     );
 
-    // Proximity threshold (< 80px): if on-screen and close, render subtle beacon above target
-    if (isOnScreen && dist < 80) {
-      this.drawCloseBeacon(ctx, targetScreenX, targetScreenY);
-      return;
-    }
+    // Proximity threshold scales with zoom so it stays visually consistent
+    const isClose = isOnScreen && dist * zoom < 80;
 
-    // If on-screen and nearby (>80px), or off-screen:
-    // Determine screen position for the perimeter compass arrow
     let screenX, screenY;
-
     if (isOnScreen) {
-      // Gentle floating indicator right over or near target
       screenX = targetScreenX;
       screenY = targetScreenY;
     } else {
-      // Off-screen: Project ray from viewport center to clamp at perimeter boundary
       const cx = viewW / 2;
       const cy = viewH / 2;
       const clamped = this.clampRayToBox(cx, cy, angle, minX, maxX, minY, maxY);
@@ -168,7 +202,65 @@ export class NavigationArrow {
       screenY = clamped.y;
     }
 
-    this.drawCompassIndicator(ctx, screenX, screenY, angle, dist);
+    return {
+      screenX,
+      screenY,
+      angle,
+      dist,
+      zoom,
+      radius: 22 * zoom,
+      chevronOffset: 6 * zoom,
+      beaconOffset: 36 * zoom,
+      pillOffset: 14 * zoom,
+      isOnScreen,
+      isClose
+    };
+  }
+
+  /**
+   * Draw directional arrow HUD
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {CameraLike} camera Camera object with x, y, width/viewportWidth, height/viewportHeight, zoom
+   * @param {number} playerX
+   * @param {number} playerY
+   * @returns {void}
+   */
+  draw(ctx, camera, playerX, playerY) {
+    if (!this.active || !this.target || !ctx) {
+      return;
+    }
+
+    const viewW = camera && (camera.viewportWidth || camera.width || (ctx.canvas ? ctx.canvas.width : 1280));
+    const viewH = camera && (camera.viewportHeight || camera.height || (ctx.canvas ? ctx.canvas.height : 720));
+
+    if (!viewW || !viewH) return;
+
+    const params = this.computeArrowDrawParams(
+      this.target,
+      camera,
+      playerX,
+      playerY,
+      viewW,
+      viewH,
+      this.padding
+    );
+
+    if (params.isClose) {
+      this.drawCloseBeacon(ctx, params.screenX, params.screenY, params.zoom, params.beaconOffset);
+      return;
+    }
+
+    this.drawCompassIndicator(
+      ctx,
+      params.screenX,
+      params.screenY,
+      params.angle,
+      params.dist,
+      params.zoom,
+      params.radius,
+      params.chevronOffset,
+      params.pillOffset
+    );
   }
 
   /**
@@ -223,28 +315,31 @@ export class NavigationArrow {
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} x
    * @param {number} y
+   * @param {number} [zoom=1]
+   * @param {number} [beaconOffset=36]
    * @returns {void}
    */
-  drawCloseBeacon(ctx, x, y) {
+  drawCloseBeacon(ctx, x, y, zoom = 1, beaconOffset = 36) {
     if (!this.target) return;
     const pulse = 1.0 + 0.15 * Math.sin(this.pulseTimer * 5);
     const targetColor = this.target.color || '#f59e0b';
     const icon = this.getTargetIcon(this.target.type);
+    const z = zoom > 0 ? zoom : 1;
 
     ctx.save();
-    ctx.translate(x, y - 36);
+    ctx.translate(x, y - beaconOffset);
 
     // Glowing ring
     ctx.beginPath();
-    ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, 16 * pulse * z, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
     ctx.fill();
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.5 * z;
     ctx.strokeStyle = targetColor;
     ctx.stroke();
 
     // Icon emoji
-    ctx.font = '16px system-ui, -apple-system, sans-serif';
+    ctx.font = `${Math.round(16 * z)}px system-ui, -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(icon, 0, 1);
@@ -259,14 +354,18 @@ export class NavigationArrow {
    * @param {number} y
    * @param {number} angle
    * @param {number} dist
+   * @param {number} [zoom=1]
+   * @param {number} [radius=22]
+   * @param {number} [chevronOffset=6]
+   * @param {number} [pillOffset=14]
    * @returns {void}
    */
-  drawCompassIndicator(ctx, x, y, angle, dist) {
+  drawCompassIndicator(ctx, x, y, angle, dist, zoom = 1, radius = 22, chevronOffset = 6, pillOffset = 14) {
     if (!this.target) return;
+    const z = zoom > 0 ? zoom : 1;
     const pulseScale = 1.0 + 0.08 * Math.sin(this.pulseTimer * 4);
     const targetColor = this.target.color || '#f59e0b';
     const icon = this.getTargetIcon(this.target.type);
-    const radius = 22;
 
     ctx.save();
     ctx.translate(x, y);
@@ -274,9 +373,9 @@ export class NavigationArrow {
     // 1. Outer Glassmorphic Disc
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = 10 * z;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 4;
+    ctx.shadowOffsetY = 4 * z;
 
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -287,7 +386,7 @@ export class NavigationArrow {
     // Disc Border
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.5 * z;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.stroke();
 
@@ -296,24 +395,24 @@ export class NavigationArrow {
     ctx.rotate(angle);
     ctx.scale(pulseScale, pulseScale);
 
-    // Chevron pointing outward along angle
-    const chevronDist = radius + 6;
+    // Chevron pointing outward along angle (scaled by zoom)
+    const chevronDist = radius + chevronOffset;
     ctx.beginPath();
-    ctx.moveTo(chevronDist + 10, 0); // Tip
-    ctx.lineTo(chevronDist - 2, -7);  // Top wing
-    ctx.lineTo(chevronDist + 2, 0);   // Inward notch
-    ctx.lineTo(chevronDist - 2, 7);   // Bottom wing
+    ctx.moveTo(chevronDist + 10 * z, 0); // Tip
+    ctx.lineTo(chevronDist - 2 * z, -7 * z);  // Top wing
+    ctx.lineTo(chevronDist + 2 * z, 0);   // Inward notch
+    ctx.lineTo(chevronDist - 2 * z, 7 * z);   // Bottom wing
     ctx.closePath();
 
     ctx.fillStyle = targetColor;
     ctx.shadowColor = targetColor;
-    ctx.shadowBlur = 6;
+    ctx.shadowBlur = 6 * z;
     ctx.fill();
     ctx.restore();
 
     // 3. Central Target Icon / Emoji
     ctx.save();
-    ctx.font = '16px system-ui, -apple-system, sans-serif';
+    ctx.font = `${Math.round(16 * z)}px system-ui, -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(icon, 0, 1);
@@ -325,14 +424,14 @@ export class NavigationArrow {
     const distText = `${meters}m`;
 
     ctx.save();
-    ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+    ctx.font = `600 ${Math.round(11 * z)}px system-ui, -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     const textMetrics = ctx.measureText(distText);
-    const pillW = Math.max(34, textMetrics.width + 12);
-    const pillH = 18;
-    const pillY = radius + 14;
+    const pillW = Math.max(34 * z, textMetrics.width + 12 * z);
+    const pillH = 18 * z;
+    const pillY = radius + pillOffset;
 
     // Draw Pill Background
     ctx.beginPath();
@@ -342,7 +441,7 @@ export class NavigationArrow {
       : ctx.arc(0, pillY, r, 0, Math.PI * 2); // fallback if roundRect unsupported
     ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
     ctx.fill();
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1 * z;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.stroke();
 

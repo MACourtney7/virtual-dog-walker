@@ -87,7 +87,9 @@ class TestGroomingTirednessState(unittest.TestCase):
         self.assertIsInstance(payload["tirednessDuration"], (int, float))
         self.assertGreater(payload["tirednessDuration"], 0)
 
-    def test_needs_grooming_true_initially(self):
+    def test_clean_and_rested_initially(self):
+        # Fresh state is anchored at creation time, so at elapsed 0 the dog is
+        # clean and rested (not dirty/tired).
         script = store_import() + """
         const groomingInitStore = new DogStateStore();
         const groomingInitGrooming = groomingInitStore.getGrooming();
@@ -98,15 +100,20 @@ class TestGroomingTirednessState(unittest.TestCase):
         }));
         """
         payload = run_node(script)
-        self.assertTrue(payload["needsGrooming"])
-        self.assertTrue(payload["isTired"])
+        self.assertFalse(payload["needsGrooming"])
+        self.assertFalse(payload["isTired"])
 
     def test_groom_resets(self):
+        # Advance past the grooming duration so the dog becomes dirty, then
+        # groom to reset it back to clean.
         script = store_import() + """
-        const groomResetStore = new DogStateStore();
+        let groomNow = 1000000;
+        const groomResetStore = new DogStateStore({ now: () => groomNow });
+        const groomDuration = groomResetStore.getGrooming().durationMs;
+        groomNow += groomDuration + 1;
         const groomResetBefore = groomResetStore.getSnapshot();
         const groomResetBeforeGrooming = groomResetStore.getGrooming();
-        groomResetStore.groom();
+        groomResetStore.groom(groomNow);
         const groomResetAfter = groomResetStore.getSnapshot();
         const groomResetAfterGrooming = groomResetStore.getGrooming();
         console.log(JSON.stringify({
@@ -130,11 +137,16 @@ class TestGroomingTirednessState(unittest.TestCase):
         )
 
     def test_rest_resets(self):
+        # Advance past the tiredness duration so the dog becomes tired, then
+        # rest to reset it back to rested.
         script = store_import() + """
-        const restResetStore = new DogStateStore();
+        let restNow = 1000000;
+        const restResetStore = new DogStateStore({ now: () => restNow });
+        const restDuration = restResetStore.getTiredness().durationMs;
+        restNow += restDuration + 1;
         const restResetBefore = restResetStore.getSnapshot();
         const restResetBeforeTiredness = restResetStore.getTiredness();
-        restResetStore.rest();
+        restResetStore.rest(restNow);
         const restResetAfter = restResetStore.getSnapshot();
         const restResetAfterTiredness = restResetStore.getTiredness();
         console.log(JSON.stringify({

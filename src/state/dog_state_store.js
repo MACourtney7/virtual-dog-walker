@@ -137,11 +137,11 @@ import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 /** @type {string} */
 export const DOG_STATE_STORAGE_KEY = 'virtual_dog_walker.dog_state.v1';
 /** @type {number} */
-export const DEFAULT_HUNGER_DURATION_MS = 120000; // 2 minutes
+export const DEFAULT_HUNGER_DURATION_MS = WASM_CONSTANTS.care.DEFAULT_HUNGER_DURATION_MS;
 /** @type {number} */
-export const DEFAULT_GROOMING_DURATION_MS = 180000; // 3 minutes
+export const DEFAULT_GROOMING_DURATION_MS = WASM_CONSTANTS.care.DEFAULT_GROOMING_DURATION_MS;
 /** @type {number} */
-export const DEFAULT_TIREDNESS_DURATION_MS = 180000; // 3 minutes
+export const DEFAULT_TIREDNESS_DURATION_MS = WASM_CONSTANTS.care.DEFAULT_TIREDNESS_DURATION_MS;
 /** @type {number} */
 export const DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = 5000; // 5 seconds
 
@@ -566,11 +566,11 @@ export function createInitialDogState(nowMs = Date.now(), hungerDurationMs = DEF
         durationMs: hungerDurationMs
       },
       grooming: {
-        lastGroomedAt: null,
+        lastGroomedAt: nowMs,
         durationMs: DEFAULT_GROOMING_DURATION_MS
       },
       tiredness: {
-        lastRestedAt: null,
+        lastRestedAt: nowMs,
         durationMs: DEFAULT_TIREDNESS_DURATION_MS
       }
     }

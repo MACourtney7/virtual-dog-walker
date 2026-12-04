@@ -829,7 +829,7 @@ class DogOffLeashTests(unittest.TestCase):
                     keys.append("KeyS")
                 elif dy < -4.0:
                     keys.append("KeyW")
-                gs.set_keys(*keys)
+                gs.set_keys(keys)
                 gs.step_frames(1)
 
             gs.set_keys()

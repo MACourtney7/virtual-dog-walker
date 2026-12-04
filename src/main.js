@@ -1118,9 +1118,12 @@ export class CliftonDownGame {
     const MAX_DIST = 850;
     const TARGET_DIST = (MIN_DIST + MAX_DIST) / 2;
 
+    /** @type {(x: number) => number} */
     const clampX = (x) => Math.max(minX, Math.min(maxX, x));
+    /** @type {(y: number) => number} */
     const clampY = (y) => Math.max(minY, Math.min(maxY, y));
 
+    /** @type {(x: number, y: number, margin: number) => boolean} */
     const isOutsideViewport = (x, y, margin) =>
       x < camLeft - margin ||
       x > camRight + margin ||
@@ -2452,6 +2455,14 @@ export class CliftonDownGame {
         width: (this.field && this.field.width) || 0,
         height: (this.field && this.field.height) || 0
       },
+      navArrow: (this.navArrow && this.navArrow.target)
+        ? {
+            x: this.navArrow.target.x,
+            y: this.navArrow.target.y,
+            type: this.navArrow.target.type,
+            label: this.navArrow.target.label
+          }
+        : null,
       owner: {
         x: owner.x,
         y: owner.y,

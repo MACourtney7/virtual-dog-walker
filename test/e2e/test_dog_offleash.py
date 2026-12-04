@@ -498,12 +498,28 @@ class DogOffLeashTests(unittest.TestCase):
             )
 
             # A stray dog must be off-screen (outside the camera rect).
+            # The engine skips camera-bounds clamping for stray dogs, so once
+            # LOST we can place the dog outside the camera rect and it will
+            # stay there (stand-still while LOST).
             bounds = read_camera_bounds()
             self.assertIsNotNone(bounds, "dog buffer snapshot missing camera bounds")
             cam_left = bounds["camLeft"]
             cam_right = bounds["camRight"]
             self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
             self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
+
+            offscreen_x = cam_right + 200.0
+            gs.set_dog_position(offscreen_x, dog["y"])
+            gs.step_frames(1)
+
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            owner = snap["owner"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                "dog left LOST state after being placed off-screen",
+            )
             self.assertTrue(
                 dog["x"] < cam_left or dog["x"] > cam_right,
                 f"stray dog not off-screen horizontally "
@@ -715,6 +731,9 @@ class DogOffLeashTests(unittest.TestCase):
             )
 
             # --- Off-screen placement -------------------------------------
+            # The engine skips camera-bounds clamping for stray dogs, so once
+            # LOST we can place the dog outside the camera rect and it will
+            # stay there (stand-still while LOST).
             buf = read_dog_buffer()
             self.assertIsNotNone(buf, "dog buffer snapshot missing camera bounds")
             cam_left = buf["camLeft"]
@@ -725,6 +744,17 @@ class DogOffLeashTests(unittest.TestCase):
             self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
             self.assertIsNotNone(cam_top, "camTop missing from dog buffer")
             self.assertIsNotNone(cam_bottom, "camBottom missing from dog buffer")
+
+            gs.set_dog_position(cam_right + 200.0, dog["y"])
+            gs.step_frames(1)
+
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                "dog left LOST state after being placed off-screen",
+            )
 
             dog_x = dog["x"]
             dog_y = dog["y"]

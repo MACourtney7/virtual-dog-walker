@@ -497,8 +497,21 @@ class DogOffLeashTests(unittest.TestCase):
                 "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
             )
 
+            # While LOST, the nav arrow must point at the dog.
+            nav = snap.get("navArrow")
+            self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
+            self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
+            self.assertLessEqual(
+                math.hypot(nav["x"] - dog["x"], nav["y"] - dog["y"]),
+                2.0,
+                "navArrow does not point at the lost dog",
+            )
+
             # A stray dog must be off-screen (outside the camera rect) as a
-            # natural consequence of the stray trigger -- no manual placement.
+            # natural consequence of the owner walking away from the
+            # stationary LOST dog -- no manual dog placement. The camera
+            # follows the owner, so moving the owner away pushes the dog
+            # outside the active viewport.
             bounds = read_camera_bounds()
             self.assertIsNotNone(bounds, "dog buffer snapshot missing camera bounds")
             cam_left = bounds["camLeft"]
@@ -506,17 +519,51 @@ class DogOffLeashTests(unittest.TestCase):
             self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
             self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
 
+            def dog_is_offscreen():
+                b = read_camera_bounds()
+                if b is None:
+                    return False
+                d = gs.snapshot()["dog"]
+                return (
+                    d["x"] < b["camLeft"]
+                    or d["x"] > b["camRight"]
+                    or d["y"] < b.get("camTop", float("-inf"))
+                    or d["y"] > b.get("camBottom", float("inf"))
+                )
+
+            # Walk the owner away from the lost dog until the dog leaves the
+            # camera viewport (natural off-screen).
+            for _ in range(MAX_STRAY_FRAMES):
+                if dog_is_offscreen():
+                    break
+                snap = gs.snapshot()
+                dog_now = snap["dog"]
+                owner_now = snap["owner"]
+                dx = dog_now["x"] - owner_now["x"]
+                dy = dog_now["y"] - owner_now["y"]
+                # Move directly away from the dog.
+                if abs(dx) >= abs(dy):
+                    gs.press_key("KeyA" if dx > 0 else "KeyD")
+                else:
+                    gs.press_key("KeyW" if dy > 0 else "KeyS")
+                gs.step_frames(1)
+            gs.set_keys()
+
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                "dog left LOST state while owner walked away",
+            )
             self.assertTrue(
-                dog["x"] < cam_left
-                or dog["x"] > cam_right
-                or dog["y"] < bounds.get("camTop", float("-inf"))
-                or dog["y"] > bounds.get("camBottom", float("inf")),
-                f"stray dog not naturally off-screen after trigger "
-                f"(pos=({dog['x']:.1f}, {dog['y']:.1f}), "
-                f"cam=[{cam_left:.1f}, {cam_right:.1f}])",
+                dog_is_offscreen(),
+                f"stray dog not naturally off-screen after owner walked away "
+                f"(pos=({dog['x']:.1f}, {dog['y']:.1f}))",
             )
 
-            # While LOST, the nav arrow must point at the dog.
+            # While off-screen and LOST, the nav arrow must still point at
+            # the dog.
             nav = snap.get("navArrow")
             self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
             self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
@@ -736,38 +783,68 @@ class DogOffLeashTests(unittest.TestCase):
                 "DOG_EVENT_STRAY_TRIGGERED was not observed in lastEventBitmask",
             )
 
-            # --- Natural off-screen placement -----------------------------
-            # The stray trigger must naturally place the dog outside the
-            # active camera viewport -- no manual placement.
-            buf = read_dog_buffer()
-            self.assertIsNotNone(buf, "dog buffer snapshot missing camera bounds")
-            cam_left = buf["camLeft"]
-            cam_right = buf["camRight"]
-            cam_top = buf["camTop"]
-            cam_bottom = buf["camBottom"]
-            self.assertIsNotNone(cam_left, "camLeft missing from dog buffer")
-            self.assertIsNotNone(cam_right, "camRight missing from dog buffer")
-            self.assertIsNotNone(cam_top, "camTop missing from dog buffer")
-            self.assertIsNotNone(cam_bottom, "camBottom missing from dog buffer")
-
-            dog_x = dog["x"]
-            dog_y = dog["y"]
-            offscreen_x = dog_x < cam_left or dog_x > cam_right
-            offscreen_y = dog_y < cam_top or dog_y > cam_bottom
-            self.assertTrue(
-                offscreen_x or offscreen_y,
-                f"stray dog not naturally off-screen after trigger "
-                f"(pos=({dog_x:.1f}, {dog_y:.1f}), "
-                f"cam=[{cam_left:.1f}, {cam_right:.1f}]x"
-                f"[{cam_top:.1f}, {cam_bottom:.1f}])",
-            )
-
             # While LOST, the nav arrow must point at the dog.
             nav = snap.get("navArrow")
             self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
             self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
             self.assertLessEqual(
-                math.hypot(nav["x"] - dog_x, nav["y"] - dog_y),
+                math.hypot(nav["x"] - dog["x"], nav["y"] - dog["y"]),
+                2.0,
+                "navArrow does not point at the lost dog",
+            )
+
+            # --- Natural off-screen placement -----------------------------
+            # The stray dog holds position while LOST; the camera follows the
+            # owner. Walking the owner away from the stationary dog naturally
+            # pushes the dog outside the active camera viewport -- no manual
+            # dog placement.
+            def dog_is_offscreen():
+                b = read_dog_buffer()
+                if b is None:
+                    return False
+                d = gs.snapshot()["dog"]
+                return (
+                    d["x"] < b["camLeft"]
+                    or d["x"] > b["camRight"]
+                    or d["y"] < b["camTop"]
+                    or d["y"] > b["camBottom"]
+                )
+
+            for _ in range(MAX_STRAY_FRAMES):
+                if dog_is_offscreen():
+                    break
+                snap = gs.snapshot()
+                dog_now = snap["dog"]
+                owner_now = snap["owner"]
+                dx = dog_now["x"] - owner_now["x"]
+                dy = dog_now["y"] - owner_now["y"]
+                if abs(dx) >= abs(dy):
+                    gs.press_key("KeyA" if dx > 0 else "KeyD")
+                else:
+                    gs.press_key("KeyW" if dy > 0 else "KeyS")
+                gs.step_frames(1)
+            gs.set_keys()
+
+            snap = gs.snapshot()
+            dog = snap["dog"]
+            self.assertEqual(
+                dog["state"],
+                "LOST",
+                "dog left LOST state while owner walked away",
+            )
+            self.assertTrue(
+                dog_is_offscreen(),
+                f"stray dog not naturally off-screen after owner walked away "
+                f"(pos=({dog['x']:.1f}, {dog['y']:.1f}))",
+            )
+
+            # While off-screen and LOST, the nav arrow must still point at
+            # the dog.
+            nav = snap.get("navArrow")
+            self.assertIsNotNone(nav, "navArrow missing while dog is LOST")
+            self.assertEqual(nav.get("type"), "DOG", "navArrow type is not DOG")
+            self.assertLessEqual(
+                math.hypot(nav["x"] - dog["x"], nav["y"] - dog["y"]),
                 2.0,
                 "navArrow does not point at the lost dog",
             )

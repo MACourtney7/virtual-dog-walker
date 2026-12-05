@@ -105,6 +105,30 @@ pub const STRAY_ATTENDED_DISTANCE_PX: f32 = 40.0;
 pub const STRAY_ROAM_DRIFT_PX: f32 = 60.0;
 
 // ---------------------------------------------------------------------------
+// Social proximity + sniff variety constants (brief-02)
+// ---------------------------------------------------------------------------
+
+/// Peer distance (px) within which an eligible off-leash dog receives a
+/// social-proximity boost to `score_social_greet` / `score_pack_play`.
+pub const SOCIAL_PEER_PROXIMITY_PX: f32 = 220.0;
+
+/// Maximum additive social-proximity bonus applied at zero peer distance.
+/// Tapers linearly to zero at [`SOCIAL_PEER_PROXIMITY_PX`].
+pub const SOCIAL_PEER_BONUS_MAX: f32 = 0.45;
+
+/// Period (s) of the deterministic off-leash sniff opportunity wave.
+pub const SNIFF_OPPORTUNITY_PERIOD_S: f32 = 9.0;
+
+/// Phase offset (rad) of the sniff opportunity wave so it does not align with
+/// the existing scout/sniff waves.
+pub const SNIFF_OPPORTUNITY_PHASE: f32 = 0.7;
+
+/// Additive sniff-opportunity bonus applied at the wave peak. Sized so an
+/// eligible off-leash dog periodically outranks `score_roam_explore` without
+/// permanently dominating it.
+pub const SNIFF_OPPORTUNITY_BONUS: f32 = 0.55;
+
+// ---------------------------------------------------------------------------
 // Buffer aliases (contract indices live in `dog_contract`)
 // ---------------------------------------------------------------------------
 
@@ -312,6 +336,42 @@ fn nearest_company_distance(buffer: &DogSimBuffer, px: f32, py: f32) -> Option<f
         (None, Some(b)) => Some(b),
         (None, None) => None,
     }
+}
+
+/// Additive social-proximity bonus for an eligible off-leash dog.
+///
+/// Returns `0.0` when the dog is on-leash, pooping, fetching, or stray, or
+/// when no peer dog lies within [`SOCIAL_PEER_PROXIMITY_PX`]. Otherwise the
+/// bonus tapers linearly from [`SOCIAL_PEER_BONUS_MAX`] at zero distance to
+/// `0.0` at the proximity radius. Uses squared-distance comparison and
+/// excludes self (the dog's own position is the reference point, so a peer
+/// coincident with the dog is still a distinct slot).
+fn social_peer_bonus(input: &UtilityInput<'_>, px: f32, py: f32) -> f32 {
+    if input.combo.is_on_leash || input.combo.is_pooping {
+        return 0.0;
+    }
+    // Exclude Stray and Fetch states.
+    let state = slot_state(input.buffer, DOG_BUF_DOG_STATE_ID);
+    if state == DogStateId::Stray as u32 || state == DogStateId::Fetch as u32 {
+        return 0.0;
+    }
+    let radius_sq = SOCIAL_PEER_PROXIMITY_PX * SOCIAL_PEER_PROXIMITY_PX;
+    let mut best_sq = f32::INFINITY;
+    for i in 0..peer_count(input.buffer) {
+        let (x, y) = slot_xy(input.buffer, DOG_BUF_PEER0_X, DOG_BUF_PEER0_Y, i);
+        let dx = x - px;
+        let dy = y - py;
+        let dist_sq = dx * dx + dy * dy;
+        if dist_sq.is_finite() && dist_sq < best_sq {
+            best_sq = dist_sq;
+        }
+    }
+    if !best_sq.is_finite() || best_sq >= radius_sq {
+        return 0.0;
+    }
+    let dist = best_sq.sqrt();
+    let taper = 1.0 - dist / SOCIAL_PEER_PROXIMITY_PX;
+    unit(SOCIAL_PEER_BONUS_MAX * taper)
 }
 
 #[inline]
@@ -596,7 +656,24 @@ pub fn score_lag_and_sniff(input: &UtilityInput<'_>) -> f32 {
     } else {
         0.0
     };
-    unit(0.10 + 0.45 * curiosity + 0.30 * proximity - 0.15 * energy + sniff_wave)
+    // Deterministic periodic sniff opportunity: a slow sine wave over the
+    // simulation clock that periodically lifts sniff above roam/explore so the
+    // dog enters the existing sniff path. Gated off-leash and not pooping so
+    // higher-priority behavior is preserved; the wave is bounded so sniff does
+    // not permanently dominate roam.
+    let sniff_opportunity = if !input.combo.is_on_leash && !input.combo.is_pooping && now > 0.0 {
+        let wave = (now * core::f32::consts::TAU / SNIFF_OPPORTUNITY_PERIOD_S
+            + SNIFF_OPPORTUNITY_PHASE)
+            .sin();
+        if wave > 0.0 {
+            SNIFF_OPPORTUNITY_BONUS * wave
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    unit(0.10 + 0.45 * curiosity + 0.30 * proximity - 0.15 * energy + sniff_wave + sniff_opportunity)
 }
 
 pub fn score_check_in(input: &UtilityInput<'_>) -> f32 {
@@ -616,13 +693,16 @@ pub fn score_social_greet(input: &UtilityInput<'_>) -> f32 {
     let proximity = nearest_company_distance(input.buffer, px, py)
         .map(|d| unit(1.0 - d / 160.0))
         .unwrap_or(0.0);
-    unit(0.10 + 0.40 * loyalty + 0.40 * proximity - 0.20 * stubbornness)
+    let peer_bonus = social_peer_bonus(input, px, py);
+    unit(0.10 + 0.40 * loyalty + 0.40 * proximity - 0.20 * stubbornness + peer_bonus)
 }
 
 pub fn score_pack_play(input: &UtilityInput<'_>) -> f32 {
     let energy = unit(input.traits.energy);
     let peer_ratio = peer_count(input.buffer) as f32 / 4.0;
-    unit(0.10 + 0.45 * energy + 0.35 * peer_ratio)
+    let (px, py) = dog_position(input.buffer);
+    let peer_bonus = social_peer_bonus(input, px, py);
+    unit(0.10 + 0.45 * energy + 0.35 * peer_ratio + peer_bonus)
 }
 
 pub fn score_zoomies(input: &UtilityInput<'_>) -> f32 {

@@ -1266,10 +1266,13 @@ mod tests {
     }
 
     #[test]
-    fn dog_state_for_utility_maps_lag_and_sniff_to_sniff() {
+    fn dog_state_for_utility_maps_lag_and_sniff_to_roam() {
+        // Sniff is gated separately on `desired_speed <= 0.01` in the
+        // state-derivation chain; the utility mapping itself resolves to Roam
+        // so a moving lag-and-sniff dog roams instead of sniffing.
         assert_eq!(
             dog_state_for_utility(dog_utility_ai::UTIL_LAG_AND_SNIFF),
-            DogStateId::Sniff
+            DogStateId::Roam
         );
     }
 

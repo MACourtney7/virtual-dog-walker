@@ -86,7 +86,7 @@ fn dog_state_for_utility(utility_id: u32) -> DogStateId {
         dog_utility_ai::UTIL_ROAM_EXPLORE
         | dog_utility_ai::UTIL_SCOUT_AHEAD
         | dog_utility_ai::UTIL_CHECK_IN => DogStateId::Roam,
-        dog_utility_ai::UTIL_LAG_AND_SNIFF => DogStateId::Roam,
+        dog_utility_ai::UTIL_LAG_AND_SNIFF => DogStateId::Sniff,
         dog_utility_ai::UTIL_SOCIAL_GREET | dog_utility_ai::UTIL_PACK_PLAY => DogStateId::Social,
         dog_utility_ai::UTIL_ZOOMIES => DogStateId::Zoomies,
         dog_utility_ai::UTIL_AMBIENT_REST => DogStateId::Rest,
@@ -289,9 +289,12 @@ impl WasmWorldSim {
                     if utility_stray && !combo.is_on_leash {
                         DogStateId::Stray
                     } else if util.active_utility_id == dog_utility_ai::UTIL_LAG_AND_SNIFF
-                        && util.desired_speed <= 0.01
+                        && util.desired_speed > 0.01
+                        && slot_f32(&self.dog_buffer, DOG_BUF_ROAM_MICROPAUSE_TIMER) <= 0.0
                     {
-                        DogStateId::Sniff
+                        // Lag-and-sniff while actively transiting: roam instead
+                        // of sniffing so the dog does not sniff-spam mid-stride.
+                        DogStateId::Roam
                     } else {
                         dog_state_for_utility(util.active_utility_id)
                     }
@@ -363,9 +366,23 @@ impl WasmWorldSim {
         // re-commits the sanitized turn-rate-limited heading while the dog is
         // moving so a non-finite value never persists.
         let vel_mag = (vx * vx + vy * vy).sqrt();
+        if vel_mag > 1.0 {
+            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] =
+                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
+        }
+
+        // 8. Clamp final dog/owner positions against the leash constraint.
+        self.dog_buffer.slots[DOG_BUF_OWNER_X] =
+            sanitize_f32(self.dog_buffer.slots[DOG_BUF_OWNER_X]);
+        self.dog_buffer.slots[DOG_BUF_OWNER_Y] =
+            sanitize_f32(self.dog_buffer.slots[DOG_BUF_OWNER_Y]);
+        dog_leash_needs::constrain_leash_and_owner(&mut self.dog_buffer, &decision);
+
+        // 8b. On-leash stop angle smoothing. Runs after the leash constraint so
+        // the committed angle reflects the settled dog position. When the dog
+        // is on-leash, not pooping, and effectively stationary, turn toward the
+        // owner heading at a rate-limited angular velocity instead of snapping.
         if combo.is_on_leash && !combo.is_pooping && vel_mag < 5.0 {
-            // On-leash stop: smoothly turn toward the owner heading at a
-            // rate-limited angular velocity instead of snapping.
             let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
             let current_angle = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
             let diff = normalize_angle(owner_heading - current_angle);
@@ -377,17 +394,7 @@ impl WasmWorldSim {
                 normalize_angle(current_angle + step)
             };
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(next_angle);
-        } else if vel_mag > 1.0 {
-            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] =
-                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
         }
-
-        // 8. Clamp final dog/owner positions against the leash constraint.
-        self.dog_buffer.slots[DOG_BUF_OWNER_X] =
-            sanitize_f32(self.dog_buffer.slots[DOG_BUF_OWNER_X]);
-        self.dog_buffer.slots[DOG_BUF_OWNER_Y] =
-            sanitize_f32(self.dog_buffer.slots[DOG_BUF_OWNER_Y]);
-        dog_leash_needs::constrain_leash_and_owner(&mut self.dog_buffer, &decision);
 
         // 9. Persist the combined event bitmask (utility + command-driven).
         // DOG_BUF_EVENT_BITMASK_HI is written by the command-driven AI and is
@@ -1266,13 +1273,13 @@ mod tests {
     }
 
     #[test]
-    fn dog_state_for_utility_maps_lag_and_sniff_to_roam() {
-        // Sniff is gated separately on `desired_speed <= 0.01` in the
-        // state-derivation chain; the utility mapping itself resolves to Roam
-        // so a moving lag-and-sniff dog roams instead of sniffing.
+    fn dog_state_for_utility_maps_lag_and_sniff_to_sniff() {
+        // The utility mapping defaults to Sniff; the state-derivation chain
+        // overrides to Roam only while the dog is actively transiting
+        // (desired_speed > 0.01 and not in a sniff micro-pause).
         assert_eq!(
             dog_state_for_utility(dog_utility_ai::UTIL_LAG_AND_SNIFF),
-            DogStateId::Roam
+            DogStateId::Sniff
         );
     }
 

@@ -1994,7 +1994,7 @@ export class CliftonDownGame {
       if (this.hasPoopBag && this.field && typeof this.field.getNearestBin === 'function') {
         nearestBin = this.field.getNearestBin(this.owner.x, this.owner.y);
       }
-      this.navArrow.update(dt, undefined, { hasPoopBag: this.hasPoopBag, dog: this.dog, bin: nearestBin });
+      this.navArrow.update(dt, { hasPoopBag: this.hasPoopBag, dog: this.dog, bin: nearestBin });
       if (this.dog && this.dog.isLost) {
         this.navArrow.setTarget(this.dog.x, this.dog.y, 'DOG', 'Find your dog!', '#f59e0b');
       } else if (nearestBin) {

@@ -28,7 +28,7 @@ use world_contract::*;
 
 /// Maximum angular rate (rad/s) applied when smoothly turning the dog toward
 /// the owner heading during an on-leash stop.
-const STOP_TURN_RATE_RAD_PER_SEC: f32 = 8.0;
+const STOP_TURN_RATE_RAD_PER_SEC: f32 = 10.0;
 
 /// Angular tolerance (rad) below which the on-leash stop smoothing snaps
 /// exactly to the owner heading to avoid residual jitter.

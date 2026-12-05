@@ -26,6 +26,19 @@ use npc_sim::{sample_npc_state, sample_path_exact, step_npc_buffer as npc_step, 
 use wasm_bindgen::prelude::*;
 use world_contract::*;
 
+/// Maximum angular rate (rad/s) applied when smoothly turning the dog toward
+/// the owner heading during an on-leash stop.
+const STOP_TURN_RATE_RAD_PER_SEC: f32 = 3.0;
+
+/// Angular tolerance (rad) below which the on-leash stop smoothing snaps
+/// exactly to the owner heading to avoid residual jitter.
+const ANGLE_EPSILON: f32 = 1e-3;
+
+/// Wrap an angle into `(-π, π]`.
+fn normalize_angle(a: f32) -> f32 {
+    ((a + std::f32::consts::PI).rem_euclid(2.0 * std::f32::consts::PI)) - std::f32::consts::PI
+}
+
 /// Clamp an incoming dt to `[0.0, 0.1]`, mapping NaN/inf to `0.0`.
 fn sanitize_dt(raw: f32) -> f32 {
     if raw.is_finite() {
@@ -73,7 +86,7 @@ fn dog_state_for_utility(utility_id: u32) -> DogStateId {
         dog_utility_ai::UTIL_ROAM_EXPLORE
         | dog_utility_ai::UTIL_SCOUT_AHEAD
         | dog_utility_ai::UTIL_CHECK_IN => DogStateId::Roam,
-        dog_utility_ai::UTIL_LAG_AND_SNIFF => DogStateId::Sniff,
+        dog_utility_ai::UTIL_LAG_AND_SNIFF => DogStateId::Roam,
         dog_utility_ai::UTIL_SOCIAL_GREET | dog_utility_ai::UTIL_PACK_PLAY => DogStateId::Social,
         dog_utility_ai::UTIL_ZOOMIES => DogStateId::Zoomies,
         dog_utility_ai::UTIL_AMBIENT_REST => DogStateId::Rest,
@@ -275,6 +288,10 @@ impl WasmWorldSim {
                 None => {
                     if utility_stray && !combo.is_on_leash {
                         DogStateId::Stray
+                    } else if util.active_utility_id == dog_utility_ai::UTIL_LAG_AND_SNIFF
+                        && util.desired_speed <= 0.01
+                    {
+                        DogStateId::Sniff
                     } else {
                         dog_state_for_utility(util.active_utility_id)
                     }
@@ -346,7 +363,21 @@ impl WasmWorldSim {
         // re-commits the sanitized turn-rate-limited heading while the dog is
         // moving so a non-finite value never persists.
         let vel_mag = (vx * vx + vy * vy).sqrt();
-        if vel_mag > 1.0 {
+        if combo.is_on_leash && !combo.is_pooping && vel_mag < 5.0 {
+            // On-leash stop: smoothly turn toward the owner heading at a
+            // rate-limited angular velocity instead of snapping.
+            let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
+            let current_angle = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
+            let diff = normalize_angle(owner_heading - current_angle);
+            let max_step = STOP_TURN_RATE_RAD_PER_SEC * dt.max(0.0);
+            let step = diff.clamp(-max_step, max_step);
+            let next_angle = if diff.abs() <= ANGLE_EPSILON {
+                owner_heading
+            } else {
+                normalize_angle(current_angle + step)
+            };
+            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(next_angle);
+        } else if vel_mag > 1.0 {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] =
                 sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
         }

@@ -97,14 +97,17 @@ class TestWasmCoreSim(unittest.TestCase):
                 src = f.read()
                 self.assertIn("wasm_sim_bridge", src, f"Expected wasm_sim_bridge import in {rel_file}")
 
-        # Verify CompanionDog invokes stepLeashConstraint and stepCompanionDogWasm.
+        # Verify CompanionDog delegates to stepCompanionDogWasm and does NOT run
+        # a post-Wasm JS leash correction. Rust `constrain_leash_and_owner` is
+        # the sole leash authority (vdw-core4-07), so the redundant
+        # stepLeashConstraint call and its import must be gone.
         # Field collision resolution moved from companion_dog.js into the Rust
         # step_dog_buffer() path, so it is asserted against lib.rs below.
         dog_path = os.path.join(PROJECT_ROOT, "src", "entities", "companion_dog.js")
         with open(dog_path) as f:
             dog_src = f.read()
-            self.assertIn("stepLeashConstraint(this, this.owner, Math.round(MAX_LEASH_LENGTH * 0.75), 4.0, 5.0, dt)", dog_src)
             self.assertIn("stepCompanionDogWasm", dog_src)
+            self.assertNotIn("stepLeashConstraint", dog_src)
 
         # Verify the Rust core resolves field collisions inside step_dog_buffer().
         lib_path = os.path.join(PROJECT_ROOT, "crates", "dog_walker_core", "src", "lib.rs")

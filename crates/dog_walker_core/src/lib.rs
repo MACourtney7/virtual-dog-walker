@@ -1000,7 +1000,11 @@ impl WasmWorldSim {
         // the rotation smooth. Pooping is already excluded above.
         let dog_settling = vel_mag > 0.001 && vel_mag < 5.0;
         let owner_settling = owner_speed > 0.001 && owner_speed < 5.0;
-        let both_stopped = vel_mag <= 0.001 && owner_speed <= 0.001;
+        // Only treat "both stopped" as a smoothing case when the dog is in the
+        // Heel state. A stationary dog in any other state (e.g. Poop, Rest)
+        // must keep its committed angle.
+        let dog_heeling = current_state_id(&self.dog_buffer) == DogStateId::Heel as u32;
+        let both_stopped = dog_heeling && vel_mag <= 0.001 && owner_speed <= 0.001;
         if !(dog_settling || owner_settling || both_stopped) {
             return;
         }

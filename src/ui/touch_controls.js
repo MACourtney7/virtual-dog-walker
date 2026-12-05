@@ -1,43 +1,6 @@
-// @ts-check
 // Touch Controls - Discrete Pace Controls & Action Buttons
 
-/**
- * @typedef {Object} Vec2
- * @property {number} x
- * @property {number} y
- */
-
-/**
- * @typedef {Object} JoystickVector
- * @property {number} vx
- * @property {number} vy
- * @property {number} angle
- * @property {boolean} active
- * @property {number} distance
- */
-
-/**
- * @typedef {Object} TouchControlsCallbacks
- * @property {(() => void) | null} [onPaceDown]
- * @property {(() => void) | null} [onPaceUp]
- * @property {(() => void) | null} [onThrow]
- * @property {(() => void) | null} [onLeash]
- * @property {(() => void) | null} [onPet]
- * @property {(() => void) | null} [onChat]
- * @property {(() => void) | null} [onWhistle]
- * @property {(() => void) | null} [onPraise]
- * @property {(() => void) | null} [onPickup]
- * @property {(() => void) | null} [onDispose]
- */
-
-/**
- * @typedef {'pickup' | 'dispose' | null} ContextualAction
- */
-
 export class TouchControls {
-  /**
-   * @param {TouchControlsCallbacks} [callbacks]
-   */
   constructor(callbacks = {}) {
     this.callbacks = {
       onPaceDown: callbacks.onPaceDown || null,
@@ -52,20 +15,13 @@ export class TouchControls {
       onDispose: callbacks.onDispose || null
     };
 
-    /** @type {ContextualAction} */
     this.contextualAction = null;
-    /** @type {string} */
     this.currentGait = 'STAND';
-    /** @type {boolean} */
     this.isLeashed = true;
 
-    /** @type {HTMLElement | null} */
     this.overlay = null;
-    /** @type {HTMLElement | null} */
     this.pacePad = null;
-    /** @type {HTMLElement | null} */
     this.gaitBadge = null;
-    /** @type {HTMLElement | null} */
     this.actionPad = null;
 
     this.initDOM();
@@ -75,9 +31,6 @@ export class TouchControls {
     this.setLeashed(true);
   }
 
-  /**
-   * @returns {boolean}
-   */
   static isTouchDevice() {
     return (
       'ontouchstart' in window ||
@@ -86,9 +39,6 @@ export class TouchControls {
     );
   }
 
-  /**
-   * @returns {void}
-   */
   initDOM() {
     const container = document.getElementById('game-container') || document.body;
 
@@ -139,19 +89,11 @@ export class TouchControls {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   bindEvents() {
     // Action Buttons
     // Deduplication is strictly PER-BUTTON: each button tracks its own
     // pointerHandled flag and lastTrigger timestamp so activations on one
     // button never swallow activations on another.
-    /**
-     * @param {string} id
-     * @param {(() => void) | null | undefined} callback
-     * @returns {void}
-     */
     const bindButton = (id, callback) => {
       const btn = document.getElementById(id);
       if (!btn) return;
@@ -166,10 +108,6 @@ export class TouchControls {
         }
       };
 
-      /**
-       * @param {PointerEvent | TouchEvent} e
-       * @returns {void}
-       */
       const onPointer = (e) => {
         if (btn.classList.contains('is-disabled') || btn.hasAttribute('disabled')) {
           e.preventDefault();
@@ -254,10 +192,6 @@ export class TouchControls {
     bindButton('btn-touch-chat', () => this.callbacks.onChat?.());
   }
 
-  /**
-   * @param {string} gait
-   * @returns {void}
-   */
   setCurrentGait(gait) {
     this.currentGait = gait || 'STAND';
     if (this.gaitBadge) {
@@ -265,24 +199,16 @@ export class TouchControls {
     }
   }
 
-  /**
-   * @param {number} [duration]
-   * @returns {void}
-   */
   vibrate(duration = 25) {
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         navigator.vibrate(duration);
       }
-    } catch {
+    } catch (_) {
       // Haptic vibration silently ignored if restricted
     }
   }
 
-  /**
-   * @param {boolean} isLeashed
-   * @returns {void}
-   */
   setLeashed(isLeashed) {
     this.isLeashed = Boolean(isLeashed);
     const btn = document.getElementById('btn-touch-leash');
@@ -331,10 +257,6 @@ export class TouchControls {
     }
   }
 
-  /**
-   * @param {ContextualAction} action
-   * @returns {void}
-   */
   setContextualAction(action) {
     if (this.contextualAction === action) return;
     this.contextualAction = action;
@@ -358,10 +280,6 @@ export class TouchControls {
     }
   }
 
-  /**
-   * @param {boolean} enabled
-   * @returns {void}
-   */
   setThrowEnabled(enabled) {
     const btn = document.getElementById('btn-touch-throw');
     if (!btn) return;
@@ -383,16 +301,10 @@ export class TouchControls {
     }
   }
 
-  /**
-   * @returns {JoystickVector}
-   */
   getVector() {
     return { vx: 0, vy: 0, angle: 0, active: false, distance: 0 };
   }
 
-  /**
-   * @returns {void}
-   */
   destroy() {
     if (this.overlay && this.overlay.parentNode) {
       this.overlay.parentNode.removeChild(this.overlay);

@@ -1,145 +1,33 @@
-// @ts-check
 // Social HUD Component - Room Status, One-Click Share, Chat Input, and Character Customizer
 import { Protocol } from '../net/protocol.js';
+import { TouchControls } from './touch_controls.js';
 import { WSStatus } from '../net/network.js';
 import { NetStatus } from '../net/network.js';
 import { PUBLIC_ZONE_IDS, isPublicZoneId } from '../world/zones.js';
 import { resolveCoatPresetByName } from '../entities/companion_dog.js';
 
-/**
- * Ad-hoc globals published by sibling modules at runtime.
- * @typedef {Object} VdwWindowGlobals
- * @property {any} [__vdwHomeTestHooks]
- * @property {any} [__vdwActiveDogSlot]
- * @property {any} [HomeFeeding]
- * @property {any} [HomeSanctuary]
- * @property {((msg: string) => void)} [showToast]
- */
-
-/** @type {Window & typeof globalThis & VdwWindowGlobals} */
-const vdwWindow = /** @type {any} */ (window);
-
-/**
- * @typedef {Object} Personality
- * @property {number} curiosity
- * @property {number} energy
- * @property {number} stubbornness
- * @property {number} loyalty
- */
-
-/**
- * @typedef {Object} DogSlot
- * @property {string} name
- * @property {string} coatKey
- * @property {string} collarColor
- * @property {Personality} personality
- */
-
-/**
- * @typedef {'sanctuary' | 'settings'} HomeView
- */
-
-/**
- * @typedef {'walker' | 'dog'} HomeTab
- */
-
-/**
- * @typedef {Object} RemoteDogPresenceMeta
- * @property {boolean} [hasDog]
- * @property {string} [dogName]
- */
-
-/**
- * @typedef {Object} RemotePlayerEntry
- * @property {any} owner
- * @property {any} dog
- * @property {boolean} [hasDog]
- */
-
-/**
- * @typedef {Object} ResolveHomeViewOptions
- * @property {DogSlot | null} [dogSlot]
- * @property {HomeView} [requestedView]
- * @property {HomeTab} [currentTab]
- */
-
-// Canonical 4-trait personality model (single source of truth).
-export const CANONICAL_TRAITS = ['curiosity', 'energy', 'stubbornness', 'loyalty'];
-export const DEFAULT_PERSONALITY = { curiosity: 3, energy: 3, stubbornness: 2, loyalty: 4 };
-
-/**
- * Clamp an arbitrary value to an integer in 1..=5, falling back to `def`.
- * @param {unknown} value
- * @param {number} def
- * @returns {number}
- */
-function normalizeTraitValue(value, def) {
-  const n = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(n)) return def;
-  return Math.min(5, Math.max(1, Math.round(n)));
-}
-
-/**
- * Normalize any personality object (legacy or partial) to the canonical shape.
- * @param {unknown} raw
- * @returns {Personality}
- */
-export function normalizePersonality(raw) {
-  /** @type {Personality} */
-  const out = { ...DEFAULT_PERSONALITY };
-  if (raw && typeof raw === 'object') {
-    const src = /** @type {Record<string, any>} */ (raw);
-    const dst = /** @type {Record<string, number>} */ (out);
-    const defaults = /** @type {Record<string, number>} */ (DEFAULT_PERSONALITY);
-    for (const trait of CANONICAL_TRAITS) {
-      if (src[trait] !== undefined && src[trait] !== null) {
-        dst[trait] = normalizeTraitValue(src[trait], defaults[trait]);
-      }
-    }
-  }
-  return out;
-}
-
 export class SocialHUD {
-  /**
-   * @param {any} networkManager
-   * @param {any} localOwner
-   * @param {any} localDog
-   * @param {any} coatPresets
-   */
   constructor(networkManager, localOwner, localDog, coatPresets) {
     this.net = networkManager;
     this.owner = localOwner;
     this.dog = localDog;
     this.coatPresets = coatPresets;
-    /** @type {any} */
     this.proximityChat = null;
 
     // Single-slot immutable kennel state
-    /** @type {DogSlot | null} */
     this.dogSlot = null;
-    /** @type {boolean} */
     this.isHomeLocked = false;
 
     // Home modal view state machine: 'sanctuary' | 'settings'
-    /** @type {HomeView} */
     this.currentHomeView = 'sanctuary';
 
-    /** @type {HomeTab | undefined} */
-    this.activeTab = undefined;
-
     // Stage preview animation loop handle
-    /** @type {number | null} */
     this.stageAnimId = null;
 
-    /** @type {HTMLElement | null} */
     this.container = document.getElementById('game-container');
-    /** @type {HTMLElement | null} */
     this.hudOverlay = document.getElementById('hud-overlay');
-    /** @type {HTMLElement | null} */
     this.controlsHint = document.getElementById('controls-hint');
 
-    /** @type {ReturnType<typeof setTimeout> | null} */
     this.toastTimer = null;
     this.initHUD();
     this.exposeTestHooks();
@@ -149,40 +37,28 @@ export class SocialHUD {
   // Supports both signatures:
   //   resolveHomeView('settings' | 'sanctuary')
   //   resolveHomeView({ dogSlot, requestedView, currentTab })
-  /**
-   * @param {HomeView | ResolveHomeViewOptions} [requestedView]
-   * @param {ResolveHomeViewOptions} [_opts]
-   * @returns {HomeView}
-   */
-  resolveHomeView(requestedView, _opts = {}) {
+  resolveHomeView(requestedView, opts = {}) {
     let req = requestedView;
     let slot = this.dogSlot;
     if (typeof requestedView === 'object' && requestedView !== null) {
       req = requestedView.requestedView;
-      if ('dogSlot' in requestedView) slot = requestedView.dogSlot ?? null;
-    } else if (_opts && 'dogSlot' in _opts) {
-      slot = _opts.dogSlot ?? null;
+      if ('dogSlot' in requestedView) slot = requestedView.dogSlot;
+    } else if (opts && 'dogSlot' in opts) {
+      slot = opts.dogSlot;
     }
-    if (!slot) return 'settings';
+    if (slot === null) return 'settings';
     if (req === 'settings') return 'settings';
     if (req === 'sanctuary') return 'sanctuary';
     return this.currentHomeView === 'settings' ? 'settings' : 'sanctuary';
   }
 
   // Whether the walker may leave Home and walk in the park.
-  /**
-   * @returns {boolean}
-   */
   canWalkInPark() {
     return this.dogSlot !== null && !this.isHomeLocked;
   }
 
   // Determine whether the Home modal is currently visible, accounting for
   // both inline `display: block` and class-based visibility toggles.
-  /**
-   * @param {HTMLElement | null} [modalEl]
-   * @returns {boolean}
-   */
   _isModalVisible(modalEl) {
     const el = modalEl || (typeof document !== 'undefined' ? document.getElementById('customizer-modal') : null);
     if (!el) return false;
@@ -192,36 +68,23 @@ export class SocialHUD {
   }
 
   // Alias: open the Home modal (used by tests and external callers).
-  /**
-   * @returns {void}
-   */
   openHome() {
     return this.openModal();
   }
 
   // Alias: draw the stage preview (used by tests and external callers).
-  /**
-   * @param {CanvasRenderingContext2D} ctx
-   * @returns {void}
-   */
   drawStagePreview(ctx) {
     return this.renderHomeStage(ctx);
   }
 
-  /**
-   * @returns {void}
-   */
   exposeTestHooks() {
     if (typeof window === 'undefined') return;
-    vdwWindow.__vdwHomeTestHooks = {
-      resolveHomeView: (/** @type {any} */ req, /** @type {any} */ opts) => this.resolveHomeView(req, opts),
+    window.__vdwHomeTestHooks = {
+      resolveHomeView: (req, opts) => this.resolveHomeView(req, opts),
       canWalkInPark: () => this.canWalkInPark()
     };
   }
 
-  /**
-   * @returns {void}
-   */
   initHUD() {
     // 1. Build Glassmorphic Top Overlay
     if (this.hudOverlay) {
@@ -248,7 +111,6 @@ export class SocialHUD {
     }
 
     // 3. Build Chat Input Bar (without quick emotes)
-    const containerEl = /** @type {HTMLElement} */ (this.container);
     const chatBar = document.createElement('div');
     chatBar.id = 'chat-container';
     chatBar.innerHTML = `
@@ -256,7 +118,7 @@ export class SocialHUD {
         <input type="text" id="chat-input" placeholder="Say something in the park... (Enter to send)" maxlength="60" autocomplete="off" />
       </div>
     `;
-    containerEl.appendChild(chatBar);
+    this.container.appendChild(chatBar);
 
     // 4. Build Customizer Modal
     const modal = document.createElement('div');
@@ -374,7 +236,7 @@ export class SocialHUD {
         <button id="btn-save-cust" class="btn-primary-cust">Save & Walk</button>
       </div>
     `;
-    containerEl.appendChild(modal);
+    this.container.appendChild(modal);
 
     // Toast Container
     const toast = document.createElement('div');
@@ -394,12 +256,12 @@ export class SocialHUD {
       display: none;
       z-index: 200;
     `;
-    containerEl.appendChild(toast);
+    this.container.appendChild(toast);
 
     // Bridge a global toast helper so side-effect modules (HomeSanctuary,
     // HomeFeeding) can surface messages through the HUD.
     if (typeof window !== 'undefined') {
-      vdwWindow.showToast = (msg) => this.showToast(msg);
+      window.showToast = (msg) => this.showToast(msg);
     }
 
     // Load saved profile from localStorage if available
@@ -421,12 +283,7 @@ export class SocialHUD {
   }
 
   // Transition the Home modal between 'sanctuary' and 'settings'.
-  /**
-   * @param {HomeView} view
-   * @param {{ force?: boolean }} [_opts]
-   * @returns {void}
-   */
-  setHomeView(view, _opts = {}) {
+  setHomeView(view, opts = {}) {
     const target = view === 'settings' ? 'settings' : 'sanctuary';
     const prev = this.currentHomeView;
 
@@ -441,8 +298,8 @@ export class SocialHUD {
 
     if (prev === 'sanctuary' && target !== 'sanctuary') {
       if (typeof window !== 'undefined') {
-        vdwWindow.HomeFeeding?.unmount?.();
-        vdwWindow.HomeSanctuary?.unmount?.();
+        window.HomeFeeding?.unmount?.();
+        window.HomeSanctuary?.unmount?.();
       }
     }
 
@@ -450,12 +307,12 @@ export class SocialHUD {
 
     if (target === 'sanctuary') {
       if (typeof window !== 'undefined') {
-        vdwWindow.__vdwActiveDogSlot = this.dogSlot;
+        window.__vdwActiveDogSlot = this.dogSlot;
         const canvas = document.getElementById('home-field-canvas');
         // The sanctuary dog is a self-contained, always off-leash entity
         // initialized from the dog slot; never pass the world dog entity.
-        vdwWindow.HomeSanctuary?.mount?.(canvas, this.dogSlot);
-        vdwWindow.HomeFeeding?.mount?.();
+        window.HomeSanctuary?.mount?.(canvas, this.dogSlot);
+        window.HomeFeeding?.mount?.();
       }
       this.stopStageAnimation();
     } else {
@@ -464,9 +321,6 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   _applyHomeViewDom() {
     const sanctuary = document.getElementById('home-view-sanctuary');
     const settings = document.getElementById('home-view-settings');
@@ -487,37 +341,28 @@ export class SocialHUD {
 
     if (settingsBtn) {
       settingsBtn.style.display = (!isSettings && !locked) ? '' : 'none';
-      /** @type {HTMLButtonElement} */ (settingsBtn).disabled = locked;
+      settingsBtn.disabled = locked;
     }
     if (backBtn) {
       backBtn.style.display = (isSettings && !locked) ? '' : 'none';
-      /** @type {HTMLButtonElement} */ (backBtn).disabled = locked;
+      backBtn.disabled = locked;
     }
     if (closeBtn) {
       closeBtn.style.display = locked ? 'none' : '';
-      /** @type {HTMLButtonElement} */ (closeBtn).disabled = locked;
+      closeBtn.disabled = locked;
     }
   }
 
   // Read-only lock accessor (used by main.js to gate movement).
-  /**
-   * @returns {boolean}
-   */
   get isLocked() {
     return Boolean(this.isHomeLocked);
   }
 
   // Home view accessor (maps to currentHomeView).
-  /**
-   * @returns {HomeView}
-   */
   get homeView() {
     return this.currentHomeView;
   }
 
-  /**
-   * @param {HomeView} v
-   */
   set homeView(v) {
     this.currentHomeView = v;
   }
@@ -526,11 +371,6 @@ export class SocialHUD {
    * Apply a peer's dog-presence metadata to a remote player entry.
    * Mirrors CliftonDownGame.applyRemoteDogPresence so the same semantics are
    * available on the HUD (and testable in isolation).
-   */
-  /**
-   * @param {RemotePlayerEntry | null | undefined} entry
-   * @param {RemoteDogPresenceMeta | null | undefined} meta
-   * @returns {void}
    */
   applyRemoteDogPresence(entry, meta) {
     if (!entry || !entry.dog) return;
@@ -550,10 +390,6 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @param {string} coatKey
-   * @returns {string}
-   */
   getBreedLabel(coatKey) {
     const labels = {
       CHOCOLATE_TAN: 'Chocolate & Tan Cocker Spaniel',
@@ -562,12 +398,9 @@ export class SocialHUD {
       JACK_RUSSELL: 'Jack Russell Terrier',
       RED_SETTER: 'Irish Red Setter'
     };
-    return /** @type {Record<string, string>} */ (labels)[coatKey] || 'Chocolate & Tan Cocker Spaniel';
+    return labels[coatKey] || 'Chocolate & Tan Cocker Spaniel';
   }
 
-  /**
-   * @returns {void}
-   */
   renderDogSlot() {
     const container = document.getElementById('dog-slot-container');
     if (!container) return;
@@ -575,7 +408,7 @@ export class SocialHUD {
     if (this.dogSlot) {
       // Occupied: read-only card. Build with DOM APIs so a malicious dog name
       // or collar color can never inject HTML.
-      const p = normalizePersonality(this.dogSlot.personality);
+      const p = this.dogSlot.personality || { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 };
       container.innerHTML = '';
 
       const card = document.createElement('div');
@@ -609,12 +442,11 @@ export class SocialHUD {
 
       const traitsEl = document.createElement('div');
       traitsEl.className = 'dog-slot-traits';
-      /** @type {Array<[string, string | number]>} */
       const traitRows = [
-        ['🔍 Curiosity', p.curiosity],
-        ['⚡ Energy', p.energy],
-        ['🪨 Stubbornness', p.stubbornness],
-        ['💛 Loyalty', p.loyalty]
+        ['🎾 Playfulness', p.playfulness],
+        ['🙈 Shyness', p.shyness],
+        ['🗣️ Barkyness', p.barkyness],
+        ['🎓 Obedience', p.obedience]
       ];
       for (const [label, value] of traitRows) {
         const row = document.createElement('div');
@@ -673,34 +505,34 @@ export class SocialHUD {
 
             <div class="cust-trait-row">
               <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-curiosity">🔍 Curiosity</label>
-                <span class="cust-trait-badge" id="val-personality-curiosity">3</span>
+                <label class="cust-trait-label" for="cust-personality-playfulness">🎾 Playfulness</label>
+                <span class="cust-trait-badge" id="val-personality-playfulness">3</span>
               </div>
-              <input type="range" min="1" max="5" step="1" value="3" class="cust-range" id="cust-personality-curiosity" />
+              <input type="range" min="1" max="5" step="1" value="3" class="cust-range" id="cust-personality-playfulness" />
             </div>
 
             <div class="cust-trait-row">
               <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-energy">⚡ Energy</label>
-                <span class="cust-trait-badge" id="val-personality-energy">3</span>
+                <label class="cust-trait-label" for="cust-personality-shyness">🙈 Shyness</label>
+                <span class="cust-trait-badge" id="val-personality-shyness">2</span>
               </div>
-              <input type="range" min="1" max="5" step="1" value="3" class="cust-range" id="cust-personality-energy" />
+              <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-shyness" />
             </div>
 
             <div class="cust-trait-row">
               <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-stubbornness">🪨 Stubbornness</label>
-                <span class="cust-trait-badge" id="val-personality-stubbornness">2</span>
+                <label class="cust-trait-label" for="cust-personality-barkyness">🗣️ Barkyness</label>
+                <span class="cust-trait-badge" id="val-personality-barkyness">2</span>
               </div>
-              <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-stubbornness" />
+              <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-barkyness" />
             </div>
 
             <div class="cust-trait-row">
               <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-loyalty">💛 Loyalty</label>
-                <span class="cust-trait-badge" id="val-personality-loyalty">4</span>
+                <label class="cust-trait-label" for="cust-personality-obedience">🎓 Obedience</label>
+                <span class="cust-trait-badge" id="val-personality-obedience">4</span>
               </div>
-              <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-loyalty" />
+              <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />
             </div>
           </div>
 
@@ -714,23 +546,21 @@ export class SocialHUD {
         swatch.addEventListener('click', () => {
           swatches.forEach(s => {
             s.classList.remove('active');
-            /** @type {HTMLElement} */ (s).style.border = '2px solid transparent';
+            s.style.border = '2px solid transparent';
           });
           swatch.classList.add('active');
-          /** @type {HTMLElement} */ (swatch).style.border = '2px solid #fff';
+          swatch.style.border = '2px solid #fff';
           this.renderHomeStage();
         });
       });
 
       // Wire personality sliders
-      CANONICAL_TRAITS.forEach(trait => {
-        const slider = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
+      ['playfulness', 'shyness', 'barkyness', 'obedience'].forEach(trait => {
+        const slider = document.getElementById(`cust-personality-${trait}`);
         const badge = document.getElementById(`val-personality-${trait}`);
         if (slider) {
           slider.addEventListener('input', (e) => {
-            const target = /** @type {HTMLInputElement} */ (e.target);
-            if (!target) return;
-            if (badge) badge.textContent = target.value;
+            if (badge) badge.textContent = e.target.value;
             this.renderHomeStage();
           });
         }
@@ -751,9 +581,6 @@ export class SocialHUD {
   }
 
   // Remove the current dog: clear the slot, lock Home, persist & broadcast.
-  /**
-   * @returns {void}
-   */
   removeDog() {
     this.dogSlot = null;
     this.isHomeLocked = true;
@@ -781,7 +608,7 @@ export class SocialHUD {
         dogName: '',
         hasDog: false,
         collarColor: '#0d9488',
-        personality: { ...DEFAULT_PERSONALITY }
+        personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 }
       });
       if (typeof this.net.broadcast === 'function' && this.net.peerId) {
         this.net.broadcast(Protocol.createHello(
@@ -800,23 +627,20 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   adoptDogFromForm() {
     const nameInput = document.getElementById('cust-dog-name');
     const coatSelect = document.getElementById('cust-dog-coat');
     const activeCollar = document.querySelector('#collar-palette .color-swatch.active');
 
-    const name = (nameInput && /** @type {HTMLInputElement} */ (nameInput).value.trim()) || 'Ziggy';
-    const coatKey = (coatSelect && /** @type {HTMLSelectElement} */ (coatSelect).value) || 'CHOCOLATE_TAN';
+    const name = (nameInput && nameInput.value.trim()) || 'Ziggy';
+    const coatKey = (coatSelect && coatSelect.value) || 'CHOCOLATE_TAN';
     const collarColor = (activeCollar && activeCollar.getAttribute('data-color')) || '#0d9488';
-    const personality = normalizePersonality({
-      curiosity: /** @type {HTMLInputElement | null} */ (document.getElementById('cust-personality-curiosity'))?.value,
-      energy: /** @type {HTMLInputElement | null} */ (document.getElementById('cust-personality-energy'))?.value,
-      stubbornness: /** @type {HTMLInputElement | null} */ (document.getElementById('cust-personality-stubbornness'))?.value,
-      loyalty: /** @type {HTMLInputElement | null} */ (document.getElementById('cust-personality-loyalty'))?.value
-    });
+    const personality = {
+      playfulness: parseInt(document.getElementById('cust-personality-playfulness')?.value || '3', 10),
+      shyness: parseInt(document.getElementById('cust-personality-shyness')?.value || '2', 10),
+      barkyness: parseInt(document.getElementById('cust-personality-barkyness')?.value || '2', 10),
+      obedience: parseInt(document.getElementById('cust-personality-obedience')?.value || '4', 10)
+    };
 
     this.dogSlot = { name, coatKey, collarColor, personality };
     // Adopting a dog always releases the Home lock so the player is never
@@ -849,10 +673,6 @@ export class SocialHUD {
   }
 
   // Switch the active settings tab ('walker' | 'dog') and sync the DOM.
-  /**
-   * @param {HomeTab} tab
-   * @returns {void}
-   */
   switchTab(tab) {
     const target = tab === 'dog' ? 'dog' : 'walker';
     this.activeTab = target;
@@ -868,51 +688,43 @@ export class SocialHUD {
     this.renderHomeStage();
   }
 
-  /**
-   * @returns {void}
-   */
   updateCloseButtonState() {
     const closeBtn = document.getElementById('btn-close-customizer') || document.getElementById('close-modal');
     if (closeBtn) {
       if (this.isHomeLocked) {
         closeBtn.style.display = 'none';
-        /** @type {HTMLButtonElement} */ (closeBtn).disabled = true;
+        closeBtn.disabled = true;
       } else {
         closeBtn.style.display = '';
-        /** @type {HTMLButtonElement} */ (closeBtn).disabled = false;
+        closeBtn.disabled = false;
       }
     }
     this._applyHomeViewDom();
   }
 
   // Build a preview dog descriptor from the empty-slot creation form.
-  /**
-   * @returns {DogSlot}
-   */
   _readEmptySlotPreview() {
     const nameInput = document.getElementById('cust-dog-name');
     const coatSelect = document.getElementById('cust-dog-coat');
     const activeCollar = document.querySelector('#collar-palette .color-swatch.active');
-    const readTrait = (/** @type {string} */ trait) => {
-      const el = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
-      return el ? el.value : undefined;
+    const readTrait = (trait, def) => {
+      const el = document.getElementById(`cust-personality-${trait}`);
+      const v = el ? parseInt(el.value, 10) : NaN;
+      return isNaN(v) ? def : v;
     };
     return {
-      name: (nameInput && /** @type {HTMLInputElement} */ (nameInput).value.trim()) || 'Ziggy',
-      coatKey: (coatSelect && /** @type {HTMLSelectElement} */ (coatSelect).value) || 'CHOCOLATE_TAN',
+      name: (nameInput && nameInput.value.trim()) || 'Ziggy',
+      coatKey: (coatSelect && coatSelect.value) || 'CHOCOLATE_TAN',
       collarColor: (activeCollar && activeCollar.getAttribute('data-color')) || '#0d9488',
-      personality: normalizePersonality({
-        curiosity: readTrait('curiosity'),
-        energy: readTrait('energy'),
-        stubbornness: readTrait('stubbornness'),
-        loyalty: readTrait('loyalty')
-      })
+      personality: {
+        playfulness: readTrait('playfulness', 3),
+        shyness: readTrait('shyness', 2),
+        barkyness: readTrait('barkyness', 2),
+        obedience: readTrait('obedience', 4)
+      }
     };
   }
 
-  /**
-   * @returns {void}
-   */
   startStageAnimation() {
     if (this.stageAnimId !== null) return;
     if (typeof requestAnimationFrame === 'undefined') return;
@@ -923,9 +735,6 @@ export class SocialHUD {
     this.stageAnimId = requestAnimationFrame(loop);
   }
 
-  /**
-   * @returns {void}
-   */
   stopStageAnimation() {
     if (this.stageAnimId !== null && typeof cancelAnimationFrame !== 'undefined') {
       cancelAnimationFrame(this.stageAnimId);
@@ -933,23 +742,16 @@ export class SocialHUD {
     this.stageAnimId = null;
   }
 
-  /**
-   * @param {CanvasRenderingContext2D | DogSlot | null} [ctxOrPreview]
-   * @param {DogSlot | null} [previewDogData]
-   * @returns {void}
-   */
   renderHomeStage(ctxOrPreview = null, previewDogData = null) {
-    /** @type {CanvasRenderingContext2D | null} */
     let ctx = null;
-    /** @type {DogSlot | null} */
     let previewData = previewDogData;
-    if (ctxOrPreview && typeof (/** @type {any} */ (ctxOrPreview)).clearRect === 'function') {
-      ctx = /** @type {CanvasRenderingContext2D} */ (ctxOrPreview);
+    if (ctxOrPreview && typeof ctxOrPreview.clearRect === 'function') {
+      ctx = ctxOrPreview;
     } else {
-      previewData = /** @type {DogSlot | null} */ (ctxOrPreview);
-      const canvasEl = document.getElementById('home-stage-canvas');
-      if (!canvasEl) return;
-      ctx = /** @type {HTMLCanvasElement} */ (canvasEl).getContext('2d');
+      previewData = ctxOrPreview;
+      const canvas = document.getElementById('home-stage-canvas');
+      if (!canvas) return;
+      ctx = canvas.getContext('2d');
     }
     if (!ctx) return;
 
@@ -1062,9 +864,6 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   persistProfile() {
     if (typeof localStorage === 'undefined') return;
     try {
@@ -1080,11 +879,7 @@ export class SocialHUD {
         collarColor: this.dogSlot ? this.dogSlot.collarColor : '#0d9488',
         dogName: this.dogSlot ? this.dogSlot.name : 'Ziggy',
         dogSlot: this.dogSlot,
-        personality: this.dogSlot
-          ? normalizePersonality(this.dogSlot.personality)
-          : (this.dog && this.dog.personality
-            ? normalizePersonality(this.dog.personality)
-            : { ...DEFAULT_PERSONALITY })
+        personality: this.dogSlot ? this.dogSlot.personality : { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 }
       };
       localStorage.setItem('clifton_walker_profile', JSON.stringify(profileToSave));
     } catch (e) {
@@ -1092,16 +887,9 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   broadcastProfile() {
     if (!this.net || typeof this.net.setLocalMeta !== 'function') return;
-    const personality = this.dogSlot
-      ? normalizePersonality(this.dogSlot.personality)
-      : (this.dog && this.dog.personality
-        ? normalizePersonality(this.dog.personality)
-        : { ...DEFAULT_PERSONALITY });
+    const personality = this.dogSlot ? this.dogSlot.personality : { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 };
     const extraMeta = {
       hairStyle: this.owner.hairStyle,
       hairColor: this.owner.hairColor,
@@ -1129,9 +917,6 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   loadSavedProfile() {
     if (typeof localStorage === 'undefined') return;
     try {
@@ -1140,7 +925,7 @@ export class SocialHUD {
         // First-time launch: no dog yet, lock the Home modal open
         if (this.dog) {
           if (!this.dog.personality) {
-            this.dog.personality = { ...DEFAULT_PERSONALITY };
+            this.dog.personality = { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 };
           }
           this.dog.name = '';
         }
@@ -1156,15 +941,10 @@ export class SocialHUD {
         this.renderHomeStage();
         return;
       }
-      let saved;
-      try {
-        saved = JSON.parse(savedStr);
-      } catch {
-        saved = null;
-      }
+      const saved = JSON.parse(savedStr);
       if (!saved || typeof saved !== 'object') {
         if (this.dog && !this.dog.personality) {
-          this.dog.personality = { ...DEFAULT_PERSONALITY };
+          this.dog.personality = { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 };
         }
         if (this.dog) {
           this.dog.name = '';
@@ -1185,7 +965,7 @@ export class SocialHUD {
       // 1. Walker attributes (with fallback defaults)
       if (saved.name) {
         this.owner.name = saved.name;
-        const nameInput = /** @type {HTMLInputElement | null} */ (document.getElementById('cust-name'));
+        const nameInput = document.getElementById('cust-name');
         if (nameInput) nameInput.value = saved.name;
       }
       if (saved.skinTone) {
@@ -1206,10 +986,15 @@ export class SocialHUD {
       this.owner.accessory = saved.accessory || 'NONE';
 
       // 2. Dog companion attributes (with fallback defaults)
-      const personalityDefaults = { ...DEFAULT_PERSONALITY };
-      // Normalize legacy/partial/malformed personality data to the canonical
-      // 4-trait shape (drops legacy keys, clamps out-of-range values).
-      const loadedPersonality = normalizePersonality(saved.personality);
+      const personalityDefaults = { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 };
+      const loadedPersonality = saved.personality && typeof saved.personality === 'object'
+        ? {
+            playfulness: parseInt(saved.personality.playfulness, 10) || personalityDefaults.playfulness,
+            shyness: parseInt(saved.personality.shyness, 10) || personalityDefaults.shyness,
+            barkyness: parseInt(saved.personality.barkyness, 10) || personalityDefaults.barkyness,
+            obedience: parseInt(saved.personality.obedience, 10) || personalityDefaults.obedience
+          }
+        : { ...personalityDefaults };
 
       // Honor an explicitly saved empty slot: never auto-create a dog.
       if (saved.dogSlot === null) {
@@ -1297,15 +1082,12 @@ export class SocialHUD {
     } catch (e) {
       console.warn('Could not load saved walker profile from localStorage:', e);
       if (this.dog && !this.dog.personality) {
-        this.dog.personality = { ...DEFAULT_PERSONALITY };
+        this.dog.personality = { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 };
       }
       this.updateModalActiveSelections();
     }
   }
 
-  /**
-   * @returns {void}
-   */
   updateModalActiveSelections() {
     // Update swatch active classes
     const swatches = document.querySelectorAll('.color-swatch');
@@ -1322,10 +1104,10 @@ export class SocialHUD {
 
       if (matches) {
         swatch.classList.add('active');
-        /** @type {HTMLElement} */ (swatch).style.border = '2px solid #fff';
+        swatch.style.border = '2px solid #fff';
       } else {
         swatch.classList.remove('active');
-        /** @type {HTMLElement} */ (swatch).style.border = '2px solid transparent';
+        swatch.style.border = '2px solid transparent';
       }
     });
 
@@ -1350,31 +1132,26 @@ export class SocialHUD {
     });
 
     // Update dog coat select (only present in empty-slot form)
-    const coatSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById('cust-dog-coat'));
+    const coatSelect = document.getElementById('cust-dog-coat');
     if (coatSelect && this.dogSlot && this.dogSlot.coatKey) {
       coatSelect.value = this.dogSlot.coatKey;
     }
 
     // Update personality sliders and badges (only present in empty-slot form)
-    const personality = normalizePersonality(
-      (this.dogSlot && this.dogSlot.personality)
-        ? this.dogSlot.personality
-        : ((this.dog && this.dog.personality) ? this.dog.personality : DEFAULT_PERSONALITY)
-    );
+    const personality = (this.dogSlot && this.dogSlot.personality)
+      ? this.dogSlot.personality
+      : ((this.dog && this.dog.personality) ? this.dog.personality : { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 });
 
-    CANONICAL_TRAITS.forEach(trait => {
-      const slider = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
+    const traits = ['playfulness', 'shyness', 'barkyness', 'obedience'];
+    traits.forEach(trait => {
+      const slider = document.getElementById(`cust-personality-${trait}`);
       const badge = document.getElementById(`val-personality-${trait}`);
-      const val = /** @type {Record<string, number>} */ (personality)[trait];
-      if (slider) slider.value = String(val);
-      if (badge) badge.textContent = String(val);
+      const val = personality[trait] !== undefined ? personality[trait] : 3;
+      if (slider) slider.value = val;
+      if (badge) badge.textContent = val;
     });
   }
 
-  /**
-   * @param {string} text
-   * @returns {void}
-   */
   showToast(text) {
     const toast = document.getElementById('hud-toast');
     if (!toast) return;
@@ -1387,9 +1164,6 @@ export class SocialHUD {
     }, 2800);
   }
 
-  /**
-   * @returns {void}
-   */
   openModal() {
     const modal = document.getElementById('customizer-modal');
     if (!modal) return;
@@ -1421,22 +1195,19 @@ export class SocialHUD {
         requestAnimationFrame(() => {
           if (this.currentHomeView === 'sanctuary' && modal.style.display === 'block') {
             const c = document.getElementById('home-field-canvas');
-            vdwWindow.HomeSanctuary?.mount?.(c, this.dogSlot);
+            window.HomeSanctuary?.mount?.(c, this.dogSlot);
           }
         });
       }
     } else {
       this.stopStageAnimation();
       if (typeof window !== 'undefined') {
-        vdwWindow.HomeFeeding?.unmount?.();
-        vdwWindow.HomeSanctuary?.unmount?.();
+        window.HomeFeeding?.unmount?.();
+        window.HomeSanctuary?.unmount?.();
       }
     }
   }
 
-  /**
-   * @returns {void}
-   */
   _forceDogTab() {
     this.activeTab = 'dog';
     const tabBtns = document.querySelectorAll('.customizer-tab-btn');
@@ -1450,9 +1221,6 @@ export class SocialHUD {
     if (dogPane) dogPane.classList.add('active');
   }
 
-  /**
-   * @returns {void}
-   */
   closeModal() {
     const modal = document.getElementById('customizer-modal');
     if (!modal) return;
@@ -1463,14 +1231,11 @@ export class SocialHUD {
     modal.style.display = 'none';
     this.stopStageAnimation();
     if (typeof window !== 'undefined') {
-      vdwWindow.HomeFeeding?.unmount?.();
-      vdwWindow.HomeSanctuary?.unmount?.();
+      window.HomeFeeding?.unmount?.();
+      window.HomeSanctuary?.unmount?.();
     }
   }
 
-  /**
-   * @returns {void}
-   */
   bindEvents() {
     // 1. Room Button action
     const btnRoomAction = document.getElementById('btn-room-action');
@@ -1550,7 +1315,6 @@ export class SocialHUD {
           ? 'dog'
           : 'walker';
         const targetTabId = btn.getAttribute('data-tab');
-        if (!targetTabId) return;
         document.querySelectorAll('.customizer-tab-pane').forEach(pane => {
           pane.classList.remove('active');
         });
@@ -1588,16 +1352,14 @@ export class SocialHUD {
         const color = swatch.getAttribute('data-color');
 
         // Deactivate sibling swatches in the same palette
-        const parent = swatch.parentElement;
-        if (!parent) return;
-        const siblings = parent.querySelectorAll('.color-swatch');
+        const siblings = swatch.parentElement.querySelectorAll('.color-swatch');
         siblings.forEach(s => {
           s.classList.remove('active');
-          /** @type {HTMLElement} */ (s).style.border = '2px solid transparent';
+          s.style.border = '2px solid transparent';
         });
 
         swatch.classList.add('active');
-        /** @type {HTMLElement} */ (swatch).style.border = '2px solid #fff';
+        swatch.style.border = '2px solid #fff';
 
         // Apply immediately to local avatar for live preview
         if (palette === 'skinTone') this.owner.skinTone = color;
@@ -1608,32 +1370,10 @@ export class SocialHUD {
       });
     });
 
-    // Personality sliders: persist only the 4 canonical keys and emit the
-    // existing HUD change event on every change.
-    CANONICAL_TRAITS.forEach(trait => {
-      const slider = /** @type {HTMLInputElement | null} */ (document.getElementById(`cust-personality-${trait}`));
-      if (!slider) return;
-      slider.addEventListener('change', () => {
-        const current = normalizePersonality(
-          (this.dogSlot && this.dogSlot.personality)
-            ? this.dogSlot.personality
-            : ((this.dog && this.dog.personality) ? this.dog.personality : DEFAULT_PERSONALITY)
-        );
-        /** @type {Record<string, number>} */ (current)[trait] =
-          normalizeTraitValue(slider.value, /** @type {Record<string, number>} */ (DEFAULT_PERSONALITY)[trait]);
-        if (this.dogSlot) this.dogSlot.personality = current;
-        if (this.dog) this.dog.personality = current;
-        this.persistProfile();
-        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('hud:personality-change', { detail: { ...current } }));
-        }
-      });
-    });
-
     // Save & Walk button
     if (btnSaveCust && modal) {
       btnSaveCust.addEventListener('click', () => {
-        const nameInput = /** @type {HTMLInputElement | null} */ (document.getElementById('cust-name'));
+        const nameInput = document.getElementById('cust-name');
         if (nameInput && nameInput.value.trim()) {
           this.owner.name = nameInput.value.trim();
         }
@@ -1650,8 +1390,8 @@ export class SocialHUD {
           modal.style.display = 'none';
           this.stopStageAnimation();
           if (typeof window !== 'undefined') {
-            vdwWindow.HomeFeeding?.unmount?.();
-            vdwWindow.HomeSanctuary?.unmount?.();
+            window.HomeFeeding?.unmount?.();
+            window.HomeSanctuary?.unmount?.();
           }
         }
         this.showToast('✨ Appearance updated!');
@@ -1673,7 +1413,7 @@ export class SocialHUD {
     }
 
     // 4. Chat Input
-    const chatInput = /** @type {HTMLInputElement | null} */ (document.getElementById('chat-input'));
+    const chatInput = document.getElementById('chat-input');
     if (chatInput) {
       chatInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -1697,10 +1437,6 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @param {string} title
-   * @returns {void}
-   */
   setZoneTitle(title) {
     const el = document.getElementById('hud-title') || document.querySelector('.hud-title');
     if (el && title) {
@@ -1708,10 +1444,6 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @param {number} count
-   * @returns {void}
-   */
   updatePlayerCount(count) {
     const pill = document.getElementById('hud-player-count');
     if (pill) {
@@ -1719,13 +1451,7 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @param {string} status
-   * @param {string} [message]
-   * @returns {void}
-   */
   updateNetworkState(status, message) {
-    void message;
     const badge = document.getElementById('hud-mode-badge');
     const label = document.getElementById('btn-room-label');
 
@@ -1767,7 +1493,7 @@ export class SocialHUD {
       if (label) {
         label.textContent = 'Connecting...';
       }
-    } else if (status === WSStatus.DISCONNECTED || status === WSStatus.ERROR || status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
+    } else if (status === WSStatus.OFFLINE || status === WSStatus.ERROR || status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
       if (badge) {
         badge.textContent = 'Solo (Offline)';
         badge.style.background = '#64748b';
@@ -1786,12 +1512,9 @@ export class SocialHUD {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   toggleChatInput() {
     const chatContainer = document.getElementById('chat-container');
-    const chatInput = /** @type {HTMLInputElement | null} */ (document.getElementById('chat-input'));
+    const chatInput = document.getElementById('chat-input');
     if (!chatContainer || !chatInput) return;
 
     if (chatContainer.style.display === 'block') {

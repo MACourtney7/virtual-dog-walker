@@ -17,11 +17,7 @@ if [[ -f "${ZERO_CHAT_DIR}/zero_client/widget/zero_chat_widget.js" && -f "${ZERO
     echo "✅ ZeroChatWidget synced to src/ui/"
 fi
 
-if [[ "${SKIP_WASM_BUILD:-0}" != "1" ]]; then
-    bash "${SCRIPT_DIR}/build_wasm.sh"
-else
-    echo "⏭️  SKIP_WASM_BUILD=1: reusing committed src/wasm/ and src/wasm_core/ bundles."
-fi
+bash "${SCRIPT_DIR}/build_wasm.sh"
 
 # Verify wasm outputs exist before copying into dist.
 for wasm_file in \
@@ -43,7 +39,8 @@ cp "${PROJECT_ROOT}/index.html" "${DIST_DIR}/"
 cp -r "${PROJECT_ROOT}/src" "${DIST_DIR}/"
 
 # Prune non-runtime files that might exist inside src/
-"${PROJECT_ROOT}/scripts/prune_dist.sh" "${DIST_DIR}"
+find "${DIST_DIR}" -type f \( -name "*.py" -o -name "*.md" -o -name "*.rs" -o -name "Cargo.toml" -o -name "Cargo.lock" \) -delete
+find "${DIST_DIR}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
 # Verify dist mirrors source for critical runtime files.
 if [[ -f "${PROJECT_ROOT}/src/net/zero_mesh_network.js" ]]; then

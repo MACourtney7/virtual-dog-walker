@@ -4,7 +4,7 @@ import { Field, Camera } from './world/field.js';
 import { Owner, Gait } from './entities/owner.js';
 import { CompanionDog, CoatPreset, DogState, resolveCoatPresetByName } from './entities/companion_dog.js';
 import { TennisBall } from './entities/toy.js';
-import { NetworkManager } from './net/network.js';
+import { NetworkManager, NetStatus } from './net/network.js';
 import { Protocol, PacketType } from './net/protocol.js';
 import { SocialHUD } from './ui/social_hud.js';
 import './ui/home_sanctuary.js';
@@ -15,172 +15,20 @@ import { sound } from './systems/audio.js';
 import { TouchControls } from './ui/touch_controls.js';
 import { ProximityChat } from './ui/proximity_chat.js';
 // Legacy import for static inspection: import { WalkerNPC, JoggerNPC } from './entities/npc.js';
-import { ParkNPC } from './entities/npc.js';
-import { NPC_PATHS } from './world/npc_paths.js';
+import { ParkNPC, WalkerNPC, JoggerNPC } from './entities/npc.js';
+import { NPC_PATHS, getNpcPath } from './world/npc_paths.js';
 import { NavigationArrow } from './ui/navigation_arrow.js';
-import { weatherClient } from './systems/weather.js';
-import { environmentSystem } from './world/environment.js';
-import { initWasmSim, getWasmSim, syncWorldObstacles, syncDogPositionToWasm, syncDogLeashToWasm, triggerDogPoopWasm } from './engine/wasm_sim_bridge.js';
+import { weatherClient, WeatherType } from './systems/weather.js';
+import { environmentSystem, TimeOfDay } from './world/environment.js';
+import { initWasmSim, syncWorldObstacles } from './engine/wasm_sim_bridge.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
-import {
-  PointerAction,
-  PET_DISTANCE,
-  POOP_PICKUP_RADIUS,
-  TRASH_DEPOSIT_RADIUS,
-  POOP_HIT_RADIUS_PX,
-  TRASH_HIT_RADIUS_PX,
-  hitTestPoop,
-  hitTestTrashBin,
-  resolvePointerAction
-} from './input/pointer_priority.js';
-
-/**
- * Structural view of the members `main.js` reads/writes on `NetworkManager`.
- *
- * `NetworkManager`'s constructor returns a `Proxy` that forwards unknown members
- * to its underlying adapter, which TypeScript cannot see through. This typedef
- * mirrors the delegated surface actually used by the orchestrator.
- *
- * @typedef {Object} NetSurface
- * @property {string} peerId
- * @property {string} status
- * @property {boolean} isHost
- * @property {boolean} isDedicatedServer
- * @property {boolean} isPartyKit
- * @property {any} adapter
- * @property {Map<string, any>} activeNpcs
- * @property {Map<string, any>} remotePeers
- * @property {(packet: any) => void} broadcast
- * @property {(senderId: any, packet: any) => void} relayToOthers
- * @property {(peerId: string, packet: any) => void} sendTo
- * @property {(text: string, peers?: any) => void} sendProximityChat
- * @property {() => void} autoConnect
- * @property {(msg: any) => void} burnProximityMessage
- * @property {(session?: any) => void} burnProximitySession
- * @property {(peerIds?: any) => void} syncProximityCluster
- * @property {(meta: any) => void} setLocalMeta
- * @property {(room: string) => void} joinRoom
- * @property {(room: string | null | undefined) => void} switchRoom
- * @property {(cb?: any) => void} startSyncLoop
- * @property {() => number} getServerTime
- * @property {(cb: any) => void} onStatusChange
- * @property {(cb: any) => void} onPeerJoin
- * @property {(cb: any) => void} onPeerLeave
- * @property {(cb: any) => void} onNpcSpawn
- * @property {(cb: any) => void} onNpcSnapshot
- * @property {(cb: any) => void} onNpcDespawn
- * @property {(cb: any) => void} onBallThrown
- * @property {(cb: any) => void} onBark
- * @property {(cb: any) => void} onPet
- * @property {(cb: any) => void} onWhistle
- * @property {(cb: any) => void} onEmote
- * @property {(cb: any) => void} onChatMessage
- * @property {any} onProfileUpdate
- * @property {(cb: any) => void} onProximityChat
- * @property {(cb: any) => void} onProximityBurnMessage
- * @property {(cb: any) => void} onProximityBurnSession
- */
-
-/**
- * Structural view of the members `main.js` reads/writes on `Owner`.
- *
- * @typedef {Object} OwnerSurface
- * @property {number} x
- * @property {number} y
- * @property {number} vx
- * @property {number} vy
- * @property {number} angle
- * @property {string} id
- * @property {string} name
- * @property {boolean} isLeashed
- * @property {boolean} isMoving
- * @property {string} gait
- * @property {boolean} wanderMode
- * @property {number} wanderPhase
- * @property {number} wanderBaseHeading
- * @property {number} speed
- * @property {number} walkPhase
- * @property {number} jogTimer
- * @property {number} jogCooldown
- * @property {number} leashArmTension
- * @property {string} hairStyle
- * @property {string} hairColor
- * @property {string} skinTone
- * @property {string} jacketColor
- * @property {string} pantsColor
- * @property {string} accessory
- * @property {any} dog
- * @property {any} camera
- * @property {any} emoteBubble
- * @property {number} emoteTimer
- * @property {any} keys
- * @property {string|null} lastArrivedFromZoneId
- * @property {(gait: string) => void} setGait
- * @property {(heading: number) => void} setTargetHeading
- * @property {(dt: number) => void} stepGait
- * @property {(x: number, y: number) => void} syncPositionToWasm
- * @property {(now?: number) => void} triggerBrakeLight
- * @property {(amount?: number) => void} triggerPet
- * @property {(amount?: number) => void} triggerPickup
- * @property {(x: number, y: number) => boolean} isPointOnPlayer
- * @property {(x: number, y: number) => boolean} isPointOnRearBrakeArc
- * @property {(dt: number, world?: any) => void} update
- * @property {(cb: any) => void} onGaitChange
- */
-
-/**
- * Structural view of the members `main.js` reads on the shared `sound` singleton.
- *
- * `main.js` probes several optional audio hooks with `typeof sound.x === 'function'`
- * guards, so every member is declared optional. This keeps the guards meaningful while
- * still type-checking the calls that do fire.
- *
- * @typedef {Object} SoundSurface
- * @property {() => void} [unlockAudio]
- * @property {() => void} [playChat]
- * @property {() => void} [playChatChime]
- * @property {() => void} [playBallBounce]
- * @property {() => void} [playBallPickup]
- * @property {() => void} [playFootstep]
- * @property {() => void} [playLeadClip]
- * @property {() => void} [playPet]
- * @property {() => void} [playWhistle]
- * @property {() => void} [playBark]
- * @property {() => void} [playSniff]
- * @property {() => void} [playWhine]
- * @property {() => void} [playPant]
- * @property {() => void} [playBirdChirp]
- * @property {() => void} [playThunderRumble]
- * @property {() => void} [playWindGust]
- * @property {(tod: string) => void} [setTimeOfDay]
- * @property {(weather: string) => void} [setWeather]
- * @property {() => void} [startAmbientBreeze]
- */
-
-/**
- * Structural view of the members `main.js` reads/writes on `SocialHUD`.
- *
- * @typedef {Object} HudSurface
- * @property {boolean} isHomeLocked
- * @property {any} dogSlot
- * @property {any} proximityChat
- * @property {(msg: string) => void} showToast
- * @property {(ok: boolean) => void} updateInventory
- * @property {() => void} closeModal
- * @property {() => void} toggleChatInput
- * @property {(status: string, msg?: string) => void} updateNetworkState
- * @property {(count: number) => void} updatePlayerCount
- * @property {(title: string) => void} setZoneTitle
- */
 
 // Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
 export const SPEED_BADGE_DURATION_MS = 450;
 
 export class CliftonDownGame {
   constructor() {
-    /** @type {HTMLCanvasElement | null} */
-    this.canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game-canvas'));
-    /** @type {CanvasRenderingContext2D | null} */
+    this.canvas = document.getElementById('game-canvas');
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
 
     // World & Viewport
@@ -195,9 +43,8 @@ export class CliftonDownGame {
     // Local Entities
     const startX = 1350;
     const startY = 1000;
-    /** @type {OwnerSurface} */
-    this.owner = /** @type {OwnerSurface} */ (/** @type {unknown} */ (new Owner(startX, startY, 'Walker', true)));
-    this.dog = new CompanionDog(startX + 12.5, startY + 48.0, this.owner, CoatPreset.CHOCOLATE_TAN);
+    this.owner = new Owner(startX, startY, 'Walker', true);
+    this.dog = new CompanionDog(startX + 40, startY + 20, this.owner, CoatPreset.CHOCOLATE_TAN);
     // Wire the owner -> dog back-reference so Owner.update() can resolve the
     // leash dog (taut-limit stop, leash clamping).
     this.owner.dog = this.dog;
@@ -219,7 +66,7 @@ export class CliftonDownGame {
 
     // Wire gait-change hook at the transition source (Owner.setGait).
     // spawnSpeedBadge() is now a safe no-op.
-    this.owner.onGaitChange = (/** @type {string} */ prevGait, /** @type {string} */ nextGait) => {
+    this.owner.onGaitChange = (prevGait, nextGait) => {
       this.spawnSpeedBadge(prevGait, nextGait);
     };
 
@@ -236,8 +83,7 @@ export class CliftonDownGame {
     this.remotePlayers = new Map();
 
     // Networking
-    /** @type {NetSurface} */
-    this.net = /** @type {any} */ (new NetworkManager());
+    this.net = new NetworkManager();
 
     this.net.onNpcSpawn = (npcData) => {
       this.handleNpcSpawn(npcData);
@@ -247,7 +93,7 @@ export class CliftonDownGame {
       this.removeNpc(npcId);
     };
 
-    this.net.onNpcSnapshot = (/** @type {any} */ snapshotNpcs, /** @type {number} */ serverTime) => {
+    this.net.onNpcSnapshot = (snapshotNpcs, serverTime) => {
       this.handleNpcSnapshot(snapshotNpcs, serverTime);
     };
 
@@ -258,11 +104,9 @@ export class CliftonDownGame {
     // Shared dog state store (hunger timer) + periodic hungry animator.
     // Published globally so the home view modules can resolve the same
     // instance without a hard import cycle.
-    /** @type {SoundSurface} */
-    this.sound = /** @type {any} */ (sound);
     this.dogStateStore = new DogStateStore();
     if (typeof window !== 'undefined') {
-      /** @type {any} */ (window).__vdwDogStateStore = this.dogStateStore;
+      window.__vdwDogStateStore = this.dogStateStore;
     }
     // Wire the shared store into the dog so it can reflect hunger state.
     // The home-view hungry animator is owned by HomeSanctuary's lifecycle.
@@ -271,8 +115,7 @@ export class CliftonDownGame {
     }
 
     // UI HUD
-    /** @type {HudSurface} */
-    this.hud = /** @type {HudSurface} */ (/** @type {unknown} */ (new SocialHUD(this.net, this.owner, this.dog, CoatPreset)));
+    this.hud = new SocialHUD(this.net, this.owner, this.dog, CoatPreset);
 
     // Directional Navigation Compass Arrow & Waste Management State
     this.navArrow = new NavigationArrow();
@@ -283,11 +126,10 @@ export class CliftonDownGame {
     // Dog Stray Run-Off and Waste Drop Event Callbacks
     this.dog.onStrayTriggered = (dog) => {
       this.hud.showToast(`${this.dog.name || 'Your dog'} ran off! Check the compass arrow 🐕`);
-      this.placeStrayDogOffScreen(dog);
       this.navArrow.setTarget(dog.x, dog.y, 'DOG', 'Find your dog!', '#f59e0b');
     };
 
-    this.dog.onStrayResolved = (_dog) => {
+    this.dog.onStrayResolved = (dog) => {
       if (this.navArrow.target && this.navArrow.target.type === 'DOG') {
         this.navArrow.clearTarget();
       }
@@ -323,11 +165,10 @@ export class CliftonDownGame {
             this.net.broadcast(Protocol.createChatMessage(this.net.peerId, text));
           }
         }
-        const soundSurface = /** @type {SoundSurface} */ (sound);
-        if (soundSurface && typeof soundSurface.playChatChime === 'function') {
-          soundSurface.playChatChime();
-        } else if (soundSurface && typeof soundSurface.playChat === 'function') {
-          soundSurface.playChat();
+        if (sound && typeof sound.playChatChime === 'function') {
+          sound.playChatChime();
+        } else if (sound && typeof sound.playChat === 'function') {
+          sound.playChat();
         }
       },
       onClusterChanged: (activePeerIds) => {
@@ -335,7 +176,7 @@ export class CliftonDownGame {
           this.net.syncProximityCluster(activePeerIds);
         }
       },
-      onClusterDissolved: (_partingContext) => {
+      onClusterDissolved: (partingContext) => {
         // Parting no longer drops turf markers
         if (this.hud && typeof this.hud.showToast === 'function') {
           this.hud.showToast('💬 Conversation ended.');
@@ -388,7 +229,6 @@ export class CliftonDownGame {
     this.lastFootstepTime = 0;
 
     // Click feedback markers (unified single 'x' reticle)
-    /** @type {any[]} */
     this.clickFeedback = [];
 
     // Environment & Weather Systems
@@ -417,7 +257,7 @@ export class CliftonDownGame {
             ? this.field.getColliders()
             : [];
           this.wasmSim.set_colliders(JSON.stringify(colliders));
-          syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
+          syncWorldObstacles(this.field);
         }
       })
       .catch(() => {});
@@ -425,17 +265,8 @@ export class CliftonDownGame {
       this.updateLocalSpawner(0);
     }
 
-    this._isDebugMode = typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('debug') === '1';
-    // In debug mode the loop starts paused at Frame 0 so E2E tests never race
-    // against a live requestAnimationFrame chain. resumeLoop() starts it.
-    this._debugPaused = this._isDebugMode;
-    if (this._isDebugMode) {
-      this._installDebugHook();
-    }
-
-    // Start 60fps loop (skipped in debug mode until resumeLoop() is called)
-    if (!this._debugPaused && typeof requestAnimationFrame !== 'undefined') {
+    // Start 60fps loop
+    if (typeof requestAnimationFrame !== 'undefined') {
       requestAnimationFrame((t) => this.gameLoop(t));
     }
   }
@@ -482,7 +313,7 @@ export class CliftonDownGame {
         ? this.field.getColliders()
         : [];
       this.wasmSim.set_colliders(JSON.stringify(colliders));
-      syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
+      syncWorldObstacles(this.field);
     }
 
     // Set initial local profile metadata for networking
@@ -499,7 +330,7 @@ export class CliftonDownGame {
       personality: this.dog.personality || null
     });
 
-    this.net.onStatusChange = (/** @type {string} */ status, /** @type {string} */ msg) => {
+    this.net.onStatusChange = (status, msg) => {
       this.hud.updateNetworkState(status, msg);
     };
 
@@ -516,13 +347,13 @@ export class CliftonDownGame {
 
     // Helper to resolve CoatPreset from coatName or coatKey. Delegates to the
     // shared resolveCoatPresetByName so legacy labels resolve consistently.
-    const resolveCoat = (/** @type {string} */ coatName) => {
+    const resolveCoat = (coatName) => {
       if (!coatName) return CoatPreset.CHOCOLATE_TAN;
       return resolveCoatPresetByName(coatName) || CoatPreset.CHOCOLATE_TAN;
     };
 
     // When a peer connects or updates appearance
-    this.net.onPeerJoin = (/** @type {string} */ peerId, /** @type {any} */ meta) => {
+    this.net.onPeerJoin = (peerId, meta) => {
       if (peerId === this.net.peerId) return;
 
       const coat = resolveCoat(meta && meta.coatName);
@@ -591,10 +422,10 @@ export class CliftonDownGame {
     // Handle Network Events
     this.net.onBallThrown = (data) => {
       this.ball.throw(data.fromX, data.fromY, data.dirX, data.dirY, data.speed);
-      /** @type {SoundSurface} */ (sound).playBallPickup?.();
+      sound.playBallPickup();
     };
 
-    this.net.onBark = (/** @type {string} */ peerId, /** @type {any} */ _data) => {
+    this.net.onBark = (peerId, data) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
         p.dog.bark(sound);
@@ -611,7 +442,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onWhistle = (/** @type {string} */ peerId, /** @type {any} */ _packet) => {
+    this.net.onWhistle = (peerId, packet) => {
       sound.playWhistle();
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -624,7 +455,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onChatMessage = (/** @type {string} */ peerId, /** @type {string} */ text) => {
+    this.net.onChatMessage = (peerId, text) => {
       const p = this.remotePlayers.get(peerId);
       if (this.proximityChat && this.proximityChat.getActivePeers().includes(peerId)) {
         this.proximityChat.addMessage(peerId, (p && p.owner && p.owner.name) || 'Walker', text, false);
@@ -635,7 +466,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onEmote = (/** @type {string} */ peerId, /** @type {string} */ emote) => {
+    this.net.onEmote = (peerId, emote) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
         p.owner.setEmote(emote);
@@ -643,7 +474,7 @@ export class CliftonDownGame {
     };
 
     // Explicit profile_update broadcasts (e.g. dog removal) clear ghost dogs.
-    this.net.onProfileUpdate = (/** @type {string} */ peerId, /** @type {any} */ data) => {
+    this.net.onProfileUpdate = (peerId, data) => {
       const p = this.remotePlayers.get(peerId);
       if (p && data) {
         this.applyRemoteDogPresence(p, data);
@@ -667,7 +498,7 @@ export class CliftonDownGame {
       this.removeNpc(npcId);
     };
 
-    this.net.onNpcSnapshot = (/** @type {any} */ snapshotNpcs, /** @type {number} */ serverTime) => {
+    this.net.onNpcSnapshot = (snapshotNpcs, serverTime) => {
       this.handleNpcSnapshot(snapshotNpcs, serverTime);
     };
 
@@ -678,7 +509,7 @@ export class CliftonDownGame {
     // Intercept packets on underlying network adapter if adapter lacks native dispatch
     if (this.net.adapter && typeof this.net.adapter.handlePacket === 'function') {
       const originalHandlePacket = this.net.adapter.handlePacket.bind(this.net.adapter);
-      this.net.adapter.handlePacket = (/** @type {...any} */ ...args) => {
+      this.net.adapter.handlePacket = (...args) => {
         const packet = args.length > 1 ? args[1] : args[0];
         const senderId = args.length > 1 ? args[0] : (packet ? packet.senderId : null);
         if (packet) {
@@ -739,9 +570,6 @@ export class CliftonDownGame {
           this.owner.wanderMode = true;
           this.owner.wanderBaseHeading = this.owner.angle;
           this.owner.wanderPhase = 0;
-          if (typeof this.owner.setGait === 'function') {
-            this.owner.setGait(Gait.WANDER);
-          }
         }
         e.preventDefault();
         return;
@@ -794,19 +622,14 @@ export class CliftonDownGame {
     window.addEventListener('pointerdown', handleAudioInteraction, { passive: true });
 
     // Suppress browser context menu on the game canvas (right-click is a game gesture)
-    if (this.canvas) {
-      this.canvas.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-      });
-    }
+    this.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
 
     // Direct In-World Canvas Tap Gestures
     // Single vs double click disambiguation: < 280ms and < 24px between clicks.
-    /** @type {number} */
     this._lastClickTime = 0;
-    /** @type {number} */
     this._lastClickX = 0;
-    /** @type {number} */
     this._lastClickY = 0;
     this._pendingGestureTimer = null;
 
@@ -824,7 +647,7 @@ export class CliftonDownGame {
     };
 
     // Resolve a captured press (hit type + heading captured at press time).
-    const resolveCapturedPress = (/** @type {any} */ captured, /** @type {boolean} */ isDouble) => {
+    const resolveCapturedPress = (captured, isDouble) => {
       if (!captured) return;
 
       if (captured.type === 'brake') {
@@ -899,12 +722,11 @@ export class CliftonDownGame {
       }
     };
 
-    const canvasEl = /** @type {HTMLCanvasElement} */ (this.canvas);
-    canvasEl.addEventListener('pointerdown', (e) => {
+    this.canvas.addEventListener('pointerdown', (e) => {
       handleAudioInteraction();
 
       // Only handle if directly clicking/tapping the game canvas
-      if (e.target !== canvasEl) return;
+      if (e.target !== this.canvas) return;
 
       // Right-click: throw ball toward world coordinate without changing gait
       if (e.button === 2) {
@@ -935,92 +757,24 @@ export class CliftonDownGame {
         this.owner.wanderMode = false;
       }
 
-      // Resolve the pressed screen point into world space once. Every
-      // candidate below is derived from this single press sample.
-      const worldTarget = this.camera.screenToWorld(e.clientX, e.clientY);
-
-      // --- Candidate capture in resolver priority order (vdw-core4-03) ---
-      // Waste candidates are captured BEFORE the owner/dog body hitboxes so a
-      // click landing on the standing owner (or on a dog standing over a pile)
-      // can never swallow a valid pickup/deposit action.
-      /** @type {(x: number, y: number) => { x: number, y: number }} */
-      const projectToScreen = (x, y) => this.camera.worldToScreen(x, y);
-
-      const poopCandidate = hitTestPoop({
-        pointerX: e.clientX,
-        pointerY: e.clientY,
-        poopPiles: (this.field && Array.isArray(this.field.poopPiles)) ? this.field.poopPiles : [],
-        ownerX: this.owner.x,
-        ownerY: this.owner.y,
-        project: projectToScreen,
-        pickupRadius: POOP_PICKUP_RADIUS,
-        hitRadiusPx: POOP_HIT_RADIUS_PX
-      });
-
-      const trashCandidate = hitTestTrashBin({
-        pointerX: e.clientX,
-        pointerY: e.clientY,
-        bins: (this.field && Array.isArray(this.field.bins)) ? this.field.bins : [],
-        ownerX: this.owner.x,
-        ownerY: this.owner.y,
-        project: projectToScreen,
-        depositRadius: TRASH_DEPOSIT_RADIUS,
-        hitRadiusPx: TRASH_HIT_RADIUS_PX
-      });
-
-      // Owner candidate: only a STANDING avatar body click counts as an owner
-      // interaction. Clicks on a moving avatar keep their brake meaning and
-      // are routed through the deferred movement gesture below.
+      // --- Avatar click → brake gesture (REQ-004) ---
+      // Detect clicks on the player avatar body. A standing avatar is an
+      // explicit no-op for locomotion. A moving avatar is routed through the
+      // deferred `captured.type = 'brake'` path below so single/double click
+      // semantics are handled uniformly by resolveCapturedPress().
+      const avatarWorld = this.camera.screenToWorld(e.clientX, e.clientY);
       const hitRadius = (Owner && typeof Owner.PLAYER_HIT_RADIUS === 'number')
         ? Owner.PLAYER_HIT_RADIUS
         : 26;
-      const avatarDistSq = (worldTarget.x - this.owner.x) ** 2 + (worldTarget.y - this.owner.y) ** 2;
+      const avatarDistSq = (avatarWorld.x - this.owner.x) ** 2 + (avatarWorld.y - this.owner.y) ** 2;
       const onPlayer = avatarDistSq < (hitRadius * hitRadius) ||
         (typeof this.owner.isPointOnPlayer === 'function' &&
-          this.owner.isPointOnPlayer(worldTarget.x, worldTarget.y));
-      const ownerCandidate = (onPlayer && this.owner.gait === 'STAND')
-        ? { x: this.owner.x, y: this.owner.y }
-        : null;
+          this.owner.isPointOnPlayer(avatarWorld.x, avatarWorld.y));
 
-      // Dog candidate: screen-space hit within the shared PET_DISTANCE
-      // contract, gated by the on-leash stand-still petting rule.
-      const dogScreen = this.camera.worldToScreen(this.dog.x, this.dog.y);
-      const distToDog = Math.hypot(e.clientX - dogScreen.x, e.clientY - dogScreen.y);
-      const dogPetAllowed = !this.owner.isLeashed || this.owner.gait === 'STAND';
-      const dogCandidate = (dogPetAllowed && distToDog < PET_DISTANCE) ? this.dog : null;
-
-      // Movement fallback payload, captured AT PRESS TIME so the owner's later
-      // movement does not change what the press meant.
-      const isBrake = this.owner.gait !== 'STAND' && (
-        onPlayer ||
-        (typeof this.owner.isPointOnRearBrakeArc === 'function' &&
-          this.owner.isPointOnRearBrakeArc(worldTarget.x, worldTarget.y))
-      );
-
-      const captured = {
-        type: isBrake ? 'brake' : 'field',
-        heading: Math.atan2(worldTarget.y - this.owner.y, worldTarget.x - this.owner.x),
-        gaitAtPress: this.owner.gait,
-        worldX: worldTarget.x,
-        worldY: worldTarget.y
-      };
-
-      // Exactly one resolution per press.
-      const resolution = resolvePointerAction({
-        poopCandidate,
-        trashCandidate,
-        hasPoopBag: this.hasPoopBag,
-        ownerCandidate,
-        dogCandidate,
-        fallback: captured
-      });
-      const action = resolution ? resolution.action : PointerAction.MOVE;
-
-      // --- Avatar click ---
-      // Standing avatar clicks are a no-op (no brake, no gait change, no
-      // movement). Moving avatar clicks fall through to the deferred brake
-      // gesture below.
       if (onPlayer && this.owner.gait === 'STAND') {
+        // Standing avatar: no brake, no gait change. Cancel any pending
+        // deferred gesture so it cannot fire later.
+        if (this.owner.wanderMode) this.owner.wanderMode = false;
         cancelPendingSingle();
         this._lastClickTime = 0;
         this._lastClickX = 0;
@@ -1028,13 +782,17 @@ export class CliftonDownGame {
         return;
       }
 
-      // --- Immediate hits ---
-      // Every immediate interaction supersedes any pending deferred field
-      // gesture and resets the double-click chain so the next field tap is a
-      // fresh single press.
+      // --- Immediate hits (no double-click delay) ---
 
       // 1. Companion dog
-      if (action === PointerAction.PET_DOG) {
+      // On-leash petting is only allowed while the owner is STAND; otherwise
+      // dog clicks must not hijack brake/movement gestures.
+      const dogScreen = this.camera.worldToScreen(this.dog.x, this.dog.y);
+      const distToDog = Math.hypot(e.clientX - dogScreen.x, e.clientY - dogScreen.y);
+      const dogPetAllowed = !this.owner.isLeashed || this.owner.gait === 'STAND';
+      if (distToDog < 48 && dogPetAllowed) {
+        // Immediate interaction supersedes any pending deferred field gesture
+        // and resets double-click state so the next field tap is a fresh single.
         cancelPendingSingle();
         this._lastClickTime = 0;
         this._lastClickX = 0;
@@ -1045,36 +803,59 @@ export class CliftonDownGame {
       }
 
       // 2. Poop pile
-      if (action === PointerAction.PICKUP_POOP) {
-        cancelPendingSingle();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        this.activePoopPileNearPlayer = resolution.candidate;
-        this.pickUpPoop();
-        return;
+      if (this.activePoopPileNearPlayer) {
+        const poopScreen = this.camera.worldToScreen(this.activePoopPileNearPlayer.x, this.activePoopPileNearPlayer.y);
+        const distToPoopScreen = Math.hypot(e.clientX - poopScreen.x, e.clientY - poopScreen.y);
+        if (distToPoopScreen < 40) {
+          cancelPendingSingle();
+          this._lastClickTime = 0;
+          this._lastClickX = 0;
+          this._lastClickY = 0;
+          this.pickUpPoop();
+          return;
+        }
       }
 
       // 3. Dog bin
-      if (action === PointerAction.DEPOSIT_TRASH) {
-        cancelPendingSingle();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        this.activeBinNearPlayer = resolution.candidate;
-        this.disposePoopBag();
-        return;
+      if (this.activeBinNearPlayer && this.hasPoopBag) {
+        const binScreen = this.camera.worldToScreen(this.activeBinNearPlayer.x, this.activeBinNearPlayer.y);
+        const distToBinScreen = Math.hypot(e.clientX - binScreen.x, e.clientY - binScreen.y);
+        if (distToBinScreen < 44) {
+          cancelPendingSingle();
+          this._lastClickTime = 0;
+          this._lastClickX = 0;
+          this._lastClickY = 0;
+          this.disposePoopBag();
+          return;
+        }
       }
 
       // --- Deferred gestures (single vs double click) ---
-      // Wander mode was already cancelled above, so the captured field/brake
-      // press is resolved by the existing single/double click semantics.
+      // Capture hit type + heading AT PRESS TIME so the owner's later movement
+      // does not change what the press meant.
+      const worldTarget = this.camera.screenToWorld(e.clientX, e.clientY);
+      const isBrake = this.owner.gait !== 'STAND' && (
+        onPlayer ||
+        (typeof this.owner.isPointOnRearBrakeArc === 'function' &&
+          this.owner.isPointOnRearBrakeArc(worldTarget.x, worldTarget.y))
+      );
+
+      // Avatar click or rear-brake-arc click cancels wander mode immediately.
+      if (isBrake && this.owner.wanderMode) {
+        this.owner.wanderMode = false;
+      }
+
+      const captured = {
+        type: isBrake ? 'brake' : 'field',
+        heading: Math.atan2(worldTarget.y - this.owner.y, worldTarget.x - this.owner.x),
+        gaitAtPress: this.owner.gait,
+        worldX: worldTarget.x,
+        worldY: worldTarget.y
+      };
+
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-      const lastTime = this._lastClickTime ?? 0;
-      const lastX = this._lastClickX ?? 0;
-      const lastY = this._lastClickY ?? 0;
-      const dtSinceLast = now - lastTime;
-      const distSinceLast = Math.hypot(e.clientX - lastX, e.clientY - lastY);
+      const dtSinceLast = now - this._lastClickTime;
+      const distSinceLast = Math.hypot(e.clientX - this._lastClickX, e.clientY - this._lastClickY);
       const isDouble = dtSinceLast < DOUBLE_CLICK_MS && distSinceLast <= DOUBLE_CLICK_PX;
 
       this._lastClickTime = now;
@@ -1112,157 +893,10 @@ export class CliftonDownGame {
   }
 
   /**
-   * Relocate a straying dog to a valid off-screen waiting position, then sync
-   * the new coordinates into the Wasm dog buffer.
-   *
-   * The candidate is chosen ~700-850px from the owner (or the dog itself when
-   * the owner is unavailable), clamped inside the field bounds, and required to
-   * sit outside the active camera viewport on at least one axis. When no
-   * candidate satisfies every preference, the best clamped candidate farthest
-   * from the viewport center and closest to the desired distance is used.
-   *
-   * @param {any} dog
-   */
-  placeStrayDogOffScreen(dog) {
-    if (!dog) return;
-
-    const field = this.field;
-    const camera = this.camera;
-    const fieldWidth = (field && typeof field.width === 'number' && isFinite(field.width)) ? field.width : 2600;
-    const fieldHeight = (field && typeof field.height === 'number' && isFinite(field.height)) ? field.height : 1900;
-
-    const minX = 80;
-    const maxX = Math.max(minX, fieldWidth - 80);
-    const minY = 80;
-    const maxY = Math.max(minY, fieldHeight - 80);
-
-    // Distance anchor: prefer the owner/player, fall back to the dog itself.
-    const owner = this.owner;
-    const anchorX = (owner && typeof owner.x === 'number' && isFinite(owner.x))
-      ? owner.x
-      : (typeof dog.x === 'number' && isFinite(dog.x) ? dog.x : (minX + maxX) / 2);
-    const anchorY = (owner && typeof owner.y === 'number' && isFinite(owner.y))
-      ? owner.y
-      : (typeof dog.y === 'number' && isFinite(dog.y) ? dog.y : (minY + maxY) / 2);
-
-    // Camera viewport in world coordinates (with a small safety margin).
-    const zoom = (camera && typeof camera.zoom === 'number' && camera.zoom > 0) ? camera.zoom : 1;
-    const viewW = (camera && typeof camera.viewportWidth === 'number' && isFinite(camera.viewportWidth))
-      ? camera.viewportWidth / zoom
-      : 1280;
-    const viewH = (camera && typeof camera.viewportHeight === 'number' && isFinite(camera.viewportHeight))
-      ? camera.viewportHeight / zoom
-      : 720;
-    const camX = (camera && typeof camera.x === 'number' && isFinite(camera.x)) ? camera.x : 0;
-    const camY = (camera && typeof camera.y === 'number' && isFinite(camera.y)) ? camera.y : 0;
-    const camLeft = camX - viewW / 2;
-    const camRight = camX + viewW / 2;
-    const camTop = camY - viewH / 2;
-    const camBottom = camY + viewH / 2;
-    const camCenterX = (camLeft + camRight) / 2;
-    const camCenterY = (camTop + camBottom) / 2;
-
-    const SAFETY_MARGIN = 40;
-    const MIN_DIST = 700;
-    const MAX_DIST = 850;
-    const TARGET_DIST = (MIN_DIST + MAX_DIST) / 2;
-
-    /** @type {(x: number) => number} */
-    const clampX = (x) => Math.max(minX, Math.min(maxX, x));
-    /** @type {(y: number) => number} */
-    const clampY = (y) => Math.max(minY, Math.min(maxY, y));
-
-    /** @type {(x: number, y: number, margin: number) => boolean} */
-    const isOutsideViewport = (x, y, margin) =>
-      x < camLeft - margin ||
-      x > camRight + margin ||
-      y < camTop - margin ||
-      y > camBottom + margin;
-
-    // Deterministic candidate ring: 16 evenly spaced headings at 3 radii.
-    const radii = [MIN_DIST, TARGET_DIST, MAX_DIST];
-    const headings = 16;
-
-    /** @type {{ x: number, y: number, dist: number, outside: boolean, marginOk: boolean, centerDist: number } | null} */
-    let best = null;
-
-    for (const radius of radii) {
-      for (let i = 0; i < headings; i++) {
-        const angle = (i / headings) * Math.PI * 2;
-        const rawX = anchorX + Math.cos(angle) * radius;
-        const rawY = anchorY + Math.sin(angle) * radius;
-        const x = clampX(rawX);
-        const y = clampY(rawY);
-        if (!isFinite(x) || !isFinite(y)) continue;
-
-        const dist = Math.hypot(x - anchorX, y - anchorY);
-        const outside = isOutsideViewport(x, y, 0);
-        const marginOk = isOutsideViewport(x, y, SAFETY_MARGIN);
-        const centerDist = Math.hypot(x - camCenterX, y - camCenterY);
-
-        const candidate = { x, y, dist, outside, marginOk, centerDist };
-
-        if (!best) {
-          best = candidate;
-          continue;
-        }
-
-        // Preference order:
-        // 1. Outside the viewport (hard requirement when possible).
-        // 2. Outside with safety margin.
-        // 3. Distance closest to the desired target distance.
-        // 4. Farthest from the viewport center.
-        const bestScore = [
-          best.outside ? 1 : 0,
-          best.marginOk ? 1 : 0,
-          -Math.abs(best.dist - TARGET_DIST),
-          best.centerDist
-        ];
-        const candScore = [
-          candidate.outside ? 1 : 0,
-          candidate.marginOk ? 1 : 0,
-          -Math.abs(candidate.dist - TARGET_DIST),
-          candidate.centerDist
-        ];
-
-        let better = false;
-        for (let s = 0; s < bestScore.length; s++) {
-          if (candScore[s] > bestScore[s]) { better = true; break; }
-          if (candScore[s] < bestScore[s]) { break; }
-        }
-        if (better) best = candidate;
-      }
-    }
-
-    if (!best) {
-      // Absolute fallback: clamp the anchor itself.
-      best = {
-        x: clampX(anchorX),
-        y: clampY(anchorY),
-        dist: 0,
-        outside: false,
-        marginOk: false,
-        centerDist: 0
-      };
-    }
-
-    dog.x = best.x;
-    dog.y = best.y;
-    if (typeof dog.vx === 'number') dog.vx = 0;
-    if (typeof dog.vy === 'number') dog.vy = 0;
-
-    syncDogPositionToWasm(dog.x, dog.y);
-  }
-
-  /**
    * Apply a peer's dog-presence metadata to a remote player entry.
    * When the peer has no dog (hasDog === false or empty dogName), the dog
    * entity is hidden (name cleared + hasDog flag) so no ghost dog or name
    * tag renders. When a dog is present, its name is restored.
-   */
-  /**
-   * @param {any} entry
-   * @param {any} meta
    */
   applyRemoteDogPresence(entry, meta) {
     if (!entry || !entry.dog) return;
@@ -1282,9 +916,6 @@ export class CliftonDownGame {
     }
   }
 
-  /**
-   * @param {any} vec
-   */
   handleJoystickMove(vec) {
     if (vec.active) {
       this.joystickActive = true;
@@ -1303,11 +934,6 @@ export class CliftonDownGame {
     }
   }
 
-  /**
-   * @param {string} targetZoneId
-   * @param {number} targetX
-   * @param {number} targetY
-   */
   warpToZone(targetZoneId, targetX, targetY) {
     // Record the zone we are departing so wander mode can avoid immediately
     // routing back through the gate we just arrived from.
@@ -1323,35 +949,12 @@ export class CliftonDownGame {
       this.field.loadZone(targetZoneId);
     }
     this.currentZoneId = (this.field && this.field.zoneId) || targetZoneId;
-    syncWorldObstacles(/** @type {import('./engine/wasm_sim_bridge.js').FieldLike} */ (/** @type {unknown} */ (this.field)));
+    syncWorldObstacles(this.field);
 
-    // Teleport the owner AND mirror the new position into the Wasm owner
-    // buffer so the authoritative sim does not snap the owner back.
-    if (this.owner && typeof this.owner.syncPositionToWasm === 'function') {
-      this.owner.syncPositionToWasm(targetX, targetY);
-    } else if (this.owner) {
-      this.owner.x = targetX;
-      this.owner.y = targetY;
-    }
+    this.owner.x = targetX;
+    this.owner.y = targetY;
     this.dog.x = targetX - 30;
     this.dog.y = targetY + 20;
-    this.dog.vx = 0;
-    this.dog.vy = 0;
-    // Mirror the teleported dog position into the Wasm dog buffer so the
-    // authoritative sims do not see stale pre-warp coordinates (which caused
-    // the on-leash clamp to yank the owner back to the old zone).
-    syncDogPositionToWasm(this.dog.x, this.dog.y);
-
-    // Snap the camera immediately to the warped owner so the camera and
-    // viewport bounds do not lag in the old zone.
-    if (this.camera && this.owner) {
-      const viewW = this.camera.viewportWidth / (this.camera.zoom || 1);
-      const viewH = this.camera.viewportHeight / (this.camera.zoom || 1);
-      const maxX = Math.max(0, (this.field ? this.field.width : 2600) - viewW);
-      const maxY = Math.max(0, (this.field ? this.field.height : 1900) - viewH);
-      this.camera.x = Math.max(0, Math.min(maxX, this.owner.x - viewW / 2));
-      this.camera.y = Math.max(0, Math.min(maxY, this.owner.y - viewH / 2));
-    }
 
     this.dog.isStray = false;
     this.dog.isLost = false;
@@ -1362,11 +965,6 @@ export class CliftonDownGame {
     }
 
     this.remotePlayers.clear();
-    // Release every NPC's Rust-side slot before dropping the local map so the
-    // slot pool does not leak across zone warps.
-    for (const npc of this.npcs.values()) {
-      if (typeof npc.releaseSlot === 'function') npc.releaseSlot();
-    }
     this.npcs.clear();
 
     if (this.hud) {
@@ -1384,7 +982,6 @@ export class CliftonDownGame {
     if (this.owner.isLeashed) {
       // Turning OFF leash – always allowed
       this.owner.isLeashed = false;
-      syncDogLeashToWasm(false);
       if (this.touchControls && typeof this.touchControls.setLeashed === 'function') {
         this.touchControls.setLeashed(false);
       }
@@ -1403,7 +1000,6 @@ export class CliftonDownGame {
     }
 
     this.owner.isLeashed = true;
-    syncDogLeashToWasm(true);
     if (typeof this.owner.triggerPet === 'function') {
       this.owner.triggerPet(0.45);
     }
@@ -1511,7 +1107,7 @@ export class CliftonDownGame {
     if (this.field && typeof this.field.pickupPoop === 'function') {
       this.field.pickupPoop(pile.x, pile.y);
     } else if (this.field && typeof this.field.removePoopPile === 'function') {
-      this.field.removePoopPile(pile.id || '');
+      this.field.removePoopPile(pile.id);
     }
     this.hasPoopBag = true;
     this.activePoopPileNearPlayer = null;
@@ -1520,8 +1116,12 @@ export class CliftonDownGame {
       this.hud.updateInventory(true);
     }
 
-    // NavigationArrow.update() is the single source of truth for the 'BIN'
-    // target (vdw-core4-03). No one-off BIN target side effects here.
+    if (this.field && typeof this.field.getNearestBin === 'function') {
+      const nearestBin = this.field.getNearestBin(this.owner.x, this.owner.y);
+      if (nearestBin && this.navArrow) {
+        this.navArrow.setTarget(nearestBin.x, nearestBin.y, 'BIN', 'Nearest Bin', '#10b981');
+      }
+    }
   }
 
   disposePoopBag() {
@@ -1563,12 +1163,6 @@ export class CliftonDownGame {
     this.throwBallAt(this.owner.x + dirX * 320, this.owner.y + dirY * 320, dirX, dirY);
   }
 
-  /**
-   * @param {number} targetX
-   * @param {number} targetY
-   * @param {number} dirX
-   * @param {number} dirY
-   */
   throwBallAt(targetX, targetY, dirX, dirY) {
     if (!this.canThrowBall()) {
       if (this.hud && typeof this.hud.showToast === 'function') {
@@ -1603,12 +1197,10 @@ export class CliftonDownGame {
     return now > 1e10 ? now / 1000 : now;
   }
 
-  /** @param {any} data */
   handleNpcSpawn(data) {
     return this.spawnNetworkNpc(data);
   }
 
-  /** @param {any} data */
   spawnNetworkNpc(data) {
     const raw = (data && data.npc) ? data.npc : data;
     if (!data || (!data.id && (!raw || !raw.id))) return null;
@@ -1635,17 +1227,12 @@ export class CliftonDownGame {
     return npc;
   }
 
-  /** @param {string} id */
   removeNpc(id) {
     if (this.npcs.has(id)) {
       this.npcs.delete(id);
     }
   }
 
-  /**
-   * @param {any} snapshotNpcs
-   * @param {number} serverTime
-   */
   handleNpcSnapshot(snapshotNpcs, serverTime) {
     this.npcs.clear();
     const effectiveNow = (serverTime !== undefined && serverTime !== null)
@@ -1688,8 +1275,7 @@ export class CliftonDownGame {
     else type = Math.random() < 0.5 ? 'walker' : 'jogger';
 
     const speed = type === 'jogger' ? 48 : 22;
-    /** @type {number | undefined} */
-    let pathLength = /** @type {{ lengthPx?: number }} */ (path).lengthPx;
+    let pathLength = path.lengthPx;
     if (!pathLength && Array.isArray(path.waypoints) && path.waypoints.length > 1) {
       pathLength = 0;
       for (let i = 0; i < path.waypoints.length - 1; i++) {
@@ -1717,8 +1303,7 @@ export class CliftonDownGame {
     return npc;
   }
 
-  /** @param {number} _dt */
-  updateLocalSpawner(_dt) {
+  updateLocalSpawner(dt) {
     if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
     const targetCount = 8;
     while (this.npcs.size < targetCount) {
@@ -1729,9 +1314,7 @@ export class CliftonDownGame {
     }
   }
 
-  /** @param {number} timestamp */
   gameLoop(timestamp) {
-    if (this._debugPaused) return;
     const dt = Math.min((timestamp - this.lastTime) / 1000, 0.1);
     this.lastTime = timestamp;
 
@@ -1741,7 +1324,6 @@ export class CliftonDownGame {
     requestAnimationFrame((t) => this.gameLoop(t));
   }
 
-  /** @param {number} dt */
   update(dt) {
     // Home lock: strictly freeze the player in place until a dog is added.
     if (this.hud && this.hud.isHomeLocked) {
@@ -1769,11 +1351,7 @@ export class CliftonDownGame {
     if (this.warpCooldown <= 0 && this.field && typeof this.field.checkWarpGate === 'function') {
       const gate = this.field.checkWarpGate(this.owner.x, this.owner.y);
       if (gate) {
-        this.warpToZone(
-          /** @type {string} */ (gate.targetZoneId),
-          /** @type {number} */ (gate.targetX),
-          /** @type {number} */ (gate.targetY),
-        );
+        this.warpToZone(gate.targetZoneId, gate.targetX, gate.targetY);
       }
     }
 
@@ -1787,14 +1365,14 @@ export class CliftonDownGame {
           dt,
           randomValue: Math.random(),
         });
-      } catch {
+      } catch (_err) {
         // Never let coastal interaction break the animation frame loop.
       }
     }
 
     // 0. Update Environment System & Audio Diurnal Sync
     if (this.environment) {
-      this.environment.update(dt, this.weatherClient ? /** @type {any} */ (this.weatherClient.getWeather()) : null);
+      this.environment.update(dt, this.weatherClient ? this.weatherClient.getWeather() : null);
       if (sound && typeof sound.setTimeOfDay === 'function') {
         sound.setTimeOfDay(this.environment.getTimeOfDay());
       }
@@ -1830,7 +1408,6 @@ export class CliftonDownGame {
     for (const [id, npc] of this.npcs) {
       npc.update(dt, nowSec, avoidanceEntities);
       if (npc.isDone(nowSec)) {
-        if (typeof npc.releaseSlot === 'function') npc.releaseSlot();
         this.npcs.delete(id);
       }
     }
@@ -1841,13 +1418,13 @@ export class CliftonDownGame {
     // 3. Update Local Entities
     // Speed badges are spawned via the Owner.onGaitChange hook (see constructor),
     // so no fragile frame-polling is required here.
-    this.owner.update(dt, /** @type {any} */ (this.field));
+    this.owner.update(dt, this.field);
 
     // Collision resolution is handled inside Owner.update() via resolveCollisionWithResult.
 
     // this.dog.update(dt, this.field, allDogs, this.ball, this.npcs);
-    this.dog.update(dt, /** @type {any} */ (this.field), allDogs, this.ball, Array.from(this.npcs.values()));
-    this.ball.update(dt, /** @type {any} */ (this.field));
+    this.dog.update(dt, this.field, allDogs, this.ball, Array.from(this.npcs.values()));
+    this.ball.update(dt, this.field);
 
     // Direct Owner Ball Pickup Safeguard
     if (this.ball && this.owner && !this.ball.inOwnerPossession && !this.ball.isCarried) {
@@ -1904,8 +1481,7 @@ export class CliftonDownGame {
     }
 
     // 4. Update Remote Peers via Interpolators
-    const remotePeers = /** @type {Map<string, any>} */ (this.net.remotePeers);
-    for (const [peerId, interpolatorData] of remotePeers) {
+    for (const [peerId, interpolatorData] of this.net.remotePeers) {
       if (peerId === this.net.peerId) continue;
 
       let remote = this.remotePlayers.get(peerId);
@@ -1944,9 +1520,7 @@ export class CliftonDownGame {
         }
       }
 
-      const ownerInterpolator = /** @type {{ update: (dt: number) => any }} */ (interpolatorData.ownerInterpolator);
-      const dogInterpolator = /** @type {{ update: (dt: number) => any }} */ (interpolatorData.dogInterpolator);
-      const ownerState = ownerInterpolator.update(dt);
+      const ownerState = interpolatorData.ownerInterpolator.update(dt);
       if (ownerState) {
         remote.owner.x = ownerState.x;
         remote.owner.y = ownerState.y;
@@ -1958,7 +1532,7 @@ export class CliftonDownGame {
         remote.owner.depthY = remote.owner.y + 12;
       }
 
-      const dogState = dogInterpolator.update(dt);
+      const dogState = interpolatorData.dogInterpolator.update(dt);
       if (dogState) {
         remote.dog.x = dogState.x;
         remote.dog.y = dogState.y;
@@ -1984,30 +1558,19 @@ export class CliftonDownGame {
     }
 
     // 7. Navigation Arrow & Waste/Bin Proximity Tracking
-    // The frame update is the single source of truth for the 'BIN' target:
-    // no click handler sets it directly (vdw-core4-03).
     if (this.navArrow) {
-      // Resolve the nearest bin (if a poop bag is held) BEFORE the nav-arrow
-      // update so the trash-locator context can be passed in. This reuses the
-      // existing getNearestBin lookup — no new bin-search logic is authored.
-      let nearestBin = null;
-      if (this.hasPoopBag && this.field && typeof this.field.getNearestBin === 'function') {
-        nearestBin = this.field.getNearestBin(this.owner.x, this.owner.y);
-      }
-      this.navArrow.update(dt, { hasPoopBag: this.hasPoopBag, dog: this.dog, bin: nearestBin });
+      this.navArrow.update(dt);
       if (this.dog && this.dog.isLost) {
         this.navArrow.setTarget(this.dog.x, this.dog.y, 'DOG', 'Find your dog!', '#f59e0b');
-      } else if (nearestBin) {
-        this.navArrow.setTarget(nearestBin.x, nearestBin.y, 'BIN', 'Nearest Bin', '#10b981');
       }
     }
 
-    // Proximity to poop piles (shared pickup radius contract).
+    // Proximity to poop piles (< 38px)
     let foundPoop = null;
     if (this.field && Array.isArray(this.field.poopPiles) && !this.hasPoopBag) {
       for (const pile of this.field.poopPiles) {
         const distToPile = Math.hypot(pile.x - this.owner.x, pile.y - this.owner.y);
-        if (distToPile < POOP_PICKUP_RADIUS) {
+        if (distToPile < 38) {
           foundPoop = pile;
           break;
         }
@@ -2015,12 +1578,12 @@ export class CliftonDownGame {
     }
     this.activePoopPileNearPlayer = foundPoop;
 
-    // Proximity to dog bins (shared deposit radius contract).
+    // Proximity to dog bins (< 42px)
     let foundBin = null;
     if (this.field && Array.isArray(this.field.bins) && this.hasPoopBag) {
       for (const bin of this.field.bins) {
         const distToBin = Math.hypot(bin.x - this.owner.x, bin.y - this.owner.y);
-        if (distToBin < TRASH_DEPOSIT_RADIUS) {
+        if (distToBin < 42) {
           foundBin = bin;
           break;
         }
@@ -2057,521 +1620,12 @@ export class CliftonDownGame {
   // Retired (unification-023): walking speed increase chevrons were too small
   // to be legible. Kept as a safe no-op so the Owner.onGaitChange hook and any
   // external callers remain valid.
-  /**
-   * @param {string} _prevGait
-   * @param {string} _nextGait
-   */
   spawnSpeedBadge(_prevGait, _nextGait) {
     // Intentionally empty.
   }
 
-  // --- Debug / E2E test hook (?debug=1) -----------------------------------
-
-  /**
-   * Installs `window.__vdwDebug`, a deterministic control surface for
-   * Playwright/Wasm end-to-end verification. Only called when the page is
-   * loaded with `?debug=1`.
-   */
-  _installDebugHook() {
-    if (typeof window === 'undefined') return;
-    const game = this;
-
-    const hook = {
-      isReady() {
-        // Only report ready once the Rust/Wasm engine is initialized, so
-        // wait_for_function never proceeds on a silent JS fallback. Guarded so
-        // polling before async Wasm init never throws.
-        try {
-          return Boolean(getWasmSim());
-        } catch {
-          return false;
-        }
-      },
-
-      pauseLoop() {
-        game._debugPaused = true;
-      },
-
-      resumeLoop() {
-        // Guard against duplicate rAF chains from repeated resumeLoop() calls.
-        if (!game._debugPaused) return;
-        game._debugPaused = false;
-        game.lastTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        if (typeof requestAnimationFrame !== 'undefined') {
-          requestAnimationFrame((t) => game.gameLoop(t));
-        }
-      },
-
-      step(dt = 1 / 60) {
-        const start = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-        game.update(dt);
-        game.render();
-        const end = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-        return { frameMs: end - start };
-      },
-
-      stepFrames(n = 1, dt = 1 / 60) {
-        const count = Math.max(0, Math.floor(Number(n) || 0));
-        let totalMs = 0;
-        let maxFrameMs = 0;
-        for (let i = 0; i < count; i++) {
-          const { frameMs } = hook.step(dt);
-          totalMs += frameMs;
-          if (frameMs > maxFrameMs) maxFrameMs = frameMs;
-        }
-        return { totalMs, maxFrameMs, snapshot: game.snapshot() };
-      },
-
-      /** @param {string} gait */
-      setGait(gait) {
-        if (game.owner && typeof game.owner.setGait === 'function') {
-          game.owner.setGait(gait);
-        }
-      },
-
-      /** @param {number} radians */
-      setHeading(radians) {
-        if (game.owner && typeof game.owner.setTargetHeading === 'function') {
-          game.owner.setTargetHeading(radians);
-        }
-      },
-
-      /**
-       * @param {{ up?: boolean, down?: boolean, left?: boolean, right?: boolean }} [keys]
-       */
-      setKeys(keys = {}) {
-        if (!game.owner) return;
-        if (!game.owner.keys) game.owner.keys = {};
-        const k = game.owner.keys;
-        k.up = !!keys.up;
-        k.down = !!keys.down;
-        k.left = !!keys.left;
-        k.right = !!keys.right;
-
-        const dx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-        const dy = (k.down ? 1 : 0) - (k.up ? 1 : 0);
-        if (dx !== 0 || dy !== 0) {
-          if (typeof game.owner.setTargetHeading === 'function') {
-            game.owner.setTargetHeading(Math.atan2(dy, dx));
-          }
-          if (typeof game.owner.setGait === 'function') {
-            game.owner.setGait('WALK');
-          }
-        } else if (typeof game.owner.setGait === 'function') {
-          game.owner.setGait('STAND');
-        }
-      },
-
-      /** @param {boolean} isLeashed */
-      setLeash(isLeashed) {
-        if (!game.owner) return false;
-        if (Boolean(game.owner.isLeashed) !== Boolean(isLeashed)) {
-          game.toggleLeash();
-        }
-        return Boolean(game.owner.isLeashed);
-      },
-
-      unlockHome() {
-        if (game.hud) {
-          game.hud.isHomeLocked = false;
-          if (game.hud.dogSlot == null) {
-            game.hud.dogSlot = { name: 'Ziggy', coat: 'CHOCOLATE_TAN' };
-          }
-          if (typeof game.hud.closeModal === 'function') {
-            game.hud.closeModal();
-          }
-        }
-        if (typeof document !== 'undefined') {
-          const ids = ['home-overlay', 'onboarding-overlay', 'home-sanctuary'];
-          for (const id of ids) {
-            const el = document.getElementById(id);
-            if (el) {
-              el.style.display = 'none';
-            }
-          }
-          // Only remove the 'open' class from the customizer modal so
-          // #btn-customize can cleanly re-open it (never inline display:none).
-          const customizer = document.getElementById('customizer-modal');
-          if (customizer && customizer.classList) {
-            customizer.classList.remove('open');
-          }
-        }
-      },
-
-      /**
-       * @param {string} zoneId
-       * @param {number} targetX
-       * @param {number} targetY
-       */
-      warpTo(zoneId, targetX, targetY) {
-        game.warpToZone(zoneId, targetX, targetY);
-      },
-
-      getWarpGates() {
-        const gates = (game.field && game.field.warpGates) ? game.field.warpGates : [];
-        return gates.map((g) => ({
-          x: g.x,
-          y: g.y,
-          radius: g.radius || 48,
-          targetZoneId: g.targetZoneId,
-          targetX: g.targetX,
-          targetY: g.targetY
-        }));
-      },
-
-      getObstacles() {
-        const field = /** @type {{ getObstacleCircles?: () => Array<{ x: number, y: number, r: number }> }} */ (game.field);
-        if (field && typeof field.getObstacleCircles === 'function') {
-          return field.getObstacleCircles().map((o) => ({ x: o.x, y: o.y, r: o.r }));
-        }
-        return [];
-      },
-
-      triggerZoomiesNoArgs() {
-        if (!game.dog) return;
-        if (game.owner && game.owner.isLeashed) {
-          game.toggleLeash();
-        }
-        if (typeof game.dog.triggerZoomies === 'function') {
-          game.dog.triggerZoomies();
-        } else {
-          game.dog.state = DogState.ZOOMIES;
-          game.dog.zoomiesTimer = 4.5;
-          game.dog.zoomiesCooldown = 0;
-        }
-      },
-
-      /** @param {number} ms */
-      advanceCareClock(ms) {
-        const store = game.dogStateStore;
-        if (!store) return;
-        const delta = Number(ms) || 0;
-        if (typeof store._advanceCare === 'function' &&
-            typeof store._lastCareNowMs === 'number') {
-          store._lastCareNowMs -= delta;
-          store._advanceCare(Date.now());
-        }
-        const needs = store._state && store._state.needs;
-        if (needs) {
-          if (needs.hunger && typeof needs.hunger.lastFedAt === 'number') {
-            needs.hunger.lastFedAt -= delta;
-          }
-          if (needs.grooming && typeof needs.grooming.lastGroomedAt === 'number') {
-            needs.grooming.lastGroomedAt -= delta;
-          }
-          if (needs.tiredness && typeof needs.tiredness.lastRestedAt === 'number') {
-            needs.tiredness.lastRestedAt -= delta;
-          }
-          if (typeof store._persist === 'function') {
-            store._persist(store._state);
-          }
-          if (typeof store._notify === 'function') {
-            store._notify(store.getSnapshot());
-          }
-        }
-      },
-
-      clearCareNeeds() {
-        const store = game.dogStateStore;
-        if (!store) return;
-        if (typeof store.feed === 'function') store.feed();
-        if (typeof store.groom === 'function') store.groom();
-        if (typeof store.rest === 'function') store.rest();
-      },
-
-      /** @param {boolean} locked */
-      setHomeLocked(locked) {
-        if (game.hud) {
-          game.hud.isHomeLocked = Boolean(locked);
-        }
-      },
-
-      /** @param {string} code */
-      pressKey(code) {
-        if (typeof window === 'undefined') return;
-        window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
-      },
-
-      praise() {
-        game.praiseDog();
-      },
-
-      whistle() {
-        game.whistleDog();
-      },
-
-      throwBall(dirX = 1, dirY = 0) {
-        if (!game.ball || !game.owner) return;
-        if (!game.ball.inOwnerPossession) {
-          if (typeof game.ball.retrieveByOwner === 'function') {
-            game.ball.retrieveByOwner();
-          } else {
-            game.ball.inOwnerPossession = true;
-            game.ball.isThrown = false;
-            game.ball.isCarried = false;
-            game.ball.carrier = null;
-            game.ball.vx = 0;
-            game.ball.vy = 0;
-            game.ball.vz = 0;
-            game.ball.z = 0;
-          }
-        }
-        game.throwBallAt(
-          game.owner.x + dirX * 260,
-          game.owner.y + dirY * 260,
-          dirX,
-          dirY
-        );
-      },
-
-      triggerZoomies(pathType = null) {
-        if (!game.dog) return;
-        if (game.owner && game.owner.isLeashed) {
-          game.toggleLeash();
-        }
-        if (typeof game.dog.triggerZoomies === 'function') {
-          game.dog.triggerZoomies(pathType);
-        } else {
-          game.dog.state = DogState.ZOOMIES;
-          game.dog.zoomiesTimer = 4.5;
-          game.dog.zoomiesCooldown = 0;
-        }
-      },
-
-      triggerPoop() {
-        if (!game.dog) return;
-        game.dog.state = DogState.POOPING;
-        game.dog.poopTimer = 0.01;
-        game.dog.poopSquatDuration = 1.5;
-        game.dog._isPooping = true;
-        triggerDogPoopWasm();
-      },
-
-      pickUpNearestPoop() {
-        if (!game.field || !Array.isArray(game.field.poopPiles) || game.field.poopPiles.length === 0) {
-          return;
-        }
-        const pile = game.field.poopPiles[0];
-        if (game.owner) {
-          game.owner.x = pile.x;
-          game.owner.y = pile.y;
-        }
-        game.activePoopPileNearPlayer = pile;
-        game.pickUpPoop();
-      },
-
-      disposePoopAtNearestBin() {
-        if (!game.field || !Array.isArray(game.field.bins) || game.field.bins.length === 0) {
-          return;
-        }
-        game.activeBinNearPlayer = game.field.bins[0];
-        game.disposePoopBag();
-      },
-
-      /**
-       * @param {number} x
-       * @param {number} y
-       */
-      setDogPosition(x, y) {
-        if (!game.dog) return;
-        game.dog.x = x;
-        game.dog.y = y;
-        syncDogPositionToWasm(x, y);
-      },
-
-      spawnRemotePeer(peerId = 'peer-test-1', x = null, y = null) {
-        if (!game.remotePlayers) return 0;
-        const px = (typeof x === 'number') ? x : (game.owner ? game.owner.x + 60 : 0);
-        const py = (typeof y === 'number') ? y : (game.owner ? game.owner.y : 0);
-        const remoteOwner = new Owner(px, py, 'Peer', false);
-        const remoteDog = new CompanionDog(px + 20, py + 10, remoteOwner, CoatPreset.GOLDEN);
-        game.remotePlayers.set(peerId, { owner: remoteOwner, dog: remoteDog, hasDog: true });
-        return game.remotePlayers.size;
-      },
-
-      clearRemotePeers() {
-        if (game.remotePlayers) {
-          game.remotePlayers.clear();
-        }
-      },
-
-      triggerRemoteBark(peerId = 'peer-test-1') {
-        if (!game.remotePlayers) return;
-        const peer = game.remotePlayers.get(peerId);
-        if (peer && peer.dog && game.dog && typeof game.dog.onRemoteBark === 'function') {
-          game.dog.onRemoteBark(peer.dog);
-        }
-      },
-
-      canvasPixelStats() {
-        const canvas = game.canvas;
-        if (!canvas || typeof canvas.getContext !== 'function') {
-          return { width: 0, height: 0, nonZeroCount: 0, checksum: 0 };
-        }
-        const ctx = canvas.getContext('2d');
-        if (!ctx || typeof ctx.getImageData !== 'function') {
-          return { width: canvas.width, height: canvas.height, nonZeroCount: 0, checksum: 0 };
-        }
-        const width = canvas.width;
-        const height = canvas.height;
-        let data;
-        try {
-          data = ctx.getImageData(0, 0, width, height).data;
-        } catch {
-          return { width, height, nonZeroCount: 0, checksum: 0 };
-        }
-        const cols = 32;
-        const rows = 18;
-        let nonZeroCount = 0;
-        let checksum = 0;
-        for (let gy = 0; gy < rows; gy++) {
-          const py = Math.min(height - 1, Math.floor((gy + 0.5) * (height / rows)));
-          for (let gx = 0; gx < cols; gx++) {
-            const px = Math.min(width - 1, Math.floor((gx + 0.5) * (width / cols)));
-            const idx = (py * width + px) * 4;
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
-            const a = data[idx + 3];
-            if (r || g || b || a) {
-              nonZeroCount++;
-            }
-            checksum = (checksum + r + g * 3 + b * 7 + a * 11) % 2147483647;
-          }
-        }
-        return { width, height, nonZeroCount, checksum };
-      },
-
-      snapshot() {
-        return game.snapshot();
-      }
-    };
-
-    /** @type {any} */ (window).__vdwDebug = hook;
-  }
-
-  /**
-   * Returns a plain-object snapshot of the current game state for E2E tests.
-   */
-  snapshot() {
-    const owner = /** @type {OwnerSurface} */ (this.owner || {});
-    const dog = this.dog || {};
-    const store = this.dogStateStore;
-    const care = {
-      isHungry: false,
-      needsGrooming: false,
-      isTired: false
-    };
-    if (store) {
-      try {
-        if (typeof store.isHungry === 'function') care.isHungry = !!store.isHungry();
-        if (typeof store.needsGrooming === 'function') care.needsGrooming = !!store.needsGrooming();
-        if (typeof store.isTired === 'function') care.isTired = !!store.isTired();
-      } catch {
-        // Never let a care read break the snapshot.
-      }
-    }
-
-    const npcs = [];
-    if (this.npcs && typeof this.npcs.values === 'function') {
-      for (const npc of this.npcs.values()) {
-        npcs.push({
-          id: npc.id,
-          type: npc.type,
-          isJogger: Boolean(npc.isJogger),
-          x: npc.x,
-          y: npc.y,
-          vx: npc.vx || 0,
-          vy: npc.vy || 0,
-          speed: Math.hypot(npc.vx || 0, npc.vy || 0),
-          angle: npc.angle,
-          walkPhase: npc.walkPhase || 0,
-          done: Boolean(npc.done),
-          pathId: npc.pathId
-        });
-      }
-    }
-
-    let wasmReady = false;
-    try {
-      wasmReady = Boolean(getWasmSim());
-    } catch {
-      wasmReady = false;
-    }
-
-    return {
-      zoneId: this.currentZoneId,
-      biome: (this.field && this.field.zoneConfig && this.field.zoneConfig.biome) || 'parkland',
-      remotePeerCount: this.remotePlayers ? this.remotePlayers.size : 0,
-      wasmReady,
-      warpCooldown: this.warpCooldown || 0,
-      isHomeLocked: Boolean(this.hud && this.hud.isHomeLocked),
-      hasPoopBag: Boolean(this.hasPoopBag),
-      poopPilesCount: (this.field && Array.isArray(this.field.poopPiles)) ? this.field.poopPiles.length : 0,
-      camera: this.camera ? { x: this.camera.x, y: this.camera.y } : { x: 0, y: 0 },
-      world: {
-        width: (this.field && this.field.width) || 0,
-        height: (this.field && this.field.height) || 0
-      },
-      navArrow: (this.navArrow && this.navArrow.target)
-        ? {
-            x: this.navArrow.target.x,
-            y: this.navArrow.target.y,
-            type: this.navArrow.target.type,
-            label: this.navArrow.target.label
-          }
-        : null,
-      owner: {
-        x: owner.x,
-        y: owner.y,
-        vx: owner.vx,
-        vy: owner.vy,
-        speed: owner.speed,
-        angle: owner.angle,
-        gait: owner.gait,
-        walkPhase: owner.walkPhase,
-        isLeashed: !!owner.isLeashed,
-        isMoving: !!owner.isMoving,
-        jogTimer: owner.jogTimer || 0,
-        jogCooldown: owner.jogCooldown || 0,
-        wanderMode: Boolean(owner.wanderMode),
-        leashArmTension: owner.leashArmTension || 0
-      },
-      dog: {
-        x: /** @type {any} */ (dog).x,
-        y: /** @type {any} */ (dog).y,
-        vx: /** @type {any} */ (dog).vx,
-        vy: /** @type {any} */ (dog).vy,
-        speed: Math.hypot(/** @type {any} */ (dog).vx || 0, /** @type {any} */ (dog).vy || 0),
-        angle: /** @type {any} */ (dog).angle,
-        state: /** @type {any} */ (dog).state,
-        gaitMode: /** @type {any} */ (dog).gaitMode,
-        gaitPhase: /** @type {any} */ (dog).gaitPhase,
-        isLeashed: !! /** @type {any} */ (owner).isLeashed,
-        zoomiesTimer: /** @type {any} */ (dog).zoomiesTimer,
-        sniffTime: /** @type {any} */ (dog).sniffTime,
-        poopTimer: /** @type {any} */ (dog).poopTimer,
-        isStray: !! /** @type {any} */ (dog).isStray,
-        isLost: !! /** @type {any} */ (dog).isLost,
-        hasBall: Boolean(/** @type {any} */ (dog).hasBall),
-        zoomiesPath: /** @type {any} */ (dog).zoomiesPath || null,
-        emoteBubble: /** @type {any} */ (dog).emoteBubble || null,
-        stateTimer: /** @type {any} */ (dog).stateTimer || 0,
-        noseTwitch: /** @type {any} */ (dog).noseTwitch || 0
-      },
-      ball: this.ball ? {
-        x: this.ball.x, y: this.ball.y, z: this.ball.z || 0,
-        vx: this.ball.vx || 0, vy: this.ball.vy || 0, vz: this.ball.vz || 0,
-        isThrown: Boolean(this.ball.isThrown),
-        inOwnerPossession: Boolean(this.ball.inOwnerPossession)
-      } : null,
-      care,
-      npcs
-    };
-  }
-
   render() {
-    if (!this.ctx || !this.canvas) return;
+    if (!this.ctx) return;
 
     this.ctx.save();
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2687,12 +1741,6 @@ export class CliftonDownGame {
     this.ctx.restore();
   }
 
-  /**
-   * @param {CanvasRenderingContext2D} ctx
-   * @param {number} worldX
-   * @param {number} worldY
-   * @param {string} text
-   */
   drawInteractionPrompt(ctx, worldX, worldY, text) {
     ctx.save();
     ctx.font = '600 12px system-ui, -apple-system, sans-serif';
@@ -2729,8 +1777,7 @@ function timestampNow() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
-    const _instance = new CliftonDownGame();
-    void _instance;
+    new CliftonDownGame();
   });
 }
 

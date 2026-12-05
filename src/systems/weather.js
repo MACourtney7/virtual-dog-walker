@@ -1,57 +1,6 @@
-// @ts-check
 // Clifton Downs Live Weather Client & Diurnal Simulation Fallback
 // Integrates with Open-Meteo API (Bristol/Clifton: 51.464, -2.628) with offline fallback.
 
-/**
- * @typedef {'CLEAR' | 'OVERCAST' | 'DRIZZLE' | 'RAIN' | 'FOG'} WeatherTypeValue
- */
-
-/**
- * @typedef {Object} WeatherState
- * @property {WeatherTypeValue} weather
- * @property {number} temperature
- * @property {number} windSpeed
- */
-
-/**
- * @typedef {Object} WeatherInfo
- * @property {WeatherTypeValue} weather
- * @property {WeatherTypeValue} rawWeather
- * @property {number} temperature
- * @property {number} windSpeed
- * @property {boolean} isLive
- * @property {number | null} lastUpdated
- * @property {WeatherTypeValue | null} override
- */
-
-/**
- * @callback WeatherListener
- * @param {WeatherTypeValue} weather
- * @param {WeatherInfo} info
- * @returns {void}
- */
-
-/**
- * @typedef {Object} WeatherClientOptions
- * @property {number} [latitude]
- * @property {number} [longitude]
- * @property {string} [endpointUrl]
- * @property {number} [fetchTimeoutMs]
- */
-
-/**
- * @typedef {Object} OpenMeteoCurrentWeather
- * @property {number} [weathercode]
- * @property {number} [temperature]
- * @property {number} [windspeed]
- */
-
-/**
- * @typedef {Object} OpenMeteoResponse
- * @property {OpenMeteoCurrentWeather} [current_weather]
- */
-
-/** @type {Readonly<Record<string, WeatherTypeValue>>} */
 export const WeatherType = Object.freeze({
   CLEAR: 'CLEAR',
   OVERCAST: 'OVERCAST',
@@ -63,7 +12,7 @@ export const WeatherType = Object.freeze({
 /**
  * Maps WMO Weather Interpretation Codes (Open-Meteo) to domain WeatherType
  * @param {number|null|undefined} code - WMO code
- * @returns {WeatherTypeValue} WeatherType value
+ * @returns {string} WeatherType value
  */
 export function mapWmoCodeToWeatherType(code) {
   if (code === 0 || code === 1) {
@@ -98,14 +47,13 @@ export function mapWmoCodeToWeatherType(code) {
  *   Evening / Night (19:00 - 05:00): CLEAR or FOG
  *
  * @param {Date} [date] - Optional date reference (defaults to new Date())
- * @returns {WeatherState}
+ * @returns {{ weather: string, temperature: number, windSpeed: number }}
  */
 export function simulateDiurnalWeather(date = new Date()) {
   const hour = date.getHours();
   const minute = date.getMinutes();
   const pseudoSeed = (hour * 60 + minute) % 100;
 
-  /** @type {WeatherTypeValue} */
   let weather = WeatherType.CLEAR;
   let temperature = 14;
   let windSpeed = 12;
@@ -140,28 +88,20 @@ export function simulateDiurnalWeather(date = new Date()) {
 }
 
 export class WeatherClient {
-  /**
-   * @param {WeatherClientOptions} [options]
-   */
   constructor(options = {}) {
     this.latitude = options.latitude ?? 51.464;
     this.longitude = options.longitude ?? -2.628;
     this.endpointUrl = options.endpointUrl ??
       `https://api.open-meteo.com/v1/forecast?latitude=${this.latitude}&longitude=${this.longitude}&current_weather=true`;
 
-    /** @type {WeatherTypeValue} */
     this.currentWeather = WeatherType.CLEAR;
     this.temperature = 15;
     this.windSpeed = 10;
     this.isLive = false;
-    /** @type {number | null} */
     this.lastUpdated = null;
-    /** @type {WeatherTypeValue | null} */
     this.override = null;
 
-    /** @type {Set<WeatherListener>} */
     this.listeners = new Set();
-    /** @type {ReturnType<typeof setInterval> | null} */
     this.refreshTimer = null;
     this.fetchTimeoutMs = options.fetchTimeoutMs ?? 5000;
 
@@ -171,7 +111,7 @@ export class WeatherClient {
 
   /**
    * Returns the active weather state, accounting for any test/debug override.
-   * @returns {WeatherTypeValue} One of WeatherType
+   * @returns {string} One of WeatherType
    */
   getWeather() {
     return this.override || this.currentWeather;
@@ -179,7 +119,7 @@ export class WeatherClient {
 
   /**
    * Sets a forced weather override for testing/debug.
-   * @param {WeatherTypeValue} weatherType - A valid WeatherType
+   * @param {string} weatherType - A valid WeatherType
    */
   setWeatherOverride(weatherType) {
     if (weatherType && Object.values(WeatherType).includes(weatherType)) {
@@ -198,7 +138,7 @@ export class WeatherClient {
 
   /**
    * Adds an observer listener notified on weather state change.
-   * @param {WeatherListener} fn - (newWeather, info) => void
+   * @param {Function} fn - (newWeather, info) => void
    */
   addListener(fn) {
     if (typeof fn === 'function') {
@@ -208,7 +148,7 @@ export class WeatherClient {
 
   /**
    * Removes an observer listener.
-   * @param {WeatherListener} fn
+   * @param {Function} fn
    */
   removeListener(fn) {
     this.listeners.delete(fn);
@@ -219,7 +159,6 @@ export class WeatherClient {
    */
   notifyListeners() {
     const effectiveWeather = this.getWeather();
-    /** @type {WeatherInfo} */
     const info = {
       weather: effectiveWeather,
       rawWeather: this.currentWeather,
@@ -255,7 +194,7 @@ export class WeatherClient {
   /**
    * Asynchronously fetches live weather from Open-Meteo API.
    * Falls back to diurnal simulation if fetch fails, network is down, or response is invalid.
-   * @returns {Promise<WeatherTypeValue>} Effective weather type
+   * @returns {Promise<string>} Effective weather type
    */
   async fetchWeather() {
     // Check if fetch is available in environment
@@ -271,9 +210,7 @@ export class WeatherClient {
       return this.getWeather();
     }
 
-    /** @type {AbortController | null} */
     let controller = null;
-    /** @type {ReturnType<typeof setTimeout> | null} */
     let timeoutId = null;
 
     try {
@@ -293,7 +230,7 @@ export class WeatherClient {
         throw new Error(`Weather API HTTP error ${response.status}`);
       }
 
-      const data = /** @type {OpenMeteoResponse} */ (await response.json());
+      const data = await response.json();
       if (!data || !data.current_weather) {
         throw new Error('Invalid weather API response format');
       }
@@ -304,7 +241,7 @@ export class WeatherClient {
       this.windSpeed = typeof cw.windspeed === 'number' ? cw.windspeed : this.windSpeed;
       this.isLive = true;
       this.lastUpdated = Date.now();
-    } catch {
+    } catch (err) {
       if (timeoutId) clearTimeout(timeoutId);
       // Fallback to diurnal simulation
       this.applySimulation();
@@ -336,6 +273,5 @@ export class WeatherClient {
   }
 }
 
-/** @type {WeatherClient} */
 export const weatherClient = new WeatherClient();
 export default weatherClient;

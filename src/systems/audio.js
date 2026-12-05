@@ -1,58 +1,29 @@
 // Procedural Web Audio API Sound Synthesizer & Clifton Down Ambient Nature Engine
-// @ts-check
-
-/**
- * @typedef {'CLEAR' | 'OVERCAST' | 'FOG' | 'DRIZZLE' | 'RAIN' | string} WeatherType
- */
-
-/**
- * @typedef {'DAWN' | 'DAY' | 'GOLDEN_HOUR' | 'DUSK' | 'NIGHT' | string} TimeOfDay
- */
-
-/**
- * @typedef {Window & { webkitAudioContext?: typeof AudioContext }} AudioWindow
- */
 
 class SoundSynthesizer {
   constructor() {
-    /** @type {AudioContext | null} */
     this.ctx = null;
     this.isMuted = false;
     this.ambientStarted = false;
-    /** @type {GainNode | null} */
     this.breezeNode = null;
 
     // Weather & diurnal state
-    /** @type {WeatherType} */
     this.currentWeather = 'CLEAR';
-    /** @type {TimeOfDay} */
     this.currentTimeOfDay = 'DAY';
 
     // Rain synthesis nodes
-    /** @type {AudioBufferSourceNode | null} */
     this.rainSource = null;
-    /** @type {GainNode | null} */
     this.rainGainNode = null;
-    /** @type {BiquadFilterNode | null} */
     this.rainLowpassFilter = null;
-    /** @type {BiquadFilterNode | null} */
     this.rainBandpassFilter = null;
 
     // Periodic weather effect timers
-    /** @type {ReturnType<typeof setInterval> | null} */
     this.weatherTimer = null;
-
-    /** @type {AudioBuffer | undefined} */
-    this._cachedNoise = undefined;
   }
 
-  /**
-   * @returns {void}
-   */
   ensureContext() {
     if (!this.ctx) {
-      // Fallback chain: window.AudioContext || window.webkitAudioContext
-      const AudioCtx = window.AudioContext || (/** @type {AudioWindow} */ (window)).webkitAudioContext;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -62,9 +33,6 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * @returns {void}
-   */
   unlockAudio() {
     if (!this.ctx) {
       this.ensureContext();
@@ -73,38 +41,27 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * @returns {boolean}
-   */
   _ready() {
     return Boolean(this.ctx && this.ctx.state === 'running');
   }
 
-  /**
-   * @returns {AudioBuffer}
-   */
   _noiseBuffer() {
-    const ctx = /** @type {AudioContext} */ (this.ctx);
-    if (this._cachedNoise && this._cachedNoise.sampleRate === ctx.sampleRate) {
+    if (this._cachedNoise && this._cachedNoise.sampleRate === this.ctx.sampleRate) {
       return this._cachedNoise;
     }
-    const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const buf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this._cachedNoise = buf;
     return buf;
   }
 
-  /**
-   * Realistic Cheerful Cocker Spaniel Bark.
-   * @returns {void}
-   */
+  // Realistic Cheerful Cocker Spaniel Bark
   playBark() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
 
     const ctx = this.ctx;
-    if (!ctx) return;
     const oscA = ctx.createOscillator();
     const oscB = ctx.createOscillator();
     const bp = ctx.createBiquadFilter();
@@ -122,20 +79,16 @@ class SoundSynthesizer {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    oscA.connect(bp); oscB.connect(bp); bp.connect(gain); gain.connect(ctx.destination);
+    oscA.connect(bp); oscB.connect(bp); bp.connect(gain); gain.connect(this.ctx.destination);
     oscA.start(t); oscB.start(t);
     oscA.stop(t + 0.18); oscB.stop(t + 0.18);
   }
 
-  /**
-   * Rapid nasal sniffing (three short filtered noise bursts).
-   * @returns {void}
-   */
+  // Rapid nasal sniffing (three short filtered noise bursts)
   playSniff() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
-    if (!ctx) return;
     const now = ctx.currentTime;
     for (let i = 0; i < 3; i++) {
       const start = now + i * 0.04;
@@ -147,20 +100,16 @@ class SoundSynthesizer {
       g.gain.setValueAtTime(0.0001, start);
       g.gain.exponentialRampToValueAtTime(0.18, start + 0.005);
       g.gain.exponentialRampToValueAtTime(0.0001, start + 0.035);
-      src.connect(lp); lp.connect(g); g.connect(ctx.destination);
+      src.connect(lp); lp.connect(g); g.connect(this.ctx.destination);
       src.start(start); src.stop(start + 0.04);
     }
   }
 
-  /**
-   * Plaintive whine (descending sine with vibrato).
-   * @returns {void}
-   */
+  // Plaintive whine (descending sine with vibrato)
   playWhine() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
-    if (!ctx) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const lfo = ctx.createOscillator();
@@ -175,26 +124,19 @@ class SoundSynthesizer {
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.exponentialRampToValueAtTime(0.16, t + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-    osc.connect(gain); gain.connect(ctx.destination);
+    osc.connect(gain); gain.connect(this.ctx.destination);
     osc.start(t); lfo.start(t);
     osc.stop(t + 0.5); lfo.stop(t + 0.5);
   }
 
-  /**
-   * Alias for whine (legacy naming).
-   * @returns {void}
-   */
+  // Alias for whine (legacy naming)
   playPine() { this.playWhine(); }
 
-  /**
-   * Metallic leash clip snap.
-   * @returns {void}
-   */
+  // Metallic leash clip snap
   playLeadClip() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
-    if (!ctx) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -202,19 +144,15 @@ class SoundSynthesizer {
     osc.frequency.setValueAtTime(2800, t);
     gain.gain.setValueAtTime(0.22, t);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-    osc.connect(gain); gain.connect(ctx.destination);
+    osc.connect(gain); gain.connect(this.ctx.destination);
     osc.start(t); osc.stop(t + 0.035);
   }
 
-  /**
-   * Panting breath (filtered noise with slow amplitude LFO).
-   * @returns {void}
-   */
+  // Panting breath (filtered noise with slow amplitude LFO)
   playPant() {
     this.ensureContext();
     if (!this._ready() || this.isMuted) return;
     const ctx = this.ctx;
-    if (!ctx) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this._noiseBuffer();
@@ -227,40 +165,36 @@ class SoundSynthesizer {
     lfoGain.gain.value = 0.03;
     amp.gain.setValueAtTime(0.04, t);
     lfo.connect(lfoGain); lfoGain.connect(amp.gain);
-    src.connect(lp); lp.connect(amp); amp.connect(ctx.destination);
+    src.connect(lp); lp.connect(amp); amp.connect(this.ctx.destination);
     src.start(t); lfo.start(t);
     src.stop(t + 0.6); lfo.stop(t + 0.6);
   }
 
-  /**
-   * Authentic Procedural Dog Training Whistle.
-   * @returns {void}
-   */
+  // Authentic Procedural Dog Training Whistle
   playWhistle() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
+    const t = this.ctx.currentTime;
 
     // Carrier Oscillator (Sine wave sweeping ~2400 Hz to ~2850 Hz)
-    const carrier = ctx.createOscillator();
+    const carrier = this.ctx.createOscillator();
     carrier.type = 'sine';
     carrier.frequency.setValueAtTime(2400, t);
     carrier.frequency.exponentialRampToValueAtTime(2850, t + 0.18);
 
     // Overtone Oscillator (Sine wave at ~3600 Hz with lower gain)
-    const overtone = ctx.createOscillator();
+    const overtone = this.ctx.createOscillator();
     overtone.type = 'sine';
     overtone.frequency.setValueAtTime(3600, t);
     overtone.frequency.exponentialRampToValueAtTime(4250, t + 0.18);
 
-    const overtoneGain = ctx.createGain();
+    const overtoneGain = this.ctx.createGain();
     overtoneGain.gain.setValueAtTime(0.22, t);
 
     // Vibrato LFO at 17 Hz for characteristic whistle warble
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
     lfo.type = 'sine';
     lfo.frequency.setValueAtTime(17, t);
     lfoGain.gain.setValueAtTime(45, t); // 45 Hz frequency modulation depth
@@ -269,7 +203,7 @@ class SoundSynthesizer {
     lfoGain.connect(carrier.frequency);
 
     // Master whistle gain envelope: fast attack (~0.02s), sustained pip (~0.18s), quick decay (~0.06s)
-    const masterGain = ctx.createGain();
+    const masterGain = this.ctx.createGain();
     masterGain.gain.setValueAtTime(0, t);
     masterGain.gain.linearRampToValueAtTime(0.28, t + 0.02);
     masterGain.gain.setValueAtTime(0.28, t + 0.20);
@@ -280,7 +214,7 @@ class SoundSynthesizer {
     carrier.connect(masterGain);
     overtone.connect(overtoneGain);
     overtoneGain.connect(masterGain);
-    masterGain.connect(ctx.destination);
+    masterGain.connect(this.ctx.destination);
 
     // Start & stop nodes
     lfo.start(t);
@@ -292,18 +226,14 @@ class SoundSynthesizer {
     overtone.stop(t + 0.28);
   }
 
-  /**
-   * Tennis ball bounce pop.
-   * @returns {void}
-   */
+  // Tennis ball bounce pop
   playBallBounce() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
 
     osc.type = 'sine';
     osc.frequency.setValueAtTime(320, t);
@@ -313,26 +243,22 @@ class SoundSynthesizer {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.ctx.destination);
 
     osc.start(t);
     osc.stop(t + 0.09);
   }
 
-  /**
-   * Petting Chime.
-   * @returns {void}
-   */
+  // Petting Chime
   playPet() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
+    const t = this.ctx.currentTime;
     const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
     notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
 
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, t + idx * 0.05);
@@ -341,60 +267,52 @@ class SoundSynthesizer {
       gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.05 + 0.25);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.ctx.destination);
 
       osc.start(t + idx * 0.05);
       osc.stop(t + idx * 0.05 + 0.26);
     });
   }
 
-  /**
-   * Soft grass footstep rustle.
-   * @returns {void}
-   */
+  // Soft grass footstep rustle
   playFootstep() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const bufferSize = ctx.sampleRate * 0.04;
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const t = this.ctx.currentTime;
+    const bufferSize = this.ctx.sampleRate * 0.04;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
       data[i] = (Math.random() * 2 - 1) * 0.3;
     }
 
-    const noise = ctx.createBufferSource();
+    const noise = this.ctx.createBufferSource();
     noise.buffer = buffer;
 
-    const filter = ctx.createBiquadFilter();
+    const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(900 + Math.random() * 200, t);
     filter.Q.setValueAtTime(2.0, t);
 
-    const gain = ctx.createGain();
+    const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.06, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.ctx.destination);
 
     noise.start(t);
   }
 
-  /**
-   * Authentic British Birdsong Variety:
-   * Blackbird: Melodic flute-like whistles sweeping 1800 Hz to 2600 Hz in expressive 2-3 note motifs.
-   * @returns {void}
-   */
+  // Authentic British Birdsong Variety:
+  // Blackbird: Melodic flute-like whistles sweeping 1800 Hz to 2600 Hz in expressive 2-3 note motifs
   playBlackbird() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
+    const t = this.ctx.currentTime;
     // 2 to 3 note motif
     const noteCount = Math.random() < 0.5 ? 2 : 3;
     const motifNotes = [
@@ -407,8 +325,8 @@ class SoundSynthesizer {
     for (let i = 0; i < noteCount; i++) {
       const note = motifNotes[i];
       const startT = t + noteOffset;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note.startFreq, startT);
@@ -421,7 +339,7 @@ class SoundSynthesizer {
       gain.gain.setValueAtTime(0, startT + note.dur + 0.01);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.ctx.destination);
 
       osc.start(startT);
       osc.stop(startT + note.dur + 0.02);
@@ -430,27 +348,23 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * European Robin: High-frequency crystalline trills (3200 Hz to 4200 Hz with fast vibrato modulation).
-   * @returns {void}
-   */
+  // European Robin: High-frequency crystalline trills (3200 Hz to 4200 Hz with fast vibrato modulation)
   playRobin() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
+    const t = this.ctx.currentTime;
     const trillDuration = 0.24 + Math.random() * 0.08;
     const baseFreq = 3400 + Math.random() * 500; // 3400 - 3900 Hz
 
-    const osc = ctx.createOscillator();
+    const osc = this.ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(baseFreq, t);
     osc.frequency.linearRampToValueAtTime(Math.min(4200, baseFreq + 300), t + trillDuration);
 
     // Fast vibrato modulation (~28-35 Hz)
-    const vibrato = ctx.createOscillator();
-    const vibratoGain = ctx.createGain();
+    const vibrato = this.ctx.createOscillator();
+    const vibratoGain = this.ctx.createGain();
     vibrato.type = 'sine';
     vibrato.frequency.setValueAtTime(32, t);
     vibratoGain.gain.setValueAtTime(120, t); // modulation depth in Hz
@@ -458,14 +372,14 @@ class SoundSynthesizer {
     vibrato.connect(vibratoGain);
     vibratoGain.connect(osc.frequency);
 
-    const gain = ctx.createGain();
+    const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.035, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, t + trillDuration);
     gain.gain.setValueAtTime(0, t + trillDuration + 0.01);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.ctx.destination);
 
     vibrato.start(t);
     osc.start(t);
@@ -474,16 +388,12 @@ class SoundSynthesizer {
     osc.stop(t + trillDuration + 0.02);
   }
 
-  /**
-   * Woodpigeon: Gentle, low-frequency rhythmic cooing (two warm rounded pulses around 380-420 Hz).
-   * @returns {void}
-   */
+  // Woodpigeon: Gentle, low-frequency rhythmic cooing (two warm rounded pulses around 380-420 Hz)
   playWoodpigeon() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
+    const t = this.ctx.currentTime;
     const pulses = [
       { start: 0, dur: 0.22, freq: 390 },
       { start: 0.28, dur: 0.32, freq: 410 }
@@ -491,8 +401,8 @@ class SoundSynthesizer {
 
     pulses.forEach(p => {
       const pulseT = t + p.start;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
 
       osc.type = 'sine';
       osc.frequency.setValueAtTime(p.freq, pulseT);
@@ -505,17 +415,14 @@ class SoundSynthesizer {
       gain.gain.setValueAtTime(0, pulseT + p.dur + 0.01);
 
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.ctx.destination);
 
       osc.start(pulseT);
       osc.stop(pulseT + p.dur + 0.02);
     });
   }
 
-  /**
-   * Intermittent birdsong in the trees - randomly selects among authentic British species.
-   * @returns {void}
-   */
+  // Intermittent birdsong in the trees - randomly selects among authentic British species
   playBirdChirp() {
     this.ensureContext();
     if (!this.ctx || this.isMuted) return;
@@ -530,11 +437,8 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * Background Breeze in the trees:
-   * Breathing canopy wind with dual-filter low-pass pink noise swept by slow sinusoidal LFO (period ~10s, 260 Hz to 440 Hz).
-   * @returns {void}
-   */
+  // Background Breeze in the trees:
+  // Breathing canopy wind with dual-filter low-pass pink noise swept by slow sinusoidal LFO (period ~10s, 260 Hz to 440 Hz)
   startAmbientBreeze() {
     if (this.ambientStarted) return;
     this.ensureContext();
@@ -646,10 +550,7 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * Procedural Rain Synthesizer Graph.
-   * @returns {void}
-   */
+  // Procedural Rain Synthesizer Graph
   _initRainSynthesizer() {
     if (!this.ctx || this.rainSource) return;
 
@@ -700,10 +601,7 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * Low-frequency thunder rumble for rain / heavy squalls (swept 60 Hz to 180 Hz).
-   * @returns {void}
-   */
+  // Low-frequency thunder rumble for rain / heavy squalls (swept 60 Hz to 180 Hz)
   playThunderRumble() {
     this.ensureContext();
     if (!this.ctx || this.isMuted || this.ctx.state === 'suspended') return;
@@ -762,10 +660,7 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * Surging wind gusts during precipitation or squalls.
-   * @returns {void}
-   */
+  // Surging wind gusts during precipitation or squalls
   playWindGust() {
     this.ensureContext();
     if (!this.ctx || this.isMuted || this.ctx.state === 'suspended') return;
@@ -811,14 +706,10 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * Weather soundscape modulation:
-   * - Updates internal currentWeather property
-   * - Adjusts rain synthesizer and breeze node volume
-   * - Controls birdsong suppression / attenuation
-   * @param {WeatherType} weatherType
-   * @returns {void}
-   */
+  // Weather soundscape modulation:
+  // - Updates internal currentWeather property
+  // - Adjusts rain synthesizer and breeze node volume
+  // - Controls birdsong suppression / attenuation
   setWeather(weatherType) {
     const validWeather = (weatherType || '').toUpperCase();
     this.currentWeather = validWeather;
@@ -885,14 +776,10 @@ class SoundSynthesizer {
     }
   }
 
-  /**
-   * Diurnal soundscape modulation:
-   * - timeState: 'DAWN', 'DAY', 'GOLDEN_HOUR', 'DUSK', 'NIGHT'
-   * - At NIGHT: birdsong is silent; ambient canopy breeze gain is lowered to a quiet, soothing night rustle (~0.015)
-   * - At DAWN / DAY: birdsong interval is active
-   * @param {TimeOfDay} timeState
-   * @returns {void}
-   */
+  // Diurnal soundscape modulation:
+  // - timeState: 'DAWN', 'DAY', 'GOLDEN_HOUR', 'DUSK', 'NIGHT'
+  // - At NIGHT: birdsong is silent; ambient canopy breeze gain is lowered to a quiet, soothing night rustle (~0.015)
+  // - At DAWN / DAY: birdsong interval is active
   setTimeOfDay(timeState) {
     const validTime = (timeState || '').toUpperCase();
     this.currentTimeOfDay = validTime;
@@ -922,5 +809,4 @@ class SoundSynthesizer {
   }
 }
 
-/** @type {SoundSynthesizer} */
 export const sound = new SoundSynthesizer();

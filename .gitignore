@@ -34,5 +34,3 @@ target/
 # Tunnel helper binaries
 server/.bin/
 .bin/
-
-CODEBASE_AUDIT.md

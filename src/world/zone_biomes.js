@@ -1,4 +1,3 @@
-// @ts-check
 /**
  * Modular multi-biome scenery generation and rendering.
  *
@@ -7,47 +6,9 @@
  * scenery defined by `field.initScenery()` for any other biome.
  */
 
-/**
- * @typedef {import('../types/domain').Vec2} Vec2
- * @typedef {import('./zones').ZoneLandmark} ZoneLandmark
- * @typedef {import('./zones').ZoneWarpGate} ZoneWarpGate
- */
-
-/**
- * @typedef {object} KeepoutPoint
- * @property {number} x
- * @property {number} y
- */
-
-/**
- * @typedef {object} BiomeField
- * @property {number} [width]
- * @property {number} [height]
- * @property {number} [windTime]
- * @property {string} [grassBase]
- * @property {string} [grassDark]
- * @property {string} [grassLight]
- * @property {string} [grassMown]
- * @property {string} [pathColor]
- * @property {string} [pathEdge]
- * @property {string} [pathDetail]
- * @property {string} [dirtPathColor]
- * @property {string} [dirtPathEdge]
- * @property {Array<{ id?: string, x: number, y: number, radius?: number, variant?: string, isAncient?: boolean, r?: number, trunkRadius?: number, depthY?: number }>} [trees]
- * @property {Array<{ id: string, x: number, y: number, angle?: number, variant?: string }>} [benches]
- * @property {Array<{ id: string, x: number, y: number }>} [bins]
- * @property {any} [waterTower]
- * @property {Array<{ id: string, x: number, y: number, radius?: number, mossy?: boolean }>} [rockOutcrops]
- * @property {Array<ZoneLandmark & { isLandmark?: boolean }>} [landmarks]
- * @property {Array<{ id: string, x: number, y: number, angle?: number, length?: number, radius?: number, isStick?: boolean, driftwood?: boolean }>} [sticks]
- * @property {() => void} [initScenery]
- */
-
-/** @type {{ x: number, y: number, radius: number }} */
 const WOODLAND_CLEARING = { x: 1550, y: 1100, radius: 40 };
 
 // Warp gates and arrival targets that scenery must keep clear of.
-/** @type {KeepoutPoint[]} */
 const WOODLAND_KEEPOUT = [
   { x: 3090, y: 1200 },
   { x: 110, y: 1900 },
@@ -55,7 +16,6 @@ const WOODLAND_KEEPOUT = [
   { x: 220, y: 1900 },
 ];
 
-/** @type {KeepoutPoint[]} */
 const COASTAL_KEEPOUT = [
   { x: 1600, y: 110 },
   { x: 110, y: 1200 },
@@ -63,7 +23,6 @@ const COASTAL_KEEPOUT = [
   { x: 220, y: 1200 },
 ];
 
-/** @type {KeepoutPoint[]} */
 export const DOWNS_KEEPOUT = [
   { x: 110, y: 1200 },
   { x: 1600, y: 2290 },
@@ -71,15 +30,11 @@ export const DOWNS_KEEPOUT = [
   { x: 1600, y: 2180 },
 ];
 
-/** @type {number} */
 const KEEPOUT_RADIUS = 80;
 
 /**
  * Deterministic pseudo-random generator (mulberry32) so scenery layout is
  * stable across reloads.
- *
- * @param {number} seed
- * @returns {() => number}
  */
 function makeRng(seed) {
   let state = seed >>> 0;
@@ -92,26 +47,12 @@ function makeRng(seed) {
   };
 }
 
-/**
- * @param {number} ax
- * @param {number} ay
- * @param {number} bx
- * @param {number} by
- * @returns {number}
- */
 function dist2(ax, ay, bx, by) {
   const dx = ax - bx;
   const dy = ay - by;
   return dx * dx + dy * dy;
 }
 
-/**
- * @param {number} x
- * @param {number} y
- * @param {KeepoutPoint[]} keepouts
- * @param {number} [radius]
- * @returns {boolean}
- */
 export function isClearOfKeepouts(x, y, keepouts, radius = KEEPOUT_RADIUS) {
   for (const k of keepouts) {
     if (dist2(x, y, k.x, k.y) < radius * radius) return false;
@@ -119,11 +60,6 @@ export function isClearOfKeepouts(x, y, keepouts, radius = KEEPOUT_RADIUS) {
   return true;
 }
 
-/**
- * @param {number} x
- * @param {number} y
- * @returns {boolean}
- */
 function isInsideClearing(x, y) {
   return (
     x >= WOODLAND_CLEARING.x - 100 &&
@@ -136,9 +72,8 @@ function isInsideClearing(x, y) {
 /**
  * Initialise biome-specific scenery on the given field.
  *
- * @param {BiomeField} field - The Field instance to mutate.
+ * @param {object} field - The Field instance to mutate.
  * @param {string} biome - 'woodland' | 'coastal' | 'parkland'
- * @returns {void}
  */
 export function initBiomeScenery(field, biome) {
   if (!field) return;
@@ -161,10 +96,6 @@ export function initBiomeScenery(field, biome) {
   field.landmarks = field.waterTower ? [field.waterTower] : [];
 }
 
-/**
- * @param {BiomeField} field
- * @returns {void}
- */
 function initWoodlandScenery(field) {
   field.grassBase = '#2b4c20';
   field.grassDark = '#223d19';
@@ -242,7 +173,7 @@ function initWoodlandScenery(field) {
   ];
   benchSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, WOODLAND_KEEPOUT, 80)) return;
-    /** @type {NonNullable<typeof field.benches>} */ (field.benches).push({
+    field.benches.push({
       id: `bench-woodland-${i}`,
       x: spot.x,
       y: spot.y,
@@ -260,7 +191,7 @@ function initWoodlandScenery(field) {
   ];
   binSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, WOODLAND_KEEPOUT, 80)) return;
-    /** @type {NonNullable<typeof field.bins>} */ (field.bins).push({
+    field.bins.push({
       id: `bin-woodland-${i}`,
       x: spot.x,
       y: spot.y,
@@ -278,7 +209,7 @@ function initWoodlandScenery(field) {
   ];
   rockSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, WOODLAND_KEEPOUT, 80)) return;
-    /** @type {NonNullable<typeof field.rockOutcrops>} */ (field.rockOutcrops).push({
+    field.rockOutcrops.push({
       id: `rock-woodland-${i}`,
       x: spot.x,
       y: spot.y,
@@ -295,7 +226,7 @@ function initWoodlandScenery(field) {
     const x = margin + rng() * (width - margin * 2);
     const y = margin + rng() * (height - margin * 2);
     if (!isClearOfKeepouts(x, y, WOODLAND_KEEPOUT, 80)) continue;
-    /** @type {NonNullable<typeof field.sticks>} */ (field.sticks).push({
+    field.sticks.push({
       id: `stick-woodland-${stickCount}`,
       x,
       y,
@@ -308,10 +239,6 @@ function initWoodlandScenery(field) {
   }
 }
 
-/**
- * @param {BiomeField} field
- * @returns {void}
- */
 function initCoastalScenery(field) {
   field.grassBase = '#dfbe82';
   field.grassDark = '#d4b070';
@@ -363,7 +290,7 @@ function initCoastalScenery(field) {
   ];
   benchSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, COASTAL_KEEPOUT, 80)) return;
-    /** @type {NonNullable<typeof field.benches>} */ (field.benches).push({
+    field.benches.push({
       id: `bench-coastal-${i}`,
       x: spot.x,
       y: spot.y,
@@ -380,7 +307,7 @@ function initCoastalScenery(field) {
   ];
   binSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, COASTAL_KEEPOUT, 80)) return;
-    /** @type {NonNullable<typeof field.bins>} */ (field.bins).push({
+    field.bins.push({
       id: `bin-coastal-${i}`,
       x: spot.x,
       y: spot.y,
@@ -396,7 +323,7 @@ function initCoastalScenery(field) {
   ];
   rockSpots.forEach((spot, i) => {
     if (!isClearOfKeepouts(spot.x, spot.y, COASTAL_KEEPOUT, 80)) return;
-    /** @type {NonNullable<typeof field.rockOutcrops>} */ (field.rockOutcrops).push({
+    field.rockOutcrops.push({
       id: `rock-coastal-${i}`,
       x: spot.x,
       y: spot.y,
@@ -415,7 +342,7 @@ function initCoastalScenery(field) {
       // Nudge away from keepouts deterministically.
       continue;
     }
-    /** @type {NonNullable<typeof field.sticks>} */ (field.sticks).push({
+    field.sticks.push({
       id: `stick-coastal-${i}`,
       x,
       y,
@@ -431,10 +358,9 @@ function initCoastalScenery(field) {
 /**
  * Bake the biome ground layer onto the given canvas context.
  *
- * @param {BiomeField} field
+ * @param {object} field
  * @param {CanvasRenderingContext2D} ctx
  * @param {string} biome
- * @returns {void}
  */
 export function bakeBiomeGround(field, ctx, biome) {
   if (!field || !ctx) return;
@@ -450,11 +376,6 @@ export function bakeBiomeGround(field, ctx, biome) {
   }
 }
 
-/**
- * @param {BiomeField} field
- * @param {CanvasRenderingContext2D} ctx
- * @returns {void}
- */
 function bakeWoodlandGround(field, ctx) {
   const w = field.width || 3200;
   const h = field.height || 2400;
@@ -484,11 +405,6 @@ function bakeWoodlandGround(field, ctx) {
   }
 }
 
-/**
- * @param {BiomeField} field
- * @param {CanvasRenderingContext2D} ctx
- * @returns {void}
- */
 function bakeCoastalGround(field, ctx) {
   const w = field.width || 3200;
   const h = field.height || 2400;
@@ -541,9 +457,8 @@ function bakeCoastalGround(field, ctx) {
 /**
  * Render animated coastal surf along the tide line.
  *
- * @param {BiomeField} field
+ * @param {object} field
  * @param {CanvasRenderingContext2D} ctx
- * @returns {void}
  */
 export function renderCoastalSurf(field, ctx) {
   if (!field || !ctx) return;
@@ -578,10 +493,9 @@ export function renderCoastalSurf(field, ctx) {
 /**
  * Render a rustic warp signpost at the given gate.
  *
- * @param {BiomeField} field
+ * @param {object} field
  * @param {CanvasRenderingContext2D} ctx
- * @param {ZoneWarpGate} gate - { x, y, label }
- * @returns {void}
+ * @param {object} gate - { x, y, label }
  */
 export function renderWarpSignpost(field, ctx, gate) {
   if (!field || !ctx || !gate) return;
@@ -651,10 +565,9 @@ export function renderWarpSignpost(field, ctx, gate) {
 /**
  * Render a biome landmark.
  *
- * @param {BiomeField} field
+ * @param {object} field
  * @param {CanvasRenderingContext2D} ctx
- * @param {ZoneLandmark} landmark
- * @returns {void}
+ * @param {object} landmark
  */
 export function renderLandmark(field, ctx, landmark) {
   if (!field || !ctx || !landmark) return;
@@ -675,11 +588,6 @@ export function renderLandmark(field, ctx, landmark) {
   }
 }
 
-/**
- * @param {CanvasRenderingContext2D} ctx
- * @param {ZoneLandmark} landmark
- * @returns {void}
- */
 function renderShipwreckRibs(ctx, landmark) {
   ctx.save();
   ctx.translate(landmark.x, landmark.y);
@@ -713,11 +621,6 @@ function renderShipwreckRibs(ctx, landmark) {
   ctx.restore();
 }
 
-/**
- * @param {CanvasRenderingContext2D} ctx
- * @param {ZoneLandmark} landmark
- * @returns {void}
- */
 function renderWoodlandClearing(ctx, landmark) {
   ctx.save();
   ctx.translate(landmark.x, landmark.y);
@@ -747,11 +650,6 @@ function renderWoodlandClearing(ctx, landmark) {
   ctx.restore();
 }
 
-/**
- * @param {CanvasRenderingContext2D} ctx
- * @param {ZoneLandmark} landmark
- * @returns {void}
- */
 function renderDuneLookout(ctx, landmark) {
   ctx.save();
   ctx.translate(landmark.x, landmark.y);

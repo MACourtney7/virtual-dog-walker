@@ -1,4 +1,3 @@
-// @ts-check
 // Ambient Park NPC Entities (Walkers & Joggers) for The Downs
 // Implements deterministic polyline traversal, finite lifecycle fading, italic nametags, and seeded speech timelines
 
@@ -12,197 +11,22 @@ import {
   COMMON_PHRASES,
   ODD_PHRASES
 } from './npc_content.js';
-import { getNpcPath } from '../world/npc_paths.js';
-import {
-  getBufferView,
-  getWasmSim,
-  sampleNpcPath,
-  NPC_SLOT_STATE,
-  NPC_SLOT_X,
-  NPC_SLOT_Y,
-  NPC_SLOT_HEADING_RAD,
-  NPC_SLOT_SPEED_SCALE,
-  NPC_SLOT_OPACITY,
-  NPC_SLOT_DONE,
-  NPC_SLOT_IS_FINISHED_STATE,
-  NPC_SLOT_SPEECH_VISIBLE,
-  NPC_SLOT_SPEECH_PHRASE_ID,
-  NPC_SLOT_CMD_FLAGS,
-  NPC_SLOT_SEED,
-  NPC_SLOT_RNG_STATE,
-  NPC_SLOT_NEXT_SPEECH_DELAY_S,
-  NPC_CMD_RESET,
-  NPC_CMD_PAUSE,
-  NPC_CMD_RESUME,
-  NPC_CMD_SET_WALKING,
-  NPC_CMD_SET_RUNNING,
-  NPC_CMD_FORCE_SPEECH,
-  NPC_EVENT_RESET,
-  NPC_EVENT_PAUSED,
-  NPC_EVENT_RESUMED,
-  NPC_EVENT_STATE_CHANGED,
-  NPC_EVENT_SPEECH_TRIGGERED,
-  NPC_EVENT_SPEECH_HIDDEN,
-  NPC_EVENT_PATH_FINISHED,
-  NPC_EVENT_FADE_STARTED,
-  NPC_EVENT_FADE_COMPLETED,
-  NPC_EVENT_CMD_REJECTED,
-  NPC_BUFFER_SLOTS,
-  NPC_SPEECH_BASE_DELAY_S,
-  NPC_STATE_WALKING,
-  NPC_STATE_RUNNING,
-  NPC_STATE_PAUSED
-} from '../engine/wasm_sim_bridge.js';
+import { getNpcPath, NPC_PATHS } from '../world/npc_paths.js';
+import { sampleNpcPath } from '../engine/wasm_sim_bridge.js';
 
-// Number of Rust-owned NPC simulation slots exposed by the Wasm core (MAX_PARK_NPCS = 8).
-const NPC_SLOT_COUNT = 8;
-// Valid explicit slot range is [0, 7] inclusive (8 slots).
-const NPC_SLOT_MAX_EXCLUSIVE = 8;
-// Bitmask of every event bit the JS side understands (used to warn on unknown bits).
-const NPC_KNOWN_EVENT_BITS =
-  NPC_EVENT_RESET |
-  NPC_EVENT_PAUSED |
-  NPC_EVENT_RESUMED |
-  NPC_EVENT_STATE_CHANGED |
-  NPC_EVENT_SPEECH_TRIGGERED |
-  NPC_EVENT_SPEECH_HIDDEN |
-  NPC_EVENT_PATH_FINISHED |
-  NPC_EVENT_FADE_STARTED |
-  NPC_EVENT_FADE_COMPLETED |
-  NPC_EVENT_CMD_REJECTED;
-// Refcount tracking so each live NPC owns a distinct Rust-side slot while
-// allowing multiple NPCs to share a slot when the pool is over-subscribed.
-const _npcSlotRefCounts = Array.from({ length: NPC_SLOT_COUNT }, () => 0);
-function allocateNpcSlot() {
-  // Prefer the first free slot (refcount 0) so we never steal a live NPC's slot.
-  for (let i = 0; i < NPC_SLOT_COUNT; i++) {
-    if (_npcSlotRefCounts[i] === 0) {
-      _npcSlotRefCounts[i] += 1;
-      return i;
-    }
-  }
-  // All slots in use: fall back to the least-used slot (over-subscribed pool).
-  let slot = 0;
-  for (let i = 1; i < NPC_SLOT_COUNT; i++) {
-    if (_npcSlotRefCounts[i] < _npcSlotRefCounts[slot]) {
-      slot = i;
-    }
-  }
-  _npcSlotRefCounts[slot] += 1;
-  return slot;
-}
-
-/**
- * @typedef {'WALKING' | 'RUNNING' | 'PAUSED'} NPCStateValue
- */
-
-/**
- * @typedef {Object} NpcWaypoint
- * @property {number} x
- * @property {number} y
- */
-
-/**
- * @typedef {Object} NpcPath
- * @property {string} id
- * @property {readonly NpcWaypoint[]} waypoints
- */
-
-/**
- * @typedef {Object} NpcSpeechEntry
- * @property {number} startTime
- * @property {number} endTime
- * @property {string} phrase
- */
-
-/**
- * @typedef {Object} NpcIdentity
- * @property {string} name
- * @property {string} skinTone
- * @property {string} hairColor
- * @property {string} hairStyle
- * @property {string} hatColor
- * @property {string} jacketColor
- * @property {string} pantsColor
- * @property {string} shoeColor
- * @property {string} [accessory]
- */
-
-/**
- * @typedef {Object} ParkNPCOptions
- * @property {string | number} [id]
- * @property {string} [type]
- * @property {boolean} [isJogger]
- * @property {number} [seed]
- * @property {number} [spawnTime]
- * @property {number} [speed]
- * @property {number} [radius]
- * @property {string} [name]
- * @property {string} [skinTone]
- * @property {string} [hairColor]
- * @property {string} [hairStyle]
- * @property {string} [hatColor]
- * @property {string} [jacketColor]
- * @property {string} [pantsColor]
- * @property {string} [shoeColor]
- * @property {string} [accessory]
- * @property {NpcPath | null} [path]
- * @property {string} [pathId]
- * @property {NpcWaypoint[]} [waypoints]
- * @property {number} [npcSlot]
- * @property {number} [x]
- * @property {number} [y]
- * @property {number} [angle]
- * @property {number} [walkPhase]
- * @property {number} [pauseTimer]
- * @property {number} [waypointIndex]
- * @property {NPCStateValue} [state]
- */
-
-/**
- * @typedef {Object} NpcSampleResult
- * @property {number} x
- * @property {number} y
- * @property {number} vx
- * @property {number} vy
- * @property {number} angle
- * @property {boolean} hasAngle
- */
-
-/**
- * @typedef {Object} CanvasRoundRectContext
- * @property {(x: number, y: number, w: number, h: number, radii?: number | number[]) => void} roundRect
- */
-
-/**
- * @typedef {CanvasRenderingContext2D & Partial<CanvasRoundRectContext>} NpcDrawContext
- */
-
-/** @type {Readonly<{ WALKING: 'WALKING', RUNNING: 'RUNNING', PAUSED: 'PAUSED' }>} */
 export const NPCState = {
   WALKING: 'WALKING',
   RUNNING: 'RUNNING',
   PAUSED: 'PAUSED'
 };
 
-/**
- * Normalizes a timestamp to seconds. Values greater than 1e10 are treated as milliseconds.
- * @param {number} t
- * @returns {number}
- */
 export function toSeconds(t) {
   const n = Number(t) || 0;
   return n > 1e10 ? n / 1000 : n;
 }
 
 export class ParkNPC {
-  /**
-   * @param {ParkNPCOptions | number} [x]
-   * @param {number} [y]
-   * @param {ParkNPCOptions} [options]
-   */
   constructor(x = {}, y = 0, options = {}) {
-    /** @type {ParkNPCOptions} */
     let opts = {};
     let isLegacy = false;
     let legacyX = 0;
@@ -219,55 +43,33 @@ export class ParkNPC {
       opts = {};
     }
 
-    /** @type {string} */
     this.id = opts.id !== undefined && opts.id !== null ? String(opts.id) : ('npc-' + Math.floor(Math.random() * 1000000));
     const rawType = opts.type || (opts.isJogger ? 'jogger' : 'walker');
-    /** @type {'walker' | 'jogger'} */
     this.type = (String(rawType).toLowerCase() === 'jogger') ? 'jogger' : 'walker';
-    /** @type {boolean} */
     this.isJogger = this.type === 'jogger';
-    /** @type {number} */
     this.seed = opts.seed !== undefined ? (Math.floor(Number(opts.seed)) || 0) : 0;
-    /** @type {number} */
     this.spawnTime = toSeconds(opts.spawnTime !== undefined ? opts.spawnTime : 0);
-    /** @type {number} */
     this.speed = opts.speed !== undefined
       ? Number(opts.speed)
       : (NPC_SPEED[this.type] || NPC_SPEED.walker);
-    /** @type {number} */
     this.radius = opts.radius !== undefined ? opts.radius : 14;
 
     // Appearance from seed & type
-    /** @type {NpcIdentity} */
     const identity = npcIdentityFromSeed(this.seed, this.type);
-    /** @type {string} */
     this.name = opts.name !== undefined ? opts.name : identity.name;
-    /** @type {string} */
     this.skinTone = opts.skinTone !== undefined ? opts.skinTone : identity.skinTone;
-    /** @type {string} */
     this.hairColor = opts.hairColor !== undefined ? opts.hairColor : identity.hairColor;
-    /** @type {string} */
     this.hairStyle = opts.hairStyle !== undefined ? opts.hairStyle : identity.hairStyle;
-    /** @type {string} */
     this.hatColor = opts.hatColor !== undefined ? opts.hatColor : identity.hatColor;
-    /** @type {string} */
     this.jacketColor = opts.jacketColor !== undefined ? opts.jacketColor : identity.jacketColor;
-    /** @type {string} */
     this.pantsColor = opts.pantsColor !== undefined ? opts.pantsColor : identity.pantsColor;
-    /** @type {string} */
     this.shoeColor = opts.shoeColor !== undefined ? opts.shoeColor : identity.shoeColor;
-    /** @type {string} */
     this.accessory = opts.accessory !== undefined ? opts.accessory : (identity.accessory || (['BACKPACK', 'SCARF', 'HOODIE', 'NONE'][this.seed % 4]));
 
     // Path & Waypoints
-    /** @type {NpcPath | null} */
     const path = opts.path || (opts.pathId ? getNpcPath(opts.pathId) : null);
-    /** @type {NpcPath | null} */
     this.path = path;
-    /** @type {string | null} */
     this.pathId = opts.pathId || (path ? path.id : null);
-    /** @type {NpcWaypoint[]} */
-    this.waypoints = [];
     if (path && Array.isArray(path.waypoints) && path.waypoints.length > 0) {
       this.waypoints = path.waypoints;
     } else if (Array.isArray(opts.waypoints) && opts.waypoints.length > 0) {
@@ -279,9 +81,7 @@ export class ParkNPC {
     }
 
     // Precompute segment lengths and total Euclidean length
-    /** @type {number[]} */
     this.segmentLengths = [];
-    /** @type {number} */
     this.totalLength = 0;
     if (this.waypoints.length >= 2) {
       for (let i = 0; i < this.waypoints.length - 1; i++) {
@@ -294,21 +94,18 @@ export class ParkNPC {
     }
 
     // Flat [x0,y0,x1,y1,...] copy for the dog_walker_core path sampler
-    /** @type {Float64Array} */
     this.flatWaypoints = new Float64Array(this.waypoints.length * 2);
     for (let i = 0; i < this.waypoints.length; i++) {
       this.flatWaypoints[2 * i] = this.waypoints[i].x;
       this.flatWaypoints[2 * i + 1] = this.waypoints[i].y;
     }
 
-    // Precompute finish time (kept for legacy API compatibility; Wasm is authoritative).
-    /** @type {number} */
+    // Precompute finish time
     this.finishTime = (this.totalLength > 0 && this.speed > 0)
       ? (this.spawnTime + this.totalLength / this.speed)
       : this.spawnTime;
 
-    // Deterministic speech timeline (legacy API surface; Wasm drives live speech).
-    /** @type {NpcSpeechEntry[]} */
+    // Deterministic speech timeline
     this.speechTimeline = [];
     const speechRng = mulberry32(this.seed);
     let speechTime = this.spawnTime + nextSpeechDelay(speechRng);
@@ -325,41 +122,7 @@ export class ParkNPC {
       speechTime += 4.0 + nextSpeechDelay(speechRng);
     }
 
-    // --- Wasm NpcSimBuffer (authoritative simulation state) ---
-    // The Rust core owns the buffer; we only hold a slot index and a zero-copy view.
-    /** @type {number} */
-    this.npcSlot = 0;
-    if (opts.npcSlot !== undefined && opts.npcSlot !== null) {
-      const requestedSlot = Math.floor(Number(opts.npcSlot));
-      if (!Number.isFinite(requestedSlot) || requestedSlot < 0 || requestedSlot >= NPC_SLOT_MAX_EXCLUSIVE) {
-        throw new RangeError('NPC slot out of range');
-      }
-      this.npcSlot = requestedSlot;
-      _npcSlotRefCounts[requestedSlot] += 1;
-    } else {
-      this.npcSlot = allocateNpcSlot();
-    }
-    /** @type {boolean} */
-    this._slotReleased = false;
-    /** @type {Float32Array | null} */
-    this.npcBuffer = null; // resolved lazily from the Rust-owned view
-    /** @type {number} */
-    this._lastStepTime = this.spawnTime;
-    /** @type {string | null} */
-    this._speechPhrase = null;
-    /** @type {number} */
-    this._pendingEvents = 0;
-    /** @type {boolean} */
-    this._rustNpcInitialized = false;
-    /** @type {boolean} */
-    this._pendingJoggerState = false;
-    this._initRustNpcBuffer();
-
     // Entity state
-    /** @type {number} */
-    this.x = 0;
-    /** @type {number} */
-    this.y = 0;
     if (this.waypoints.length > 0) {
       this.x = this.waypoints[0].x;
       this.y = this.waypoints[0].y;
@@ -370,311 +133,85 @@ export class ParkNPC {
       this.x = opts.x !== undefined ? opts.x : 0;
       this.y = opts.y !== undefined ? opts.y : 0;
     }
-    /** @type {number} */
     this.vx = 0;
-    /** @type {number} */
     this.vy = 0;
-    /** @type {number} */
     this.angle = opts.angle !== undefined ? opts.angle : Math.PI / 2;
-    /** @type {number} */
     this.depthY = this.y + 12;
-    /** @type {number} */
     this.walkPhase = opts.walkPhase !== undefined ? opts.walkPhase : 0;
-    /** @type {number} */
     this.opacity = 1.0;
-    /** @type {boolean} */
     this.done = false;
-    /** @type {boolean} */
     this.isFinishedState = false;
-    /** @type {string | null} */
     this.speechBubble = null;
-    /** @type {string | null} */
     this.currentSpeech = null;
-    /** @type {boolean} */
     this.isNPC = true;
 
     // Legacy pause and avoidance compatibility
-    /** @type {number} */
     this.pauseTimer = opts.pauseTimer || 0;
-    /** @type {number} */
     this.waypointIndex = opts.waypointIndex || 0;
-    /** @type {NPCStateValue} */
     this.state = opts.state || (this.pauseTimer > 0 ? NPCState.PAUSED : (this.isJogger ? NPCState.RUNNING : NPCState.WALKING));
 
     // Initialize clock positioning at spawnTime
-    /** @type {number} */
     this.currentTime = this.spawnTime;
     this.setClock(this.spawnTime);
   }
 
-  /**
-   * Resolves the Rust-owned NPC buffer view for this NPC's slot and seeds the initial
-   * simulation state (seed, speed scale, state, reset command). Safe to call repeatedly;
-   * the view is re-acquired if Wasm memory has grown.
-   * @returns {void}
-   */
-  _initRustNpcBuffer() {
-    /** @type {ReturnType<typeof getWasmSim> | null} */
-    let sim = null;
-    /** @type {Float32Array | null} */
-    let view = null;
-    try {
-      sim = getWasmSim();
-      if (sim && typeof sim.npc_buffer_ptr === 'function') {
-        const ptr = sim.npc_buffer_ptr(this.npcSlot);
-        if (ptr) {
-          const len = (typeof sim.npc_buffer_len === 'function')
-            ? (sim.npc_buffer_len() | 0)
-            : NPC_BUFFER_SLOTS;
-          view = getBufferView(ptr, len > 0 ? len : NPC_BUFFER_SLOTS);
-        }
-      }
-    } catch {
-      view = null;
-    }
-    this.npcBuffer = view;
-    if (!view) return;
-
-    // Upload the NPC's polyline path and phrase count so Rust steps the real path
-    // and speech timeline (rather than an empty/default path).
-    if (sim && typeof sim.set_npc_path === 'function') {
-      try {
-        const flatXY = (this.flatWaypoints instanceof Float32Array)
-          ? this.flatWaypoints
-          : new Float32Array(this.flatWaypoints || []);
-        const phrases = (this.seed % 2 === 0) ? COMMON_PHRASES : ODD_PHRASES;
-        const phraseCount = (phrases && phrases.length > 0) ? phrases.length : 0;
-        sim.set_npc_path(this.npcSlot, flatXY, phraseCount);
-      } catch {
-        // Non-fatal: Rust will fall back to its default path handling.
-      }
-    }
-
-    view[NPC_SLOT_SEED] = this.seed >>> 0;
-    view[NPC_SLOT_RNG_STATE] = this.seed >>> 0;
-    view[NPC_SLOT_SPEED_SCALE] = 1.0;
-    view[NPC_SLOT_OPACITY] = 1.0;
-    view[NPC_SLOT_NEXT_SPEECH_DELAY_S] = NPC_SPEECH_BASE_DELAY_S;
-    view[NPC_SLOT_STATE] = this.isJogger ? NPC_STATE_RUNNING : NPC_STATE_WALKING;
-    view[NPC_SLOT_CMD_FLAGS] = NPC_CMD_RESET;
-    // NPC_CMD_RESET resets the Rust-side state to WALKING, so joggers must
-    // re-assert RUNNING on the next step to keep their running gait.
-    this._pendingJoggerState = Boolean(this.isJogger);
-    this._rustNpcInitialized = true;
-  }
-
-  /**
-   * Releases this NPC's Rust-side slot back to the pool so a later NPC can
-   * reuse it. Idempotent: repeated calls are safe no-ops.
-   * @returns {void}
-   */
-  releaseSlot() {
-    if (this._slotReleased) return;
-    this._slotReleased = true;
-    if (typeof this.npcSlot === 'number' && this.npcSlot >= 0 && this.npcSlot < NPC_SLOT_COUNT) {
-      _npcSlotRefCounts[this.npcSlot] = Math.max(0, _npcSlotRefCounts[this.npcSlot] - 1);
-    }
-  }
-
-  /**
-   * Re-acquires the live Rust-owned NPC buffer view for this slot. Always fetches a fresh
-   * view so a `memory.grow()` that detached the previous ArrayBuffer cannot leave us with a
-   * stale view. Returns null when Wasm is unavailable.
-   * @returns {Float32Array | null}
-   */
-  _refreshNpcBufferView() {
-    /** @type {ReturnType<typeof getWasmSim> | null} */
-    let sim = null;
-    try {
-      sim = getWasmSim();
-    } catch {
-      sim = null;
-    }
-    if (!sim || typeof sim.npc_buffer_ptr !== 'function') {
-      this.npcBuffer = null;
-      return null;
-    }
-    try {
-      const ptr = sim.npc_buffer_ptr(this.npcSlot);
-      if (!ptr) {
-        this.npcBuffer = null;
-        return null;
-      }
-      const len = (typeof sim.npc_buffer_len === 'function')
-        ? (sim.npc_buffer_len() | 0)
-        : NPC_BUFFER_SLOTS;
-      this.npcBuffer = getBufferView(ptr, len > 0 ? len : NPC_BUFFER_SLOTS);
-    } catch {
-      this.npcBuffer = null;
-    }
-    return this.npcBuffer;
-  }
-
-  /**
-   * Issues a command bitmask into the Rust-owned NPC buffer (ORed with any pending flags).
-   * @param {number} flag
-   * @returns {void}
-   */
-  _issueCommand(flag) {
-    const buf = this._refreshNpcBufferView();
-    if (!buf) return;
-    buf[NPC_SLOT_CMD_FLAGS] = (buf[NPC_SLOT_CMD_FLAGS] | flag) >>> 0;
-  }
-
-  /**
-   * Hydrates public fields from the Rust-owned NPC buffer after a step.
-   * @returns {void}
-   */
-  _hydrateFromBuffer() {
-    const buf = this._refreshNpcBufferView();
-    if (!buf) return;
-    this.x = buf[NPC_SLOT_X];
-    this.y = buf[NPC_SLOT_Y];
-    this.depthY = this.y + 12;
-    this.angle = buf[NPC_SLOT_HEADING_RAD];
-    this.opacity = buf[NPC_SLOT_OPACITY];
-    this.done = buf[NPC_SLOT_DONE] > 0.5;
-    this.isFinishedState = buf[NPC_SLOT_IS_FINISHED_STATE] > 0.5;
-
-    const stateId = buf[NPC_SLOT_STATE] | 0;
-    if (stateId === NPC_STATE_PAUSED) {
-      this.state = NPCState.PAUSED;
-    } else if (stateId === NPC_STATE_RUNNING) {
-      this.state = NPCState.RUNNING;
-    } else {
-      this.state = NPCState.WALKING;
-    }
-
-    // Velocity derived from heading + effective speed (Wasm owns position/heading).
-    const speedScale = buf[NPC_SLOT_SPEED_SCALE];
-    const baseSpeed = stateId === NPC_STATE_RUNNING ? 95.0 : 40.0;
-    const effSpeed = baseSpeed * speedScale;
-    if (this.isFinishedState || this.done) {
-      this.vx = 0;
-      this.vy = 0;
-    } else {
-      this.vx = Math.cos(this.angle) * effSpeed;
-      this.vy = Math.sin(this.angle) * effSpeed;
-    }
-
-    // Speech hydration.
-    const visible = buf[NPC_SLOT_SPEECH_VISIBLE] > 0.5;
-    if (visible) {
-      const phraseId = buf[NPC_SLOT_SPEECH_PHRASE_ID] | 0;
-      const phrases = (this.seed % 2 === 0) ? COMMON_PHRASES : ODD_PHRASES;
-      this._speechPhrase = (phrases && phrases.length > 0)
-        ? phrases[phraseId % phrases.length]
-        : null;
-    } else {
-      this._speechPhrase = null;
-    }
-    this.speechBubble = this.done ? null : this._speechPhrase;
-    this.currentSpeech = this.speechBubble;
-  }
-
-  /**
-   * Advances the Rust-owned NPC simulation to the given wall-clock time and hydrates fields.
-   * @param {number} now
-   * @returns {void}
-   */
   setClock(now) {
     if (typeof now !== 'number' || isNaN(now)) return;
     const nowSec = toSeconds(now);
     this.currentTime = nowSec;
+    const elapsed = Math.max(0, nowSec - this.spawnTime);
+    const distance = this.speed * elapsed;
 
-    // Advance the Rust-owned NPC buffer by the elapsed wall-clock delta.
-    const dt = Math.max(0, nowSec - this._lastStepTime);
-    this._lastStepTime = nowSec;
-    if (dt > 0) {
-      this._stepRustNpcBuffer(dt);
-    }
-    this._hydrateFromBuffer();
-  }
-
-  /**
-   * Steps the Rust-owned NPC simulation via the exact generated signature
-   * `step_npc_buffer(slot, dt_s)` and records the returned event bitmask.
-   * @param {number} dt
-   * @returns {void}
-   */
-  _stepRustNpcBuffer(dt) {
-    if (!this._rustNpcInitialized || !this._refreshNpcBufferView()) {
-      this._initRustNpcBuffer();
-      if (!this.npcBuffer) return;
-    }
-    /** @type {ReturnType<typeof getWasmSim> | null} */
-    let sim = null;
-    try {
-      sim = getWasmSim();
-    } catch {
-      sim = null;
-    }
-    if (!sim || typeof sim.step_npc_buffer !== 'function') return;
-    // Re-assert the jogger running state after the initial RESET command.
-    // While pending, always OR SET_RUNNING into the command flags before
-    // stepping (unless a RESET is queued, which would override it).
-    if (this._pendingJoggerState) {
-      const buf = this._refreshNpcBufferView();
-      if (buf && (buf[NPC_SLOT_CMD_FLAGS] & NPC_CMD_RESET) === 0) {
-        buf[NPC_SLOT_CMD_FLAGS] = (buf[NPC_SLOT_CMD_FLAGS] | NPC_CMD_SET_RUNNING) >>> 0;
+    if (this.totalLength === 0 || distance >= this.totalLength) {
+      if (this.waypoints.length > 0) {
+        const last = this.waypoints[this.waypoints.length - 1];
+        this.x = last.x;
+        this.y = last.y;
       }
-    }
-    try {
-      const events = sim.step_npc_buffer(this.npcSlot, dt);
-      this._pendingEvents = (events >>> 0);
-      this._processNpcEvents(this._pendingEvents);
-    } catch {
-      // Leave state untouched on Wasm-side failure; JS fallback is not authoritative here.
-      this._pendingEvents = 0;
-    }
-    // After stepping, clear the pending flag only once the Rust state is
-    // actually RUNNING and no RESET is queued; otherwise re-queue SET_RUNNING
-    // so the very next step transitions it to RUNNING.
-    if (this._pendingJoggerState) {
-      const buf = this._refreshNpcBufferView();
-      if (buf) {
-        const stateId = buf[NPC_SLOT_STATE] | 0;
-        if (stateId === NPC_STATE_RUNNING && (buf[NPC_SLOT_CMD_FLAGS] & NPC_CMD_RESET) === 0) {
-          this._pendingJoggerState = false;
-        } else {
-          buf[NPC_SLOT_CMD_FLAGS] = (buf[NPC_SLOT_CMD_FLAGS] | NPC_CMD_SET_RUNNING) >>> 0;
-        }
-      }
-    }
-  }
-
-  /**
-   * Handles the event bitmask returned by `step_npc_buffer`.
-   * @param {number} events
-   * @returns {void}
-   */
-  _processNpcEvents(events) {
-    if (!events) return;
-    if (events & NPC_EVENT_PATH_FINISHED) {
+      this.vx = 0;
+      this.vy = 0;
+      this.depthY = this.y + 12;
       this.isFinishedState = true;
+
+      // Fade out over 0.5s after finishing path
+      const timeSinceFinish = nowSec - this.finishTime;
+      if (timeSinceFinish >= 0.5) {
+        this.opacity = 0.0;
+        this.done = true;
+      } else if (timeSinceFinish > 0) {
+        this.opacity = Math.max(0, 1.0 - timeSinceFinish / 0.5);
+        this.done = false;
+      } else {
+        this.opacity = 1.0;
+        this.done = false;
+      }
+    } else {
+      // In-progress polyline sampling: dog_walker_core Wasm is the authority
+      // (exact JS fallback lives in the bridge).
+      const sample = sampleNpcPath(this.flatWaypoints, this.speed, distance);
+      this.x = sample.x;
+      this.y = sample.y;
+      this.depthY = this.y + 12;
+      if (sample.hasAngle) {
+        this.angle = sample.angle;
+      }
+      this.vx = sample.vx;
+      this.vy = sample.vy;
+      if (elapsed > 0 && elapsed < 0.5) {
+        this.opacity = 0.25 + 0.75 * (elapsed / 0.5);
+      } else {
+        this.opacity = 1.0;
+      }
+      this.done = false;
+      this.isFinishedState = false;
     }
-    if (events & NPC_EVENT_FADE_COMPLETED) {
-      this.done = true;
-    }
-    if (events & NPC_EVENT_SPEECH_HIDDEN) {
-      this._speechPhrase = null;
-    }
-    const unknownBits = (events & ~NPC_KNOWN_EVENT_BITS) >>> 0;
-    const self = /** @type {any} */ (this);
-    if (unknownBits !== 0 && !self._warnedUnknownEventBits) {
-      self._warnedUnknownEventBits = true;
-      console.warn(`[ParkNPC] Unrecognized NPC event bits: 0x${unknownBits.toString(16)}`);
-    }
+
+    const speech = this.getSpeech(nowSec);
+    this.speechBubble = this.done ? null : speech;
+    this.currentSpeech = this.speechBubble;
   }
 
-  /**
-   * Advances the NPC by `dt` seconds (or to wall-clock `now`) and updates the walk phase.
-   * @param {number} dt
-   * @param {number} [now]
-   * @param {unknown[]} [_avoidanceEntities]
-   * @returns {void}
-   */
-  update(dt, now, _avoidanceEntities = []) {
+  update(dt, now, avoidanceEntities = []) {
     // avoidanceEntities, minSep legacy references
     // isBench, isOverlook, pauseTimer legacy references
     this.depthY = this.y + 12;
@@ -692,18 +229,7 @@ export class ParkNPC {
     }
   }
 
-  /**
-   * Returns true once the NPC has reached the end of its path.
-   * @param {number} [now]
-   * @returns {boolean}
-   */
   isFinished(now) {
-    // When the Rust-owned buffer is live it is authoritative for path
-    // completion. Trusting the JS `finishTime` estimate here prematurely
-    // stopped `walkPhase` mid-path for prewarmed NPCs.
-    if (this._rustNpcInitialized && this.npcBuffer) {
-      return Boolean(this.isFinishedState);
-    }
     if (typeof now === 'number') {
       const nowSec = toSeconds(now);
       if (nowSec >= this.finishTime) return true;
@@ -716,19 +242,8 @@ export class ParkNPC {
     return this.isFinishedState;
   }
 
-  /**
-   * Returns true once the NPC has finished its path and completed its fade-out.
-   * @param {number} [now]
-   * @returns {boolean}
-   */
   isDone(now) {
     if (this.done) return true;
-    // When the Rust-owned buffer is live it is authoritative for the
-    // path-completion + fade-out lifecycle. Trusting the JS `finishTime`
-    // estimate here despawned prewarmed NPCs mid-path.
-    if (this._rustNpcInitialized && this.npcBuffer) {
-      return Boolean(this.done);
-    }
     if (typeof now === 'number') {
       const nowSec = toSeconds(now);
       return nowSec >= this.finishTime + 0.5;
@@ -736,78 +251,19 @@ export class ParkNPC {
     return false;
   }
 
-  /**
-   * Returns the currently visible speech phrase (Wasm-authoritative), or null.
-   * @param {number} [now]
-   * @returns {string | null}
-   */
   getSpeech(now) {
-    if (typeof now === 'number') {
-      const nowSec = toSeconds(now);
-      if (nowSec !== this.currentTime) {
-        this.setClock(nowSec);
+    if (typeof now !== 'number') return null;
+    const nowSec = toSeconds(now);
+    if (!Array.isArray(this.speechTimeline)) return null;
+    for (let i = 0; i < this.speechTimeline.length; i++) {
+      const ev = this.speechTimeline[i];
+      if (ev.startTime <= nowSec && nowSec < ev.endTime) {
+        return ev.phrase;
       }
     }
-    return this._speechPhrase || null;
+    return null;
   }
 
-  /**
-   * Legacy path sampler hook. Delegates to the Wasm `sample_npc_path` authority (via
-   * `sampleNpcPath`) for callers that still sample the polyline directly. The live NPC
-   * simulation itself is driven by `stepNpcBuffer`.
-   * @param {number} distance
-   * @returns {NpcSampleResult}
-   */
-  samplePathAt(distance) {
-    return sampleNpcPath(this.flatWaypoints, this.speed, distance);
-  }
-
-  /**
-   * Issues a pause command to the Rust-owned NPC buffer.
-   * @returns {void}
-   */
-  pause() {
-    this._issueCommand(NPC_CMD_PAUSE);
-  }
-
-  /**
-   * Issues a resume command to the Rust-owned NPC buffer.
-   * @returns {void}
-   */
-  resume() {
-    this._issueCommand(NPC_CMD_RESUME);
-  }
-
-  /**
-   * Issues a set-walking command to the Rust-owned NPC buffer.
-   * @returns {void}
-   */
-  setWalking() {
-    this._issueCommand(NPC_CMD_SET_WALKING);
-  }
-
-  /**
-   * Issues a set-running command to the Rust-owned NPC buffer.
-   * @returns {void}
-   */
-  setRunning() {
-    this._issueCommand(NPC_CMD_SET_RUNNING);
-  }
-
-  /**
-   * Issues a force-speech command to the Rust-owned NPC buffer.
-   * @returns {void}
-   */
-  forceSpeech() {
-    this._issueCommand(NPC_CMD_FORCE_SPEECH);
-  }
-
-  /**
-   * Lightens (positive percent) or darkens (negative percent) a hex color.
-   * @param {string} color
-   * @param {number} percent
-   * @returns {string}
-   */
   getShadedColor(color, percent) {
     if (!color || typeof color !== 'string' || !color.startsWith('#')) return color;
     const num = parseInt(color.replace('#', ''), 16);
@@ -818,11 +274,6 @@ export class ParkNPC {
     return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
   }
 
-  /**
-   * Renders the NPC (shadow, body, accessories, head, nametag, speech bubble).
-   * @param {NpcDrawContext} ctx
-   * @returns {void}
-   */
   draw(ctx) {
     if (this.done || this.opacity <= 0) {
       return;
@@ -868,13 +319,6 @@ export class ParkNPC {
     const torsoY = this.y - 3;
 
     // Helper for legs
-    /**
-     * @param {number} hipX
-     * @param {number} hipY
-     * @param {number} swing
-     * @param {boolean} isFar
-     * @returns {void}
-     */
     const drawLeg = (hipX, hipY, swing, isFar) => {
       ctx.save();
       const strideX = cosA * swing * 0.45;
@@ -908,13 +352,6 @@ export class ParkNPC {
     };
 
     // Helper for arms
-    /**
-     * @param {number} shX
-     * @param {number} shY
-     * @param {number} swing
-     * @param {boolean} isFar
-     * @returns {void}
-     */
     const drawArm = (shX, shY, swing, isFar) => {
       ctx.save();
       const ax = torsoX + shX;
@@ -1118,16 +555,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  /**
-   * Draws the backpack accessory.
-   * @param {NpcDrawContext} ctx
-   * @param {number} torsoX
-   * @param {number} torsoY
-   * @param {number} angle
-   * @param {boolean} _isFront
-   * @returns {void}
-   */
-  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
+  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -1161,13 +589,6 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  /**
-   * Draws the backpack shoulder straps (front-facing view).
-   * @param {NpcDrawContext} ctx
-   * @param {number} torsoX
-   * @param {number} torsoY
-   * @returns {void}
-   */
   drawBackpackStraps(ctx, torsoX, torsoY) {
     ctx.save();
     ctx.strokeStyle = '#1e293b';
@@ -1193,15 +614,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  /**
-   * Draws the scarf accessory.
-   * @param {NpcDrawContext} ctx
-   * @param {number} torsoX
-   * @param {number} torsoY
-   * @param {number} _angle
-   * @returns {void}
-   */
-  drawScarf(ctx, torsoX, torsoY, _angle) {
+  drawScarf(ctx, torsoX, torsoY, angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
@@ -1228,15 +641,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  /**
-   * Draws the hoodie accessory.
-   * @param {NpcDrawContext} ctx
-   * @param {number} torsoX
-   * @param {number} torsoY
-   * @param {number} _angle
-   * @returns {void}
-   */
-  drawHoodie(ctx, torsoX, torsoY, _angle) {
+  drawHoodie(ctx, torsoX, torsoY, angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -1255,16 +660,6 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  /**
-   * Draws the head, ears, face, and hairstyle.
-   * @param {NpcDrawContext} ctx
-   * @param {number} torsoX
-   * @param {number} torsoY
-   * @param {number} angle
-   * @param {number} cosA
-   * @param {number} sinA
-   * @returns {void}
-   */
   drawHeadAndFace(ctx, torsoX, torsoY, angle, cosA, sinA) {
     const headX = this.x;
     const headY = this.y - 20;
@@ -1344,12 +739,6 @@ export class ParkNPC {
     this.drawHair(ctx, style, headX, headY, angle, sinA, cosA);
   }
 
-  /**
-   * Draws the speech bubble above the NPC.
-   * @param {NpcDrawContext} ctx
-   * @param {string | null} text
-   * @returns {void}
-   */
   drawSpeechBubble(ctx, text) {
     if (!text) return;
     ctx.save();
@@ -1386,18 +775,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  /**
-   * Draws the hairstyle for the given style key.
-   * @param {NpcDrawContext} ctx
-   * @param {string} style
-   * @param {number} [headX]
-   * @param {number} [headY]
-   * @param {number} [angle]
-   * @param {number} [sinA]
-   * @param {number} [_cosA]
-   * @returns {void}
-   */
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {
@@ -1519,11 +897,6 @@ export class ParkNPC {
 
 export class WalkerNPC extends ParkNPC {
   // Legacy default speed: 85
-  /**
-   * @param {ParkNPCOptions | number} [x]
-   * @param {number} [y]
-   * @param {ParkNPCOptions} [options]
-   */
   constructor(x, y, options = {}) {
     if (typeof x === 'object' && x !== null) {
       const opts = { type: 'walker', ...x };
@@ -1534,17 +907,11 @@ export class WalkerNPC extends ParkNPC {
     } else {
       super(x, y, { speed: 85, type: 'walker', isJogger: false, ...options });
     }
-    this._issueCommand(NPC_CMD_SET_WALKING);
   }
 }
 
 export class JoggerNPC extends ParkNPC {
   // Legacy default speed: 260
-  /**
-   * @param {ParkNPCOptions | number} [x]
-   * @param {number} [y]
-   * @param {ParkNPCOptions} [options]
-   */
   constructor(x, y, options = {}) {
     if (typeof x === 'object' && x !== null) {
       const opts = { type: 'jogger', ...x };
@@ -1555,6 +922,5 @@ export class JoggerNPC extends ParkNPC {
     } else {
       super(x, y, { speed: 260, type: 'jogger', isJogger: true, ...options });
     }
-    this._issueCommand(NPC_CMD_SET_RUNNING);
   }
 }

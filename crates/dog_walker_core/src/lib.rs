@@ -993,7 +993,13 @@ impl WasmWorldSim {
         let owner_vx = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VX));
         let owner_vy = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VY));
         let owner_speed = (owner_vx * owner_vx + owner_vy * owner_vy).sqrt();
-        if !(vel_mag < 5.0 || owner_speed < 5.0) {
+        // Only smooth while the dog is settling (moving slowly but not fully
+        // stopped) or the owner is still moving slowly. When both the dog and
+        // owner are fully stopped, preserve the committed angle so a
+        // stationary dog (e.g. mid-poop) never gets its heading rewritten.
+        let dog_settling = vel_mag > 0.001 && vel_mag < 5.0;
+        let owner_settling = owner_speed > 0.001 && owner_speed < 5.0;
+        if !(dog_settling || owner_settling) {
             return;
         }
         let owner_buf_heading =

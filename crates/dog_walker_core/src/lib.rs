@@ -380,17 +380,27 @@ impl WasmWorldSim {
 
         // 8b. On-leash stop angle smoothing. Runs after the leash constraint so
         // the committed angle reflects the settled dog position. When the dog
-        // is on-leash, not pooping, and effectively stationary, turn toward the
-        // owner heading at a rate-limited angular velocity instead of snapping.
-        if combo.is_on_leash && !combo.is_pooping && vel_mag < 5.0 {
+        // is on-leash, not pooping, and the owner is effectively stationary,
+        // turn toward the owner heading at a rate-limited angular velocity
+        // instead of snapping. This must run even when `vel_mag < 25.0`; the
+        // gate is the owner's speed, not the dog's.
+        let owner_vx = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VX));
+        let owner_vy = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VY));
+        let owner_speed = (owner_vx * owner_vx + owner_vy * owner_vy).sqrt();
+        if combo.is_on_leash && !combo.is_pooping && owner_speed < 5.0 {
             let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
             let current_angle = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
             let diff = normalize_angle(owner_heading - current_angle);
             let max_step = STOP_TURN_RATE_RAD_PER_SEC * dt.max(0.0);
-            let step = diff.clamp(-max_step, max_step);
             let next_angle = if diff.abs() <= ANGLE_EPSILON {
+                // Already aligned: hold the owner heading without snapping.
                 owner_heading
+            } else if (diff.abs() - std::f32::consts::PI).abs() <= ANGLE_EPSILON {
+                // Exact 180-degree ambiguity: pick a deterministic shortest-arc
+                // direction (positive) so the dog never oscillates frame-to-frame.
+                normalize_angle(current_angle + max_step)
             } else {
+                let step = diff.clamp(-max_step, max_step);
                 normalize_angle(current_angle + step)
             };
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(next_angle);

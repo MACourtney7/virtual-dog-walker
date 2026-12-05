@@ -125,8 +125,9 @@ pub const SNIFF_OPPORTUNITY_PHASE: f32 = 0.7;
 
 /// Additive sniff-opportunity bonus applied at the wave peak. Sized so an
 /// eligible off-leash dog periodically outranks `score_roam_explore` without
-/// permanently dominating it.
-pub const SNIFF_OPPORTUNITY_BONUS: f32 = 0.55;
+/// permanently dominating it. Kept modest so roam/explore (155 px/s) still
+/// wins most of the time, preserving multi-state behavioral variety.
+pub const SNIFF_OPPORTUNITY_BONUS: f32 = 0.30;
 
 // ---------------------------------------------------------------------------
 // Buffer aliases (contract indices live in `dog_contract`)
@@ -2214,6 +2215,13 @@ pub fn step_utility_ai(
     let score_scale = 0.75 + 0.25 * unit(active_utility_score);
     let base_speed = base_desired_speed(active_utility_id);
     let mut desired_speed = (base_speed * score_scale * trait_scale).clamp(0.0, 340.0);
+
+    // Unmet care needs (hungry / grooming / tired) slow the dog down so the
+    // owner is incentivised to resolve them. Applied to every utility so the
+    // reduction is observable regardless of the active behavior.
+    if combo.has_need {
+        desired_speed *= 0.5;
+    }
 
     // On-leash heel 2D velocity feed-forward: match the owner's walking
     // velocity and add a bounded catch-up vector toward the live left-flank

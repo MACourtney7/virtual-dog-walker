@@ -197,7 +197,7 @@ export class CliftonDownGame {
     const startY = 1000;
     /** @type {OwnerSurface} */
     this.owner = /** @type {OwnerSurface} */ (/** @type {unknown} */ (new Owner(startX, startY, 'Walker', true)));
-    this.dog = new CompanionDog(startX + 40, startY + 20, this.owner, CoatPreset.CHOCOLATE_TAN);
+    this.dog = new CompanionDog(startX + 12.5, startY + 48.0, this.owner, CoatPreset.CHOCOLATE_TAN);
     // Wire the owner -> dog back-reference so Owner.update() can resolve the
     // leash dog (taut-limit stop, leash clamping).
     this.owner.dog = this.dog;
@@ -1987,14 +1987,18 @@ export class CliftonDownGame {
     // The frame update is the single source of truth for the 'BIN' target:
     // no click handler sets it directly (vdw-core4-03).
     if (this.navArrow) {
-      this.navArrow.update(dt);
+      // Resolve the nearest bin (if a poop bag is held) BEFORE the nav-arrow
+      // update so the trash-locator context can be passed in. This reuses the
+      // existing getNearestBin lookup — no new bin-search logic is authored.
+      let nearestBin = null;
+      if (this.hasPoopBag && this.field && typeof this.field.getNearestBin === 'function') {
+        nearestBin = this.field.getNearestBin(this.owner.x, this.owner.y);
+      }
+      this.navArrow.update(dt, undefined, { hasPoopBag: this.hasPoopBag, dog: this.dog, bin: nearestBin });
       if (this.dog && this.dog.isLost) {
         this.navArrow.setTarget(this.dog.x, this.dog.y, 'DOG', 'Find your dog!', '#f59e0b');
-      } else if (this.hasPoopBag && this.field && typeof this.field.getNearestBin === 'function') {
-        const nearestBin = this.field.getNearestBin(this.owner.x, this.owner.y);
-        if (nearestBin) {
-          this.navArrow.setTarget(nearestBin.x, nearestBin.y, 'BIN', 'Nearest Bin', '#10b981');
-        }
+      } else if (nearestBin) {
+        this.navArrow.setTarget(nearestBin.x, nearestBin.y, 'BIN', 'Nearest Bin', '#10b981');
       }
     }
 

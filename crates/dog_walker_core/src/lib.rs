@@ -391,7 +391,24 @@ impl WasmWorldSim {
         let owner_vy = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VY));
         let owner_speed = (owner_vx * owner_vx + owner_vy * owner_vy).sqrt();
         if combo.is_on_leash && !combo.is_pooping && (vel_mag < 5.0 || owner_speed < 5.0) {
-            let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
+            // Prefer the owner's stored heading. When it is degenerate (zero
+            // or non-finite, e.g. the owner buffer was never stepped), fall
+            // back to the owner->dog direction so the dog faces away from the
+            // owner along the leash instead of holding a stale backward heel
+            // vector.
+            let stored_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
+            let owner_x = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_X));
+            let owner_y = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_Y));
+            let dog_x = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_X));
+            let dog_y = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_Y));
+            let to_dog_x = dog_x - owner_x;
+            let to_dog_y = dog_y - owner_y;
+            let to_dog_len_sq = to_dog_x * to_dog_x + to_dog_y * to_dog_y;
+            let owner_heading = if stored_heading.abs() > ANGLE_EPSILON || to_dog_len_sq <= 1e-6 {
+                stored_heading
+            } else {
+                to_dog_y.atan2(to_dog_x)
+            };
             let current_angle = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
             let diff = normalize_angle(owner_heading - current_angle);
             let max_step = STOP_TURN_RATE_RAD_PER_SEC * dt.max(0.0);

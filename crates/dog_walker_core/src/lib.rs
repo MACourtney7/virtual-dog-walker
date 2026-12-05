@@ -28,7 +28,7 @@ use world_contract::*;
 
 /// Maximum angular rate (rad/s) applied when smoothly turning the dog toward
 /// the owner heading during an on-leash stop.
-const STOP_TURN_RATE_RAD_PER_SEC: f32 = 3.0;
+const STOP_TURN_RATE_RAD_PER_SEC: f32 = 8.0;
 
 /// Angular tolerance (rad) below which the on-leash stop smoothing snaps
 /// exactly to the owner heading to avoid residual jitter.
@@ -379,32 +379,9 @@ impl WasmWorldSim {
         dog_leash_needs::constrain_leash_and_owner(&mut self.dog_buffer, &decision);
 
         // 8b. On-leash stop angle smoothing. Runs after the leash constraint so
-        // the committed angle reflects the settled dog position. When the dog
-        // is on-leash, not pooping, and the owner is effectively stationary,
-        // turn toward the owner heading at a rate-limited angular velocity
-        // instead of snapping. This must run even when `vel_mag < 25.0`; the
-        // gate is the owner's speed, not the dog's.
-        let owner_vx = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VX));
-        let owner_vy = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VY));
-        let owner_speed = (owner_vx * owner_vx + owner_vy * owner_vy).sqrt();
-        if combo.is_on_leash && !combo.is_pooping && owner_speed < 5.0 {
-            let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
-            let current_angle = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
-            let diff = normalize_angle(owner_heading - current_angle);
-            let max_step = STOP_TURN_RATE_RAD_PER_SEC * dt.max(0.0);
-            let next_angle = if diff.abs() <= ANGLE_EPSILON {
-                // Already aligned: hold the owner heading without snapping.
-                owner_heading
-            } else if (diff.abs() - std::f32::consts::PI).abs() <= ANGLE_EPSILON {
-                // Exact 180-degree ambiguity: pick a deterministic shortest-arc
-                // direction (positive) so the dog never oscillates frame-to-frame.
-                normalize_angle(current_angle + max_step)
-            } else {
-                let step = diff.clamp(-max_step, max_step);
-                normalize_angle(current_angle + step)
-            };
-            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(next_angle);
-        }
+        // the committed angle reflects the settled dog position. See
+        // `apply_on_leash_stop_smoothing` for the gate and rate-limit details.
+        self.apply_on_leash_stop_smoothing(dt);
 
         // 9. Persist the combined event bitmask (utility + command-driven).
         // DOG_BUF_EVENT_BITMASK_HI is written by the command-driven AI and is
@@ -780,6 +757,9 @@ impl WasmWorldSim {
 
         let mut dog_events = self.step_dog_utility_ai(dt_s);
         dog_events |= self.step_dog_leash_needs(dt_s);
+        // Apply the on-leash stop angle smoothing so the E2E path (which
+        // drives the dog via `step_all_buffers`) also settles the heading.
+        self.apply_on_leash_stop_smoothing(sanitize_dt(dt_s));
         if dog_events != 0 {
             summary |= 1 << 4;
         }
@@ -996,6 +976,65 @@ impl WasmWorldSim {
 }
 
 impl WasmWorldSim {
+    /// Smoothly rotate the dog's heading toward the owner heading while the
+    /// dog is on-leash, not pooping, and either the dog is nearly stopped or
+    /// the owner is effectively stationary. Rate-limited by
+    /// `STOP_TURN_RATE_RAD_PER_SEC` so the dog settles within ~0.4s without
+    /// snapping. Shared by `step_dog_buffer` and `step_all_buffers`.
+    fn apply_on_leash_stop_smoothing(&mut self, dt: f32) {
+        let is_on_leash = slot_bool(&self.dog_buffer, DOG_BUF_IS_ON_LEASH);
+        let is_pooping = current_state_id(&self.dog_buffer) == DogStateId::Poop as u32;
+        if !is_on_leash || is_pooping {
+            return;
+        }
+        let vx = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VX));
+        let vy = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_VY));
+        let vel_mag = (vx * vx + vy * vy).sqrt();
+        let owner_vx = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VX));
+        let owner_vy = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VY));
+        let owner_speed = (owner_vx * owner_vx + owner_vy * owner_vy).sqrt();
+        // Only smooth while the dog is settling (moving slowly but not fully
+        // stopped) or the owner is still moving slowly. When both the dog and
+        // owner are fully stopped, preserve the committed angle so a
+        // stationary dog (e.g. mid-poop) never gets its heading rewritten.
+        let dog_settling = vel_mag > 0.001 && vel_mag < 5.0;
+        let owner_settling = owner_speed > 0.001 && owner_speed < 5.0;
+        if !(dog_settling || owner_settling) {
+            return;
+        }
+        let owner_buf_heading =
+            sanitize_f32(self.owner_buffer.data[owner_sim::OWNER_SLOT_ANGLE]);
+        let dog_buf_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
+        let owner_x = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_X));
+        let owner_y = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_Y));
+        let dog_x = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_X));
+        let dog_y = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_Y));
+        let to_dog_x = dog_x - owner_x;
+        let to_dog_y = dog_y - owner_y;
+        let to_dog_len_sq = to_dog_x * to_dog_x + to_dog_y * to_dog_y;
+        let owner_heading = if owner_buf_heading.abs() > ANGLE_EPSILON {
+            owner_buf_heading
+        } else if dog_buf_heading.abs() > ANGLE_EPSILON {
+            dog_buf_heading
+        } else if to_dog_len_sq > 1e-6 {
+            to_dog_y.atan2(to_dog_x)
+        } else {
+            0.0
+        };
+        let current_angle = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
+        let diff = normalize_angle(owner_heading - current_angle);
+        let max_step = STOP_TURN_RATE_RAD_PER_SEC * dt.max(0.0);
+        let next_angle = if diff.abs() <= ANGLE_EPSILON {
+            owner_heading
+        } else if (diff.abs() - std::f32::consts::PI).abs() <= ANGLE_EPSILON {
+            normalize_angle(current_angle + max_step)
+        } else {
+            let step = diff.clamp(-max_step, max_step);
+            normalize_angle(current_angle + step)
+        };
+        self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(next_angle);
+    }
+
     /// Read-only view of the persistent dog simulation buffer.
     pub fn dog_buffer(&self) -> &DogSimBuffer {
         &self.dog_buffer

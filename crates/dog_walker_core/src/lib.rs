@@ -340,10 +340,16 @@ impl WasmWorldSim {
         // DOG_BUF_DOG_ANGLE is owned by the existing turn-rate-limited heading
         // path in `dog_utility_ai::step_utility_ai` (clamped by
         // `MAX_DOG_TURN_RATE`) and preserved across the command-driven AI step
-        // above. The orchestrator must NOT overwrite it here: snapping directly
-        // to the movement vector (`vy.atan2(vx)`) or pinning it to the owner
-        // heading bypassed the turn-rate limit and caused the visible angle
-        // snap / 90-degree pivot this ticket fixes.
+        // above. The orchestrator must not snap it to the movement vector
+        // (which bypassed the turn-rate limit) or pin it to the owner heading;
+        // it only guards angle updates on actual velocity magnitude and
+        // re-commits the sanitized turn-rate-limited heading while the dog is
+        // moving so a non-finite value never persists.
+        let vel_mag = (vx * vx + vy * vy).sqrt();
+        if vel_mag > 1.0 {
+            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] =
+                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
+        }
 
         // 8. Clamp final dog/owner positions against the leash constraint.
         self.dog_buffer.slots[DOG_BUF_OWNER_X] =

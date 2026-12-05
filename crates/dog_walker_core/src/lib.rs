@@ -28,7 +28,7 @@ use world_contract::*;
 
 /// Maximum angular rate (rad/s) applied when smoothly turning the dog toward
 /// the owner heading during an on-leash stop.
-const STOP_TURN_RATE_RAD_PER_SEC: f32 = 3.0;
+const STOP_TURN_RATE_RAD_PER_SEC: f32 = 8.0;
 
 /// Angular tolerance (rad) below which the on-leash stop smoothing snaps
 /// exactly to the owner heading to avoid residual jitter.
@@ -380,14 +380,17 @@ impl WasmWorldSim {
 
         // 8b. On-leash stop angle smoothing. Runs after the leash constraint so
         // the committed angle reflects the settled dog position. When the dog
-        // is on-leash, not pooping, and the owner is effectively stationary,
-        // turn toward the owner heading at a rate-limited angular velocity
-        // instead of snapping. This must run even when `vel_mag < 25.0`; the
-        // gate is the owner's speed, not the dog's.
+        // is on-leash, not pooping, and either the dog is nearly stopped or the
+        // owner is effectively stationary, turn toward the owner heading at a
+        // rate-limited angular velocity instead of snapping. This must run even
+        // when `vel_mag >= 5.0` while the dog settles into the heel slot, or
+        // when `step_utility_ai` turned the angle toward the backward heel
+        // vector; the gate is the owner's speed (or a near-stopped dog), not
+        // the dog's speed alone.
         let owner_vx = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VX));
         let owner_vy = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_VY));
         let owner_speed = (owner_vx * owner_vx + owner_vy * owner_vy).sqrt();
-        if combo.is_on_leash && !combo.is_pooping && owner_speed < 5.0 {
+        if combo.is_on_leash && !combo.is_pooping && (vel_mag < 5.0 || owner_speed < 5.0) {
             let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
             let current_angle = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
             let diff = normalize_angle(owner_heading - current_angle);

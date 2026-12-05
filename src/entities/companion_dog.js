@@ -1,7 +1,7 @@
 // @ts-check
 // Companion Dog Entity - Canine Steering AI, Floppy Ear Springs, Leash Mechanics & Ball Fetching
 import { PoopPile } from './waste.js';
-import { stepCompanionDogWasm, isWasmSimReady, stepLeashConstraint } from '../engine/wasm_sim_bridge.js';
+import { stepCompanionDogWasm, isWasmSimReady } from '../engine/wasm_sim_bridge.js';
 import { MAX_LEASH_LENGTH } from '../world/leash.js';
 import { WASM_CONSTANTS } from '../engine/wasm_constants.js';
 
@@ -1464,11 +1464,6 @@ export class CompanionDog {
           this.hasBall = false;
         }
       }
-    }
-
-    // Enforce the leash constraint through the Wasm bridge when available.
-    if (this.owner && this.owner.isLeashed && typeof stepLeashConstraint === 'function') {
-      stepLeashConstraint(this, this.owner, Math.round(MAX_LEASH_LENGTH * 0.75), 4.0, 5.0, dt);
     }
 
     // Hydrate owner from Wasm-side clamp/freeze flags.

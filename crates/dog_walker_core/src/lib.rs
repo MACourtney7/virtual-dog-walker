@@ -251,8 +251,8 @@ impl WasmWorldSim {
             || cmd_state == DogStateId::PackPlay as u32;
 
         // Outside pack play the command-driven AI must not clobber the angle;
-        // restore the pre-step value so the angle-preservation logic below
-        // (vel_mag <= 0.001) keeps the dog's heading intact.
+        // restore the value written by the turn-rate-limited heading path in
+        // `step_utility_ai` so the dog's heading stays smooth.
         if !in_pack_play {
             self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = angle_before_cmd;
         }
@@ -264,7 +264,7 @@ impl WasmWorldSim {
         // frames; leashing the dog (or a forced state) clears it.
         let utility_stray =
             self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] as u32 == DogStateId::Stray as u32;
-        let mut next_state = if utility_pooping {
+        let next_state = if utility_pooping {
             DogStateId::Poop
         } else {
             // A completed squat invalidates the pre-step `force_state` (which
@@ -275,12 +275,6 @@ impl WasmWorldSim {
                 None => {
                     if utility_stray && !combo.is_on_leash {
                         DogStateId::Stray
-                    } else if matches!(
-                        util.active_utility_id,
-                        dog_utility_ai::UTIL_ROAM_EXPLORE | dog_utility_ai::UTIL_LAG_AND_SNIFF
-                    ) && util.desired_speed <= 0.01
-                    {
-                        DogStateId::Sniff
                     } else {
                         dog_state_for_utility(util.active_utility_id)
                     }
@@ -288,21 +282,6 @@ impl WasmWorldSim {
             }
         };
 
-        // Off-leash: when a roam-family utility has settled near its target
-        // (e.g. CHECK_IN / SCOUT_AHEAD), show a sniff instead of idling in Roam.
-        // Use the effective movement speed (steer magnitude * desired speed *
-        // multiplier) rather than the raw desired speed, since steer scales
-        // down near a target while desired_speed stays high.
-        let effective_speed = (util.steer_x * util.steer_x + util.steer_y * util.steer_y).sqrt()
-            * (util.desired_speed * decision.speed_multiplier).max(0.0);
-        if !utility_pooping
-            && !utility_stray
-            && !combo.is_on_leash
-            && next_state == DogStateId::Roam
-            && effective_speed < 5.0
-        {
-            next_state = DogStateId::Sniff;
-        }
         if !in_pack_play {
             self.dog_buffer.slots[DOG_BUF_DOG_STATE_ID] = next_state as u32 as f32;
         }
@@ -358,17 +337,18 @@ impl WasmWorldSim {
             self.dog_buffer.slots[DOG_BUF_DOG_VY] = vy;
         }
 
-        // When settled at heel on the leash, align to the owner's heading so
-        // the dog never pivots 90 degrees sideways as the owner stops.
-        // Pack-play states keep the angle written by the command-driven AI.
+        // DOG_BUF_DOG_ANGLE is owned by the existing turn-rate-limited heading
+        // path in `dog_utility_ai::step_utility_ai` (clamped by
+        // `MAX_DOG_TURN_RATE`) and preserved across the command-driven AI step
+        // above. The orchestrator must not snap it to the movement vector
+        // (which bypassed the turn-rate limit) or pin it to the owner heading;
+        // it only guards angle updates on actual velocity magnitude and
+        // re-commits the sanitized turn-rate-limited heading while the dog is
+        // moving so a non-finite value never persists.
         let vel_mag = (vx * vx + vy * vy).sqrt();
-        let owner_heading = sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_OWNER_HEADING));
-        if in_pack_play {
-            // Preserve DOG_BUF_DOG_ANGLE from the command-driven AI.
-        } else if combo.is_on_leash && !combo.is_pooping && vel_mag < 25.0 {
-            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = owner_heading;
-        } else if vel_mag > 1.0 {
-            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] = sanitize_f32(vy.atan2(vx));
+        if vel_mag > 1.0 {
+            self.dog_buffer.slots[DOG_BUF_DOG_ANGLE] =
+                sanitize_f32(slot_f32(&self.dog_buffer, DOG_BUF_DOG_ANGLE));
         }
 
         // 8. Clamp final dog/owner positions against the leash constraint.

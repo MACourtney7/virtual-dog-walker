@@ -65,6 +65,10 @@ export class CliftonDownGame {
 
     // Wire gait-change hook at the transition source (Owner.setGait).
     // spawnSpeedBadge() is now a safe no-op.
+    /**
+     * @param {any} prevGait
+     * @param {any} nextGait
+     */
     this.owner.onGaitChange = (prevGait, nextGait) => {
       this.spawnSpeedBadge(prevGait, nextGait);
     };
@@ -119,15 +123,19 @@ export class CliftonDownGame {
     // Directional Navigation Compass Arrow & Waste Management State
     this.navArrow = new NavigationArrow();
     this.hasPoopBag = false;
+    /** @type {any} */
     this.activePoopPileNearPlayer = null;
+    /** @type {any} */
     this.activeBinNearPlayer = null;
 
     // Dog Stray Run-Off and Waste Drop Event Callbacks
+    /** @param {any} dog */
     this.dog.onStrayTriggered = (dog) => {
       this.hud.showToast(`${this.dog.name || 'Your dog'} ran off! Check the compass arrow 🐕`);
       this.navArrow.setTarget(dog.x, dog.y, 'DOG', 'Find your dog!', '#f59e0b');
     };
 
+    /** @param {any} _dog */
     this.dog.onStrayResolved = (_dog) => {
       if (this.navArrow.target && this.navArrow.target.type === 'DOG') {
         this.navArrow.clearTarget();
@@ -135,6 +143,10 @@ export class CliftonDownGame {
       this.hud.showToast(`Reunited with ${this.dog.name || 'your dog'}! ❤️`);
     };
 
+    /**
+     * @param {any} dog
+     * @param {any} poopPile
+     */
     this.dog.onPoopDropped = (dog, poopPile) => {
       if (this.field && typeof this.field.addPoopPile === 'function') {
         this.field.addPoopPile(poopPile);
@@ -189,11 +201,13 @@ export class CliftonDownGame {
     }
 
     if (this.net) {
+      /** @param {any} data */
       this.net.onProximityChat = (data) => {
         if (data && data.text) {
           this.proximityChat.addMessage(data.senderId, data.name || data.senderName, data.text);
         }
       };
+      /** @param {any} uuid */
       this.net.onProximityBurnMessage = (uuid) => this.proximityChat && this.proximityChat.burnMessage(uuid);
       this.net.onProximityBurnSession = () => this.proximityChat && this.proximityChat.clearMessages();
     }
@@ -309,6 +323,10 @@ export class CliftonDownGame {
       personality: this.dog.personality || null
     });
 
+    /**
+     * @param {any} status
+     * @param {any} msg
+     */
     this.net.onStatusChange = (status, msg) => {
       this.hud.updateNetworkState(status, msg);
     };
@@ -326,12 +344,17 @@ export class CliftonDownGame {
 
     // Helper to resolve CoatPreset from coatName or coatKey. Delegates to the
     // shared resolveCoatPresetByName so legacy labels resolve consistently.
+    /** @param {any} coatName */
     const resolveCoat = (coatName) => {
       if (!coatName) return CoatPreset.CHOCOLATE_TAN;
       return resolveCoatPresetByName(coatName) || CoatPreset.CHOCOLATE_TAN;
     };
 
     // When a peer connects or updates appearance
+    /**
+     * @param {any} peerId
+     * @param {any} meta
+     */
     this.net.onPeerJoin = (peerId, meta) => {
       if (peerId === this.net.peerId) return;
 
@@ -386,6 +409,7 @@ export class CliftonDownGame {
       this.hud.showToast(`👋 ${remoteOwner.name} joined the field!`);
     };
 
+    /** @param {any} peerId */
     this.net.onPeerLeave = (peerId) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -399,11 +423,16 @@ export class CliftonDownGame {
     };
 
     // Handle Network Events
+    /** @param {any} data */
     this.net.onBallThrown = (data) => {
       this.ball.throw(data.fromX, data.fromY, data.dirX, data.dirY, data.speed);
       sound.playBallPickup();
     };
 
+    /**
+     * @param {any} peerId
+     * @param {any} _data
+     */
     this.net.onBark = (peerId, _data) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -411,6 +440,7 @@ export class CliftonDownGame {
       }
     };
 
+    /** @param {any} peerId */
     this.net.onPet = (peerId) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -421,6 +451,10 @@ export class CliftonDownGame {
       }
     };
 
+    /**
+     * @param {any} peerId
+     * @param {any} _packet
+     */
     this.net.onWhistle = (peerId, _packet) => {
       sound.playWhistle();
       const p = this.remotePlayers.get(peerId);
@@ -434,6 +468,10 @@ export class CliftonDownGame {
       }
     };
 
+    /**
+     * @param {any} peerId
+     * @param {any} text
+     */
     this.net.onChatMessage = (peerId, text) => {
       const p = this.remotePlayers.get(peerId);
       if (this.proximityChat && this.proximityChat.getActivePeers().includes(peerId)) {
@@ -445,6 +483,10 @@ export class CliftonDownGame {
       }
     };
 
+    /**
+     * @param {any} peerId
+     * @param {any} emote
+     */
     this.net.onEmote = (peerId, emote) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -453,6 +495,10 @@ export class CliftonDownGame {
     };
 
     // Explicit profile_update broadcasts (e.g. dog removal) clear ghost dogs.
+    /**
+     * @param {any} peerId
+     * @param {any} data
+     */
     this.net.onProfileUpdate = (peerId, data) => {
       const p = this.remotePlayers.get(peerId);
       if (p && data) {
@@ -461,10 +507,12 @@ export class CliftonDownGame {
     };
 
     // Proximity Chat Handlers
+    /** @param {any} data */
     this.net.onProximityChat = (data) => {
       if (!data) return;
       this.proximityChat.addMessage(data.senderId, data.name || 'Walker', data.text, false);
     };
+    /** @param {any} uuid */
     this.net.onProximityBurnMessage = (uuid) => this.proximityChat && this.proximityChat.burnMessage(uuid);
     this.net.onProximityBurnSession = () => this.proximityChat && this.proximityChat.clearMessages();
 
@@ -610,6 +658,7 @@ export class CliftonDownGame {
     this._lastClickTime = 0;
     this._lastClickX = 0;
     this._lastClickY = 0;
+    /** @type {any} */
     this._pendingGestureTimer = null;
 
     const DOUBLE_CLICK_MS = 280;
@@ -620,12 +669,18 @@ export class CliftonDownGame {
     const cancelPendingSingle = () => {
       if (this._pendingGestureTimer) {
         clearTimeout(this._pendingGestureTimer);
+        /** @type {any} */
         this._pendingGestureTimer = null;
       }
+      /** @type {any} */
       this._pendingGesture = null;
     };
 
     // Resolve a captured press (hit type + heading captured at press time).
+    /**
+     * @param {any} captured
+     * @param {any} isDouble
+     */
     const resolveCapturedPress = (captured, isDouble) => {
       if (!captured) return;
 
@@ -845,8 +900,10 @@ export class CliftonDownGame {
         // Cancel any pending single-click gesture
         if (this._pendingGestureTimer) {
           clearTimeout(this._pendingGestureTimer);
+          /** @type {any} */
           this._pendingGestureTimer = null;
         }
+        /** @type {any} */
         this._pendingGesture = null;
         resolveCapturedPress(captured, true);
       } else {
@@ -854,16 +911,20 @@ export class CliftonDownGame {
         // BEFORE scheduling this new one.
         if (this._pendingGestureTimer) {
           clearTimeout(this._pendingGestureTimer);
+          /** @type {any} */
           this._pendingGestureTimer = null;
           const pending = this._pendingGesture;
+          /** @type {any} */
           this._pendingGesture = null;
           if (pending) resolveCapturedPress(pending, false);
         }
 
         this._pendingGesture = captured;
         this._pendingGestureTimer = setTimeout(() => {
+          /** @type {any} */
           this._pendingGestureTimer = null;
           const pending = this._pendingGesture;
+          /** @type {any} */
           this._pendingGesture = null;
           if (pending) resolveCapturedPress(pending, false);
         }, DOUBLE_CLICK_MS);
@@ -895,6 +956,7 @@ export class CliftonDownGame {
     }
   }
 
+  /** @param {any} vec */
   handleJoystickMove(vec) {
     if (vec.active) {
       this.joystickActive = true;
@@ -913,6 +975,11 @@ export class CliftonDownGame {
     }
   }
 
+  /**
+   * @param {any} targetZoneId
+   * @param {any} targetX
+   * @param {any} targetY
+   */
   warpToZone(targetZoneId, targetX, targetY) {
     // Record the zone we are departing so wander mode can avoid immediately
     // routing back through the gate we just arrived from.
@@ -1088,6 +1155,7 @@ export class CliftonDownGame {
       this.field.removePoopPile(pile.id);
     }
     this.hasPoopBag = true;
+    /** @type {any} */
     this.activePoopPileNearPlayer = null;
     this.hud.showToast('💩 Cleaned up waste! Dispose in a bin.');
     if (this.hud && typeof this.hud.updateInventory === 'function') {
@@ -1105,6 +1173,7 @@ export class CliftonDownGame {
   disposePoopBag() {
     if (!this.activeBinNearPlayer || !this.hasPoopBag) return;
     this.hasPoopBag = false;
+    /** @type {any} */
     this.activeBinNearPlayer = null;
 
     if (this.navArrow && this.navArrow.target && this.navArrow.target.type === 'BIN') {
@@ -1141,6 +1210,12 @@ export class CliftonDownGame {
     this.throwBallAt(this.owner.x + dirX * 320, this.owner.y + dirY * 320, dirX, dirY);
   }
 
+  /**
+   * @param {any} targetX
+   * @param {any} targetY
+   * @param {any} dirX
+   * @param {any} dirY
+   */
   throwBallAt(targetX, targetY, dirX, dirY) {
     if (!this.canThrowBall()) {
       if (this.hud && typeof this.hud.showToast === 'function') {
@@ -1175,10 +1250,12 @@ export class CliftonDownGame {
     return now > 1e10 ? now / 1000 : now;
   }
 
+  /** @param {any} data */
   handleNpcSpawn(data) {
     return this.spawnNetworkNpc(data);
   }
 
+  /** @param {any} data */
   spawnNetworkNpc(data) {
     const raw = (data && data.npc) ? data.npc : data;
     if (!data || (!data.id && (!raw || !raw.id))) return null;
@@ -1205,12 +1282,17 @@ export class CliftonDownGame {
     return npc;
   }
 
+  /** @param {any} id */
   removeNpc(id) {
     if (this.npcs.has(id)) {
       this.npcs.delete(id);
     }
   }
 
+  /**
+   * @param {any} snapshotNpcs
+   * @param {any} serverTime
+   */
   handleNpcSnapshot(snapshotNpcs, serverTime) {
     this.npcs.clear();
     const effectiveNow = (serverTime !== undefined && serverTime !== null)
@@ -1281,6 +1363,7 @@ export class CliftonDownGame {
     return npc;
   }
 
+  /** @param {any} _dt */
   updateLocalSpawner(_dt) {
     if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
     const targetCount = 8;
@@ -1292,6 +1375,7 @@ export class CliftonDownGame {
     }
   }
 
+  /** @param {any} timestamp */
   gameLoop(timestamp) {
     const dt = Math.min((timestamp - this.lastTime) / 1000, 0.1);
     this.lastTime = timestamp;
@@ -1302,6 +1386,7 @@ export class CliftonDownGame {
     requestAnimationFrame((t) => this.gameLoop(t));
   }
 
+  /** @param {any} dt */
   update(dt) {
     // Home lock: strictly freeze the player in place until a dog is added.
     if (this.hud && this.hud.isHomeLocked) {
@@ -1598,6 +1683,10 @@ export class CliftonDownGame {
   // Retired (unification-023): walking speed increase chevrons were too small
   // to be legible. Kept as a safe no-op so the Owner.onGaitChange hook and any
   // external callers remain valid.
+  /**
+   * @param {any} _prevGait
+   * @param {any} _nextGait
+   */
   spawnSpeedBadge(_prevGait, _nextGait) {
     // Intentionally empty.
   }
@@ -1719,6 +1808,12 @@ export class CliftonDownGame {
     this.ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} worldX
+   * @param {any} worldY
+   * @param {any} text
+   */
   drawInteractionPrompt(ctx, worldX, worldY, text) {
     ctx.save();
     ctx.font = '600 12px system-ui, -apple-system, sans-serif';

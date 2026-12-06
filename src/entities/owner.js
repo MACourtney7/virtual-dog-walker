@@ -447,9 +447,8 @@ export class Owner {
     if (!gates.length) return null;
 
     /** @param {any} g */
-    const candidates = gates.filter(g =>
-      /** @param {any} g */
-      (g) => g && g.targetZoneId && g.targetZoneId !== this.lastArrivedFromZoneId
+    const candidates = gates.filter((g) =>
+      g && g.targetZoneId && g.targetZoneId !== this.lastArrivedFromZoneId
     );
     const pool = candidates.length ? candidates : gates;
 

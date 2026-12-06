@@ -1,6 +1,6 @@
 # Virtual Dog Walker (Clifton Commons)
 
-An open-world, 2D decentralized peer-to-peer (P2P) social dog-walking simulation set in Clifton Down (Bristol, UK). Powered by pure WebAssembly physics, real-time spatial simulation, and the serverless `zero_network` protocol stack.
+An open-world, 2D decentralized peer-to-peer (P2P) social dog-walking simulation set in Clifton Down (Bristol, UK). Powered by a pure, strictly typed JavaScript simulation engine (`tsc` with `checkJs: true, strict: true`) and the serverless `zero_network` WebAssembly P2P protocol stack (`zero_mesh`).
 
 **Live Client:** [https://virtual-dog-walker.pages.dev](https://virtual-dog-walker.pages.dev)
 
@@ -20,7 +20,7 @@ Virtual Dog Walker operates as a member of the unified 4-repository `zero_networ
 3. **`zero_chat`**: Serverless, zero-footprint ephemeral encrypted messaging client:
    - Provider of the canonical, reusable `ZeroChatWidget` (`zero_chat_widget.js` & `zero_chat_widget.css`).
 4. **`virtual_dog_walker`**: The frontend game application:
-   - **Physics & Simulation Engine**: Native Rust core compiled to Wasm (`crates/dog_walker_core`).
+   - **Physics & Simulation Engine**: Pure, strictly typed JavaScript (`src/`).
    - **P2P Multiplayer Mesh**: `ZeroMeshNetworkManager` backed by `zero_mesh` Wasm.
    - **Deterministic NPC Simulation**: P2P coordinator election with pre-warmed ambient path traversal and nocturnal streetlight visibility cutouts.
    - **Proximity Chat**: Embedded `ZeroChatWidget` with spatial hysteresis (160px join / 200px leave), 5-minute retention, and distributed per-message flame burn (`PROXIMITY_BURN_MSG`) & session wipe (`PROXIMITY_BURN_ALL`).
@@ -31,21 +31,22 @@ Virtual Dog Walker operates as a member of the unified 4-repository `zero_networ
 
 ```text
 virtual_dog_walker/
-├── crates/
-│   └── dog_walker_core/      # Pure Rust physics engine (leash constraint, ball flight, collisions)
 ├── src/
-│   ├── engine/               # Simulation bridge to dog_walker_core Wasm
+│   ├── engine/               # Pure JS simulation helpers
 │   ├── entities/             # Owner, Companion Dog, Tennis Ball, NPC entities
+│   ├── input/                # Pointer click priority handling
 │   ├── net/                  # ZeroMeshNetworkManager P2P WebRTC networking
+│   ├── state/                # DogStateStore & localStorage persistence
 │   ├── systems/              # Spatial audio, weather simulation
+│   ├── types/                # Shared TypeScript declaration contracts
 │   ├── ui/                   # Social HUD, Touch Controls, embedded ZeroChatWidget
 │   ├── wasm/                 # zero_mesh compiled Wasm bundle
-│   ├── wasm_core/            # dog_walker_core compiled Wasm bundle
 │   └── world/                # Clifton Down field map, paths, and nocturnal lighting
 ├── scripts/
-│   ├── build_wasm.sh         # Compiles Wasm bundles & syncs ZeroChatWidget from zero_chat
-│   └── build_pages.sh        # Assembles static Cloudflare Pages distribution bundle in dist/
-├── test/                     # Python integration, simulation, and contract test suite
+│   ├── build_wasm.sh         # Compiles zero_mesh Wasm bundle & syncs ZeroChatWidget
+│   ├── build_pages.sh        # Assembles static Cloudflare Pages distribution bundle in dist/
+│   └── prune_dist.sh         # Prunes non-runtime files from dist/
+├── test/                     # Python, Node contract/invariant, and Playwright smoke tests
 ├── index.html                # Main game canvas & UI mount points
 └── wrangler.jsonc            # Cloudflare Pages configuration
 ```
@@ -60,7 +61,7 @@ virtual_dog_walker/
 - [Python 3](https://python.org/)
 
 ### Building WebAssembly Bundles
-Compiles `dog_walker_core` and `zero_mesh` into `src/wasm_core/` and `src/wasm/`, and synchronizes `ZeroChatWidget` from `../zero_chat`:
+Compiles `zero_mesh` into `src/wasm/` and synchronizes `ZeroChatWidget` from `../zero_chat`:
 ```bash
 npm run build:wasm
 ```

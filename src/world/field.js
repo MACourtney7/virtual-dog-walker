@@ -1,3 +1,4 @@
+// @ts-check
 // The Downs (Clifton & Durdham Downs, Bristol) - Top-Down Environment, Camera & Depth-Sorted Rendering Engine
 import { ParticleSystem } from '../systems/particles.js';
 import { getZoneConfig } from './zones.js';
@@ -11,7 +12,257 @@ import {
   isClearOfKeepouts
 } from './zone_biomes.js';
 
+/**
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * @typedef {Object} Tree
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {string} type
+ * @property {number} trunkRadius
+ * @property {number} depthY
+ * @property {number} [r]
+ * @property {string} [variant]
+ * @property {boolean} [isAncient]
+ */
+
+/**
+ * @typedef {Object} Bench
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ * @property {number} angle
+ * @property {number} depthY
+ */
+
+/**
+ * @typedef {Object} Bin
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} depthY
+ * @property {boolean} isBin
+ */
+
+/**
+ * @typedef {Object} WaterTower
+ * @property {string} id
+ * @property {string} name
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} depthY
+ * @property {boolean} isLandmark
+ */
+
+/**
+ * @typedef {Object} RockOutcrop
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ * @property {number} depthY
+ * @property {number} [r]
+ */
+
+/**
+ * @typedef {Object} Streetlamp
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} glowRadius
+ * @property {number} intensity
+ * @property {string} color
+ * @property {number} depthY
+ * @property {boolean} isLamp
+ */
+
+/**
+ * @typedef {Object} WarpGate
+ * @property {string} [id]
+ * @property {string} [label]
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [radius]
+ * @property {string} [targetZone]
+ * @property {string} [targetZoneId]
+ * @property {number} [targetX]
+ * @property {number} [targetY]
+ * @property {string} [icon]
+ * @property {string} [facing]
+ */
+
+/**
+ * @typedef {Object} Landmark
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [depthY]
+ * @property {number} [radius]
+ */
+
+/**
+ * @typedef {Object} Wildflower
+ * @property {number} x
+ * @property {number} y
+ * @property {string} type
+ * @property {number} size
+ */
+
+/**
+ * @typedef {Object} Boundary
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ * @property {string} type
+ */
+
+/**
+ * @typedef {Object} AmbientParticle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} swaySpeed
+ * @property {number} swayAmp
+ * @property {number} radius
+ * @property {number} alpha
+ */
+
+/**
+ * @typedef {Object} Leaf
+ * @property {number} dx
+ * @property {number} dy
+ * @property {string} color
+ * @property {number} w
+ * @property {number} h
+ * @property {number} angle
+ */
+
+/**
+ * @typedef {Object} LeafCluster
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {string} treeType
+ * @property {boolean} isScattered
+ * @property {number} scatterTimer
+ * @property {Leaf[]} leaves
+ */
+
+/**
+ * @typedef {Object} Stick
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} length
+ * @property {number} angle
+ * @property {string} treeId
+ * @property {boolean} isCarried
+ * @property {Object|null} carrier
+ */
+
+/**
+ * @typedef {Object} ScentTrail
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {string} type
+ * @property {string|null} sourceId
+ * @property {number} life
+ * @property {number} maxLife
+ */
+
+/**
+ * @typedef {Object} PoopPile
+ * @property {string} [id]
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [depthY]
+ * @property {boolean} [isCleaned]
+ * @property {number} [dist]
+ * @property {(dt: number) => void} [update]
+ * @property {(ctx: CanvasRenderingContext2D) => void} [draw]
+ */
+
+/**
+ * @typedef {Object} DynamicEntity
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [radius]
+ * @property {number} [depthY]
+ * @property {number} [angle]
+ * @property {boolean} [isLocal]
+ * @property {boolean} [isLeashed]
+ * @property {(ctx: CanvasRenderingContext2D) => void} [draw]
+ */
+
+/**
+ * @typedef {Object} RenderListItem
+ * @property {string} type
+ * @property {number} [y]
+ * @property {number} [depthY]
+ * @property {Tree|Bench|Bin|WaterTower|RockOutcrop|Streetlamp|WarpGate|Landmark|PoopPile|DynamicEntity} [data]
+ */
+
+/**
+ * @typedef {Object} CollisionResult
+ * @property {number} x
+ * @property {number} y
+ * @property {'warp'|'boundary'|'obstacle'|'none'} kind
+ * @property {number} [deflectedHeading]
+ */
+
+/**
+ * @typedef {Object} WorldObstacle
+ * @property {'circle'|'rect'} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [r]
+ * @property {number} [hw]
+ * @property {number} [hh]
+ */
+
+/**
+ * @typedef {Object} Waypoint
+ * @property {number} x
+ * @property {number} y
+ * @property {string} [id]
+ * @property {boolean} [isBench]
+ * @property {boolean} [isOverlook]
+ */
+
+/**
+ * @typedef {Object} CameraLike
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [zoom]
+ * @property {number} [viewportWidth]
+ * @property {number} [viewportHeight]
+ * @property {number} [width]
+ * @property {number} [height]
+ */
+
 // Shortest-arc wrapped delta from a to b (radians)
+/**
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
 function angleDeltaLocal(a, b) {
   let delta = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (delta < -Math.PI) delta += Math.PI * 2;
@@ -19,6 +270,13 @@ function angleDeltaLocal(a, b) {
 }
 
 export class Camera {
+  /**
+   * @param {number} [viewportWidth]
+   * @param {number} [viewportHeight]
+   * @param {number} [worldWidth]
+   * @param {number} [worldHeight]
+   * @param {number} [zoom]
+   */
   constructor(viewportWidth = 1280, viewportHeight = 720, worldWidth = 3200, worldHeight = 2400, zoom = 1.0) {
     if (worldWidth === 2600 && worldHeight === 1900) {
       worldWidth = 3200;
@@ -33,10 +291,17 @@ export class Camera {
     const viewWorldH = this.viewportHeight / this.zoom;
     this.x = (this.worldWidth - viewWorldW) / 2;
     this.y = (this.worldHeight - viewWorldH) / 2;
+    /** @type {DynamicEntity|null} */
     this.target = null;
     this.lerpSpeed = 0.08;
   }
 
+  /**
+   * @param {number} width
+   * @param {number} height
+   * @param {number|null} [zoom]
+   * @returns {void}
+   */
   resize(width, height, zoom = null) {
     this.viewportWidth = width;
     this.viewportHeight = height;
@@ -45,10 +310,18 @@ export class Camera {
     }
   }
 
+  /**
+   * @param {DynamicEntity|null} target
+   * @returns {void}
+   */
   follow(target) {
     this.target = target;
   }
 
+  /**
+   * @param {number} dt
+   * @returns {void}
+   */
   update(dt) {
     if (!this.target) return;
 
@@ -69,16 +342,29 @@ export class Camera {
     this.y = Math.max(0, Math.min(maxY, this.y));
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   apply(ctx) {
     ctx.save();
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-Math.round(this.x), -Math.round(this.y));
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   restore(ctx) {
     ctx.restore();
   }
 
+  /**
+   * @param {number} worldX
+   * @param {number} worldY
+   * @returns {Vec2}
+   */
   worldToScreen(worldX, worldY) {
     return {
       x: (worldX - this.x) * this.zoom,
@@ -86,6 +372,11 @@ export class Camera {
     };
   }
 
+  /**
+   * @param {number} screenX
+   * @param {number} screenY
+   * @returns {Vec2}
+   */
   screenToWorld(screenX, screenY) {
     const rawX = screenX / this.zoom + this.x;
     const rawY = screenY / this.zoom + this.y;
@@ -97,6 +388,10 @@ export class Camera {
 }
 
 export class Field {
+  /**
+   * @param {number} [width]
+   * @param {number} [height]
+   */
   constructor(width = 3200, height = 2400) {
     if (width === 2600 && height === 1900) {
       width = 3200;
@@ -108,6 +403,7 @@ export class Field {
     // Zone / biome configuration
     this.zoneConfig = getZoneConfig('clifton-commons');
     this.zoneId = this.zoneConfig.id;
+    /** @type {WarpGate[]} */
     this.warpGates = (this.zoneConfig.warpGates || []).map(g => ({ ...g }));
 
     // Rich procedural grass tones
@@ -124,22 +420,37 @@ export class Field {
     this.dirtPathEdge = '#6f573c';
 
     // Static park scenery objects
+    /** @type {Tree[]} */
     this.trees = [];
+    /** @type {Bench[]} */
     this.benches = [];
+    /** @type {Bin[]} */
     this.bins = [];
+    /** @type {WaterTower|null} */
     this.waterTower = null;
+    /** @type {Landmark[]} */
     this.landmarks = [];
+    /** @type {RockOutcrop[]} */
     this.rockOutcrops = [];
+    /** @type {Wildflower[]} */
     this.wildflowers = [];
+    /** @type {Boundary[]} */
     this.boundaries = [];
+    /** @type {AmbientParticle[]} */
     this.ambientParticles = [];
+    /** @type {Streetlamp[]} */
     this.streetlamps = [];
+    /** @type {PoopPile[]} */
     this.poopPiles = [];
     this.windTime = 0;
+    /** @type {import('./environment.js').EnvironmentSystem|null} */
     this.environment = null;
     this.particleSystem = new ParticleSystem();
+    /** @type {LeafCluster[]} */
     this.leafClusters = [];
+    /** @type {Stick[]} */
     this.sticks = [];
+    /** @type {ScentTrail[]} */
     this.scentTrails = [];
 
     this.initScenery();
@@ -154,12 +465,13 @@ export class Field {
    * re-baking the ground layer.
    *
    * @param {string} zoneId
+   * @returns {void}
    */
   loadZone(zoneId) {
     this.zoneConfig = getZoneConfig(zoneId);
     this.zoneId = this.zoneConfig.id;
     this.warpGates = (this.zoneConfig.warpGates || []).map(g => ({ ...g }));
-    initBiomeScenery(this, this.zoneConfig.biome || 'parkland');
+    initBiomeScenery(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), this.zoneConfig.biome || 'parkland');
     this.bakeGround();
   }
 
@@ -168,7 +480,7 @@ export class Field {
    *
    * @param {number} x
    * @param {number} y
-   * @returns {object|null}
+   * @returns {WarpGate|null}
    */
   checkWarpGate(x, y) {
     if (!this.warpGates || this.warpGates.length === 0) return null;
@@ -180,6 +492,11 @@ export class Field {
     return null;
   }
 
+  /**
+   * @param {number} width
+   * @param {number} height
+   * @returns {OffscreenCanvas|HTMLCanvasElement|null}
+   */
   createOffscreenCanvas(width, height) {
     if (typeof OffscreenCanvas !== 'undefined') {
       return new OffscreenCanvas(width, height);
@@ -196,9 +513,13 @@ export class Field {
    * Exact obstacle list mirroring `resolveCircleCollision` (same order and geometry) for the
    * Rust/Wasm `set_world_obstacles` API. Entries with non-finite geometry are skipped, exactly
    * like the JS comparisons (`dist < NaN` is false).
+   *
+   * @returns {WorldObstacle[]}
    */
   getWorldObstacles() {
+    /** @type {WorldObstacle[]} */
     const out = [];
+    /** @param {...unknown} v */
     const fin = (...v) => v.every((n) => typeof n === 'number' && Number.isFinite(n));
     for (const t of (this.trees || [])) {
       if (fin(t.x, t.depthY, t.trunkRadius)) out.push({ kind: 'circle', x: t.x, y: t.depthY, r: t.trunkRadius });
@@ -226,7 +547,11 @@ export class Field {
     return out;
   }
 
+  /**
+   * @returns {{x: number, y: number, r: number}[]}
+   */
   getColliders() {
+    /** @type {{x: number, y: number, r: number}[]} */
     const colliders = [];
     if (Array.isArray(this.trees)) {
       for (const t of this.trees) {
@@ -261,14 +586,17 @@ export class Field {
     return colliders;
   }
 
+  /**
+   * @returns {void}
+   */
   bakeGround() {
     if (!this.bakedCanvas) return;
-    const ctx = this.bakedCanvas.getContext('2d');
+    const ctx = /** @type {CanvasRenderingContext2D} */ (/** @type {unknown} */ (this.bakedCanvas.getContext('2d')));
     if (!ctx) return;
 
     const biome = this.zoneConfig?.biome || 'parkland';
     if (biome !== 'parkland') {
-      bakeBiomeGround(this, ctx, biome);
+      bakeBiomeGround(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx, biome);
       return;
     }
 
@@ -483,6 +811,9 @@ export class Field {
     ctx.restore();
   }
 
+  /**
+   * @returns {void}
+   */
   initScenery() {
     // 1. Perimeter Boundary Walls
     // North, East, South: traditional stone boundary walls with corner pillars
@@ -785,6 +1116,9 @@ export class Field {
     this.initSquirrelTrails();
   }
 
+  /**
+   * @returns {void}
+   */
   initParticles() {
     this.ambientParticles = [];
     // Floating dandelion seeds / pollen swaying in the Downs breeze
@@ -802,6 +1136,10 @@ export class Field {
     }
   }
 
+  /**
+   * @param {PoopPile|null} poopPile
+   * @returns {PoopPile|null}
+   */
   addPoopPile(poopPile) {
     if (!poopPile) return null;
     if (!this.poopPiles) this.poopPiles = [];
@@ -814,6 +1152,10 @@ export class Field {
     return poopPile;
   }
 
+  /**
+   * @param {string} id
+   * @returns {void}
+   */
   removePoopPile(id) {
     const idx = this.poopPiles.findIndex(p => p.id === id);
     if (idx !== -1) {
@@ -821,6 +1163,11 @@ export class Field {
     }
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @returns {(Bin & {dist: number})|null}
+   */
   getNearestBin(x, y) {
     if (!this.bins || this.bins.length === 0) return null;
     let nearest = null;
@@ -841,7 +1188,7 @@ export class Field {
    *
    * @param {number} x
    * @param {number} y
-   * @returns {object|null}
+   * @returns {PoopPile|null}
    */
   pickupPoop(x, y) {
     const PICKUP_RADIUS = 38;
@@ -864,6 +1211,12 @@ export class Field {
     return target;
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [maxRange]
+   * @returns {PoopPile|null}
+   */
   getNearestPoopPile(x, y, maxRange = Infinity) {
     if (!this.poopPiles || this.poopPiles.length === 0) return null;
     let nearest = null;
@@ -883,6 +1236,9 @@ export class Field {
 
   // --- Scent Trails System for Dogs & Ambient Squirrels ---
 
+  /**
+   * @returns {void}
+   */
   initSquirrelTrails() {
     this.scentTrails = [];
     const oakTrees = (this.trees || []).filter(t => t.type === 'oak');
@@ -909,6 +1265,9 @@ export class Field {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   spawnSquirrelScentTrail() {
     const oakTrees = (this.trees || []).filter(t => t.type === 'oak');
     if (oakTrees.length >= 2) {
@@ -926,6 +1285,13 @@ export class Field {
     }
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {string} [type]
+   * @param {{ id?: string, name?: string } | null} [source]
+   * @returns {void}
+   */
   addScent(x, y, type = 'dog', source = null) {
     if (!Array.isArray(this.scentTrails)) this.scentTrails = [];
     if (this.scentTrails.length >= 100) {
@@ -943,11 +1309,22 @@ export class Field {
     });
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [radius]
+   * @returns {ScentTrail[]}
+   */
   getNearbyScents(x, y, radius = 90) {
     if (!Array.isArray(this.scentTrails)) return [];
     return this.scentTrails.filter(s => s.life > 0 && Math.hypot(s.x - x, s.y - y) <= radius);
   }
 
+  /**
+   * @param {number} dt
+   * @param {DynamicEntity[]} [dynamicEntities]
+   * @returns {void}
+   */
   update(dt, dynamicEntities = []) {
     this.windTime += dt;
 
@@ -1027,6 +1404,12 @@ export class Field {
   }
 
   // Check collision for circle entity (Owner, Companion Dog, Tennis Ball, etc.)
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} radius
+   * @returns {Vec2}
+   */
   resolveCircleCollision(x, y, radius) {
     let nx = x;
     let ny = y;
@@ -1146,6 +1529,7 @@ export class Field {
    * @param {number} y
    * @param {number} radius
    * @param {number|null} targetHeading
+   * @returns {CollisionResult}
    */
   resolveCollisionWithResult(x, y, radius, targetHeading = null) {
     // 1. Warp gate check (highest priority)
@@ -1156,6 +1540,7 @@ export class Field {
 
     let nx = x;
     let ny = y;
+    /** @type {'none'|'boundary'|'warp'|'obstacle'} */
     let kind = 'none';
     let deflectedHeading;
 
@@ -1198,7 +1583,12 @@ export class Field {
     const hasHeading = typeof targetHeading === 'number' && isFinite(targetHeading);
 
     // Helper: push out of a circular obstacle and compute tangent deflection
-    const pushCircle = (ox, oy, orad) => {
+    /**
+     * @param {number} ox
+     * @param {number} oy
+     * @param {number} [orad]
+     */
+    const pushCircle = (ox, oy, orad = 0) => {
       const dx = nx - ox;
       const dy = ny - oy;
       const dist = Math.hypot(dx, dy);
@@ -1294,6 +1684,10 @@ export class Field {
   }
 
   // Predefined waypoint route loops for ambient park NPCs
+  /**
+   * @param {string} [loopType]
+   * @returns {Waypoint[]|{ladies_mile: Waypoint[], sea_walls: Waypoint[], durdham_down: Waypoint[]}}
+   */
   static getParkWaypoints(loopType = 'ladies_mile') {
     const ladies_mile = [
       { x: 420, y: 1880, id: 'lm-sw' },
@@ -1355,12 +1749,25 @@ export class Field {
     return ladies_mile;
   }
 
+  /**
+   * @param {string} [loopType]
+   * @returns {Waypoint[]|{ladies_mile: Waypoint[], sea_walls: Waypoint[], durdham_down: Waypoint[]}}
+   */
   getParkWaypoints(loopType = 'ladies_mile') {
     return Field.getParkWaypoints(loopType);
   }
 
   // Depth-Sorted (Y-sort) Render Pipeline
+  /**
+   * @param {number} viewLeft
+   * @param {number} viewRight
+   * @param {number} viewTop
+   * @param {number} viewBottom
+   * @param {DynamicEntity[]} [dynamicEntities]
+   * @returns {RenderListItem[]}
+   */
   getDepthSortedRenderList(viewLeft, viewRight, viewTop, viewBottom, dynamicEntities = []) {
+    /** @type {RenderListItem[]} */
     const renderList = [];
 
     // Add trees
@@ -1502,7 +1909,7 @@ export class Field {
 
       // If the owner is on-leash and facing towards the camera (South),
       // give the owner depth priority so their arm/hand renders over the dog's back
-      if (ent.isLocal && ent.isLeashed && Math.sin(ent.angle) > 0.1) {
+      if (ent.isLocal && ent.isLeashed && Math.sin(ent.angle || 0) > 0.1) {
         ey += 48; // Push depth in front of the leading dog
       }
 
@@ -1515,40 +1922,53 @@ export class Field {
     }
 
     // Sort ascending by base Y / depthY coordinate (back to front)
-    renderList.sort((a, b) => (a.depthY !== undefined ? a.depthY : a.y) - (b.depthY !== undefined ? b.depthY : b.y));
+    renderList.sort((a, b) => (a.depthY !== undefined ? a.depthY : (a.y || 0)) - (b.depthY !== undefined ? b.depthY : (b.y || 0)));
 
     return renderList;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {RenderListItem} item
+   * @returns {void}
+   */
   drawSceneryItem(ctx, item) {
     if (!item) return;
     if (item.type === 'tree') {
-      this.renderTree(ctx, item.data);
+      this.renderTree(ctx, /** @type {Tree} */ (item.data));
     } else if (item.type === 'bench') {
-      this.renderBench(ctx, item.data);
+      this.renderBench(ctx, /** @type {Bench} */ (item.data));
     } else if (item.type === 'bin') {
-      this.renderBin(ctx, item.data);
+      this.renderBin(ctx, /** @type {Bin} */ (item.data));
     } else if (item.type === 'poop') {
-      if (typeof item.data.draw === 'function') {
-        item.data.draw(ctx);
+      const poop = /** @type {PoopPile} */ (item.data);
+      if (typeof poop.draw === 'function') {
+        poop.draw(ctx);
       }
     } else if (item.type === 'water_tower') {
-      this.renderWaterTower(ctx, item.data);
+      this.renderWaterTower(ctx, /** @type {WaterTower} */ (item.data));
     } else if (item.type === 'rock') {
-      this.renderRock(ctx, item.data);
+      this.renderRock(ctx, /** @type {RockOutcrop} */ (item.data));
     } else if (item.type === 'streetlamp') {
-      this.renderStreetlamp(ctx, item.data);
+      this.renderStreetlamp(ctx, /** @type {Streetlamp} */ (item.data));
     } else if (item.type === 'warp_gate') {
-      renderWarpSignpost(this, ctx, item.data);
+      renderWarpSignpost(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx, /** @type {import('./zones.js').ZoneWarpGate} */ (item.data));
     } else if (item.type === 'landmark') {
-      renderLandmark(this, ctx, item.data);
+      renderLandmark(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx, /** @type {import('./zones.js').ZoneLandmark} */ (/** @type {unknown} */ (item.data)));
     } else if (item.type === 'entity') {
-      if (typeof item.data.draw === 'function') {
-        item.data.draw(ctx);
+      const ent = /** @type {DynamicEntity} */ (item.data);
+      if (typeof ent.draw === 'function') {
+        ent.draw(ctx);
       }
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Camera} camera
+   * @param {DynamicEntity[]} [dynamicEntities]
+   * @returns {void}
+   */
   render(ctx, camera, dynamicEntities = []) {
     const zoom = (camera && typeof camera.zoom === 'number' && camera.zoom > 0) ? camera.zoom : 1.0;
     const viewLeft = camera.x;
@@ -1561,7 +1981,7 @@ export class Field {
 
     // 1a. Coastal surf animation along the tide line
     if (this.zoneConfig?.biome === 'coastal') {
-      renderCoastalSurf(this, ctx);
+      renderCoastalSurf(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx);
     }
 
     // 1b. Ground Layers: Scent Trails, Woodland Sticks & Autumn Leaf Clusters
@@ -1587,6 +2007,14 @@ export class Field {
     this.renderPerimeterWalls(ctx);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {CameraLike|number} cameraOrLeft
+   * @param {number} [top]
+   * @param {number} [right]
+   * @param {number} [bottom]
+   * @returns {void}
+   */
   renderGround(ctx, cameraOrLeft, top, right, bottom) {
     let left = 0;
     let topPos = 0;
@@ -1624,6 +2052,14 @@ export class Field {
     this.renderProceduralGround(ctx, left, topPos, rightPos, bottomPos);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} left
+   * @param {number} top
+   * @param {number} right
+   * @param {number} bottom
+   * @returns {void}
+   */
   renderProceduralGround(ctx, left, top, right, bottom) {
     if (!ctx) return;
     // 1. Fill base turf
@@ -1847,6 +2283,11 @@ export class Field {
   }
 
   // Render mature tree with layered leafy canopies, distinct species hues, wind-rippled sway, and soft directional ground shadows
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Tree} tree
+   * @returns {void}
+   */
   renderTree(ctx, tree) {
     ctx.save();
 
@@ -1939,6 +2380,11 @@ export class Field {
   }
 
   // Render wooden park bench with orientation support
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Bench} bench
+   * @returns {void}
+   */
   renderBench(ctx, bench) {
     ctx.save();
     ctx.translate(bench.x, bench.y);
@@ -1976,6 +2422,11 @@ export class Field {
   }
 
   // Render authentic public dog-waste bin (dark green cylinder, red canister band, white paw decal)
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Bin} bin
+   * @returns {void}
+   */
   renderBin(ctx, bin) {
     ctx.save();
 
@@ -2044,6 +2495,11 @@ export class Field {
   }
 
   // Render Victorian Stone Water Tower landmark pavilion
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {WaterTower} wt
+   * @returns {void}
+   */
   renderWaterTower(ctx, wt) {
     ctx.save();
 
@@ -2137,6 +2593,11 @@ export class Field {
   }
 
   // Render rocky limestone outcrop along Sea Walls overlook
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {RockOutcrop} rock
+   * @returns {void}
+   */
   renderRock(ctx, rock) {
     ctx.save();
 
@@ -2178,6 +2639,11 @@ export class Field {
   }
 
   // Render authentic Victorian cast-iron park streetlamp
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Streetlamp} lamp
+   * @returns {void}
+   */
   renderStreetlamp(ctx, lamp) {
     ctx.save();
 
@@ -2307,7 +2773,11 @@ export class Field {
   }
 
   // Provider method returning all active illumination emitters for environment lighting pass
+  /**
+   * @returns {{id: string, x: number, y: number, radius: number, glowRadius: number, intensity: number, color: string}[]}
+   */
   getLightSources() {
+    /** @type {{id: string, x: number, y: number, radius: number, glowRadius: number, intensity: number, color: string}[]} */
     const sources = [];
 
     // 1. All registered streetlamps
@@ -2341,6 +2811,14 @@ export class Field {
     return sources;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} left
+   * @param {number} top
+   * @param {number} right
+   * @param {number} bottom
+   * @returns {void}
+   */
   renderCanopyHighlights(ctx, left, top, right, bottom) {
     // Subtle golden hour sun-glint across the top leaves
     ctx.save();
@@ -2355,6 +2833,14 @@ export class Field {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} left
+   * @param {number} top
+   * @param {number} right
+   * @param {number} bottom
+   * @returns {void}
+   */
   renderLeafClusters(ctx, left, top, right, bottom) {
     if (!Array.isArray(this.leafClusters)) return;
     ctx.save();
@@ -2382,6 +2868,14 @@ export class Field {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} left
+   * @param {number} top
+   * @param {number} right
+   * @param {number} bottom
+   * @returns {void}
+   */
   renderWoodlandSticks(ctx, left, top, right, bottom) {
     if (!Array.isArray(this.sticks)) return;
     ctx.save();
@@ -2425,6 +2919,14 @@ export class Field {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} left
+   * @param {number} top
+   * @param {number} right
+   * @param {number} bottom
+   * @returns {void}
+   */
   renderScentTrails(ctx, left, top, right, bottom) {
     if (!Array.isArray(this.scentTrails)) return;
     ctx.save();
@@ -2445,6 +2947,14 @@ export class Field {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} left
+   * @param {number} top
+   * @param {number} right
+   * @param {number} bottom
+   * @returns {void}
+   */
   renderParticles(ctx, left, top, right, bottom) {
     ctx.save();
     ctx.fillStyle = '#f8fafc';
@@ -2464,6 +2974,10 @@ export class Field {
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   renderPerimeterWalls(ctx) {
     ctx.save();
 

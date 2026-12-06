@@ -1,5 +1,293 @@
 // Pure In-Browser WebRTC Multiplayer Protocol & Packet Definitions
+// @ts-check
 
+/**
+ * @typedef {import('../types/network').PeerId} PeerId
+ */
+
+/**
+ * @typedef {Object} Personality
+ * @property {number} playfulness
+ * @property {number} shyness
+ * @property {number} barkyness
+ * @property {number} obedience
+ */
+
+/**
+ * @typedef {Object} OwnerSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} angle
+ * @property {boolean} isMoving
+ * @property {boolean} isLeashed
+ */
+
+/**
+ * @typedef {Object} DogSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} angle
+ * @property {string} state
+ */
+
+/**
+ * @typedef {Object} BallSnapshot
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {boolean} isThrown
+ * @property {boolean} isCarried
+ */
+
+/**
+ * @typedef {Object} NpcDescriptor
+ * @property {string} id
+ * @property {string} pathId
+ * @property {string} type
+ * @property {string} npcType
+ * @property {number} seed
+ * @property {number} spawnTime
+ */
+
+/**
+ * @typedef {Object} HelloMeta
+ * @property {string} [dogName]
+ * @property {boolean} [hasDog]
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} [accessory]
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {Personality} [personality]
+ */
+
+/**
+ * @typedef {Object} HelloPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} dogCoatName
+ * @property {string} dogName
+ * @property {boolean} hasDog
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} accessory
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {Personality} personality
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {HelloMeta & { dogCoatName?: string; coatName?: string }} WelcomeHostMeta
+ */
+
+/**
+ * @typedef {Object} WelcomePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {PeerId} hostId
+ * @property {WelcomeHostMeta | Record<string, unknown>} hostMeta
+ * @property {Array<Object>} peers
+ * @property {BallSnapshot|null} ball
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} SyncStatePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} timestamp
+ * @property {OwnerSnapshot} owner
+ * @property {DogSnapshot} dog
+ */
+
+/**
+ * @typedef {Object} BallThrownPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} fromX
+ * @property {number} fromY
+ * @property {number} dirX
+ * @property {number} dirY
+ * @property {number} speed
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} BallSyncPacket
+ * @property {string} type
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {boolean} isThrown
+ * @property {boolean} isCarried
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} BarkPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} x
+ * @property {number} y
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} PetPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ChatMessagePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} text
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} EmotePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} emote
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} WhistlePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} x
+ * @property {number} y
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ProximityChatPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} name
+ * @property {string} text
+ * @property {number} x
+ * @property {number} y
+ * @property {Array<PeerId>} clusterPeers
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ProximityBurnMessagePacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {string} messageUuid
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} ProximityBurnSessionPacket
+ * @property {string} type
+ * @property {PeerId} senderId
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} NpcSpawnPacket
+ * @property {string} type
+ * @property {string} id
+ * @property {string} pathId
+ * @property {string} npcType
+ * @property {number} seed
+ * @property {number} spawnTime
+ * @property {NpcDescriptor} npc
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} NpcDespawnPacket
+ * @property {string} type
+ * @property {string} id
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {Object} NpcSnapshotPacket
+ * @property {string} type
+ * @property {Array<NpcDescriptor>} npcs
+ * @property {number} serverTime
+ * @property {number} timestamp
+ */
+
+/**
+ * @typedef {HelloPacket|WelcomePacket|SyncStatePacket|BallThrownPacket|BallSyncPacket|BarkPacket|PetPacket|ChatMessagePacket|EmotePacket|WhistlePacket|ProximityChatPacket|ProximityBurnMessagePacket|ProximityBurnSessionPacket|NpcSpawnPacket|NpcDespawnPacket|NpcSnapshotPacket} ProtocolPacket
+ */
+
+/** @type {ReadonlyArray<keyof Personality>} */
+export const PERSONALITY_KEYS = ['playfulness', 'shyness', 'barkyness', 'obedience'];
+
+/** @type {Personality} */
+export const DEFAULT_PERSONALITY = {
+  playfulness: 3,
+  shyness: 2,
+  barkyness: 2,
+  obedience: 4
+};
+
+/**
+ * Validate a canonical personality object. Throws on any deviation from the
+ * strict schema: exactly the four canonical keys, each an integer in 1..5.
+ * Never mutates the input and never coerces/defaults network values.
+ * @param {unknown} personality
+ * @returns {true}
+ */
+export function validatePersonality(personality) {
+  if (personality === null || typeof personality !== 'object' || Array.isArray(personality)) {
+    throw new Error('invalid personality: expected a plain object');
+  }
+  const proto = Object.getPrototypeOf(personality);
+  if (proto !== Object.prototype && proto !== null) {
+    throw new Error('invalid personality: expected plain object');
+  }
+  if (Object.getOwnPropertyNames(personality).length !== 4 || Object.getOwnPropertySymbols(personality).length !== 0) {
+    throw new Error('invalid personality: expected exactly 4 keys');
+  }
+  const keys = Object.keys(personality);
+  for (const key of keys) {
+    if (!PERSONALITY_KEYS.includes(/** @type {keyof Personality} */ (key))) {
+      throw new Error(`invalid personality: unexpected key "${key}"`);
+    }
+  }
+  for (const key of PERSONALITY_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(personality, key)) {
+      throw new Error(`invalid personality: missing key "${key}"`);
+    }
+    const value = /** @type {Record<string, unknown>} */ (personality)[key];
+    if (typeof value !== 'number' || !Number.isInteger(value) || Number.isNaN(value)) {
+      throw new Error(`invalid personality: "${key}" must be an integer`);
+    }
+    if (value < 1 || value > 5) {
+      throw new Error(`invalid personality: "${key}" out of range (1..5)`);
+    }
+  }
+  return true;
+}
+
+/** @type {Readonly<Record<string, string>>} */
 export const PacketType = {
   HELLO: 'HELLO',
   WELCOME: 'WELCOME',
@@ -20,18 +308,31 @@ export const PacketType = {
   NPC_SNAPSHOT: 'NPC_SNAPSHOT'
 };
 
+// oxlint-disable-next-line typescript/no-extraneous-class
 export class Protocol {
-  static createHello(peerId, name, jacketColor, dogCoatName, extraMeta = {}) {
-    const meta = extraMeta || {};
+  /**
+   * @param {PeerId} peerId
+   * @param {string} name
+   * @param {string} jacketColor
+   * @param {string} dogCoatName
+   * @param {HelloMeta} [meta]
+   * @returns {HelloPacket}
+   */
+  static createHello(peerId, name, jacketColor, dogCoatName, meta = {}) {
+    const extraMeta = (meta && typeof meta === 'object') ? meta : {};
     // Honor an explicitly provided dogName verbatim (including the empty string).
     // Only fall back to the default 'Ziggy' when no dogName key is supplied at all.
-    const resolvedDogName = (typeof meta.dogName === 'string')
-      ? meta.dogName
+    const resolvedDogName = (typeof extraMeta.dogName === 'string')
+      ? extraMeta.dogName
       : 'Ziggy';
     // Honor an explicit hasDog boolean; otherwise derive it from the dog name/coat.
-    const resolvedHasDog = (typeof meta.hasDog === 'boolean')
-      ? meta.hasDog
+    const resolvedHasDog = (typeof extraMeta.hasDog === 'boolean')
+      ? extraMeta.hasDog
       : ((typeof resolvedDogName === 'string' && resolvedDogName.length > 0) || Boolean(dogCoatName));
+    const personality = (extraMeta.personality === undefined)
+      ? DEFAULT_PERSONALITY
+      : extraMeta.personality;
+    validatePersonality(personality);
     return {
       type: PacketType.HELLO,
       senderId: peerId,
@@ -46,11 +347,23 @@ export class Protocol {
       accessory: extraMeta.accessory || 'NONE',
       skinTone: extraMeta.skinTone,
       collarColor: extraMeta.collarColor,
-      personality: extraMeta.personality || null,
+      personality: {
+        playfulness: personality.playfulness,
+        shyness: personality.shyness,
+        barkyness: personality.barkyness,
+        obedience: personality.obedience
+      },
       timestamp: Date.now()
     };
   }
 
+  /**
+   * @param {PeerId} hostId
+   * @param {WelcomeHostMeta | Record<string, unknown>} hostMeta
+   * @param {Array<Record<string, unknown>>} [peersList]
+   * @param {BallSnapshot|null} [ballState]
+   * @returns {WelcomePacket}
+   */
   static createWelcome(hostId, hostMeta, peersList = [], ballState = null) {
     const meta = hostMeta || {};
     const resolvedDogName = (typeof meta.dogName === 'string') ? meta.dogName : 'Ziggy';
@@ -68,6 +381,12 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {OwnerSnapshot} owner
+   * @param {DogSnapshot} dog
+   * @returns {SyncStatePacket}
+   */
   static createSyncState(peerId, owner, dog) {
     return {
       type: PacketType.SYNC_STATE,
@@ -93,6 +412,15 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {number} fromX
+   * @param {number} fromY
+   * @param {number} dirX
+   * @param {number} dirY
+   * @param {number} speed
+   * @returns {BallThrownPacket}
+   */
   static createBallThrown(peerId, fromX, fromY, dirX, dirY, speed) {
     return {
       type: PacketType.BALL_THROWN,
@@ -106,6 +434,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {BallSnapshot} ball
+   * @returns {BallSyncPacket}
+   */
   static createBallSync(ball) {
     return {
       type: PacketType.BALL_SYNC,
@@ -121,6 +453,12 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {number} x
+   * @param {number} y
+   * @returns {BarkPacket}
+   */
   static createBark(peerId, x, y) {
     return {
       type: PacketType.BARK,
@@ -131,6 +469,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @returns {PetPacket}
+   */
   static createPet(peerId) {
     return {
       type: PacketType.PET,
@@ -139,6 +481,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} text
+   * @returns {ChatMessagePacket}
+   */
   static createChatMessage(peerId, text) {
     return {
       type: PacketType.CHAT_MESSAGE,
@@ -148,6 +495,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} emote
+   * @returns {EmotePacket}
+   */
   static createEmote(peerId, emote) {
     return {
       type: PacketType.EMOTE,
@@ -157,6 +509,12 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {number} x
+   * @param {number} y
+   * @returns {WhistlePacket}
+   */
   static createWhistle(peerId, x, y) {
     return {
       type: PacketType.WHISTLE,
@@ -167,6 +525,15 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} name
+   * @param {string} text
+   * @param {number} x
+   * @param {number} y
+   * @param {Array<PeerId>} [clusterPeers]
+   * @returns {ProximityChatPacket}
+   */
   static createProximityChat(peerId, name, text, x, y, clusterPeers = []) {
     return {
       type: PacketType.PROXIMITY_CHAT,
@@ -180,6 +547,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {string} messageUuid
+   * @returns {ProximityBurnMessagePacket}
+   */
   static createProximityBurnMessage(peerId, messageUuid) {
     return {
       type: PacketType.PROXIMITY_BURN_MSG,
@@ -189,6 +561,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @returns {ProximityBurnSessionPacket}
+   */
   static createProximityBurnSession(peerId) {
     return {
       type: PacketType.PROXIMITY_BURN_ALL,
@@ -197,6 +573,14 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {string} id
+   * @param {string} pathId
+   * @param {string} npcType
+   * @param {number} seed
+   * @param {number} spawnTime
+   * @returns {NpcSpawnPacket}
+   */
   static createNpcSpawn(id, pathId, npcType, seed, spawnTime) {
     const now = Date.now();
     return {
@@ -218,6 +602,10 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {string} id
+   * @returns {NpcDespawnPacket}
+   */
   static createNpcDespawn(id) {
     return {
       type: PacketType.NPC_DESPAWN,
@@ -226,6 +614,11 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {Array<NpcDescriptor>} [npcs]
+   * @param {number} [serverTime]
+   * @returns {NpcSnapshotPacket}
+   */
   static createNpcSnapshot(npcs = [], serverTime = Date.now()) {
     return {
       type: PacketType.NPC_SNAPSHOT,
@@ -242,28 +635,49 @@ export class Protocol {
     };
   }
 
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
   static validateNpcSpawn(packet) {
-    if (!packet || packet.type !== PacketType.NPC_SPAWN) return false;
-    if (typeof packet.id !== 'string') return false;
-    if (typeof packet.pathId !== 'string') return false;
-    const typeValid = (packet.npcType === 'walker' || packet.npcType === 'jogger' ||
-      (packet.npc && (packet.npc.type === 'walker' || packet.npc.type === 'jogger')));
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_SPAWN) return false;
+    if (typeof obj.id !== 'string') return false;
+    if (typeof obj.pathId !== 'string') return false;
+    const npc = (obj.npc && typeof obj.npc === 'object')
+      ? /** @type {Record<string, unknown>} */ (obj.npc)
+      : null;
+    const typeValid = (obj.npcType === 'walker' || obj.npcType === 'jogger' ||
+      (npc !== null && (npc.type === 'walker' || npc.type === 'jogger')));
     if (!typeValid) return false;
-    if (typeof packet.seed !== 'number') return false;
-    if (typeof packet.spawnTime !== 'number') return false;
+    if (typeof obj.seed !== 'number') return false;
+    if (typeof obj.spawnTime !== 'number') return false;
     return true;
   }
 
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
   static validateNpcDespawn(packet) {
-    if (!packet || packet.type !== PacketType.NPC_DESPAWN) return false;
-    if (typeof packet.id !== 'string' || packet.id.length === 0) return false;
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_DESPAWN) return false;
+    if (typeof obj.id !== 'string' || obj.id.length === 0) return false;
     return true;
   }
 
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
   static validateNpcSnapshot(packet) {
-    if (!packet || packet.type !== PacketType.NPC_SNAPSHOT) return false;
-    if (!Array.isArray(packet.npcs)) return false;
-    if (typeof packet.serverTime !== 'number') return false;
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.NPC_SNAPSHOT) return false;
+    if (!Array.isArray(obj.npcs)) return false;
+    if (typeof obj.serverTime !== 'number') return false;
     return true;
   }
 }

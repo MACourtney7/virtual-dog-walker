@@ -259,7 +259,7 @@ class TestCharacterCustomization(unittest.TestCase):
         Verifies network.js includes this.localMeta in createHello and parses
         extended styling fields in HELLO and WELCOME packets.
         """
-        net_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "network.js")
+        net_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "zero_mesh_network.js")
         with open(net_path, "r", encoding="utf-8") as f:
             net_code = f.read()
 

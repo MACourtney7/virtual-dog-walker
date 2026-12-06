@@ -1,5 +1,5 @@
 // Tennis Ball Toy - Ballistic 2.5D Trajectory, Bouncing & Canine Fetching Mechanics
-import { stepToyBall } from '../engine/wasm_sim_bridge.js';
+import { stepToyBall } from '../engine/sim_helpers.js';
 
 export class TennisBall {
   constructor(x = 0, y = 0) {
@@ -22,6 +22,14 @@ export class TennisBall {
     this.depthY = this.y;
   }
 
+  /**
+   * @param {number} fromX
+   * @param {number} fromY
+   * @param {number} dirX
+   * @param {number} dirY
+   * @param {number} [speed]
+   * @param {number} [launchZ]
+   */
   throw(fromX, fromY, dirX, dirY, speed = 360, launchZ = 180) {
     this.x = fromX;
     this.y = fromY;
@@ -38,6 +46,9 @@ export class TennisBall {
     this.inOwnerPossession = false;
   }
 
+  /**
+   * @param {any} dog
+   */
   attachToDog(dog) {
     this.isCarried = true;
     this.isThrown = false;
@@ -49,6 +60,10 @@ export class TennisBall {
     this.z = 8;
   }
 
+  /**
+   * @param {number} x
+   * @param {number} y
+   */
   drop(x, y) {
     this.isCarried = false;
     this.carrier = null;
@@ -72,6 +87,10 @@ export class TennisBall {
     this.z = 0;
   }
 
+  /**
+   * @param {number} dt
+   * @param {any} field
+   */
   update(dt, field) {
     if (this.inOwnerPossession) {
       return;
@@ -101,6 +120,9 @@ export class TennisBall {
     this.depthY = this.y;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   */
   draw(ctx) {
     if (this.inOwnerPossession) {
       return;

@@ -7,12 +7,10 @@ import {
   NPC_TAG_STYLE,
   npcIdentityFromSeed,
   pickPhrase,
-  nextSpeechDelay,
-  COMMON_PHRASES,
-  ODD_PHRASES
+  nextSpeechDelay
 } from './npc_content.js';
-import { getNpcPath, NPC_PATHS } from '../world/npc_paths.js';
-import { sampleNpcPath } from '../engine/wasm_sim_bridge.js';
+import { getNpcPath } from '../world/npc_paths.js';
+import { sampleNpcPath } from '../engine/sim_helpers.js';
 
 export const NPCState = {
   WALKING: 'WALKING',
@@ -20,6 +18,7 @@ export const NPCState = {
   PAUSED: 'PAUSED'
 };
 
+/** @param {any} t */
 export function toSeconds(t) {
   const n = Number(t) || 0;
   return n > 1e10 ? n / 1000 : n;
@@ -27,6 +26,7 @@ export function toSeconds(t) {
 
 export class ParkNPC {
   constructor(x = {}, y = 0, options = {}) {
+    /** @type {any} */
     let opts = {};
     let isLegacy = false;
     let legacyX = 0;
@@ -51,7 +51,7 @@ export class ParkNPC {
     this.spawnTime = toSeconds(opts.spawnTime !== undefined ? opts.spawnTime : 0);
     this.speed = opts.speed !== undefined
       ? Number(opts.speed)
-      : (NPC_SPEED[this.type] || NPC_SPEED.walker);
+      : (/** @type {Record<string, number>} */ (NPC_SPEED)[this.type] || NPC_SPEED.walker);
     this.radius = opts.radius !== undefined ? opts.radius : 14;
 
     // Appearance from seed & type
@@ -141,7 +141,9 @@ export class ParkNPC {
     this.opacity = 1.0;
     this.done = false;
     this.isFinishedState = false;
+    /** @type {any} */
     this.speechBubble = null;
+    /** @type {any} */
     this.currentSpeech = null;
     this.isNPC = true;
 
@@ -155,6 +157,7 @@ export class ParkNPC {
     this.setClock(this.spawnTime);
   }
 
+  /** @param {any} now */
   setClock(now) {
     if (typeof now !== 'number' || isNaN(now)) return;
     const nowSec = toSeconds(now);
@@ -211,7 +214,12 @@ export class ParkNPC {
     this.currentSpeech = this.speechBubble;
   }
 
-  update(dt, now, avoidanceEntities = []) {
+  /**
+   * @param {any} dt
+   * @param {any} now
+   * @param {any[]} [_avoidanceEntities]
+   */
+  update(dt, now, _avoidanceEntities = []) {
     // avoidanceEntities, minSep legacy references
     // isBench, isOverlook, pauseTimer legacy references
     this.depthY = this.y + 12;
@@ -229,6 +237,7 @@ export class ParkNPC {
     }
   }
 
+  /** @param {any} now */
   isFinished(now) {
     if (typeof now === 'number') {
       const nowSec = toSeconds(now);
@@ -242,6 +251,7 @@ export class ParkNPC {
     return this.isFinishedState;
   }
 
+  /** @param {any} now */
   isDone(now) {
     if (this.done) return true;
     if (typeof now === 'number') {
@@ -251,6 +261,7 @@ export class ParkNPC {
     return false;
   }
 
+  /** @param {any} now */
   getSpeech(now) {
     if (typeof now !== 'number') return null;
     const nowSec = toSeconds(now);
@@ -264,6 +275,10 @@ export class ParkNPC {
     return null;
   }
 
+  /**
+   * @param {any} color
+   * @param {any} percent
+   */
   getShadedColor(color, percent) {
     if (!color || typeof color !== 'string' || !color.startsWith('#')) return color;
     const num = parseInt(color.replace('#', ''), 16);
@@ -274,6 +289,7 @@ export class ParkNPC {
     return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
   }
 
+  /** @param {any} ctx */
   draw(ctx) {
     if (this.done || this.opacity <= 0) {
       return;
@@ -319,6 +335,12 @@ export class ParkNPC {
     const torsoY = this.y - 3;
 
     // Helper for legs
+    /**
+     * @param {any} hipX
+     * @param {any} hipY
+     * @param {any} swing
+     * @param {any} isFar
+     */
     const drawLeg = (hipX, hipY, swing, isFar) => {
       ctx.save();
       const strideX = cosA * swing * 0.45;
@@ -352,6 +374,12 @@ export class ParkNPC {
     };
 
     // Helper for arms
+    /**
+     * @param {any} shX
+     * @param {any} shY
+     * @param {any} swing
+     * @param {any} isFar
+     */
     const drawArm = (shX, shY, swing, isFar) => {
       ctx.save();
       const ax = torsoX + shX;
@@ -555,7 +583,14 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} angle
+   * @param {any} _isFront
+   */
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -589,6 +624,11 @@ export class ParkNPC {
     ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   */
   drawBackpackStraps(ctx, torsoX, torsoY) {
     ctx.save();
     ctx.strokeStyle = '#1e293b';
@@ -614,7 +654,13 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} _angle
+   */
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
@@ -641,7 +687,13 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} _angle
+   */
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -660,6 +712,14 @@ export class ParkNPC {
     ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} angle
+   * @param {any} cosA
+   * @param {any} sinA
+   */
   drawHeadAndFace(ctx, torsoX, torsoY, angle, cosA, sinA) {
     const headX = this.x;
     const headY = this.y - 20;
@@ -739,6 +799,10 @@ export class ParkNPC {
     this.drawHair(ctx, style, headX, headY, angle, sinA, cosA);
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} text
+   */
   drawSpeechBubble(ctx, text) {
     if (!text) return;
     ctx.save();
@@ -775,7 +839,11 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  /**
+   * @param {any} ctx
+   * @param {any} style
+   */
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {
@@ -897,6 +965,10 @@ export class ParkNPC {
 
 export class WalkerNPC extends ParkNPC {
   // Legacy default speed: 85
+  /**
+   * @param {any} x
+   * @param {any} y
+   */
   constructor(x, y, options = {}) {
     if (typeof x === 'object' && x !== null) {
       const opts = { type: 'walker', ...x };
@@ -912,6 +984,10 @@ export class WalkerNPC extends ParkNPC {
 
 export class JoggerNPC extends ParkNPC {
   // Legacy default speed: 260
+  /**
+   * @param {any} x
+   * @param {any} y
+   */
   constructor(x, y, options = {}) {
     if (typeof x === 'object' && x !== null) {
       const opts = { type: 'jogger', ...x };

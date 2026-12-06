@@ -1391,8 +1391,8 @@ class TestLeashTension(unittest.TestCase):
         """Vibration must be applied along the leash line's normal."""
         self.assertIn("const perpX = -uy;", self.src)
         self.assertIn("const perpY = ux;", self.src)
-        self.assertIn("const jitterX = perpX * jitter;", self.src)
-        self.assertIn("const jitterY = perpY * jitter;", self.src)
+        self.assertIn("perpX * jitter", self.src)
+        self.assertIn("perpY * jitter", self.src)
         self.assertIn("Math.sin(Date.now() * 0.05) * this.leashVibrationPx", self.src)
 
     def test_draw_leash_does_not_overwrite_vibration(self):
@@ -1849,8 +1849,8 @@ class TestDogSpacing(unittest.TestCase):
 
     def test_rendered_position_shoulder_line_clamp_present(self):
         """updateFollowing must clamp the rendered position to the shoulder line."""
-        idx = self.src.index("updateFollowing(dt, otherDogs = [], field = null)")
-        end = self.src.index("updateRoaming(dt, otherDogs = [], field = null)", idx)
+        idx = self.src.index("updateFollowing(dt, /** @type {any[]} */ otherDogs")
+        end = self.src.index("updateRoaming(dt, /** @type {any[]} */ otherDogs", idx)
         block = self.src[idx:end]
         self.assertIn("LEASH_SHOULDER_LINE_FORWARD_MARGIN_PX", block)
         self.assertIn("this.x += fwdX * push;", block)
@@ -2096,7 +2096,7 @@ class TestGaitChangeHook(unittest.TestCase):
         self.assertIn("this.onGaitChange = null;", self.owner_src)
 
     def test_set_gait_fires_hook(self):
-        idx = self.owner_src.index("setGait(nextGait, options = {})")
+        idx = self.owner_src.index("setGait(nextGait,")
         end = self.owner_src.index("stepGait(delta)", idx)
         block = self.owner_src[idx:end]
         self.assertIn("const prevGait = this.gait;", block)
@@ -2161,8 +2161,8 @@ class TestLeashSlotGating(unittest.TestCase):
         self.src = read("src/entities/companion_dog.js")
 
     def test_update_following_gates_on_is_leashed(self):
-        idx = self.src.index("updateFollowing(dt, otherDogs = [], field = null)")
-        end = self.src.index("updateRoaming(dt, otherDogs = [], field = null)", idx)
+        idx = self.src.index("updateFollowing(dt, /** @type {any[]} */ otherDogs")
+        end = self.src.index("updateRoaming(dt, /** @type {any[]} */ otherDogs", idx)
         block = self.src[idx:end]
         self.assertIn("if (!this.owner || !this.owner.isLeashed) {", block)
         self.assertIn("this.targetSlot = null;", block)
@@ -2174,7 +2174,7 @@ class TestLeashSlotGating(unittest.TestCase):
 
     def test_update_recalled_gates_on_is_leashed(self):
         idx = self.src.index("updateRecalled(dt)")
-        end = self.src.index("updateFetching(dt)", idx)
+        end = self.src.index("updateFetching(_dt)", idx)
         block = self.src[idx:end]
         self.assertIn("if (this.owner && this.owner.isLeashed) {", block)
         self.assertIn("const slot = getLeashSlot(this.owner);", block)

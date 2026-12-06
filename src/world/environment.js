@@ -1,4 +1,154 @@
+// @ts-check
 // The Downs (Clifton & Durdham Downs, Bristol) - Dynamic Diurnal Sepia Lighting Pass & Weather Particle Overlays
+
+/**
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * @typedef {Object} AmbientColor
+ * @property {number} r
+ * @property {number} g
+ * @property {number} b
+ * @property {number} a
+ * @property {string} string
+ * @property {() => string} toString
+ */
+
+/**
+ * @typedef {Object} ShadowParameters
+ * @property {string} timeOfDay
+ * @property {number} lengthFactor
+ * @property {number} offsetX
+ * @property {number} offsetY
+ * @property {number} skewX
+ * @property {string} color
+ */
+
+/**
+ * @typedef {Object} LightSource
+ * @property {string} [id]
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [radius]
+ * @property {number} [glowRadius]
+ * @property {number} [intensity]
+ * @property {string} [color]
+ */
+
+/**
+ * @typedef {Object} RenderableEntity
+ * @property {number} x
+ * @property {number} y
+ * @property {number} [vx]
+ * @property {number} [vy]
+ * @property {number} [radius]
+ * @property {number} [cutoutRadius]
+ * @property {boolean} [isOwner]
+ * @property {boolean} [isDog]
+ * @property {boolean} [isLocal]
+ * @property {boolean} [isJogger]
+ * @property {string} [type]
+ * @property {string} [id]
+ */
+
+/**
+ * @typedef {Object} CameraLike
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {number} [zoom]
+ * @property {number} [viewportWidth]
+ * @property {number} [viewportHeight]
+ * @property {RenderableEntity|null} [target]
+ * @property {(worldX: number, worldY: number) => Vec2} [worldToScreen]
+ */
+
+/**
+ * @typedef {Object} FieldLike
+ * @property {(() => LightSource[])} [getLightSources]
+ * @property {LightSource[]} [streetlamps]
+ * @property {RenderableEntity[]} [dynamicEntities]
+ */
+
+/**
+ * @typedef {Object} RainParticle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} len
+ * @property {number} width
+ * @property {number} alpha
+ */
+
+/**
+ * @typedef {Object} DrizzleParticle
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} len
+ * @property {number} alpha
+ */
+
+/**
+ * @typedef {Object} MistSpeck
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} radius
+ * @property {number} alpha
+ * @property {number} phase
+ */
+
+/**
+ * @typedef {Object} FogSheet
+ * @property {number} x
+ * @property {number} baseY
+ * @property {number} y
+ * @property {number} radiusX
+ * @property {number} radiusY
+ * @property {number} vx
+ * @property {number} amp
+ * @property {number} freq
+ * @property {number} phase
+ * @property {number} alpha
+ */
+
+/**
+ * @typedef {Object} DustMote
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} radius
+ * @property {number} alpha
+ * @property {number} phase
+ */
+
+/**
+ * @typedef {Object} Splash
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} maxRadius
+ * @property {number} life
+ * @property {number} maxLife
+ * @property {number} alpha
+ */
+
+/**
+ * @typedef {String & { r: number, g: number, b: number, a: number, string: string }} AmbientTintString
+ */
+
+/**
+ * @typedef {Object} EnvironmentOptions
+ * @property {number|null} [timeOverride]
+ * @property {string} [weather]
+ * @property {number} [viewportWidth]
+ * @property {number} [viewportHeight]
+ */
 
 export const TimeOfDay = Object.freeze({
   DAWN: 'DAWN',
@@ -19,6 +169,8 @@ export const WeatherType = Object.freeze({
 /**
  * Calculates Bristol (Europe/London) local hour (float 0.0 - 24.0),
  * automatically respecting GMT (UTC+0) and BST (UTC+1).
+ *
+ * @returns {number}
  */
 export function getBristolHour() {
   try {
@@ -39,30 +191,46 @@ export function getBristolHour() {
     }
     h = h % 24;
     return h + m / 60 + s / 3600;
-  } catch (e) {
+  } catch {
     const now = new Date();
     return now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
   }
 }
 
 export class EnvironmentSystem {
+  /**
+   * @param {EnvironmentOptions} [options]
+   */
   constructor(options = {}) {
+    /** @type {number|null} */
     this.timeOverride = options.timeOverride !== undefined ? options.timeOverride : null;
+    /** @type {string} */
     this.currentWeather = options.weather || WeatherType.CLEAR;
+    /** @type {number} */
     this.viewportWidth = options.viewportWidth || 1280;
+    /** @type {number} */
     this.viewportHeight = options.viewportHeight || 720;
+    /** @type {number} */
     this.animTime = 0;
 
     // Particle pools
+    /** @type {RainParticle[]} */
     this.rainParticles = [];
+    /** @type {DrizzleParticle[]} */
     this.drizzleParticles = [];
+    /** @type {MistSpeck[]} */
     this.mistSpecks = [];
+    /** @type {FogSheet[]} */
     this.fogSheets = [];
+    /** @type {DustMote[]} */
     this.dustMotes = [];
+    /** @type {Splash[]} */
     this.splashes = [];
 
     // Offscreen canvas cache for radial lighting compositing
+    /** @type {OffscreenCanvas|HTMLCanvasElement|null} */
     this.offscreenCanvas = null;
+    /** @type {CanvasRenderingContext2D|null} */
     this.offscreenCtx = null;
 
     this._initParticles();
@@ -70,6 +238,10 @@ export class EnvironmentSystem {
 
   // --- Time-of-Day Diurnal Engine ---
 
+  /**
+   * @param {number|null} hour
+   * @returns {void}
+   */
   setTimeOverride(hour) {
     if (typeof hour === 'number' && !isNaN(hour)) {
       this.timeOverride = ((hour % 24) + 24) % 24;
@@ -78,10 +250,16 @@ export class EnvironmentSystem {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   clearTimeOverride() {
     this.timeOverride = null;
   }
 
+  /**
+   * @returns {number}
+   */
   getCurrentHour() {
     if (this.timeOverride !== null && this.timeOverride !== undefined) {
       return this.timeOverride;
@@ -89,6 +267,10 @@ export class EnvironmentSystem {
     return getBristolHour();
   }
 
+  /**
+   * @param {number|null} [hour]
+   * @returns {string}
+   */
   getTimeOfDay(hour = null) {
     const h = hour !== null && hour !== undefined
       ? ((hour % 24) + 24) % 24
@@ -107,6 +289,10 @@ export class EnvironmentSystem {
     }
   }
 
+  /**
+   * @param {number|null} [hour]
+   * @returns {AmbientColor}
+   */
   getAmbientColor(hour = null) {
     const tod = this.getTimeOfDay(hour);
     let r, g, b, a;
@@ -141,12 +327,16 @@ export class EnvironmentSystem {
     };
   }
 
+  /**
+   * @param {boolean} [asObject]
+   * @returns {AmbientColor|AmbientTintString}
+   */
   getAmbientTint(asObject = false) {
     const color = this.getAmbientColor();
     if (asObject) {
       return color;
     }
-    const strObj = new String(color.string);
+    const strObj = /** @type {AmbientTintString} */ (new String(color.string));
     strObj.r = color.r;
     strObj.g = color.g;
     strObj.b = color.b;
@@ -161,6 +351,9 @@ export class EnvironmentSystem {
    * Calculates directional ground shadow parameters (length multiplier, offsets, skew, and color).
    * Shadows dramatically lengthen during GOLDEN_HOUR and DAWN, stay short at midday DAY,
    * and take on soft cool tones at NIGHT.
+   *
+   * @param {number|null} [hour]
+   * @returns {ShadowParameters}
    */
   getShadowParameters(hour = null) {
     const tod = this.getTimeOfDay(hour);
@@ -234,16 +427,28 @@ export class EnvironmentSystem {
 
   // --- Weather State Management ---
 
+  /**
+   * @param {string} weather
+   * @returns {void}
+   */
   setWeather(weather) {
     if (typeof weather === 'string') {
       this.currentWeather = weather.toUpperCase();
     }
   }
 
+  /**
+   * @returns {string}
+   */
   getWeather() {
     return this.currentWeather;
   }
 
+  /**
+   * @param {number} width
+   * @param {number} height
+   * @returns {void}
+   */
   resize(width, height) {
     if (width > 0 && height > 0) {
       this.viewportWidth = width;
@@ -253,6 +458,11 @@ export class EnvironmentSystem {
 
   // --- Offscreen Canvas Helper ---
 
+  /**
+   * @param {number} width
+   * @param {number} height
+   * @returns {OffscreenCanvas|HTMLCanvasElement|null}
+   */
   _getOffscreenCanvas(width, height) {
     if (typeof OffscreenCanvas !== 'undefined') {
       if (!this.offscreenCanvas || this.offscreenCanvas.width !== width || this.offscreenCanvas.height !== height) {
@@ -275,6 +485,9 @@ export class EnvironmentSystem {
 
   // --- Particle Initialization & Pools ---
 
+  /**
+   * @returns {void}
+   */
   _initParticles() {
     const w = this.viewportWidth;
     const h = this.viewportHeight;
@@ -355,6 +568,11 @@ export class EnvironmentSystem {
 
   // --- Simulation Update Loop ---
 
+  /**
+   * @param {number} dt
+   * @param {string|{ getWeather?: () => string, currentWeather?: string, type?: string }|null} [weatherState]
+   * @returns {void}
+   */
   update(dt, weatherState = null) {
     if (weatherState) {
       if (typeof weatherState === 'string') {
@@ -396,6 +614,12 @@ export class EnvironmentSystem {
     }
   }
 
+  /**
+   * @param {number} dt
+   * @param {number} w
+   * @param {number} h
+   * @returns {void}
+   */
   _updateRain(dt, w, h) {
     for (let i = 0; i < this.rainParticles.length; i++) {
       const p = this.rainParticles[i];
@@ -423,6 +647,12 @@ export class EnvironmentSystem {
     }
   }
 
+  /**
+   * @param {number} dt
+   * @param {number} w
+   * @param {number} h
+   * @returns {void}
+   */
   _updateDrizzle(dt, w, h) {
     for (let i = 0; i < this.drizzleParticles.length; i++) {
       const p = this.drizzleParticles[i];
@@ -449,7 +679,13 @@ export class EnvironmentSystem {
     }
   }
 
-  _updateFog(dt, w, h) {
+  /**
+   * @param {number} dt
+   * @param {number} w
+   * @param {number} _h
+   * @returns {void}
+   */
+  _updateFog(dt, w, _h) {
     for (let i = 0; i < this.fogSheets.length; i++) {
       const s = this.fogSheets[i];
       s.x += s.vx * dt;
@@ -461,6 +697,12 @@ export class EnvironmentSystem {
     }
   }
 
+  /**
+   * @param {number} dt
+   * @param {number} w
+   * @param {number} h
+   * @returns {void}
+   */
   _updateDustMotes(dt, w, h) {
     for (let i = 0; i < this.dustMotes.length; i++) {
       const d = this.dustMotes[i];
@@ -476,29 +718,44 @@ export class EnvironmentSystem {
 
   // --- Rendering Pass ---
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {CameraLike|null} camera
+   * @param {FieldLike|LightSource[]|null} field
+   * @param {number} [width]
+   * @param {number} [height]
+   * @param {RenderableEntity[]|RenderableEntity} [playerEntities]
+   * @returns {void}
+   */
   render(ctx, camera, field, width, height, playerEntities = []) {
     if (!ctx) return;
-    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? camera.viewportWidth : this.viewportWidth));
-    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? camera.viewportHeight : this.viewportHeight));
+    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? (camera.viewportWidth || 0) : (this.viewportWidth || 0)));
+    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? (camera.viewportHeight || 0) : (this.viewportHeight || 0)));
     this.resize(w, h);
 
     // Extract light sources from field
+    /** @type {LightSource[]} */
     let lightSources = [];
-    if (field && typeof field.getLightSources === 'function') {
-      lightSources = field.getLightSources();
-    } else if (field && Array.isArray(field.streetlamps)) {
-      lightSources = field.streetlamps;
-    } else if (Array.isArray(field)) {
+    /** @type {FieldLike|null} */
+    const fieldObj = (field && !Array.isArray(field)) ? field : null;
+    if (Array.isArray(field)) {
       lightSources = field;
+    } else if (fieldObj) {
+      if (typeof fieldObj.getLightSources === 'function') {
+        lightSources = fieldObj.getLightSources();
+      } else if (Array.isArray(fieldObj.streetlamps)) {
+        lightSources = fieldObj.streetlamps;
+      }
     }
 
     // Extract player entities
+    /** @type {RenderableEntity[]} */
     const players = [];
     if (camera && camera.target) {
       players.push(camera.target);
     }
-    if (field && Array.isArray(field.dynamicEntities)) {
-      for (const ent of field.dynamicEntities) {
+    if (fieldObj && Array.isArray(fieldObj.dynamicEntities)) {
+      for (const ent of fieldObj.dynamicEntities) {
         if (ent && (ent.isOwner || ent.isDog || ent.isLocal)) {
           players.push(ent);
         }
@@ -517,10 +774,19 @@ export class EnvironmentSystem {
     this.renderParticles(ctx, camera, w, h);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {CameraLike|null} camera
+   * @param {LightSource[]} [lightSources]
+   * @param {number} [width]
+   * @param {number} [height]
+   * @param {RenderableEntity[]|RenderableEntity} [playerEntities]
+   * @returns {void}
+   */
   renderLighting(ctx, camera, lightSources = [], width, height, playerEntities = []) {
     if (!ctx) return;
-    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? camera.viewportWidth : this.viewportWidth));
-    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? camera.viewportHeight : this.viewportHeight));
+    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? (camera.viewportWidth || 0) : (this.viewportWidth || 0)));
+    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? (camera.viewportHeight || 0) : (this.viewportHeight || 0)));
     this.resize(w, h);
 
     const tod = this.getTimeOfDay();
@@ -564,6 +830,7 @@ export class EnvironmentSystem {
     const ambientColor = isNight ? 'rgba(10, 16, 32, 0.82)' : 'rgba(30, 35, 60, 0.55)';
 
     const lights = Array.isArray(lightSources) ? lightSources : [];
+    /** @type {RenderableEntity[]} */
     const players = [];
     if (camera && camera.target) players.push(camera.target);
     if (Array.isArray(playerEntities)) {
@@ -573,7 +840,9 @@ export class EnvironmentSystem {
     }
 
     const offCanvas = this._getOffscreenCanvas(w, h);
-    const offCtx = offCanvas && typeof offCanvas.getContext === 'function' ? offCanvas.getContext('2d') : null;
+    const offCtx = offCanvas && typeof offCanvas.getContext === 'function'
+      ? /** @type {CanvasRenderingContext2D} */ (/** @type {unknown} */ (offCanvas.getContext('2d')))
+      : null;
 
     if (offCtx) {
       offCtx.clearRect(0, 0, w, h);
@@ -650,7 +919,7 @@ export class EnvironmentSystem {
       offCtx.restore();
 
       // Composite offscreen ambient mask onto scene
-      ctx.drawImage(offCanvas, 0, 0);
+      ctx.drawImage(/** @type {CanvasImageSource} */ (offCanvas), 0, 0);
 
       // Render subtle warm incandescent glow core for active lamps in lighter blend mode
       ctx.save();
@@ -696,10 +965,17 @@ export class EnvironmentSystem {
 
   // --- Weather Particles Rendering Pass ---
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {CameraLike|null} camera
+   * @param {number} [width]
+   * @param {number} [height]
+   * @returns {void}
+   */
   renderParticles(ctx, camera, width, height) {
     if (!ctx) return;
-    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? camera.viewportWidth : this.viewportWidth));
-    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? camera.viewportHeight : this.viewportHeight));
+    const w = width || (ctx.canvas ? ctx.canvas.width : (camera ? (camera.viewportWidth || 0) : (this.viewportWidth || 0)));
+    const h = height || (ctx.canvas ? ctx.canvas.height : (camera ? (camera.viewportHeight || 0) : (this.viewportHeight || 0)));
     this.resize(w, h);
 
     if (this.currentWeather === WeatherType.RAIN) {
@@ -717,6 +993,12 @@ export class EnvironmentSystem {
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} w
+   * @param {number} h
+   * @returns {void}
+   */
   _renderRain(ctx, w, h) {
     ctx.save();
 
@@ -739,6 +1021,9 @@ export class EnvironmentSystem {
     ctx.lineWidth = 1.1;
     for (let i = 0; i < this.splashes.length; i++) {
       const s = this.splashes[i];
+      // Guard against invalid/non-positive radii: ctx.ellipse throws an
+      // IndexSizeError when passed a negative radius.
+      if (!Number.isFinite(s.radius) || s.radius <= 0) continue;
       const progress = 1 - (s.life / s.maxLife);
       const alpha = Math.max(0, s.alpha * (1 - progress));
       ctx.strokeStyle = `rgba(215, 235, 255, ${alpha.toFixed(2)})`;
@@ -750,6 +1035,12 @@ export class EnvironmentSystem {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} w
+   * @param {number} h
+   * @returns {void}
+   */
   _renderDrizzle(ctx, w, h) {
     ctx.save();
 
@@ -780,7 +1071,13 @@ export class EnvironmentSystem {
     ctx.restore();
   }
 
-  _renderFog(ctx, w, h) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} w
+   * @param {number} _h
+   * @returns {void}
+   */
+  _renderFog(ctx, w, _h) {
     ctx.save();
     for (let i = 0; i < this.fogSheets.length; i++) {
       const s = this.fogSheets[i];
@@ -799,6 +1096,12 @@ export class EnvironmentSystem {
     ctx.restore();
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} w
+   * @param {number} h
+   * @returns {void}
+   */
   _renderOvercast(ctx, w, h) {
     ctx.save();
     ctx.fillStyle = 'rgba(60, 70, 80, 0.12)';
@@ -806,7 +1109,13 @@ export class EnvironmentSystem {
     ctx.restore();
   }
 
-  _renderDustMotes(ctx, w, h) {
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} _w
+   * @param {number} _h
+   * @returns {void}
+   */
+  _renderDustMotes(ctx, _w, _h) {
     ctx.save();
     ctx.fillStyle = 'rgba(255, 225, 140, 0.32)';
     for (let i = 0; i < this.dustMotes.length; i++) {

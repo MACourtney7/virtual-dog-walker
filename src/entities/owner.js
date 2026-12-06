@@ -1,5 +1,5 @@
 // Human Owner Player Avatar - Cruise-and-Helm Player Locomotion, Continuous Heading Steering, Ground Halo & Directional 2.5D Silhouette
-import { resolveFieldCollision } from '../engine/wasm_sim_bridge.js';
+import { resolveFieldCollision } from '../engine/sim_helpers.js';
 import { MAX_LEASH_LENGTH, clampOwnerToLeash } from '../world/leash.js';
 
 // Gait model constants
@@ -59,16 +59,26 @@ export const LEASH_ARM_HAND_RADIUS_PX = 3.5;
 export const LEASH_ARM_SIDE_EXTEND_PX = 6.5; // horizontal offset from shoulder (keeps hand outside torso)
 export const LEASH_ARM_DROP_PX = 9.5;        // vertical drop below shoulder (matches 12px normal arm length)
 
+/** @param {any} v */
 function clamp01(v) {
   if (!isFinite(v)) return 0;
   return v < 0 ? 0 : (v > 1 ? 1 : v);
 }
 
+/**
+ * @param {any} a
+ * @param {any} b
+ * @param {any} t
+ */
 function lerpNum(a, b, t) {
   return a + (b - a) * t;
 }
 
 // Wrapped shortest-arc delta from a to b
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 function angleDelta(a, b) {
   let delta = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (delta < -Math.PI) delta += Math.PI * 2;
@@ -110,8 +120,10 @@ export class Owner {
     this.leashHandSide = 'left';
 
     // Chat / Emote bubble
+    /** @type {any} */
     this.chatText = null;
     this.chatTimer = 0;
+    /** @type {any} */
     this.emote = null;
     this.emoteTimer = 0;
 
@@ -124,6 +136,9 @@ export class Owner {
     };
 
     // Gait & heading state
+    /** @type {any} */
+    this.dog = null;
+    /** @type {string} */
     this.gait = Gait.STAND;
     this.targetHeading = this.angle;
     this.jogTimer = 0;
@@ -143,6 +158,7 @@ export class Owner {
     this.wanderTargetHeading = this.angle;
     // Zone id the owner most recently arrived from (used to avoid immediately
     // re-targeting the warp gate we just came through).
+    /** @type {string | null} */
     this.lastArrivedFromZoneId = null;
 
     // Brake-light feedback pulse (rear brake sector flash)
@@ -157,6 +173,7 @@ export class Owner {
 
     // Gait-change event hook (wired by main.js to spawn speed badges).
     // Signature: (prevGait, nextGait) => void
+    /** @type {((prev: string, next: string) => void) | null} */
     this.onGaitChange = null;
   }
 
@@ -171,11 +188,11 @@ export class Owner {
     const dog = this.dog || null;
     let dist = this.leashDistance;
     if ((!dist || !isFinite(dist)) && dog) {
-      dist = Math.hypot(dog.x - this.x, dog.y - this.y);
+      dist = Math.hypot(/** @type {any} */ (dog).x - this.x, /** @type {any} */ (dog).y - this.y);
     }
     if (!dist || !isFinite(dist)) dist = 0;
     let tension = clamp01(dist / LEASH_ARM_TENSION_RAMP_PX);
-    if (dog && dog.isPullingLeash) {
+    if (dog && /** @type {any} */ (dog).isPullingLeash) {
       tension = Math.max(tension, 0.85);
     }
     return tension;
@@ -316,9 +333,10 @@ export class Owner {
   // --- Gait API ---
 
   getCurrentSpeed() {
-    return GAIT_SPEEDS[this.gait] || 0;
+    return /** @type {Record<string, number>} */ (GAIT_SPEEDS)[this.gait] || 0;
   }
 
+  /** @param {any} radians */
   setTargetHeading(radians) {
     if (typeof radians !== 'number' || !isFinite(radians)) return;
     // Heading-only update. Gait transitions are the caller's responsibility
@@ -330,7 +348,8 @@ export class Owner {
     }
   }
 
-  setGait(nextGait, options = {}) {
+  /** @param {any} nextGait */
+  setGait(nextGait, _options = {}) {
     // WANDER is a valid autopilot gait even though it is not part of the
     // manual GAIT_ORDER cycle.
     if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(nextGait)) return;
@@ -392,10 +411,11 @@ export class Owner {
     }
   }
 
+  /** @param {any} delta */
   stepGait(delta) {
     const dir = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
     if (dir === 0) return;
-    const idx = GAIT_ORDER.indexOf(this.gait);
+    const idx = GAIT_ORDER.indexOf(/** @type {any} */ (this.gait));
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
     this.setGait(GAIT_ORDER[nextIdx]);
@@ -408,6 +428,7 @@ export class Owner {
   }
 
   // Resolve the list of warp gates available in the current world.
+  /** @param {any} world */
   _getWarpGates(world) {
     if (!world) return [];
     if (Array.isArray(world.warpGates)) return world.warpGates;
@@ -420,11 +441,13 @@ export class Owner {
   // Pick the next warp gate to journey toward. Prefers gates whose
   // targetZoneId differs from the zone we most recently arrived from so the
   // owner journeys through all locations one after another.
+  /** @param {any} world */
   _pickWanderWarpGate(world) {
     const gates = this._getWarpGates(world);
     if (!gates.length) return null;
 
-    const candidates = gates.filter(g =>
+    /** @param {any} g */
+    const candidates = gates.filter((/** @type {any} */ g) =>
       g && g.targetZoneId && g.targetZoneId !== this.lastArrivedFromZoneId
     );
     const pool = candidates.length ? candidates : gates;
@@ -447,6 +470,11 @@ export class Owner {
 
   // Probe a point ahead of the owner for world-boundary or obstacle blockage.
   // Returns true when the probe point is blocked.
+  /**
+   * @param {any} px
+   * @param {any} py
+   * @param {any} world
+   */
   _isWanderProbeBlocked(px, py, world) {
     if (!world) return false;
 
@@ -590,6 +618,7 @@ export class Owner {
   // Multi-sample corridor check: probes several points along a ray from the
   // owner's current position in the given heading. Returns true if any sample
   // is blocked.
+  /** @param {any} heading */
   _isWanderRayBlocked(heading, maxDist = WANDER_LOOKAHEAD_PX, world = null, sampleCount = 4) {
     let resolvedWorld = world;
     let resolvedDist = maxDist;
@@ -612,6 +641,10 @@ export class Owner {
 
   // Per-frame autopilot stepper. Advances a smooth meandering heading at
   // Gait.STROLL speed, steering away from obstacles and world boundaries.
+  /**
+   * @param {any} dt
+   * @param {any} world
+   */
   updateWander(dt, world) {
     if (!this.wanderMode) return;
 
@@ -703,6 +736,7 @@ export class Owner {
 
   // --- Heading integration ---
 
+  /** @param {any} dt */
   _updateHeading(dt) {
     if (this.gait === Gait.STAND) {
       this.angle = this.targetHeading;
@@ -713,7 +747,7 @@ export class Owner {
     const absDelta = Math.abs(delta);
 
     // Determine max turn rate
-    let maxRate = GAIT_TURN_RATES[this.gait] || GAIT_TURN_RATES[Gait.WALK];
+    let maxRate = /** @type {Record<string, number>} */ (GAIT_TURN_RATES)[this.gait] || GAIT_TURN_RATES[Gait.WALK];
     // The 300 deg/s step-off rate applies strictly to the STAND -> STROLL transition.
     if (this.stepOffActive && this.gait === Gait.STROLL) {
       if (absDelta <= STEP_OFF_ALIGN_TOLERANCE || this.stepOffTimer <= 0) {
@@ -742,6 +776,10 @@ export class Owner {
 
   // --- Rear brake arc helper ---
 
+  /**
+   * @param {any} worldX
+   * @param {any} worldY
+   */
   isPointOnRearBrakeArc(worldX, worldY) {
     if (this.gait === Gait.STAND) return false;
 
@@ -767,17 +805,23 @@ export class Owner {
     return delta <= halfSpan;
   }
 
+  /**
+   * @param {any} worldX
+   * @param {any} worldY
+   */
   isPointOnPlayer(worldX, worldY) {
     const dx = worldX - this.x;
     const dy = worldY - this.y;
     return (dx * dx + dy * dy) < (PLAYER_HIT_RADIUS * PLAYER_HIT_RADIUS);
   }
 
+  /** @param {any} text */
   setChat(text, duration = 4.0) {
     this.chatText = text;
     this.chatTimer = duration;
   }
 
+  /** @param {any} emote */
   setEmote(emote, duration = 3.0) {
     this.emote = emote;
     this.emoteTimer = duration;
@@ -793,6 +837,10 @@ export class Owner {
     this.bendTimer = duration;
   }
 
+  /**
+   * @param {any} dt
+   * @param {any} field
+   */
   update(dt, field) {
     // Remote peers are driven authoritatively by the network interpolator.
     // Only the local owner integrates movement, gait, turning and collisions.
@@ -931,7 +979,7 @@ export class Owner {
 
     // Update leash arm pose state (tension + extension) each frame.
     if (this.isLeashed) {
-      const dog = this.dog || null;
+      const dog = /** @type {any} */ (this.dog) || null;
       this.leashDistance = dog ? Math.hypot(dog.x - this.x, dog.y - this.y) : 0;
       this.leashArmTension = this.getLeashTension();
       this.leashArmExtensionPx = lerpNum(
@@ -968,6 +1016,10 @@ export class Owner {
     }
   }
 
+  /**
+   * @param {any} color
+   * @param {any} percent
+   */
   getShadedColor(color, percent) {
     if (!color || typeof color !== 'string' || !color.startsWith('#')) return color;
     const num = parseInt(color.replace('#', ''), 16);
@@ -978,6 +1030,7 @@ export class Owner {
     return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
   }
 
+  /** @param {any} ctx */
   draw(ctx) {
     ctx.save();
 
@@ -995,7 +1048,7 @@ export class Owner {
       : 0;
     const kneelDrop = kneelProgress * 7;
     const kneelLeanX = cosA * kneelProgress * 6;
-    const kneelLeanY = sinA * kneelProgress * 4;
+    void (sinA * kneelProgress * 4);
 
     // 1. Soft ground drop shadow (directionally oriented and widens when kneeling)
     ctx.fillStyle = 'rgba(20, 35, 15, 0.32)';
@@ -1037,6 +1090,12 @@ export class Owner {
     const torsoY = this.y - 3 + kneelDrop;
 
     // Helper for legs
+    /**
+     * @param {any} hipX
+     * @param {any} hipY
+     * @param {any} swing
+     * @param {any} isFar
+     */
     const drawLeg = (hipX, hipY, swing, isFar) => {
       ctx.save();
       const strideX = cosA * swing * 0.45;
@@ -1073,6 +1132,12 @@ export class Owner {
     };
 
     // Helper for arms
+    /**
+     * @param {any} shX
+     * @param {any} shY
+     * @param {any} swing
+     * @param {any} isFar
+     */
     const drawArm = (shX, shY, swing, isFar, isLeashArm = false) => {
       ctx.save();
       const ax = torsoX + shX;
@@ -1333,6 +1398,10 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} angle
+   */
   drawGroundHalo(ctx, angle) {
     ctx.save();
 
@@ -1437,7 +1506,14 @@ export class Owner {
     ctx.restore();
   }
 
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} angle
+   * @param {any} _isFront
+   */
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -1475,6 +1551,11 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   */
   drawBackpackStraps(ctx, torsoX, torsoY) {
     ctx.save();
     ctx.strokeStyle = '#1e293b';
@@ -1503,7 +1584,13 @@ export class Owner {
     ctx.restore();
   }
 
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} _angle
+   */
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c'; // Warm crimson red
     ctx.beginPath();
@@ -1531,7 +1618,13 @@ export class Owner {
     ctx.restore();
   }
 
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} _angle
+   */
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -1550,6 +1643,15 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} torsoX
+   * @param {any} torsoY
+   * @param {any} angle
+   * @param {any} cosA
+   * @param {any} sinA
+   * @param {any} kneelDrop
+   */
   drawHeadAndFace(ctx, torsoX, torsoY, angle, cosA, sinA, kneelDrop) {
     const headX = this.x + (torsoX - this.x) * 0.8;
     const headY = this.y - 20 + kneelDrop;
@@ -1629,7 +1731,11 @@ export class Owner {
     this.drawHair(ctx, style, headX, headY, angle, sinA, cosA);
   }
 
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  /**
+   * @param {any} ctx
+   * @param {any} style
+   */
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {
@@ -1768,6 +1874,10 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} text
+   */
   drawSpeechBubble(ctx, text) {
     ctx.save();
     ctx.font = '500 12px Outfit, sans-serif';
@@ -1803,6 +1913,10 @@ export class Owner {
     ctx.restore();
   }
 
+  /**
+   * @param {any} ctx
+   * @param {any} emote
+   */
   drawEmoteBubble(ctx, emote) {
     ctx.save();
     const bx = this.x - 16;

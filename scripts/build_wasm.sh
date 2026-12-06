@@ -37,31 +37,6 @@ if [[ ! -f "${OUT_DIR_MESH}/zero_mesh.js" || ! -f "${OUT_DIR_MESH}/zero_mesh_bg.
 fi
 echo "✅ zero_mesh Wasm bundle built into ${OUT_DIR_MESH}"
 
-echo "=== Building dog_walker_core WebAssembly Package ==="
-echo "Building crate from ${PROJECT_ROOT}/crates/dog_walker_core..."
-cargo build --manifest-path "${PROJECT_ROOT}/crates/dog_walker_core/Cargo.toml" --target wasm32-unknown-unknown --release
-
-CORE_TARGET_ROOT="${CARGO_TARGET_DIR:-${PROJECT_ROOT}/target}"
-WASM_TARGET_CORE="${CORE_TARGET_ROOT}/wasm32-unknown-unknown/release/dog_walker_core.wasm"
-if [[ ! -f "${WASM_TARGET_CORE}" ]]; then
-    echo "Error: ${WASM_TARGET_CORE} not found after build!" >&2
-    exit 1
-fi
-
-mkdir -p "${OUT_DIR_CORE}"
-if command -v wasm-bindgen >/dev/null 2>&1; then
-    echo "Running wasm-bindgen for dog_walker_core..."
-    wasm-bindgen --target web --out-dir "${OUT_DIR_CORE}" "${WASM_TARGET_CORE}"
-else
-    echo "Error: wasm-bindgen CLI not found in PATH." >&2
-    exit 1
-fi
-if [[ ! -f "${OUT_DIR_CORE}/dog_walker_core.js" || ! -f "${OUT_DIR_CORE}/dog_walker_core_bg.wasm" ]]; then
-    echo "Error: wasm-bindgen did not produce expected dog_walker_core outputs in ${OUT_DIR_CORE}" >&2
-    exit 1
-fi
-echo "✅ dog_walker_core Wasm bundle built into ${OUT_DIR_CORE}"
-
 echo "=== Syncing ZeroChatWidget from zero_chat ==="
 ZERO_CHAT_DIR="${PROJECT_ROOT}/../zero_chat"
 if [[ -f "${ZERO_CHAT_DIR}/zero_client/widget/zero_chat_widget.js" && -f "${ZERO_CHAT_DIR}/zero_client/widget/zero_chat_widget.css" ]]; then

@@ -1,5 +1,5 @@
 // Tennis Ball Toy - Ballistic 2.5D Trajectory, Bouncing & Canine Fetching Mechanics
-import { stepToyBall } from '../engine/wasm_sim_bridge.js';
+import { stepToyBall } from '../engine/sim_helpers.js';
 
 export class TennisBall {
   constructor(x = 0, y = 0) {

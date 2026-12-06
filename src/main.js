@@ -20,7 +20,6 @@ import { NPC_PATHS, getNpcPath } from './world/npc_paths.js';
 import { NavigationArrow } from './ui/navigation_arrow.js';
 import { weatherClient, WeatherType } from './systems/weather.js';
 import { environmentSystem, TimeOfDay } from './world/environment.js';
-import { initWasmSim, syncWorldObstacles } from './engine/wasm_sim_bridge.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
 // Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
@@ -249,18 +248,6 @@ export class CliftonDownGame {
     this.initCanvas();
     this.bindInputs();
     this.initNetworking();
-    initWasmSim()
-      .then((sim) => {
-        this.wasmSim = sim;
-        if (this.wasmSim && this.field) {
-          const colliders = typeof this.field.getColliders === 'function'
-            ? this.field.getColliders()
-            : [];
-          this.wasmSim.set_colliders(JSON.stringify(colliders));
-          syncWorldObstacles(this.field);
-        }
-      })
-      .catch(() => {});
     if (!this.isNetworkConnecting()) {
       this.updateLocalSpawner(0);
     }
@@ -310,12 +297,6 @@ export class CliftonDownGame {
   initNetworking() {
     if (this.wasmSim && this.field && typeof this.wasmSim.set_colliders === 'function') {
       const colliders = typeof this.field.getColliders === 'function'
-        ? this.field.getColliders()
-        : [];
-      this.wasmSim.set_colliders(JSON.stringify(colliders));
-      syncWorldObstacles(this.field);
-    }
-
     // Set initial local profile metadata for networking
     this.net.setLocalMeta({
       name: this.owner.name,
@@ -949,7 +930,6 @@ export class CliftonDownGame {
       this.field.loadZone(targetZoneId);
     }
     this.currentZoneId = (this.field && this.field.zoneId) || targetZoneId;
-    syncWorldObstacles(this.field);
 
     this.owner.x = targetX;
     this.owner.y = targetY;

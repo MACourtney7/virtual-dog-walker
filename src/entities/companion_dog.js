@@ -1,6 +1,6 @@
 // Companion Dog Entity - Canine Steering AI, Floppy Ear Springs, Leash Mechanics & Ball Fetching
 import { PoopPile } from './waste.js';
-import { stepLeashConstraint, resolveFieldCollision, stepEarSpringsToTargets } from '../engine/wasm_sim_bridge.js';
+import { stepLeashConstraint, resolveFieldCollision, stepEarSpringsToTargets } from '../engine/sim_helpers.js';
 import { MAX_LEASH_LENGTH, clampOwnerToLeash } from '../world/leash.js';
 
 export const DogState = {

@@ -12,7 +12,7 @@ import {
   ODD_PHRASES
 } from './npc_content.js';
 import { getNpcPath, NPC_PATHS } from '../world/npc_paths.js';
-import { sampleNpcPath } from '../engine/wasm_sim_bridge.js';
+import { sampleNpcPath } from '../engine/sim_helpers.js';
 
 export const NPCState = {
   WALKING: 'WALKING',

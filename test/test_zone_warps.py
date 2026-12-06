@@ -168,7 +168,6 @@ class TestMainWarpOrchestrationAndHUD(unittest.TestCase):
         self.assertIn("currentZoneId", self.main_code)
         self.assertIn("warpCooldown", self.main_code)
         self.assertIn("warpFadeAlpha", self.main_code)
-        self.assertIn("syncWorldObstacles", self.main_code)
         self.assertIn("retrieveByOwner", self.main_code)
         self.assertIn("switchRoom", self.main_code)
 

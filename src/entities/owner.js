@@ -1,5 +1,5 @@
 // Human Owner Player Avatar - Cruise-and-Helm Player Locomotion, Continuous Heading Steering, Ground Halo & Directional 2.5D Silhouette
-import { resolveFieldCollision } from '../engine/wasm_sim_bridge.js';
+import { resolveFieldCollision } from '../engine/sim_helpers.js';
 import { MAX_LEASH_LENGTH, clampOwnerToLeash } from '../world/leash.js';
 
 // Gait model constants

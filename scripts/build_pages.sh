@@ -26,9 +26,7 @@ fi
 # Verify wasm outputs exist before copying into dist.
 for wasm_file in \
     "${PROJECT_ROOT}/src/wasm/zero_mesh.js" \
-    "${PROJECT_ROOT}/src/wasm/zero_mesh_bg.wasm" \
-    "${PROJECT_ROOT}/src/wasm_core/dog_walker_core.js" \
-    "${PROJECT_ROOT}/src/wasm_core/dog_walker_core_bg.wasm"; do
+    "${PROJECT_ROOT}/src/wasm/zero_mesh_bg.wasm"; do
     if [[ ! -f "${wasm_file}" ]]; then
         echo "Error: expected wasm artifact missing: ${wasm_file}" >&2
         exit 1

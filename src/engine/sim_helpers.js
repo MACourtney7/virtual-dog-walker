@@ -1,5 +1,14 @@
 // Pure JS simulation helpers (formerly backed by dog_walker_core WASM).
 
+/**
+ * @param {any} dog
+ * @param {any} owner
+ * @param {number} maxLength
+ * @param {number} stiffness
+ * @param {number} damping
+ * @param {number} dt
+ * @returns {boolean}
+ */
 export function stepLeashConstraint(dog, owner, maxLength, stiffness, damping, dt) {
   const dx = dog.x - owner.x;
   const dy = dog.y - owner.y;
@@ -29,6 +38,11 @@ export function stepLeashConstraint(dog, owner, maxLength, stiffness, damping, d
   return false;
 }
 
+/**
+ * @param {any} entity
+ * @param {number} radius
+ * @param {any} field
+ */
 export function resolveFieldCollision(entity, radius, field) {
   if (field) {
     const resolved = field.resolveCircleCollision(entity.x, entity.y, radius);
@@ -37,6 +51,15 @@ export function resolveFieldCollision(entity, radius, field) {
   }
 }
 
+/**
+ * @param {any} leftEar
+ * @param {any} rightEar
+ * @param {number} targetLeft
+ * @param {number} targetRight
+ * @param {number} springK
+ * @param {number} springDamp
+ * @param {number} dt
+ */
 export function stepEarSpringsToTargets(leftEar, rightEar, targetLeft, targetRight, springK, springDamp, dt) {
   const leftForce = -springK * (leftEar.angle - targetLeft) - springDamp * leftEar.vel;
   leftEar.vel += leftForce * dt;
@@ -47,6 +70,11 @@ export function stepEarSpringsToTargets(leftEar, rightEar, targetLeft, targetRig
   rightEar.angle += rightEar.vel * dt;
 }
 
+/**
+ * @param {any} ball
+ * @param {number} dt
+ * @param {any} field
+ */
 export function stepToyBall(ball, dt, field) {
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
@@ -78,6 +106,12 @@ export function stepToyBall(ball, dt, field) {
   }
 }
 
+/**
+ * @param {number[] | Float64Array} flat
+ * @param {number} speed
+ * @param {number} distance
+ * @returns {{ x: number, y: number, vx: number, vy: number, angle: number, hasAngle: boolean }}
+ */
 export function sampleNpcPath(flat, speed, distance) {
   const n = Math.floor(flat.length / 2);
   const segLens = [];

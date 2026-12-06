@@ -67,7 +67,6 @@ run_stage() {
 
 # 1. Rust tests
 run_stage STATUS_RUST "Rust tests" \
-  cargo test --manifest-path "${ROOT_DIR}/crates/dog_walker_core/Cargo.toml"
 
 # 2. Wasm build
 run_stage STATUS_WASM "Wasm build" \

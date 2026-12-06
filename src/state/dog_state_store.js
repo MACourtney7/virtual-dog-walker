@@ -33,12 +33,13 @@ function defaultStorage() {
     if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
       return globalThis.localStorage;
     }
-  } catch (_e) {
+  } catch {
     // Access to localStorage can throw (e.g. security errors); fall through.
   }
   return null;
 }
 
+/** @param {any} state */
 function isValidState(state) {
   if (!(
     state &&
@@ -59,6 +60,7 @@ function isValidState(state) {
 
 // Backfill grooming/tiredness needs on a hydrated state without touching
 // existing needs.hunger. Preserves any custom top-level metadata keys.
+/** @param {any} state */
 function backfillNeeds(state) {
   if (!state || typeof state !== 'object') return state;
   if (!state.needs || typeof state.needs !== 'object') {
@@ -137,7 +139,7 @@ export class DogStateStore {
       if (this._storage && typeof this._storage.getItem === 'function') {
         raw = this._storage.getItem(this._storageKey);
       }
-    } catch (_e) {
+    } catch {
       raw = null;
     }
 
@@ -171,7 +173,7 @@ export class DogStateStore {
           }
           return backfillNeeds(parsed);
         }
-      } catch (_e) {
+      } catch {
         // Corrupt JSON: fall through to reset.
       }
     }
@@ -181,21 +183,23 @@ export class DogStateStore {
     return initial;
   }
 
+  /** @param {any} state */
   _persist(state) {
     try {
       if (this._storage && typeof this._storage.setItem === 'function') {
         this._storage.setItem(this._storageKey, JSON.stringify(state));
       }
-    } catch (_e) {
+    } catch {
       // Quota / security errors must not crash the store.
     }
   }
 
+  /** @param {any} snapshot */
   _notify(snapshot) {
     for (const listener of Array.from(this._listeners)) {
       try {
         listener(snapshot);
-      } catch (_e) {
+      } catch {
         // Listener errors must not break other listeners.
       }
     }
@@ -246,7 +250,7 @@ export class DogStateStore {
       : DEFAULT_GROOMING_DURATION_MS;
     const needsGrooming = lastGroomedAt === null || (nowMs - lastGroomedAt) >= durationMs;
     const elapsedMs = lastGroomedAt === null ? null : Math.max(0, nowMs - lastGroomedAt);
-    const remainingMs = lastGroomedAt === null ? 0 : Math.max(0, durationMs - elapsedMs);
+    const remainingMs = elapsedMs === null ? 0 : Math.max(0, durationMs - elapsedMs);
     return { lastGroomedAt, durationMs, elapsedMs, remainingMs, needsGrooming };
   }
 
@@ -267,7 +271,7 @@ export class DogStateStore {
       : DEFAULT_TIREDNESS_DURATION_MS;
     const isTired = lastRestedAt === null || (nowMs - lastRestedAt) >= durationMs;
     const elapsedMs = lastRestedAt === null ? null : Math.max(0, nowMs - lastRestedAt);
-    const remainingMs = lastRestedAt === null ? 0 : Math.max(0, durationMs - elapsedMs);
+    const remainingMs = elapsedMs === null ? 0 : Math.max(0, durationMs - elapsedMs);
     return { lastRestedAt, durationMs, elapsedMs, remainingMs, isTired };
   }
 
@@ -378,6 +382,7 @@ export class DogStateStore {
     return snapshot;
   }
 
+  /** @param {(snapshot: any) => void} listener */
   subscribe(listener) {
     if (typeof listener !== 'function') {
       return () => {};
@@ -390,11 +395,12 @@ export class DogStateStore {
 }
 
 if (typeof globalThis !== 'undefined') {
-  globalThis.DogStateStore = DogStateStore;
-  globalThis.createInitialDogState = createInitialDogState;
-  globalThis.DOG_STATE_STORAGE_KEY = DOG_STATE_STORAGE_KEY;
-  globalThis.DEFAULT_HUNGER_DURATION_MS = DEFAULT_HUNGER_DURATION_MS;
-  globalThis.DEFAULT_GROOMING_DURATION_MS = DEFAULT_GROOMING_DURATION_MS;
-  globalThis.DEFAULT_TIREDNESS_DURATION_MS = DEFAULT_TIREDNESS_DURATION_MS;
-  globalThis.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
+  const g = /** @type {any} */ (globalThis);
+  g.DogStateStore = DogStateStore;
+  g.createInitialDogState = createInitialDogState;
+  g.DOG_STATE_STORAGE_KEY = DOG_STATE_STORAGE_KEY;
+  g.DEFAULT_HUNGER_DURATION_MS = DEFAULT_HUNGER_DURATION_MS;
+  g.DEFAULT_GROOMING_DURATION_MS = DEFAULT_GROOMING_DURATION_MS;
+  g.DEFAULT_TIREDNESS_DURATION_MS = DEFAULT_TIREDNESS_DURATION_MS;
+  g.DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS;
 }

@@ -889,11 +889,11 @@ class TestParkNPCs(unittest.TestCase):
 
     def test_main_js_network_callbacks(self):
         """Verify network callbacks onNpcSpawn, onNpcDespawn, onNpcSnapshot are registered."""
-        self.assertIn("this.net.onNpcSpawn = (npcData) => {", self.main_code)
+        self.assertIn("this.net.onNpcSpawn =", self.main_code)
         self.assertIn("this.spawnNetworkNpc(npcData);", self.main_code)
-        self.assertIn("this.net.onNpcDespawn = (npcId) => {", self.main_code)
+        self.assertIn("this.net.onNpcDespawn =", self.main_code)
         self.assertIn("this.removeNpc(npcId);", self.main_code)
-        self.assertIn("this.net.onNpcSnapshot = (snapshotNpcs, serverTime) => {", self.main_code)
+        self.assertIn("this.net.onNpcSnapshot =", self.main_code)
         self.assertIn("this.handleNpcSnapshot(snapshotNpcs, serverTime);", self.main_code)
 
     def test_main_js_solo_spawner_fallback(self):

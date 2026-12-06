@@ -286,6 +286,13 @@ export class CompanionDog {
     this.speed = 195; // px/s
     this.sprintSpeed = 290; // px/s while fetching or recalling
 
+    /** @type {any} */
+    this.id = null;
+    /** @type {any} */
+    this.emoteScale = 1;
+    /** @type {any} */
+    this.scale = 1;
+    /** @type {any} */
     this.owner = owner;
     // Wire the back-reference so Owner.update() can resolve the leash dog.
     if (this.owner) {
@@ -302,7 +309,7 @@ export class CompanionDog {
       shyness: 2,
       barkyness: 2,
       obedience: 4,
-      ...personality
+      ...(/** @type {any} */ (personality))
     };
     this.setPersonality(this.personality);
 
@@ -337,6 +344,9 @@ export class CompanionDog {
 
     // Fetching state
     /** @type {any} */
+    /** @type {any} */
+    this.audio = null;
+    /** @type {any} */
     this.targetBall = null;
     this.hasBall = false;
 
@@ -350,6 +360,7 @@ export class CompanionDog {
 
     // Happiness / Heart particles
     this.happiness = 100;
+    /** @type {any[]} */
     this.hearts = [];
 
     // Bounded Off-Leash Roaming state
@@ -571,7 +582,7 @@ export class CompanionDog {
 
   // Lazy audio getter: resolves dynamically from window.audioEngine / window.sound
   get audio() {
-    return this._audio || (typeof window !== 'undefined' ? (window.audioEngine || window.sound) : null);
+    return this._audio || (typeof window !== 'undefined' ? (/** @type {any} */ (window).audioEngine || /** @type {any} */ (window).sound) : null);
   }
 
   set audio(val) {
@@ -618,7 +629,7 @@ export class CompanionDog {
     this.zoomiesOrbitOffset = { x: 0, y: 0 };
 
     // Resolve the zoomies path type (explicit override or random selection).
-    const validPath = ZOOMIE_PATH_TYPES.includes(pathType) ? pathType : null;
+    const validPath = ZOOMIE_PATH_TYPES.includes(/** @type {any} */ (pathType)) ? pathType : null;
     this.zoomiesPath = validPath ||
       ZOOMIE_PATH_TYPES[Math.floor(Math.random() * ZOOMIE_PATH_TYPES.length)];
 
@@ -746,7 +757,7 @@ export class CompanionDog {
     if (typeof store.subscribe === 'function') {
       try {
         /** @param {any} snapshot */
-        const unsub = store.subscribe((snapshot) => {
+        const unsub = store.subscribe((/** @type {any} */ snapshot) => {
           this._applyHungerSnapshot(snapshot);
         });
         if (typeof unsub === 'function') {
@@ -830,7 +841,7 @@ export class CompanionDog {
     try {
       this.setEmote('❤️', 2.2);
       this.wagSpeed = Math.max(this.wagSpeed || 0, 18);
-      if (this.audio && typeof this.audio.playPant === 'function') {
+      if (/** @type {any} */ (this.audio) && typeof this.audio.playPant === 'function') {
         this.audio.playPant();
       }
       return true;
@@ -918,8 +929,8 @@ export class CompanionDog {
     this.emoteTimer = 1.8;
     this.wagSpeed = 16;
 
-    if (audioEngine && typeof audioEngine.playBark === 'function') {
-      audioEngine.playBark();
+    if (audioEngine && typeof /** @type {any} */ (audioEngine).playBark === 'function') {
+      /** @type {any} */ (audioEngine).playBark();
     }
   }
 
@@ -964,7 +975,10 @@ export class CompanionDog {
       this.hasBall = false;
       this.targetBall.drop(this.x, this.y);
       /** @type {any} */
-      this.targetBall = null;
+      /** @type {any} */
+    this.audio = null;
+    /** @type {any} */
+    this.targetBall = null;
     }
 
     if (wasLost && typeof this.onStrayResolved === 'function') {
@@ -1058,7 +1072,7 @@ export class CompanionDog {
    * @param {any} dt
    * @param {any} field
    */
-  update(dt, field, otherDogs = [], activeBall = null, npcs = []) {
+  update(dt, field, /** @type {any[]} */ otherDogs = [], activeBall = null, /** @type {any[]} */ npcs = []) {
     const isLeashed = Boolean(this.owner && this.owner.isLeashed);
     const nearbyNPCs = npcs || [];
     this.checkNPCInteractions(nearbyNPCs);
@@ -1096,6 +1110,7 @@ export class CompanionDog {
         if (this.strayCheckTimer >= 5.0) {
           this.strayCheckTimer = 0;
           const ob = Math.max(1, Math.min(5, Math.round(this.personality.obedience || 4)));
+          /** @type {Record<number, number>} */
           const probMap = { 1: 0.50, 2: 0.30, 3: 0.15, 4: 0.05, 5: 0.01 };
           const prob = probMap[ob] ?? 0.05;
 
@@ -1208,19 +1223,22 @@ export class CompanionDog {
       if (this.state === DogState.FETCHING) {
         this.state = DogState.FOLLOWING;
         /** @type {any} */
-        this.targetBall = null;
+        /** @type {any} */
+    this.audio = null;
+    /** @type {any} */
+    this.targetBall = null;
         this.hasBall = false;
       }
-      if (activeBall && activeBall.isThrown) {
+      if (activeBall && /** @type {any} */ (activeBall).isThrown) {
         // Turns head eagerly toward ball position
-        this.angle = Math.atan2(activeBall.y - this.y, activeBall.x - this.x);
+        this.angle = Math.atan2(/** @type {any} */ (activeBall).y - this.y, /** @type {any} */ (activeBall).x - this.x);
         // Wags tail actively if playful
         this.wagSpeed = 10 + this.personality.playfulness * 2;
         // Pulls against leash toward the ball direction
         this.isPullingLeash = true;
       }
     } else {
-      if (activeBall && (activeBall.isThrown || (this.state === DogState.FETCHING && !this.hasBall))) {
+      if (activeBall && (/** @type {any} */ (activeBall).isThrown || (this.state === DogState.FETCHING && !this.hasBall))) {
         if (this.state !== DogState.LOST && this.state !== DogState.POOPING) {
           this.targetBall = activeBall;
           this.state = DogState.FETCHING;
@@ -1338,8 +1356,8 @@ export class CompanionDog {
     }
 
     // When on-leash and an active ball is thrown, pull toward the ball direction against leash
-    if (isLeashed && activeBall && activeBall.isThrown) {
-      this.angle = Math.atan2(activeBall.y - this.y, activeBall.x - this.x);
+    if (isLeashed && activeBall && /** @type {any} */ (activeBall).isThrown) {
+      this.angle = Math.atan2(/** @type {any} */ (activeBall).y - this.y, /** @type {any} */ (activeBall).x - this.x);
       const pullSpeed = 50 + this.personality.playfulness * 12;
       this.vx = Math.cos(this.angle) * pullSpeed;
       this.vy = Math.sin(this.angle) * pullSpeed;
@@ -1459,7 +1477,7 @@ export class CompanionDog {
       const postDist = Math.hypot(postDx, postDy);
 
       // Leash pulling physics
-      if (activeBall && activeBall.isThrown) {
+      if (activeBall && /** @type {any} */ (activeBall).isThrown) {
         this.isPullingLeash = true;
       } else if (postDist > 95) {
         const dotAway = postDx * this.vx + postDy * this.vy;
@@ -1774,6 +1792,7 @@ export class CompanionDog {
   // Collect circular/bounding obstacles from the field for steering & zoomies.
   /** @param {any} field */
   _getFieldObstacles(field) {
+    /** @type {any[]} */
     const out = [];
     if (!field) return out;
 
@@ -1807,16 +1826,16 @@ export class CompanionDog {
       out.push({ x: c.x, y: c.y, r: typeof c.r === 'number' ? c.r : (c.radius || 20) });
     }
 
-    if (Array.isArray(field.trees)) {
-      for (const t of field.trees) {
+    if (Array.isArray(/** @type {any} */ (field).trees)) {
+      for (const t of /** @type {any} */ (field).trees) {
         if (!t || typeof t.x !== 'number') continue;
         const ty = (typeof t.depthY === 'number') ? t.depthY : t.y;
         if (typeof ty !== 'number') continue;
         out.push({ x: t.x, y: ty, r: t.trunkRadius || 18 });
       }
     }
-    if (Array.isArray(field.benches)) {
-      for (const b of field.benches) {
+    if (Array.isArray(/** @type {any} */ (field).benches)) {
+      for (const b of /** @type {any} */ (field).benches) {
         if (!b || typeof b.x !== 'number' || typeof b.y !== 'number') continue;
         out.push({
           x: b.x,
@@ -1875,7 +1894,7 @@ export class CompanionDog {
 
   // Resolve the visible screen-space perimeter (world coords) or null when headless.
   _getScreenPerimeter(field = null) {
-    const cam = this.camera || (this.owner && this.owner.camera) || (field && field.camera) || null;
+    const cam = this.camera || (this.owner && this.owner.camera) || (field && /** @type {any} */ (field).camera) || null;
     if (cam && typeof cam.x === 'number' && typeof cam.y === 'number' &&
         typeof cam.viewportWidth === 'number' && typeof cam.viewportHeight === 'number') {
       const zoom = (typeof cam.zoom === 'number' && cam.zoom > 0) ? cam.zoom : 1.0;
@@ -1916,8 +1935,8 @@ export class CompanionDog {
   // Follow distance scales strictly with gait speed (STAND < STROLL < WALK < JOG).
   _getGaitTuning() {
     const gait = (this.owner && this.owner.gait) ? this.owner.gait : 'STAND';
-    const speeds = (typeof window !== 'undefined' && window.Owner && window.Owner.GAIT_SPEEDS)
-      ? window.Owner.GAIT_SPEEDS
+    const speeds = (typeof window !== 'undefined' && /** @type {any} */ (window).Owner && /** @type {any} */ (window).Owner.GAIT_SPEEDS)
+      ? /** @type {any} */ (window).Owner.GAIT_SPEEDS
       : null;
     /**
      * @param {any} g
@@ -1960,7 +1979,7 @@ export class CompanionDog {
   }
 
   /** @param {any} dt */
-  updateFollowing(dt, otherDogs = [], field = null) {
+  updateFollowing(dt, /** @type {any[]} */ otherDogs = [], field = null) {
     if (!this.owner) return;
 
     if (!this.owner.isLeashed) {
@@ -2063,7 +2082,7 @@ export class CompanionDog {
   }
 
   /** @param {any} dt */
-  updateRoaming(dt, otherDogs = [], field = null) {
+  updateRoaming(dt, /** @type {any[]} */ otherDogs = [], field = null) {
     if (!this.owner) return;
 
     if (this.owner.isLeashed) {
@@ -2113,12 +2132,12 @@ export class CompanionDog {
           [RoamSubMode.CHECK_IN, 0.5 + obedience * 0.4],
           [RoamSubMode.FREE_EXPLORE, 1.0]
         ];
-        const total = weights.reduce((s, w) => s + w[1], 0);
+        const total = weights.reduce((s, w) => s + Number(w[1]), 0);
         let roll = Math.random() * total;
         let chosen = RoamSubMode.FREE_EXPLORE;
         for (const [mode, w] of weights) {
-          roll -= w;
-          if (roll <= 0) { chosen = mode; break; }
+          roll -= Number(w);
+          if (roll <= 0) { chosen = /** @type {any} */ (mode); break; }
         }
 
         // Stationary/slow owner guard: never hover at a stationary offset.
@@ -2249,8 +2268,8 @@ export class CompanionDog {
     }
 
     // 1. Woodland stick pickup check (trotting near fallen oak/chestnut grove sticks)
-    if (!this.hasStick && !this.hasBall && field && Array.isArray(field.sticks)) {
-      for (const stick of field.sticks) {
+    if (!this.hasStick && !this.hasBall && field && Array.isArray(/** @type {any} */ (field).sticks)) {
+      for (const stick of /** @type {any} */ (field).sticks) {
         if (!stick.isCarried && Math.hypot(this.x - stick.x, this.y - stick.y) < 28) {
           if (Math.random() < 0.35) {
             this.pickupStick(stick);
@@ -2261,9 +2280,9 @@ export class CompanionDog {
     }
 
     // 2. Scent trail detection (investigating squirrel or canine scent trails)
-    if (!this.hasStick && !this.hasBall && field && typeof field.getNearbyScents === 'function') {
+    if (!this.hasStick && !this.hasBall && field && typeof /** @type {any} */ (field).getNearbyScents === 'function') {
       if (Math.random() < tuning.sniffChance) {
-        const nearbyScents = field.getNearbyScents(this.x, this.y, 85);
+        const nearbyScents = /** @type {any} */ (field).getNearbyScents(this.x, this.y, 85);
         if (nearbyScents.length > 0) {
           const chosen = nearbyScents[Math.floor(Math.random() * nearbyScents.length)];
           this.targetScent = chosen;
@@ -2600,7 +2619,7 @@ export class CompanionDog {
   }
 
   /** @param {any} dt */
-  updateSocialGreet(dt, _otherDogs = []) {
+  updateSocialGreet(dt, /** @type {any[]} */ _otherDogs = []) {
     if (!this.socialTargetDog || this.socialTargetDog.state === DogState.FETCHING) {
       /** @type {any} */
       this.socialTargetDog = null;
@@ -2819,15 +2838,15 @@ export class CompanionDog {
       }
     };
     if (field) {
-      if (Array.isArray(field.trees)) {
-        for (const tree of field.trees) considerLandmark(tree, 18);
+      if (Array.isArray(/** @type {any} */ (field).trees)) {
+        for (const tree of /** @type {any} */ (field).trees) considerLandmark(tree, 18);
       }
-      if (Array.isArray(field.benches)) {
-        for (const bench of field.benches) considerLandmark(bench, 32);
+      if (Array.isArray(/** @type {any} */ (field).benches)) {
+        for (const bench of /** @type {any} */ (field).benches) considerLandmark(bench, 32);
       }
-      const scentNodes = Array.isArray(field.scentNodes)
-        ? field.scentNodes
-        : (Array.isArray(field.props) ? field.props : null);
+      const scentNodes = Array.isArray(/** @type {any} */ (field).scentNodes)
+        ? /** @type {any} */ (field).scentNodes
+        : (Array.isArray(/** @type {any} */ (field).props) ? /** @type {any} */ (field).props : null);
       if (scentNodes) {
         for (const node of scentNodes) considerLandmark(node, 16);
       }
@@ -2844,14 +2863,15 @@ export class CompanionDog {
           Math.hypot(this.packPlayWaypoint.x - this.x, this.packPlayWaypoint.y - this.y) < 30) {
         this.packPlayWaypointTimer = 2.5 + Math.random() * 2.0;
         if (nearestLandmark) {
+          const lm = /** @type {any} */ (nearestLandmark);
           // Skirt the landmark so both dogs converge on it together.
-          const dxL = nearestLandmark.x - this.x;
-          const dyL = nearestLandmark.y - this.y;
+          const dxL = lm.x - this.x;
+          const dyL = lm.y - this.y;
           const dL = Math.hypot(dxL, dyL) || 1;
-          const skirt = (nearestLandmark.r || 20) + 40;
+          const skirt = (lm.r || 20) + 40;
           this.packPlayWaypoint = {
-            x: nearestLandmark.x - (dxL / dL) * skirt,
-            y: nearestLandmark.y - (dyL / dL) * skirt
+            x: lm.x - (dxL / dL) * skirt,
+            y: lm.y - (dyL / dL) * skirt
           };
         } else {
           const anchorX = this.owner ? this.owner.x : this.x;
@@ -2961,7 +2981,7 @@ export class CompanionDog {
       const emotes = ['🐾', '🐶', '❤️'];
       this.emoteBubble = emotes[Math.floor(Math.random() * emotes.length)];
       this.emoteTimer = 1.8;
-      if (this.audio && typeof this.audio.playPant === 'function') {
+      if (/** @type {any} */ (this.audio) && typeof this.audio.playPant === 'function') {
         this.audio.playPant();
       }
     }
@@ -3086,8 +3106,8 @@ export class CompanionDog {
 
     if (!this.hasBall) {
       // Sprint toward ball
-      const dx = this.targetBall.x - this.x;
-      const dy = this.targetBall.y - this.y;
+      const dx = /** @type {any} */ (this.targetBall).x - this.x;
+      const dy = /** @type {any} */ (this.targetBall).y - this.y;
       const dist = Math.hypot(dx, dy);
 
       if (dist > 14) {
@@ -3108,7 +3128,10 @@ export class CompanionDog {
         this.hasBall = false;
         this.targetBall.drop(this.x, this.y);
         /** @type {any} */
-        this.targetBall = null;
+        /** @type {any} */
+    this.audio = null;
+    /** @type {any} */
+    this.targetBall = null;
         this.state = DogState.ROAMING;
         return;
       }
@@ -3133,7 +3156,10 @@ export class CompanionDog {
         }
         this.hasBall = false;
         /** @type {any} */
-        this.targetBall = null;
+        /** @type {any} */
+    this.audio = null;
+    /** @type {any} */
+    this.targetBall = null;
         this.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
         this.pet();
         this.emoteBubble = '❤️';
@@ -3411,9 +3437,9 @@ export class CompanionDog {
           this.visitedScents.add(this.targetScent);
         }
         // Seek next connected scent if available (exclude own scents and already-visited nodes)
-        if (field && typeof field.getNearbyScents === 'function') {
+        if (field && typeof /** @type {any} */ (field).getNearbyScents === 'function') {
           /** @param {any} s */
-          const nearby = field.getNearbyScents(this.x, this.y, 65).filter(s =>
+          const nearby = /** @type {any} */ (field).getNearbyScents(this.x, this.y, 65).filter((/** @type {any} */ s) =>
             s !== this.targetScent &&
             s.sourceId !== (this.id || 'self') &&
             s.source !== this &&
@@ -3497,7 +3523,7 @@ export class CompanionDog {
     ctx.scale(stretchX, stretchY);
 
     // Paws (front and back) responding to dynamic gait transitions (walk, rhythmic Spaniel trot, gallop)
-    const pawColor = this.coat.hasEyePatch ? '#f1f5f9' : (this.coat.tanColor || this.coat.bodyColor);
+    const pawColor = /** @type {any} */ (this.coat).hasEyePatch ? '#f1f5f9' : (this.coat.tanColor || this.coat.bodyColor);
     ctx.fillStyle = pawColor;
 
     let flx = 8, fly = -9;
@@ -3593,7 +3619,7 @@ export class CompanionDog {
     ctx.fill();
 
     // Signature tan eye patch for Jack Russell Terrier
-    if (this.coat.hasEyePatch) {
+    if (/** @type {any} */ (this.coat).hasEyePatch) {
       ctx.fillStyle = this.coat.tanColor;
       ctx.beginPath();
       ctx.ellipse(12, -3.2, 3.8, 3.2, 0.1, 0, Math.PI * 2);
@@ -3685,7 +3711,7 @@ export class CompanionDog {
     ctx.fill();
 
     // Eyebrow pips (for Cocker Spaniel, Black Lab, Red Setter)
-    if (this.coat.tanHighlight && !this.coat.hasEyePatch) {
+    if (this.coat.tanHighlight && !/** @type {any} */ (this.coat).hasEyePatch) {
       ctx.fillStyle = this.coat.tanHighlight;
       ctx.beginPath();
       ctx.arc(10.5, -3.5, 1.1, 0, Math.PI * 2);
@@ -3926,8 +3952,9 @@ CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set(ACTIVE_REST_BLOC
 
 // Browser global exposure so the Home Sanctuary can reuse the authentic model.
 if (typeof window !== 'undefined') {
-  window.CompanionDog = CompanionDog;
-  window.CoatPreset = CoatPreset;
-  window.DogState = DogState;
-  window.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
+  const w = /** @type {any} */ (window);
+  w.CompanionDog = CompanionDog;
+  w.CoatPreset = CoatPreset;
+  w.DogState = DogState;
+  w.NEED_SPEED_MULTIPLIER = NEED_SPEED_MULTIPLIER;
 }

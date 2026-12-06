@@ -456,7 +456,7 @@ export class SocialHUD {
         const canvas = document.getElementById('home-field-canvas');
         // The sanctuary dog is a self-contained, always off-leash entity
         // initialized from the dog slot; never pass the world dog entity.
-        HomeSanctuary.mount(canvas, this.dogSlot);
+        HomeSanctuary.mount(/** @type {HTMLCanvasElement | null} */ (canvas), this.dogSlot);
         HomeFeeding.mount();
       }
       this.stopStageAnimation();
@@ -1423,7 +1423,7 @@ export class SocialHUD {
         requestAnimationFrame(() => {
           if (this.currentHomeView === 'sanctuary' && modal.style.display === 'block') {
             const c = document.getElementById('home-field-canvas');
-            HomeSanctuary.mount(c, this.dogSlot);
+            HomeSanctuary.mount(/** @type {HTMLCanvasElement | null} */ (c), this.dogSlot);
           }
         });
       }

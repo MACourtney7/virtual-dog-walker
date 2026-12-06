@@ -188,11 +188,11 @@ export class Owner {
     const dog = this.dog || null;
     let dist = this.leashDistance;
     if ((!dist || !isFinite(dist)) && dog) {
-      dist = Math.hypot(dog.x - this.x, dog.y - this.y);
+      dist = Math.hypot(/** @type {any} */ (dog).x - this.x, /** @type {any} */ (dog).y - this.y);
     }
     if (!dist || !isFinite(dist)) dist = 0;
     let tension = clamp01(dist / LEASH_ARM_TENSION_RAMP_PX);
-    if (dog && dog.isPullingLeash) {
+    if (dog && /** @type {any} */ (dog).isPullingLeash) {
       tension = Math.max(tension, 0.85);
     }
     return tension;
@@ -333,7 +333,7 @@ export class Owner {
   // --- Gait API ---
 
   getCurrentSpeed() {
-    return GAIT_SPEEDS[this.gait] || 0;
+    return /** @type {Record<string, number>} */ (GAIT_SPEEDS)[this.gait] || 0;
   }
 
   /** @param {any} radians */
@@ -415,7 +415,7 @@ export class Owner {
   stepGait(delta) {
     const dir = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
     if (dir === 0) return;
-    const idx = GAIT_ORDER.indexOf(this.gait);
+    const idx = GAIT_ORDER.indexOf(/** @type {any} */ (this.gait));
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
     this.setGait(GAIT_ORDER[nextIdx]);
@@ -447,7 +447,7 @@ export class Owner {
     if (!gates.length) return null;
 
     /** @param {any} g */
-    const candidates = gates.filter((g) =>
+    const candidates = gates.filter((/** @type {any} */ g) =>
       g && g.targetZoneId && g.targetZoneId !== this.lastArrivedFromZoneId
     );
     const pool = candidates.length ? candidates : gates;
@@ -747,7 +747,7 @@ export class Owner {
     const absDelta = Math.abs(delta);
 
     // Determine max turn rate
-    let maxRate = GAIT_TURN_RATES[this.gait] || GAIT_TURN_RATES[Gait.WALK];
+    let maxRate = /** @type {Record<string, number>} */ (GAIT_TURN_RATES)[this.gait] || GAIT_TURN_RATES[Gait.WALK];
     // The 300 deg/s step-off rate applies strictly to the STAND -> STROLL transition.
     if (this.stepOffActive && this.gait === Gait.STROLL) {
       if (absDelta <= STEP_OFF_ALIGN_TOLERANCE || this.stepOffTimer <= 0) {
@@ -979,7 +979,7 @@ export class Owner {
 
     // Update leash arm pose state (tension + extension) each frame.
     if (this.isLeashed) {
-      const dog = this.dog || null;
+      const dog = /** @type {any} */ (this.dog) || null;
       this.leashDistance = dog ? Math.hypot(dog.x - this.x, dog.y - this.y) : 0;
       this.leashArmTension = this.getLeashTension();
       this.leashArmExtensionPx = lerpNum(

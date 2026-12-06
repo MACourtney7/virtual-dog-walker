@@ -51,7 +51,7 @@ export class ParkNPC {
     this.spawnTime = toSeconds(opts.spawnTime !== undefined ? opts.spawnTime : 0);
     this.speed = opts.speed !== undefined
       ? Number(opts.speed)
-      : (NPC_SPEED[this.type] || NPC_SPEED.walker);
+      : (/** @type {Record<string, number>} */ (NPC_SPEED)[this.type] || NPC_SPEED.walker);
     this.radius = opts.radius !== undefined ? opts.radius : 14;
 
     // Appearance from seed & type
@@ -217,6 +217,7 @@ export class ParkNPC {
   /**
    * @param {any} dt
    * @param {any} now
+   * @param {any[]} [_avoidanceEntities]
    */
   update(dt, now, _avoidanceEntities = []) {
     // avoidanceEntities, minSep legacy references

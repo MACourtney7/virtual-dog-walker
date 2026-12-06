@@ -2515,3 +2515,5 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
       REJECTION_ANIM_MS: REJECTION_ANIM_MS
     }
   };
+
+if (!global.HomeSanctuary) global.HomeSanctuary = HomeSanctuary;

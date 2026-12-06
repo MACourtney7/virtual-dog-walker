@@ -13,7 +13,7 @@ import { HomeSanctuary } from './home_sanctuary.js';
 const root = /** @type {any} */ (
   typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {})
 );
-root.HomeSanctuary = HomeSanctuary;
+if (!root.HomeSanctuary) root.HomeSanctuary = HomeSanctuary;
 
   var STORAGE_KEY = 'virtual_dog_walker.last_feed_at';
 
@@ -1078,3 +1078,5 @@ root.HomeSanctuary = HomeSanctuary;
     setDogStateStore: setDogStateStore,
     __testHooks: __testHooks
   };
+
+root.HomeFeeding = HomeFeeding;

@@ -330,7 +330,7 @@ export class Owner {
     }
   }
 
-  setGait(nextGait, options = {}) {
+  setGait(nextGait, _options = {}) {
     // WANDER is a valid autopilot gait even though it is not part of the
     // manual GAIT_ORDER cycle.
     if (nextGait !== Gait.WANDER && !GAIT_ORDER.includes(nextGait)) return;
@@ -995,7 +995,7 @@ export class Owner {
       : 0;
     const kneelDrop = kneelProgress * 7;
     const kneelLeanX = cosA * kneelProgress * 6;
-    const kneelLeanY = sinA * kneelProgress * 4;
+    void (sinA * kneelProgress * 4);
 
     // 1. Soft ground drop shadow (directionally oriented and widens when kneeling)
     ctx.fillStyle = 'rgba(20, 35, 15, 0.32)';
@@ -1437,7 +1437,7 @@ export class Owner {
     ctx.restore();
   }
 
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -1503,7 +1503,7 @@ export class Owner {
     ctx.restore();
   }
 
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c'; // Warm crimson red
     ctx.beginPath();
@@ -1531,7 +1531,7 @@ export class Owner {
     ctx.restore();
   }
 
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -1629,7 +1629,7 @@ export class Owner {
     this.drawHair(ctx, style, headX, headY, angle, sinA, cosA);
   }
 
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {

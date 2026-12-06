@@ -1343,7 +1343,7 @@ export class CliftonDownGame {
           dt,
           randomValue: Math.random(),
         });
-      } catch (_err) {
+      } catch {
         // Never let coastal interaction break the animation frame loop.
       }
     }
@@ -1755,7 +1755,8 @@ function timestampNow() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
-    new CliftonDownGame();
+    const _game = new CliftonDownGame();
+    void _game;
   });
 }
 

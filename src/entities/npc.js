@@ -7,11 +7,9 @@ import {
   NPC_TAG_STYLE,
   npcIdentityFromSeed,
   pickPhrase,
-  nextSpeechDelay,
-  COMMON_PHRASES,
-  ODD_PHRASES
+  nextSpeechDelay
 } from './npc_content.js';
-import { getNpcPath, NPC_PATHS } from '../world/npc_paths.js';
+import { getNpcPath } from '../world/npc_paths.js';
 import { sampleNpcPath } from '../engine/sim_helpers.js';
 
 export const NPCState = {
@@ -211,7 +209,7 @@ export class ParkNPC {
     this.currentSpeech = this.speechBubble;
   }
 
-  update(dt, now, avoidanceEntities = []) {
+  update(dt, now, _avoidanceEntities = []) {
     // avoidanceEntities, minSep legacy references
     // isBench, isOverlook, pauseTimer legacy references
     this.depthY = this.y + 12;
@@ -555,7 +553,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawBackpack(ctx, torsoX, torsoY, angle, isFront) {
+  drawBackpack(ctx, torsoX, torsoY, angle, _isFront) {
     ctx.save();
     const packX = torsoX - Math.cos(angle) * 7.0;
     const packY = torsoY - Math.sin(angle) * 5.5;
@@ -614,7 +612,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawScarf(ctx, torsoX, torsoY, angle) {
+  drawScarf(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
@@ -641,7 +639,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawHoodie(ctx, torsoX, torsoY, angle) {
+  drawHoodie(ctx, torsoX, torsoY, _angle) {
     ctx.save();
     ctx.fillStyle = this.getShadedColor(this.jacketColor, -0.15);
     ctx.beginPath();
@@ -775,7 +773,7 @@ export class ParkNPC {
     ctx.restore();
   }
 
-  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, cosA = 0) {
+  drawHair(ctx, style, headX = this.x, headY = this.y - 20, angle = Math.PI / 2, sinA = 1, _cosA = 0) {
     ctx.save();
     switch (style) {
       case 'WAVY': {

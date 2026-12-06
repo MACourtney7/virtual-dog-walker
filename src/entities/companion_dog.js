@@ -688,7 +688,7 @@ export class CompanionDog {
     if (typeof this._dogStateUnsubscribe === 'function') {
       try {
         this._dogStateUnsubscribe();
-      } catch (_err) {
+      } catch {
         // Ignore cleanup errors from a stale store.
       }
     }
@@ -708,7 +708,7 @@ export class CompanionDog {
         if (typeof unsub === 'function') {
           this._dogStateUnsubscribe = unsub;
         }
-      } catch (_err) {
+      } catch {
         // A misbehaving store must never break the dog entity.
       }
     }
@@ -721,7 +721,7 @@ export class CompanionDog {
       } else if (typeof store.getHunger === 'function') {
         snapshot = store.getHunger();
       }
-    } catch (_err) {
+    } catch {
       snapshot = null;
     }
     this._applyHungerSnapshot(snapshot);
@@ -788,7 +788,7 @@ export class CompanionDog {
         this.audio.playWhine();
       }
       return true;
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
@@ -803,7 +803,7 @@ export class CompanionDog {
         this.audio.playPant();
       }
       return true;
-    } catch (_err) {
+    } catch {
       return false;
     }
   }
@@ -1559,7 +1559,7 @@ export class CompanionDog {
     }
   }
 
-  updateLost(dt) {
+  updateLost(_dt) {
     this.vx = 0;
     this.vy = 0;
     this.wagSpeed = 4;
@@ -1599,7 +1599,7 @@ export class CompanionDog {
       this.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
     }
   }
-  checkSocialInteractions(otherDogs, dt = 0.016, field = null) {
+  checkSocialInteractions(otherDogs, dt = 0.016, _field = null) {
     if (!otherDogs || !Array.isArray(otherDogs)) return false;
     if (this.state === DogState.FETCHING || this.state === DogState.RECALLED || this.state === DogState.LOST || this.state === DogState.POOPING) return false;
 
@@ -2529,7 +2529,7 @@ export class CompanionDog {
     }
   }
 
-  updateSocialGreet(dt, otherDogs = []) {
+  updateSocialGreet(dt, _otherDogs = []) {
     if (!this.socialTargetDog || this.socialTargetDog.state === DogState.FETCHING) {
       this.socialTargetDog = null;
       this.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
@@ -2991,7 +2991,7 @@ export class CompanionDog {
     }
   }
 
-  updateFetching(dt) {
+  updateFetching(_dt) {
     if (!this.targetBall) {
       this.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
       return;
@@ -3732,13 +3732,13 @@ export class CompanionDog {
     const uy = leashDy / leashLen;
     const perpX = -uy;
     const perpY = ux;
-    const jitterX = perpX * jitter;
-    const jitterY = perpY * jitter;
+    void (perpX * jitter);
+    void (perpY * jitter);
 
     // Minimal sag (<= 2px and <= 3% of leash length) so the lead reads as taut.
     // Under high tension / pulling the lead must stay taut: never increase sag.
     const sagCap = Math.min(2.0, leashLen * 0.03);
-    const sag = Math.min(sagCap, this.leashSagPx || 0);
+    void Math.min(sagCap, this.leashSagPx || 0);
 
     ctx.strokeStyle = '#dc2626'; // Vivid crimson red nylon
     ctx.lineWidth = this.isPullingLeash ? 2.6 : 2.2;

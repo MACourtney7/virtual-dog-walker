@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Home Feeding Care Action & State Machine
  *
@@ -11,9 +12,113 @@
   'use strict';
 
   // SSR / non-browser safe module root.
-  var root = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
+  /**
+   * Loose bag of optional globals published on the module root.
+   * @typedef {Object} HomeFeedingGlobals
+   * @property {any} [HomeSanctuary]
+   * @property {any} [HomeFeeding]
+   * @property {any} [DogStateStore]
+   * @property {any} [__vdwDogStateStore]
+   * @property {any} [__vdwActiveDogSlot]
+   * @property {((message: string) => void)} [showToast]
+   */
+  var root = /** @type {HomeFeedingGlobals} */ (
+    typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {})
+  );
 
   var STORAGE_KEY = 'virtual_dog_walker.last_feed_at';
+
+  /**
+   * Feeding state machine phase.
+   * @typedef {'idle'|'facing'|'bowl'|'eating'|'complete'} FeedingState
+   */
+
+  /**
+   * Care action kind routed through HomeSanctuary.onCareAction.
+   * @typedef {'feed'|'groom'|'rest'} CareKind
+   */
+
+  /**
+   * Minimal dog-slot shape read from the persisted profile.
+   * @typedef {Object} DogSlot
+   * @property {string} [id]
+   * @property {string} [dogId]
+   * @property {string} [name]
+   */
+
+  /**
+   * Companion dog adapter resolved from HomeSanctuary.
+   * @typedef {Object} CompanionDog
+   * @property {string} [id]
+   * @property {string} [name]
+   * @property {boolean} [isHungry]
+   * @property {boolean} [needsGrooming]
+   * @property {boolean} [isTired]
+   * @property {() => void} [playFeedReaction]
+   * @property {() => void} [playGroomingAnimation]
+   * @property {() => void} [playSleepingAnimation]
+   */
+
+  /**
+   * Options accepted by runFeed / feed.
+   * @typedef {Object} FeedOptions
+   * @property {string} [dogId]
+   * @property {string} [dogName]
+   */
+
+  /**
+   * Options accepted by mount.
+   * @typedef {Object} MountOptions
+   * @property {Object} [dogStateStore]
+   * @property {CompanionDog} [dog]
+   */
+
+  /**
+   * HTMLButtonElement augmented with the internal click-binding flag.
+   * @typedef {HTMLButtonElement & { __homeFeedingBound?: boolean }} FeedingButton
+   */
+
+  /**
+   * runFeed function augmented with the last-duration test hook.
+   * @typedef {((opts?: FeedOptions) => Promise<void>) & { __lastDuration?: number }} FeedFn
+   */
+
+  /**
+   * Result returned by the simulateFeed test hook.
+   * @typedef {Object} SimulatedFeedResult
+   * @property {boolean} ate
+   * @property {boolean} ignored
+   * @property {string | null} toast
+   * @property {number} durationMs
+   * @property {string} persistedKey
+   * @property {string | null} persistedValue
+   */
+
+  /**
+   * Mutable controller state bag.
+   * @typedef {Object} HomeFeedingState
+   * @property {FeedingState} state
+   * @property {boolean} mounted
+   * @property {boolean} feeding
+   * @property {number} lastSimulatedFeedAt
+   * @property {ReturnType<typeof setTimeout>[]} timers
+   * @property {HTMLElement | null} actionBarEl
+   * @property {HTMLButtonElement | null} feedBtnEl
+   * @property {HTMLButtonElement | null} groomBtnEl
+   * @property {HTMLButtonElement | null} restBtnEl
+   * @property {(() => void) | null} storeUnsubscribe
+   * @property {ReturnType<typeof setInterval> | null} refreshIntervalId
+   * @property {number} groomToken
+   * @property {number} committedGroomToken
+   * @property {number} restToken
+   * @property {number} committedRestToken
+   * @property {string | null} lastFeedAt
+   * @property {(() => void) | null} pendingResolve
+   * @property {Object | null} dogStateStore
+   * @property {number} feedToken
+   * @property {number} committedFeedToken
+   * @property {CompanionDog | null} injectedDog
+   */
 
   // Deterministic phase durations (ms).
   var FACING_MS = 200; // <= 250ms
@@ -21,32 +126,64 @@
   var EATING_MS = 3500; // within 3000-4000ms, target 3500ms
   var RESUME_DELAY_MS = 800; // delay before autonomous roaming resumes
 
+  /** @type {FeedingState} */
   var state = 'idle';
+  /** @type {boolean} */
   var mounted = false;
+  /** @type {boolean} */
   var feeding = false;
+  /** @type {number} */
   var lastSimulatedFeedAt = 0;
+  /** @type {ReturnType<typeof setTimeout>[]} */
   var timers = [];
+  /** @type {HTMLElement | null} */
   var actionBarEl = null;
+  /** @type {HTMLButtonElement | null} */
   var feedBtnEl = null;
+  /** @type {HTMLButtonElement | null} */
   var groomBtnEl = null;
+  /** @type {HTMLButtonElement | null} */
   var restBtnEl = null;
+  /** @type {(() => void) | null} */
   var storeUnsubscribe = null;
   // Periodic refresh so groom/rest buttons re-enable when timers expire.
+  /** @type {ReturnType<typeof setInterval> | null} */
   var refreshIntervalId = null;
   var REFRESH_INTERVAL_MS = 1000;
   // Per-action dedup tokens so each action's side effects run at most once.
+  /** @type {number} */
   var groomToken = 0;
+  /** @type {number} */
   var committedGroomToken = -1;
+  /** @type {number} */
   var restToken = 0;
+  /** @type {number} */
   var committedRestToken = -1;
+  /** @type {string | null} */
   var lastFeedAt = null;
+  /** @type {(() => void) | null} */
   var pendingResolve = null;
+  /**
+   * Structural view of the shared DogStateStore used by this module.
+   * @typedef {Object} DogStateStoreLike
+   * @property {() => void} [feed]
+   * @property {() => void} [groom]
+   * @property {() => void} [rest]
+   * @property {() => boolean} [isHungry]
+   * @property {() => boolean} [needsGrooming]
+   * @property {() => boolean} [isTired]
+   * @property {(cb: () => void) => (() => void)} [subscribe]
+   */
+  /** @type {DogStateStoreLike | null} */
   var dogStateStore = null;
   // Per-feed token: guarantees store.feed() and playFeedReaction() run at
   // most once per feed action, even if multiple completion paths fire.
+  /** @type {number} */
   var feedToken = 0;
+  /** @type {number} */
   var committedFeedToken = -1;
   // Optional injected dog adapter (used by tests / alternate hosts).
+  /** @type {CompanionDog | null} */
   var injectedDog = null;
 
   // ---------------------------------------------------------------------------
@@ -64,17 +201,18 @@
   function resolveDogStateStore() {
     if (dogStateStore) return dogStateStore;
     if (root.__vdwDogStateStore) {
-      dogStateStore = root.__vdwDogStateStore;
+      dogStateStore = /** @type {DogStateStoreLike} */ (root.__vdwDogStateStore);
       return dogStateStore;
     }
     try {
-      if (typeof DogStateStore === 'function') {
-        dogStateStore = new DogStateStore();
+      const DogStateStoreCtor = /** @type {any} */ (root).DogStateStore;
+      if (typeof DogStateStoreCtor === 'function') {
+        dogStateStore = /** @type {DogStateStoreLike} */ (new DogStateStoreCtor());
         // Publish so HomeSanctuary shares the exact same instance.
         root.__vdwDogStateStore = dogStateStore;
         return dogStateStore;
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -84,8 +222,12 @@
     return resolveDogStateStore();
   }
 
+  /**
+   * @param {Object | null} [store]
+   * @returns {Object | null}
+   */
   function setDogStateStore(store) {
-    dogStateStore = store || null;
+    dogStateStore = /** @type {DogStateStoreLike | null} */ (store || null);
     if (dogStateStore) {
       root.__vdwDogStateStore = dogStateStore;
     }
@@ -100,7 +242,7 @@
       // Call with no args so DogStateStore uses its own epoch clock
       // (Date.now() or an injected test clock), not performance.now().
       store.feed();
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }
@@ -112,21 +254,32 @@
     timers = [];
   }
 
+  /**
+   * @param {() => void} fn
+   * @param {number} ms
+   * @returns {ReturnType<typeof setTimeout>}
+   */
   function schedule(fn, ms) {
     var id = setTimeout(fn, ms);
     timers.push(id);
     return id;
   }
 
+  /**
+   * @returns {HTMLCanvasElement | null}
+   */
   function getCanvas() {
-    return document.getElementById('home-field-canvas');
+    return /** @type {HTMLCanvasElement | null} */ (document.getElementById('home-field-canvas'));
   }
 
+  /**
+   * @returns {DogSlot | null}
+   */
   function getDogSlot() {
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
       try {
         return root.HomeSanctuary.getDogSlot();
-      } catch (e) {
+      } catch {
         return null;
       }
     }
@@ -150,27 +303,33 @@
           }
         }
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
   }
 
+  /**
+   * @param {'auto'|'camera'} pose
+   */
   function setDogPose(pose) {
     if (root.HomeSanctuary && typeof root.HomeSanctuary.setDogPose === 'function') {
       try {
         root.HomeSanctuary.setDogPose(pose);
-      } catch (e) {
+      } catch {
         /* ignore */
       }
     }
   }
 
+  /**
+   * @param {string | null} dogState
+   */
   function setDogState(dogState) {
     if (root.HomeSanctuary && typeof root.HomeSanctuary.setDogState === 'function') {
       try {
         root.HomeSanctuary.setDogState(dogState);
-      } catch (e) {
+      } catch {
         /* ignore */
       }
     }
@@ -178,10 +337,13 @@
 
   // Resolve the companion dog, preferring an explicitly injected adapter so
   // callers (and tests) can supply a stable object.
+  /**
+   * @returns {CompanionDog | null}
+   */
   function resolveCompanionDog() {
     if (injectedDog) return injectedDog;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getCompanionDog === 'function') {
-      try { return root.HomeSanctuary.getCompanionDog(); } catch (e) { return null; }
+      try { return root.HomeSanctuary.getCompanionDog(); } catch { return null; }
     }
     return null;
   }
@@ -190,19 +352,25 @@
   function triggerFeedReaction() {
     var dog = resolveCompanionDog();
     if (dog && typeof dog.playFeedReaction === 'function') {
-      try { dog.playFeedReaction(); } catch (e) { /* ignore */ }
+      try { dog.playFeedReaction(); } catch { /* ignore */ }
     }
   }
 
   // Invoke a named method on HomeSanctuary, then fall back to the companion
   // dog. Best-effort: never throws.
+  /**
+   * @param {string} methodName
+   * @returns {boolean}
+   */
   function invokeSanctuaryOrDog(methodName) {
     if (root.HomeSanctuary && typeof root.HomeSanctuary[methodName] === 'function') {
-      try { root.HomeSanctuary[methodName](); return true; } catch (e) { /* fall through */ }
+      try { root.HomeSanctuary[methodName](); return true; } catch { /* fall through */ }
     }
     var dog = resolveCompanionDog();
-    if (dog && typeof dog[methodName] === 'function') {
-      try { dog[methodName](); return true; } catch (e) { /* ignore */ }
+    /** @type {Record<string, any> | null} */
+    var dogRecord = /** @type {any} */ (dog) || null;
+    if (dogRecord && typeof dogRecord[methodName] === 'function') {
+      try { dogRecord[methodName](); return true; } catch { /* ignore */ }
     }
     return false;
   }
@@ -215,6 +383,11 @@
   }
 
   // Commit the side effects of a feed exactly once per feed token.
+  /**
+   * @param {number} token
+   * @param {string} dogId
+   * @returns {boolean}
+   */
   function commitFeed(token, dogId) {
     if (token === committedFeedToken) return false;
     committedFeedToken = token;
@@ -226,22 +399,29 @@
   }
 
   // Resolve the display name for care-action toasts, mirroring the feed path.
+  /**
+   * @returns {string}
+   */
   function resolveDogName() {
     var dogSlot = null;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
-      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch (e) { /* ignore */ }
+      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch { /* ignore */ }
     }
     var dog = resolveCompanionDog();
     return (dogSlot && dogSlot.name) || (dog && dog.name) || 'Ziggy';
   }
 
   // Commit groom side effects exactly once per token.
+  /**
+   * @param {number} token
+   * @returns {boolean}
+   */
   function commitGroom(token) {
     if (token === committedGroomToken) return false;
     committedGroomToken = token;
     var store = resolveDogStateStore();
     if (store && typeof store.groom === 'function') {
-      try { store.groom(); } catch (e) { /* ignore */ }
+      try { store.groom(); } catch { /* ignore */ }
     }
     var dogName = resolveDogName();
     var onComplete = function () {
@@ -254,7 +434,7 @@
       try {
         var res = root.HomeSanctuary.playGroomingAnimation(resolveCompanionDog(), { onComplete: onComplete });
         wired = res !== false;
-      } catch (e) { /* fall through */ }
+      } catch { /* fall through */ }
     }
     if (!wired) {
       var handlerRegistered = false;
@@ -262,7 +442,7 @@
         try {
           root.HomeSanctuary.setGroomCompleteHandler(onComplete);
           handlerRegistered = true;
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
       }
       invokeSanctuaryOrDog('playGroomingAnimation');
       // Only toast immediately when nothing else will fire onComplete.
@@ -275,12 +455,16 @@
   }
 
   // Commit rest side effects exactly once per token.
+  /**
+   * @param {number} token
+   * @returns {boolean}
+   */
   function commitRest(token) {
     if (token === committedRestToken) return false;
     committedRestToken = token;
     var store = resolveDogStateStore();
     if (store && typeof store.rest === 'function') {
-      try { store.rest(); } catch (e) { /* ignore */ }
+      try { store.rest(); } catch { /* ignore */ }
     }
     var dogName = resolveDogName();
     var onComplete = function () {
@@ -291,7 +475,7 @@
       try {
         var res = root.HomeSanctuary.playSleepingAnimation(resolveCompanionDog(), { onComplete: onComplete });
         wired = res !== false;
-      } catch (e) { /* fall through */ }
+      } catch { /* fall through */ }
     }
     if (!wired) {
       var handlerRegistered = false;
@@ -299,7 +483,7 @@
         try {
           root.HomeSanctuary.setRestCompleteHandler(onComplete);
           handlerRegistered = true;
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
       }
       invokeSanctuaryOrDog('playSleepingAnimation');
       // Only toast immediately when nothing else will fire onComplete.
@@ -311,12 +495,15 @@
     return true;
   }
 
+  /**
+   * @param {string} message
+   */
   function showToast(message) {
     if (root.HomeSanctuary && typeof root.HomeSanctuary.toast === 'function') {
       try {
         root.HomeSanctuary.toast(message);
         return;
-      } catch (e) {
+      } catch {
         /* fall through */
       }
     }
@@ -324,16 +511,18 @@
       try {
         root.showToast(message);
         return;
-      } catch (e) {
+      } catch {
         /* fall through */
       }
     }
     // Last resort: no-op (toast is best-effort).
   }
 
-  // Backwards-compatible alias.
-  var emitToast = showToast;
 
+  /**
+   * @param {string} dogId
+   * @returns {string}
+   */
   function persistFeed(dogId) {
     var value = JSON.stringify({
       dogId: String(dogId || 'dog-1'),
@@ -343,19 +532,22 @@
       if (typeof localStorage !== 'undefined' && localStorage) {
         localStorage.setItem(STORAGE_KEY, value);
       }
-    } catch (e) {
+    } catch {
       /* storage may be unavailable; ignore */
     }
     lastFeedAt = value;
     return value;
   }
 
+  /**
+   * @returns {string | null}
+   */
   function readLastFeedAt() {
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
         return localStorage.getItem(STORAGE_KEY);
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     return null;
@@ -365,6 +557,9 @@
   // DOM
   // ---------------------------------------------------------------------------
 
+  /**
+   * @returns {HTMLElement}
+   */
   function ensureActionBar() {
     if (actionBarEl && document.body.contains(actionBarEl)) {
       return actionBarEl;
@@ -386,6 +581,9 @@
 
   // Resolve the className Groom/Rest should adopt so they always match Feed's
   // exact className. Prefers a pre-existing #btn-action-feed's className.
+  /**
+   * @returns {string}
+   */
   function resolveSharedButtonClass() {
     var existing = document.getElementById('btn-action-feed');
     if (existing && typeof existing.className === 'string' && existing.className) {
@@ -398,9 +596,16 @@
   // three care-action buttons while preserving each button's unique id.
   // When `preserveExisting` is true, an already-present button keeps its
   // existing className and textContent untouched.
+  /**
+   * @param {string} id
+   * @param {string} label
+   * @param {(event: MouseEvent) => void} onClick
+   * @param {boolean} preserveExisting
+   * @returns {HTMLButtonElement}
+   */
   function renderActionButton(id, label, onClick, preserveExisting) {
     var bar = ensureActionBar();
-    var btn = document.getElementById(id);
+    var btn = /** @type {HTMLButtonElement | null} */ (document.getElementById(id));
     var existed = Boolean(btn);
     if (!btn) {
       btn = document.createElement('button');
@@ -414,19 +619,25 @@
       // Enforce the shared className on newly created buttons.
       btn.className = ACTION_BUTTON_CLASS;
     }
-    if (!btn.__homeFeedingBound) {
+    if (!/** @type {FeedingButton} */ (btn).__homeFeedingBound) {
       btn.addEventListener('click', onClick);
-      btn.__homeFeedingBound = true;
+      /** @type {FeedingButton} */ (btn).__homeFeedingBound = true;
     }
     return btn;
   }
 
+  /**
+   * @returns {HTMLButtonElement}
+   */
   function ensureFeedButton() {
     // Preserve a pre-existing Feed button's className/textContent.
     feedBtnEl = renderActionButton('btn-action-feed', '🍖 Feed', onFeedClick, true);
     return feedBtnEl;
   }
 
+  /**
+   * @returns {HTMLButtonElement}
+   */
   function ensureGroomButton() {
     groomBtnEl = renderActionButton('btn-action-groom', '🫧 Groom', onGroomClick, false);
     // Always match Feed's exact className.
@@ -434,6 +645,9 @@
     return groomBtnEl;
   }
 
+  /**
+   * @returns {HTMLButtonElement}
+   */
   function ensureRestButton() {
     restBtnEl = renderActionButton('btn-action-rest', '💤 Rest', onRestClick, false);
     // Always match Feed's exact className.
@@ -444,6 +658,10 @@
   // Care buttons are ALWAYS clickable (REQ-1). We never set `disabled` or
   // `aria-disabled="true"` on Feed/Groom/Rest; readiness is conveyed purely
   // via a cosmetic `is-needed` class so clicks are never blocked.
+  /**
+   * @param {HTMLButtonElement | null} btn
+   * @param {boolean} needed
+   */
   function setButtonNeeded(btn, needed) {
     if (!btn) return;
     // Defensive: ensure the button is never left disabled by prior state.
@@ -467,6 +685,10 @@
   // Single source of truth: prefer the shared DogStateStore methods
   // (isHungry / needsGrooming / isTired) so this never diverges from
   // HomeSanctuary.isCareReady(). Falls back to the companion dog getters.
+  /**
+   * @param {CareKind} kind
+   * @returns {boolean}
+   */
   function isCareNeeded(kind) {
     var store = resolveDogStateStore();
     if (store) {
@@ -480,7 +702,7 @@
         if (kind === 'rest' && typeof store.isTired === 'function') {
           return Boolean(store.isTired());
         }
-      } catch (e) {
+      } catch {
         /* fall through to dog entity getters */
       }
     }
@@ -514,14 +736,14 @@
       } else {
         storeUnsubscribe = function () {};
       }
-    } catch (e) {
+    } catch {
       /* ignore */
     }
   }
 
   function unsubscribeFromStore() {
     if (storeUnsubscribe) {
-      try { storeUnsubscribe(); } catch (e) { /* ignore */ }
+      try { storeUnsubscribe(); } catch { /* ignore */ }
       storeUnsubscribe = null;
     }
   }
@@ -540,7 +762,7 @@
 
   function stopRefreshInterval() {
     if (refreshIntervalId !== null) {
-      try { clearInterval(refreshIntervalId); } catch (e) { /* ignore */ }
+      try { clearInterval(refreshIntervalId); } catch { /* ignore */ }
       refreshIntervalId = null;
     }
   }
@@ -554,7 +776,7 @@
   function clearBowl() {
     // Notify the sanctuary so any state-driven bowl rendering is cleared too.
     if (root.HomeSanctuary && typeof root.HomeSanctuary.clearBowl === 'function') {
-      try { root.HomeSanctuary.clearBowl(); } catch (e) { /* ignore */ }
+      try { root.HomeSanctuary.clearBowl(); } catch { /* ignore */ }
     }
   }
 
@@ -562,10 +784,17 @@
   // State machine
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {FeedingState} next
+   */
   function setState(next) {
     state = next;
   }
 
+  /**
+   * @param {FeedOptions} [opts]
+   * @returns {Promise<void>}
+   */
   function runFeed(opts) {
     opts = opts || {};
     var dogId = opts.dogId || 'dog-1';
@@ -610,7 +839,7 @@
             commitFeed(token, dogId);
 
             // Expose duration for test hooks via closure variable.
-            runFeed.__lastDuration = Math.round(now() - start);
+            /** @type {FeedFn} */ (runFeed).__lastDuration = Math.round(now() - start);
 
             // Phase 5: resume autonomous roaming after a short delay.
             schedule(function () {
@@ -619,7 +848,7 @@
               setDogPose('auto');
               setDogState('wander');
               if (root.HomeSanctuary && typeof root.HomeSanctuary.resumeRoaming === 'function') {
-                try { root.HomeSanctuary.resumeRoaming(); } catch (e) {}
+                try { root.HomeSanctuary.resumeRoaming(); } catch {}
               }
               updateDisabledState();
               pendingResolve = null;
@@ -635,7 +864,7 @@
     if (feeding) return;
     var dogSlot = null;
     if (root.HomeSanctuary && typeof root.HomeSanctuary.getDogSlot === 'function') {
-      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch (e) {}
+      try { dogSlot = root.HomeSanctuary.getDogSlot(); } catch {}
     }
     var dog = resolveCompanionDog();
     var name = (dogSlot && dogSlot.name) || (dog && dog.name) || 'Ziggy';
@@ -648,6 +877,11 @@
   // Route a care click through HomeSanctuary.onCareAction when available so
   // the sanctuary owns the "needed vs. rejection" decision and the visual
   // refusal animation. Falls back to the local readiness check otherwise.
+  /**
+   * @param {CareKind} kind
+   * @param {() => void} runRoutine
+   * @returns {boolean}
+   */
   function routeCareAction(kind, runRoutine) {
     var sanctuary = root.HomeSanctuary;
     if (sanctuary && typeof sanctuary.onCareAction === 'function') {
@@ -670,7 +904,7 @@
       return true;
     }
     if (sanctuary && typeof sanctuary.playRejection === 'function') {
-      try { sanctuary.playRejection(); } catch (e) { /* ignore */ }
+      try { sanctuary.playRejection(); } catch { /* ignore */ }
     }
     updateDisabledState();
     return false;
@@ -694,6 +928,10 @@
   // Public API
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {MountOptions} [opts]
+   * @returns {void}
+   */
   function mount(opts) {
     opts = opts || {};
     if (opts.dogStateStore) {
@@ -729,21 +967,21 @@
     if (pendingResolve) {
       var r = pendingResolve;
       pendingResolve = null;
-      try { r(); } catch (e) { /* ignore */ }
+      try { r(); } catch { /* ignore */ }
     }
     unsubscribeFromStore();
     stopRefreshInterval();
-    if (feedBtnEl && feedBtnEl.__homeFeedingBound) {
+    if (feedBtnEl && /** @type {FeedingButton} */ (feedBtnEl).__homeFeedingBound) {
       feedBtnEl.removeEventListener('click', onFeedClick);
-      feedBtnEl.__homeFeedingBound = false;
+      /** @type {FeedingButton} */ (feedBtnEl).__homeFeedingBound = false;
     }
-    if (groomBtnEl && groomBtnEl.__homeFeedingBound) {
+    if (groomBtnEl && /** @type {FeedingButton} */ (groomBtnEl).__homeFeedingBound) {
       groomBtnEl.removeEventListener('click', onGroomClick);
-      groomBtnEl.__homeFeedingBound = false;
+      /** @type {FeedingButton} */ (groomBtnEl).__homeFeedingBound = false;
     }
-    if (restBtnEl && restBtnEl.__homeFeedingBound) {
+    if (restBtnEl && /** @type {FeedingButton} */ (restBtnEl).__homeFeedingBound) {
       restBtnEl.removeEventListener('click', onRestClick);
-      restBtnEl.__homeFeedingBound = false;
+      /** @type {FeedingButton} */ (restBtnEl).__homeFeedingBound = false;
     }
     // Preserve the #home-action-bar container in the DOM; only clear its
     // children so a subsequent mount() can re-populate it in place.
@@ -757,6 +995,10 @@
     injectedDog = null;
   }
 
+  /**
+   * @param {FeedOptions} [opts]
+   * @returns {Promise<void>}
+   */
   function feed(opts) {
     return runFeed(opts || {});
   }
@@ -765,6 +1007,10 @@
   // Test hooks
   // ---------------------------------------------------------------------------
 
+  /**
+   * @param {FeedOptions} [opts]
+   * @returns {SimulatedFeedResult}
+   */
   function simulateFeed(opts) {
       opts = opts || {};
       var dogId = opts.dogId || 'dog-1';

@@ -1,16 +1,20 @@
 {
   "name": "virtual_dog_walker",
   "version": "1.0.0",
-  "description": "Virtual Dog Walker - Clifton Commons 2D decentralized P2P social dog walking sandbox",
+  "description": "Virtual Dog Walker - 2D decentralized P2P social dog walking sandbox",
   "type": "module",
   "scripts": {
     "dev": "npm run build && wrangler pages dev dist",
     "deploy": "npm run build && wrangler pages deploy dist --project-name=virtual-dog-walker",
     "build:wasm": "bash scripts/build_wasm.sh",
     "build": "bash scripts/build_pages.sh",
-    "test": "python3 test/run_tests.py"
+    "test": "python3 test/run_tests.py",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "cd .. && ./virtual_dog_walker/node_modules/.bin/oxlint --config virtual_dog_walker/.oxlintrc.json --ignore-pattern 'virtual_dog_walker/src/wasm/zero_mesh.js' virtual_dog_walker/src zero_chat/zero_client/widget/zero_chat_widget.js"
   },
   "devDependencies": {
+    "oxlint": "0.15.15",
+    "typescript": "5.7.2",
     "wrangler": "^3.100.0"
   }
 }

@@ -1,6 +1,40 @@
 // Particle FX System for The Downs - Nature Soundscape, Canine Actions & Visual Overlays
+// @ts-check
+
+/**
+ * @typedef {Object} ParticleConfig
+ * @property {number} [x] Spawn X position.
+ * @property {number} [y] Spawn Y position.
+ * @property {number} [vx] Initial X velocity.
+ * @property {number} [vy] Initial Y velocity.
+ * @property {number} [gravity] Downward acceleration (px/s^2).
+ * @property {number} [size] Particle radius (alias of `radius`).
+ * @property {number} [radius] Particle radius (alias of `size`).
+ * @property {number} [life] Lifetime in seconds.
+ * @property {string} [color] CSS color string.
+ */
+
+/**
+ * @typedef {Object} LeafClusterEntry
+ * @property {string} [color] Override leaf color.
+ * @property {number} [w] Leaf half-width.
+ * @property {number} [h] Leaf half-height.
+ * @property {number} [angle] Initial rotation angle (radians).
+ * @property {number} [dx] X offset from the cluster origin.
+ * @property {number} [dy] Y offset from the cluster origin.
+ */
 
 export class Particle {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} vx
+   * @param {number} vy
+   * @param {string} color
+   * @param {number} radius
+   * @param {number} maxLife
+   * @param {number} [gravity]
+   */
   constructor(x, y, vx, vy, color, radius, maxLife, gravity = 180) {
     this.x = x;
     this.y = y;
@@ -14,6 +48,10 @@ export class Particle {
     this.alpha = 1.0;
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     this.life -= dt;
     this.vy += this.gravity * dt;
@@ -22,6 +60,10 @@ export class Particle {
     this.alpha = Math.max(0, this.life / this.maxLife);
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
     ctx.globalAlpha = this.alpha;
@@ -34,6 +76,18 @@ export class Particle {
 }
 
 export class LeafParticle extends Particle {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} vx
+   * @param {number} vy
+   * @param {string} color
+   * @param {number} [width]
+   * @param {number} [height]
+   * @param {number} [angle]
+   * @param {number} [rotSpeed]
+   * @param {number} [maxLife]
+   */
   constructor(x, y, vx, vy, color, width = 5, height = 3, angle = 0, rotSpeed = 2, maxLife = 1.8) {
     super(x, y, vx, vy, color, Math.max(width, height) / 2, maxLife, 35);
     this.w = width;
@@ -44,6 +98,10 @@ export class LeafParticle extends Particle {
     this.flutterSpeed = 5.0 + Math.random() * 4.0;
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     super.update(dt);
     this.angle += this.rotSpeed * dt;
@@ -53,6 +111,10 @@ export class LeafParticle extends Particle {
     this.vy *= 0.95;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
     ctx.globalAlpha = this.alpha * 0.95;
@@ -75,12 +137,25 @@ export class LeafParticle extends Particle {
 }
 
 export class SniffParticle extends Particle {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} vx
+   * @param {number} vy
+   * @param {string} [color]
+   * @param {number} [radius]
+   * @param {number} [maxLife]
+   */
   constructor(x, y, vx, vy, color = 'rgba(251, 191, 36, 0.85)', radius = 1.5, maxLife = 0.7) {
     super(x, y, vx, vy, color, radius, maxLife, -10); // gentle buoyant upward waft
     this.ringRadius = 1.0;
     this.expandSpeed = 7.0 + Math.random() * 5.0;
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     super.update(dt);
     this.ringRadius += dt * this.expandSpeed;
@@ -88,6 +163,10 @@ export class SniffParticle extends Particle {
     this.vy *= 0.92;
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     ctx.save();
     ctx.globalAlpha = this.alpha * 0.8;
@@ -108,12 +187,20 @@ export class SniffParticle extends Particle {
 
 export class ParticleSystem {
   constructor() {
+    /** @type {Particle[]} */
+    this.particles = [];
     if (!Array.isArray(this.particles)) {
       this.particles = [];
     }
   }
 
-  // Dirt & grass specks when running or jumping
+  /**
+   * Dirt & grass specks when running or jumping.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [facing]
+   * @returns {void}
+   */
   emitDust(x, y, facing = 1) {
     const colors = ['#855836', '#4a7c39', '#a67c52', '#3a632d'];
     for (let i = 0; i < 5; i++) {
@@ -126,7 +213,13 @@ export class ParticleSystem {
     }
   }
 
-  // Gallop turf kick-up puffs behind sprinting canine/owner paws
+  /**
+   * Gallop turf kick-up puffs behind sprinting canine/owner paws.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [angle]
+   * @returns {void}
+   */
   emitGallopPuff(x, y, angle = 0) {
     const colors = ['#3d682b', '#2e521e', '#593a20', '#422814', '#607d3b'];
     const oppAngle = angle + Math.PI;
@@ -142,7 +235,15 @@ export class ParticleSystem {
     }
   }
 
-  // Fallen autumn leaves scattering when sprinted through
+  /**
+   * Fallen autumn leaves scattering when sprinted through.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [impactVx]
+   * @param {number} [impactVy]
+   * @param {LeafClusterEntry[] | null} [clusterLeaves]
+   * @returns {void}
+   */
   emitFallenLeaves(x, y, impactVx = 0, impactVy = 0, clusterLeaves = null) {
     const leafColors = ['#b45309', '#c2410c', '#d97706', '#78350f', '#991b1b', '#ea580c', '#eab308'];
     const count = clusterLeaves && Array.isArray(clusterLeaves) ? clusterLeaves.length : 14;
@@ -177,7 +278,13 @@ export class ParticleSystem {
     }
   }
 
-  // Nose-twitching sniffing scent particles wafting toward or from snout
+  /**
+   * Nose-twitching sniffing scent particles wafting toward or from snout.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [angle]
+   * @returns {void}
+   */
   emitSniffParticles(x, y, angle = 0) {
     const colors = ['rgba(251, 191, 36, 0.75)', 'rgba(245, 158, 11, 0.75)', 'rgba(255, 255, 255, 0.85)', 'rgba(168, 85, 247, 0.65)'];
     for (let i = 0; i < 2; i++) {
@@ -193,7 +300,11 @@ export class ParticleSystem {
     }
   }
 
-  // Generic particle emitter. Safely handles malformed input.
+  /**
+   * Generic particle emitter. Safely handles malformed input.
+   * @param {ParticleConfig | null | undefined} config
+   * @returns {Particle | null}
+   */
   emit(config) {
     if (!Array.isArray(this.particles)) {
       this.particles = [];
@@ -202,6 +313,11 @@ export class ParticleSystem {
       return null;
     }
 
+    /**
+     * @param {*} value
+     * @param {*} fallback
+     * @returns {*}
+     */
     const num = (value, fallback) => {
       const t = typeof value;
       if (t !== 'number' && t !== 'string' && t !== 'boolean') {
@@ -210,7 +326,7 @@ export class ParticleSystem {
       try {
         const n = Number(value);
         return Number.isFinite(n) ? n : fallback;
-      } catch (_err) {
+      } catch {
         return fallback;
       }
     };
@@ -236,7 +352,7 @@ export class ParticleSystem {
       color = typeof config.color === 'string' && config.color
         ? config.color
         : '#ffffff';
-    } catch (_err) {
+    } catch {
       return null;
     }
 
@@ -245,12 +361,22 @@ export class ParticleSystem {
     return particle;
   }
 
-  // Water splash droplets (e.g. puddle / pond impacts)
+  /**
+   * Water splash droplets (e.g. puddle / pond impacts).
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [count]
+   * @returns {number} Number of particles actually emitted.
+   */
   emitWaterSplash(x, y, count = 6) {
     if (!Array.isArray(this.particles)) {
       this.particles = [];
     }
 
+    /**
+     * @param {*} value
+     * @returns {number}
+     */
     const safeNumber = (value) => {
       const t = typeof value;
       if (t !== 'number' && t !== 'string' && t !== 'boolean') {
@@ -258,7 +384,7 @@ export class ParticleSystem {
       }
       try {
         return Number(value);
-      } catch (_err) {
+      } catch {
         return NaN;
       }
     };
@@ -311,7 +437,12 @@ export class ParticleSystem {
     return emitted;
   }
 
-  // Shimmering golden stars when picking up bones
+  /**
+   * Shimmering golden stars when picking up bones.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
+   */
   emitSparkles(x, y) {
     const colors = ['#f3c948', '#ffffff', '#ffe082', '#ffd54f'];
     for (let i = 0; i < 14; i++) {
@@ -326,7 +457,12 @@ export class ParticleSystem {
     }
   }
 
-  // Confetti explosion at victory dog park gate
+  /**
+   * Confetti explosion at victory dog park gate.
+   * @param {number} x
+   * @param {number} y
+   * @returns {void}
+   */
   emitConfetti(x, y) {
     const colors = ['#e04848', '#f3c948', '#22c55e', '#38bdf8', '#a855f7'];
     for (let i = 0; i < 40; i++) {
@@ -339,6 +475,10 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * @param {number} dt Delta time in seconds.
+   * @returns {void}
+   */
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -349,6 +489,10 @@ export class ParticleSystem {
     }
   }
 
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @returns {void}
+   */
   draw(ctx) {
     for (const p of this.particles) {
       p.draw(ctx);

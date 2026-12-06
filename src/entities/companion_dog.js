@@ -291,7 +291,7 @@ export class CompanionDog {
       shyness: 2,
       barkyness: 2,
       obedience: 4,
-      ...(personality || {})
+      ...personality
     };
     this.setPersonality(this.personality);
 
@@ -3813,7 +3813,7 @@ CompanionDog.ZoomiePath = ZoomiePath;
 CompanionDog.ZOOMIE_PATH_TYPES = ZOOMIE_PATH_TYPES;
 CompanionDog.RoamSubMode = RoamSubMode;
 CompanionDog.resolveCoatPresetByName = resolveCoatPresetByName;
-CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set([...ACTIVE_REST_BLOCKED_STATES]));
+CompanionDog.ACTIVE_REST_BLOCKED_STATES = Object.freeze(new Set(ACTIVE_REST_BLOCKED_STATES));
 
 // Browser global exposure so the Home Sanctuary can reuse the authentic model.
 if (typeof window !== 'undefined') {

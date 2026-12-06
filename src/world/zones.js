@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Declarative multi-location zone registry.
  *
@@ -6,6 +7,68 @@
  * aliases and unknown ids are handled consistently.
  */
 
+/**
+ * @typedef {import('../types/domain').Vec2} Vec2
+ */
+
+/**
+ * @typedef {object} ZoneGroundColors
+ * @property {string} base
+ * @property {string} dark
+ * @property {string} light
+ * @property {string} [mown]
+ * @property {string} [path]
+ * @property {string} [pathEdge]
+ * @property {string} [pathDetail]
+ * @property {string} [dirt]
+ * @property {string} [dirtEdge]
+ * @property {string} [dune]
+ * @property {string} [duneGrass]
+ * @property {string} [waterShallow]
+ * @property {string} [waterDeep]
+ * @property {string} [surfFoam]
+ */
+
+/**
+ * @typedef {object} ZoneWarpGate
+ * @property {string} id
+ * @property {string} label
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {string} targetZoneId
+ * @property {number} targetX
+ * @property {number} targetY
+ * @property {string} icon
+ * @property {string} facing
+ */
+
+/**
+ * @typedef {object} ZoneLandmark
+ * @property {string} id
+ * @property {string} name
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} [depthY]
+ */
+
+/**
+ * @typedef {object} ZoneDescriptor
+ * @property {string} id
+ * @property {string[]} [aliases]
+ * @property {string} title
+ * @property {string} shortTitle
+ * @property {string} biome
+ * @property {number} worldWidth
+ * @property {number} worldHeight
+ * @property {ZoneGroundColors} groundColors
+ * @property {ZoneLandmark} [landmark]
+ * @property {ZoneLandmark[]} [landmarks]
+ * @property {ZoneWarpGate[]} warpGates
+ */
+
+/** @type {Record<string, ZoneDescriptor>} */
 export const PARK_ZONES = {
   'clifton-commons': {
     id: 'clifton-commons',
@@ -171,6 +234,7 @@ export const PARK_ZONES = {
   },
 };
 
+/** @type {string[]} */
 export const PUBLIC_ZONE_IDS = [
   'clifton-commons',
   'the-downs',
@@ -190,6 +254,7 @@ export function isPublicZoneId(zoneId) {
   return PUBLIC_ZONE_IDS.includes(zoneId) || Object.prototype.hasOwnProperty.call(PARK_ZONES, zoneId);
 }
 
+/** @type {string} */
 const DEFAULT_ZONE_ID = 'clifton-commons';
 
 /**
@@ -197,7 +262,7 @@ const DEFAULT_ZONE_ID = 'clifton-commons';
  * Falls back to the default zone ('clifton-commons') when unknown.
  *
  * @param {string} zoneId
- * @returns {object}
+ * @returns {ZoneDescriptor}
  */
 export function getZoneConfig(zoneId) {
   if (zoneId && PARK_ZONES[zoneId]) {
@@ -220,8 +285,8 @@ export function getZoneConfig(zoneId) {
  * Register (or replace) a zone config at runtime.
  * Useful for dynamic content and tests.
  *
- * @param {object} zoneConfig
- * @returns {object|null} The registered config, or null if invalid.
+ * @param {ZoneDescriptor} zoneConfig
+ * @returns {ZoneDescriptor|null} The registered config, or null if invalid.
  */
 export function registerZone(zoneConfig) {
   if (!zoneConfig || typeof zoneConfig !== 'object' || !zoneConfig.id) {

@@ -1,6 +1,19 @@
+// @ts-check
 // Park Waste Entity: Dog Waste Piles and Park Sanitation Management
 
+/**
+ * Minimal structural view of the player used for proximity checks.
+ * @typedef {object} WasteProximityPlayer
+ * @property {number} x
+ * @property {number} y
+ */
+
 export class PoopPile {
+  /**
+   * @param {string | null} id
+   * @param {number} x
+   * @param {number} y
+   */
   constructor(id, x, y) {
     this.id = id || ('poop-' + Math.random().toString(36).substr(2, 9));
     this.x = x;
@@ -11,10 +24,21 @@ export class PoopPile {
     this.pulse = 0;
   }
 
+  /**
+   * Advances the interaction pulse animation.
+   * @param {number} dt
+   * @returns {void}
+   */
   update(dt) {
     this.pulse += dt;
   }
 
+  /**
+   * Renders the waste pile, including a proximity interaction ring.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {WasteProximityPlayer | null} [player]
+   * @returns {void}
+   */
   draw(ctx, player = null) {
     if (this.isCleaned) return;
 

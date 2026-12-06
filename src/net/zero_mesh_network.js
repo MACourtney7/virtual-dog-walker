@@ -1,10 +1,282 @@
 // src/net/zero_mesh_network.js
 // P2P State Replication, Random-Peer Matchmaking & Dual-Mesh Proximity Chat
 // Built on zero_protocol and zero_mesh WebAssembly primitives.
+// @ts-check
 
 import { PacketType, Protocol } from './protocol.js';
 import { EntityInterpolator, NetStatus } from './network.js';
 import { NPC_PATHS } from '../world/npc_paths.js';
+
+/**
+ * @typedef {import('../types/network').PeerId} PeerId
+ * @typedef {import('../wasm/zero_mesh').WasmCryptoSession} WasmCryptoSession
+ * @typedef {import('../wasm/zero_mesh').WasmMeshTopology} WasmMeshTopology
+ * @typedef {import('../wasm/zero_mesh').WasmWebRtcEngine} WasmWebRtcEngine
+ */
+
+/**
+ * @typedef {Window & {
+ *   WORKER_HTTP_ORIGIN?: string;
+ *   __ZERO_MESH_DEBUG?: boolean;
+ *   __zeroMeshDebug?: Record<string, unknown>;
+ * }} ZeroMeshWindow
+ */
+
+/**
+ * @typedef {Object} LocalMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} [hasDog]
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} [accessory]
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {import('./protocol.js').Personality} [personality]
+ */
+
+/**
+ * @typedef {Object} RemotePeerMeta
+ * @property {string} name
+ * @property {string} jacketColor
+ * @property {string} coatName
+ * @property {string} dogName
+ * @property {boolean} hasDog
+ * @property {string} [hairStyle]
+ * @property {string} [hairColor]
+ * @property {string} [pantsColor]
+ * @property {string} accessory
+ * @property {string} [skinTone]
+ * @property {string} [collarColor]
+ * @property {string} [dogCoat]
+ * @property {string} [dogCoatName]
+ * @property {import('./protocol.js').Personality | null} personality
+ */
+
+/**
+ * @typedef {Record<string, unknown> & {
+ *   type?: string, peerId?: string, senderId?: string, name?: string,
+ *   jacketColor?: string, coatName?: string, dogCoatName?: string, dogName?: string,
+ *   hasDog?: boolean, hairStyle?: string, hairColor?: string, pantsColor?: string,
+ *   skinTone?: string, collarColor?: string,
+ *   personality?: import('./protocol.js').Personality | null,
+ *   extraMeta?: Record<string, unknown>, hostMeta?: Record<string, unknown>,
+ *   hostId?: string, peers?: Array<Record<string, unknown>>,
+ *   owner?: import('./network.js').InterpolatorSnapshot, dog?: import('./network.js').InterpolatorSnapshot,
+ *   peerName?: string, text?: string, x?: number, y?: number,
+ *   clusterPeers?: Array<string>, messageUuid?: string,
+ *   npcs?: Array<Record<string, unknown>>, serverTime?: number,
+ *   npc?: Record<string, unknown>, id?: string,
+ *   dogId?: string, emote?: string, timestamp?: number,
+ *   ownerX?: number, ownerY?: number, ownerVx?: number, ownerVy?: number,
+ *   ownerAngle?: number, isMoving?: boolean, isLeashed?: boolean,
+ *   dogX?: number, dogY?: number, dogVx?: number, dogVy?: number,
+ *   dogAngle?: number, dogState?: string
+ * } & Record<string, unknown>} WirePacket
+ */
+
+/**
+ * @typedef {Object} RemotePeerData
+ * @property {EntityInterpolator} ownerInterpolator
+ * @property {EntityInterpolator} dogInterpolator
+ * @property {RemotePeerMeta} meta
+ */
+
+/**
+ * @typedef {Object} NpcPathEntry
+ * @property {string} id
+ * @property {string} type
+ * @property {number} lengthPx
+ */
+
+/**
+ * @typedef {Object} ActiveNpc
+ * @property {string} id
+ * @property {string} pathId
+ * @property {string} type
+ * @property {string} npcType
+ * @property {number} speed
+ * @property {number} duration
+ * @property {number} spawnTime
+ * @property {number} seed
+ */
+
+/**
+ * @typedef {Object} WebRtcBridge
+ * @property {RTCPeerConnection} [pc]
+ * @property {RTCDataChannel | null} [dc]
+ * @property {() => Promise<string>} createOfferSdp
+ * @property {(offerSdp: string) => Promise<string>} acceptOfferAndCreateAnswerSdp
+ * @property {(answerSdp: string) => Promise<void>} applyAnswerSdp
+ * @property {() => void} close
+ */
+
+/**
+ * @typedef {Object} PendingProximityEngine
+ * @property {WasmWebRtcEngine} engine
+ * @property {WebRtcBridge} bridge
+ */
+
+/**
+ * @typedef {Object} ProximityChatPayload
+ * @property {PeerId} senderId
+ * @property {string} name
+ * @property {string} text
+ * @property {number} [x]
+ * @property {number} [y]
+ * @property {Array<PeerId>} [clusterPeers]
+ */
+
+/**
+ * @typedef {Object} SimulationHub
+ * @property {(roomId: string) => Array<PeerId>} getPeers
+ * @property {(roomId: string, peerId: PeerId, manager: ZeroMeshNetworkManager) => void} register
+ * @property {(roomId: string, senderId: PeerId, packet: Record<string, unknown>) => void} broadcast
+ * @property {(roomId: string, targetPeerId: PeerId, senderId: PeerId, packet: Record<string, unknown>) => void} sendTo
+ * @property {(roomId: string, senderId: PeerId, name: string, text: string, peers: Array<PeerId>) => void} broadcastProximityChat
+ */
+
+/**
+ * @typedef {Object} ZeroMeshOptions
+ * @property {string} [roomId]
+ * @property {SimulationHub} [simulationHub]
+ * @property {boolean} [debug]
+ */
+
+/**
+ * @callback PeerJoinCallback
+ * @param {PeerId} peerId
+ * @param {RemotePeerMeta} meta
+ * @returns {void}
+ */
+
+/**
+ * @callback PeerLeaveCallback
+ * @param {PeerId} peerId
+ * @returns {void}
+ */
+
+/**
+ * @callback BallThrownCallback
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BallSyncCallback
+ * @param {Record<string, unknown>} packet
+ * @returns {void}
+ */
+
+/**
+ * @callback BarkCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback PetCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback WhistleCallback
+ * @param {PeerId} senderId
+ * @returns {void}
+ */
+
+/**
+ * @callback ChatMessageCallback
+ * @param {PeerId} senderId
+ * @param {string} text
+ * @returns {void}
+ */
+
+/**
+ * @callback EmoteCallback
+ * @param {PeerId} senderId
+ * @param {string} emote
+ * @returns {void}
+ */
+
+/**
+ * @callback StatusChangeCallback
+ * @param {string} status
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSpawnCallback
+ * @param {Record<string, unknown>} npc
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcDespawnCallback
+ * @param {string} id
+ * @returns {void}
+ */
+
+/**
+ * @callback NpcSnapshotCallback
+ * @param {Array<Record<string, unknown>>} npcs
+ * @param {number} serverTime
+ * @returns {void}
+ */
+
+/**
+ * @callback ProximityChatCallback
+ * @param {ProximityChatPayload} payload
+ * @returns {void}
+ */
+
+/**
+ * @callback ProximityBurnMessageCallback
+ * @param {string} messageUuid
+ * @returns {void}
+ */
+
+/**
+ * @callback ProximityBurnSessionCallback
+ * @returns {void}
+ */
+
+/**
+ * @callback GetLocalStateFn
+ * @returns {{ owner: import('./protocol.js').OwnerSnapshot, dog: import('./protocol.js').DogSnapshot }|null}
+ */
+
+/**
+ * @typedef {Object} NegotiationResult
+ * @property {'host'|'joiner'|'waiting'|'empty'} role
+ * @property {PeerId} assignedPeerId
+ * @property {string|null} roomSecret
+ * @property {Record<string, unknown>|null} invite
+ */
+
+/**
+ * @typedef {Object} InvitePayload
+ * @property {string} [invite_uuid]
+ * @property {string} [token]
+ * @property {string} [hmac_token]
+ * @property {string|{sdp: string}} [sdp_offer]
+ * @property {Array<number>} [host_public_key]
+ * @property {Array<number>} [host_signing_key]
+ * @property {PeerId} [host_peer_id]
+ * @property {PeerId} [assigned_peer_id]
+ * @property {boolean} [__takeover]
+ * @property {string|null} [roomSecret]
+ */
+
+/**
+ * @typedef {Object} TakeoverInvite
+ * @property {true} __takeover
+ * @property {string|null} roomSecret
+ */
 
 const FALLBACK_MANIFEST = [
   { id: 'ladies-mile-loop', type: 'both', lengthPx: 3637.4 },
@@ -19,6 +291,10 @@ const FALLBACK_MANIFEST = [
   { id: 'perimeter-grand-loop', type: 'jogger', lengthPx: 7886.1 }
 ];
 
+/**
+ * @param {Array<Array<number>|{x: number, y: number}>} waypoints
+ * @returns {number}
+ */
 function computePathLength(waypoints) {
   if (!Array.isArray(waypoints) || waypoints.length < 2) return 0;
   let len = 0;
@@ -34,6 +310,7 @@ function computePathLength(waypoints) {
   return Math.round(len * 10) / 10;
 }
 
+/** @type {Array<NpcPathEntry>} */
 const MANIFEST = (Array.isArray(NPC_PATHS) && NPC_PATHS.length > 0)
   ? NPC_PATHS.map(p => ({
       id: p.id,
@@ -46,8 +323,12 @@ const WALKER_SPEED = 22; // px/s
 const JOGGER_SPEED = 48; // px/s
 const TARGET_NPC_COUNT = 5;
 
+/** @type {Promise<typeof import('../wasm/zero_mesh') | null>|null} */
 let wasmModulePromise = null;
 
+/**
+ * @returns {Promise<typeof import('../wasm/zero_mesh') | null>}
+ */
 async function loadWasmModule() {
   if (wasmModulePromise) return wasmModulePromise;
   wasmModulePromise = (async () => {
@@ -68,14 +349,21 @@ async function loadWasmModule() {
 }
 
 export class ZeroMeshNetworkManager {
+  /**
+   * @param {ZeroMeshOptions} [options]
+   */
   constructor(options = {}) {
+    /** @type {string} */
     this.status = NetStatus.OFFLINE;
-    this.peerId = null;
+    /** @type {PeerId} */
+    this.peerId = '';
+    /** @type {string} */
     this.roomId = options.roomId || 'clifton-commons';
     this.isHost = false;
     this.isDedicatedServer = false;
     this.isZeroMesh = true;
 
+    /** @type {LocalMeta} */
     this.localMeta = {
       name: 'Park Walker',
       jacketColor: '#1e3a8a',
@@ -85,95 +373,146 @@ export class ZeroMeshNetworkManager {
       hairColor: '#4a3728',
       pantsColor: '#1e293b',
       skinTone: '#f3cbb1',
-      collarColor: '#dc2626',
-      personality: null
+      collarColor: '#dc2626'
     };
 
-    this.workerOrigin = (typeof window !== 'undefined' && window.WORKER_HTTP_ORIGIN)
-      ? window.WORKER_HTTP_ORIGIN
+    this.workerOrigin = (typeof window !== 'undefined' && /** @type {ZeroMeshWindow} */ (window).WORKER_HTTP_ORIGIN)
+      ? /** @type {ZeroMeshWindow} */ (window).WORKER_HTTP_ORIGIN
       : 'https://network.zero-network.workers.dev';
 
     // Remote entity interpolators (peerId -> { ownerInterpolator, dogInterpolator, meta })
+    /** @type {Map<PeerId, RemotePeerData>} */
     this.remotePeers = new Map();
+    /** @type {Set<PeerId>} */
     this.meshPeerIds = new Set();
+    /** @type {RTCIceServer[]|null} */
     this.iceServers = null;
     this.iceCachedAt = 0;
+    /** @type {number | null} */
+    this.iceGatheringTimeoutMs = null;
 
     // Topology and Crypto handles
+    /** @type {typeof import('../wasm/zero_mesh') | null} */
     this.wasmMod = null;
+    /** @type {WasmCryptoSession|null} */
     this.cryptoSession = null;
+    /** @type {WasmMeshTopology|null} */
     this.gameMesh = null;
+    /** @type {WasmMeshTopology|null} */
     this.proximityMesh = null;
+    /** @type {Map<PeerId, PendingProximityEngine>} */
     this.pendingProximityEngines = new Map();
+    /** @type {WasmCryptoSession|null} */
     this.proximityCrypto = null;
+    /** @type {WebSocket|null} */
     this.hostWs = null;
+    /** @type {string|null} */
     this.hostSecret = null;
+    /** @type {WasmWebRtcEngine|null} */
     this.pendingEngine = null;
+    /** @type {WebRtcBridge|null} */
     this.pendingBridge = null;
+    /** @type {Map<PeerId, WebRtcBridge>} */
     this.activeBridges = new Map();
 
     // Event hooks
+    /** @type {PeerJoinCallback|null} */
     this.onPeerJoin = null;
+    /** @type {PeerLeaveCallback|null} */
     this.onPeerLeave = null;
+    /** @type {BallThrownCallback|null} */
     this.onBallThrown = null;
+    /** @type {BallSyncCallback|null} */
     this.onBallSync = null;
+    /** @type {BarkCallback|null} */
     this.onBark = null;
+    /** @type {PetCallback|null} */
     this.onPet = null;
+    /** @type {WhistleCallback|null} */
     this.onWhistle = null;
+    /** @type {ChatMessageCallback|null} */
     this.onChatMessage = null;
+    /** @type {EmoteCallback|null} */
     this.onEmote = null;
+    /** @type {StatusChangeCallback|null} */
     this.onStatusChange = null;
+    /** @type {NpcSpawnCallback|null} */
     this.onNpcSpawn = null;
+    /** @type {NpcDespawnCallback|null} */
     this.onNpcDespawn = null;
+    /** @type {NpcSnapshotCallback|null} */
     this.onNpcSnapshot = null;
+    /** @type {ProximityChatCallback|null} */
     this.onProximityChat = null;
+    /** @type {ProximityBurnMessageCallback|null} */
     this.onProximityBurnMessage = null;
+    /** @type {ProximityBurnSessionCallback|null} */
     this.onProximityBurnSession = null;
 
     this.serverClockOffset = 0;
 
     // Periodic state synchronization loop
+    /** @type {ReturnType<typeof setInterval>|null} */
     this.syncInterval = null;
     this.syncHz = 16; // 16 updates per second
 
     // NPC Coordination
+    /** @type {Map<string, ActiveNpc>} */
     this.activeNpcs = new Map();
+    /** @type {Map<string, ReturnType<typeof setTimeout>>} */
     this.npcDespawnTimers = new Map();
+    /** @type {Set<ReturnType<typeof setTimeout>>} */
     this.npcReplacementTimers = new Set();
     this.targetNpcCount = TARGET_NPC_COUNT;
+    /** @type {Array<NpcPathEntry>} */
     this.npcPaths = MANIFEST;
 
     // Proximity Cluster
+    /** @type {Set<PeerId>} */
     this.activeClusterPeerIds = new Set();
 
     // In-memory simulation fallback channels (for testing)
+    /** @type {SimulationHub|null} */
     this._simulationHub = options.simulationHub || null;
 
     // Two-phase lifecycle state (negotiate -> construct)
+    /** @type {string} */
     this._phase = 'idle';
     this._matchRetries = 0;
+    /** @type {string|null} */
     this._role = null;
+    /** @type {string|null} */
     this._roomSecret = null;
-    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && window.__ZERO_MESH_DEBUG));
+    this._debug = Boolean(options.debug || (typeof window !== 'undefined' && /** @type {ZeroMeshWindow} */ (window).__ZERO_MESH_DEBUG));
+    /** @type {Set<{timer: ReturnType<typeof setTimeout>|null, resolve: () => void, reject: (err: Error) => void, cancelled: boolean}>} */
     this._lifecycleTimers = new Set();
     this._isAborted = false;
     this._demoting = false;
+    /** @type {string|null} */
+    this._state = null;
 
     // Cancellation + host lease heartbeat
+    /** @type {AbortController|null} */
     this._lifecycleAbortController = null;
+    /** @type {ReturnType<typeof setInterval>|null} */
     this._hostHeartbeatInterval = null;
     this._hostHeartbeatMs = 3000;
   }
 
+  /**
+   * @param {string} phase
+   * @param {unknown} [extra]
+   * @returns {void}
+   */
   _logPhase(phase, extra) {
     this._phase = phase;
     if (this._debug) {
       try {
         console.debug(`[ZeroMesh] phase=${phase}`, extra || '');
-      } catch (_) {}
+      } catch {}
     }
     if (typeof window !== 'undefined') {
-      window.__zeroMeshDebug = {
+      /** @type {ZeroMeshWindow} */ (window).__zeroMeshDebug = {
         phase,
         retries: this._matchRetries,
         role: this._role,
@@ -183,17 +522,25 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {string}
+   */
   _doId() {
     return this.roomId;
   }
 
+  /**
+   * @param {number} ms
+   * @param {AbortSignal|null} [signal]
+   * @returns {Promise<void>}
+   */
   _sleep(ms, signal) {
     return new Promise((resolve, reject) => {
-      const entry = { timer: null, resolve, reject, cancelled: false };
+      const entry = { timer: /** @type {ReturnType<typeof setTimeout>|null} */ (null), resolve, reject, cancelled: false };
       const cleanup = () => {
         this._lifecycleTimers.delete(entry);
         if (signal && typeof signal.removeEventListener === 'function') {
-          try { signal.removeEventListener('abort', onAbort); } catch (_) {}
+          try { signal.removeEventListener('abort', onAbort); } catch {}
         }
       };
       const onAbort = () => {
@@ -212,7 +559,7 @@ export class ZeroMeshNetworkManager {
         return;
       }
       if (signal && typeof signal.addEventListener === 'function') {
-        try { signal.addEventListener('abort', onAbort); } catch (_) {}
+        try { signal.addEventListener('abort', onAbort); } catch {}
       }
       entry.timer = setTimeout(() => {
         if (entry.cancelled) return;
@@ -224,6 +571,9 @@ export class ZeroMeshNetworkManager {
     });
   }
 
+  /**
+   * @returns {void}
+   */
   _clearLifecycleTimers() {
     for (const entry of this._lifecycleTimers) {
       try {
@@ -234,20 +584,26 @@ export class ZeroMeshNetworkManager {
           entry.cancelled = true;
           entry.resolve();
         }
-      } catch (_) {}
+      } catch {}
     }
     this._lifecycleTimers.clear();
   }
 
+  /**
+   * @returns {void}
+   */
   _abortLifecycle() {
     this._isAborted = true;
     if (this._lifecycleAbortController) {
-      try { this._lifecycleAbortController.abort(); } catch (_) {}
+      try { this._lifecycleAbortController.abort(); } catch {}
       this._lifecycleAbortController = null;
     }
     this._clearLifecycleTimers();
   }
 
+  /**
+   * @returns {void}
+   */
   _startHostHeartbeat() {
     this._stopHostHeartbeat();
     if (typeof setInterval !== 'function') return;
@@ -256,26 +612,34 @@ export class ZeroMeshNetworkManager {
     }, this._hostHeartbeatMs);
   }
 
+  /**
+   * @returns {void}
+   */
   _stopHostHeartbeat() {
     if (this._hostHeartbeatInterval !== null && this._hostHeartbeatInterval !== undefined) {
-      try { clearInterval(this._hostHeartbeatInterval); } catch (_) {}
+      try { clearInterval(this._hostHeartbeatInterval); } catch {}
       this._hostHeartbeatInterval = null;
     }
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _sendHostHeartbeat() {
     if (!this.isHost || !this.peerId) return;
     const doId = this._doId();
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
     try {
-      const fetchOpts = { headers: { 'X-Peer-Id': this.peerId } };
+      /** @type {RequestInit} */
+      const fetchOpts = { headers: { 'X-Peer-Id': this.peerId || '' } };
       if (signal) fetchOpts.signal = signal;
       const resp = await fetch(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`, fetchOpts);
       if (resp && resp.ok) {
         try {
           const body = await resp.json();
-          if (body && body.room_secret && !this.hostSecret) {
-            this.hostSecret = this._normalizeSecretHex(body.room_secret) || this.hostSecret;
+          if (body && typeof body.room_secret === 'string' && !this.hostSecret) {
+            const normalized = this._normalizeSecretHex(body.room_secret);
+            if (normalized) this.hostSecret = normalized;
           }
           // Host lease lost or superseded: demote immediately.
           if (body && body.status && body.status !== 'host') {
@@ -283,19 +647,22 @@ export class ZeroMeshNetworkManager {
             this.isHost = false;
             this._stopHostHeartbeat();
             if (this.hostWs) {
-              try { this.hostWs.close(); } catch (_) {}
+              try { this.hostWs.close(); } catch {}
               this.hostWs = null;
             }
             this._demoteToJoiner();
           }
-        } catch (_) {}
+        } catch {}
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       if (err && err.name === 'AbortError') return;
       if (this._debug) console.warn('[ZeroMesh] Host heartbeat error:', err);
     }
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _demoteToJoiner() {
     if (this._demoting) return;
     this._demoting = true;
@@ -310,17 +677,20 @@ export class ZeroMeshNetworkManager {
       const negotiation = await this._negotiateIdentity();
       const hostSecretHex = this.hostSecret;
       if (negotiation.role === 'joiner' || negotiation.role === 'waiting') {
+        /** @type {InvitePayload | null} */
         let invite = negotiation.invite;
         if (!invite) {
           invite = await this._fetchInviteForJoiner();
         }
-        if (invite) {
+        if (invite && invite.__takeover) {
+          await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
+        } else if (invite) {
           await this._joinWithInvite(invite, hostSecretHex);
         } else {
           this._pollForInvite(hostSecretHex);
         }
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       if (err && err.name === 'AbortError') {
         // Expected when a newer lifecycle superseded this demotion attempt.
         return;
@@ -334,6 +704,10 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {Partial<LocalMeta>} [meta]
+   * @returns {void}
+   */
   setLocalMeta(meta = {}) {
     this.localMeta = { ...this.localMeta, ...meta };
     if (typeof meta.hasDog === 'boolean') {
@@ -344,6 +718,10 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string} status
+   * @returns {void}
+   */
   setStatus(status) {
     if (this.status === status) return;
     this.status = status;
@@ -352,6 +730,11 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {PeerId} peerId
+   * @param {Partial<RemotePeerMeta>} [meta]
+   * @returns {RemotePeerData}
+   */
   ensureRemotePeer(peerId, meta = {}) {
     let peerData = this.remotePeers.get(peerId);
     if (!peerData) {
@@ -393,6 +776,9 @@ export class ZeroMeshNetworkManager {
     return peerData;
   }
 
+  /**
+   * @returns {Promise<Array<RTCIceServer>>}
+   */
   async fetchIceServers() {
     const now = Date.now();
     if (this.iceServers && (now - this.iceCachedAt < 15 * 60 * 1000)) {
@@ -403,23 +789,31 @@ export class ZeroMeshNetworkManager {
         const resp = await fetch(`${this.workerOrigin}/ice`);
         if (resp.ok) {
           const data = await resp.json();
-          this.iceServers = data.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }];
+          const servers = data.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }];
+          this.iceServers = servers;
           this.iceCachedAt = now;
-          return this.iceServers;
+          return servers;
         }
       }
     } catch (e) {
       console.warn('[ZeroMesh] Failed to fetch /ice config, using fallback STUN:', e);
     }
-    this.iceServers = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    const fallbackServers = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+    this.iceServers = fallbackServers;
     this.iceCachedAt = now;
-    return this.iceServers;
+    return fallbackServers;
   }
 
+  /**
+   * @returns {PeerId}
+   */
   generatePeerId() {
     return `walker-${Math.random().toString(36).substring(2, 9)}`;
   }
 
+  /**
+   * @returns {Uint8Array}
+   */
   generateSecret() {
     const arr = new Uint8Array(32);
     if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
@@ -430,6 +824,10 @@ export class ZeroMeshNetworkManager {
     return arr;
   }
 
+  /**
+   * @param {Uint8Array|Array<number>} bytes
+   * @returns {string}
+   */
   bytesToHex(bytes) {
     return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
   }
@@ -437,6 +835,8 @@ export class ZeroMeshNetworkManager {
   /**
    * Convert a 64-character hex string to a 32-byte Uint8Array.
    * Returns null on invalid input so callers can fail fast.
+   * @param {string} hex
+   * @returns {Uint8Array|null}
    */
   hexToBytes(hex) {
     if (!hex || typeof hex !== 'string') return null;
@@ -452,6 +852,8 @@ export class ZeroMeshNetworkManager {
   /**
    * Normalize a secret (hex string or byte array) to a lowercase hex string.
    * Returns null when the input is empty/invalid.
+   * @param {string|Uint8Array|Array<number>|{length: number}|null|undefined} secret
+   * @returns {string|null}
    */
   _normalizeSecretHex(secret) {
     if (secret === null || secret === undefined) return null;
@@ -466,7 +868,7 @@ export class ZeroMeshNetworkManager {
       try {
         const enc = new TextEncoder().encode(trimmed);
         return this.bytesToHex(enc);
-      } catch (_) {
+      } catch {
         return null;
       }
     }
@@ -479,13 +881,17 @@ export class ZeroMeshNetworkManager {
     if (typeof secret === 'object' && typeof secret.length === 'number') {
       try {
         return this.bytesToHex(Uint8Array.from(secret));
-      } catch (_) {
+      } catch {
         return null;
       }
     }
     return null;
   }
 
+  /**
+   * @param {string} [roomId]
+   * @returns {Promise<void>}
+   */
   async connect(roomId) {
     if (roomId) this.roomId = roomId;
     this._isAborted = false;
@@ -504,6 +910,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {Promise<NegotiationResult>}
+   */
   async _negotiateIdentity() {
     const doId = this._doId();
     const backoff = [100, 200, 400, 800, 1600, 2500];
@@ -519,6 +928,7 @@ export class ZeroMeshNetworkManager {
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
 
     let sawWaiting = false;
+    /** @type {string|null} */
     let lastWaitingSecret = null;
 
     for (let i = 0; i <= backoff.length; i++) {
@@ -528,16 +938,20 @@ export class ZeroMeshNetworkManager {
         throw err;
       }
 
+      /** @type {Record<string, unknown>|null} */
       let body = null;
       try {
-        const fetchOpts = { headers: { 'X-Peer-Id': this.peerId } };
+        /** @type {RequestInit} */
+        const fetchOpts = { headers: { 'X-Peer-Id': this.peerId || '' } };
         if (signal) fetchOpts.signal = signal;
         const matchUrl = new URL(`${this.workerOrigin}/match/${encodeURIComponent(doId)}`);
-        matchUrl.searchParams.set('peer_id', this.peerId);
+        matchUrl.searchParams.set('peer_id', this.peerId || '');
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const resp = await fetch(matchUrl.toString(), fetchOpts);
         if (resp.status === 404 || resp.status === 401) {
           // Terminal: the room/endpoint does not exist or we are unauthorized.
           // Do not retry; surface a terminal failure state.
+          /** @type {Error & { status?: number }} */
           const terminalErr = new Error(`[ZeroMesh] /match terminal status ${resp.status}`);
           terminalErr.name = 'TerminalMatchError';
           terminalErr.status = resp.status;
@@ -549,8 +963,9 @@ export class ZeroMeshNetworkManager {
           throw terminalErr;
         }
         if (!resp.ok) throw new Error(`match ${resp.status}`);
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         body = await resp.json();
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') throw err;
         if (err && err.name === 'TerminalMatchError') throw err;
         if (this._debug) console.warn('[ZeroMesh] /match error:', err);
@@ -559,7 +974,7 @@ export class ZeroMeshNetworkManager {
 
       if (body) {
         // Retain room_secret from ANY response status.
-        if (body.room_secret) {
+        if (typeof body.room_secret === 'string') {
           const normalized = this._normalizeSecretHex(body.room_secret);
           if (normalized) {
             this.hostSecret = normalized;
@@ -568,18 +983,19 @@ export class ZeroMeshNetworkManager {
         }
 
         if (body.status === 'joiner' || body.status === 'host') {
-          this._role = body.status;
-          this._logPhase('negotiate', { role: body.status, retries: this._matchRetries });
+          const role = body.status;
+          this._role = role;
+          this._logPhase('negotiate', { role, retries: this._matchRetries });
           return {
-            role: body.status,
-            assignedPeerId: body.assigned_peer_id ?? this.peerId,
-            roomSecret: body.room_secret ?? this._roomSecret ?? null,
-            invite: body.invite || null
+            role,
+            assignedPeerId: typeof body.assigned_peer_id === 'string' ? body.assigned_peer_id : (this.peerId || ''),
+            roomSecret: typeof body.room_secret === 'string' ? body.room_secret : (this._roomSecret ?? null),
+            invite: (body.invite && typeof body.invite === 'object') ? /** @type {InvitePayload} */ (body.invite) : null
           };
         }
         if (body.status === 'waiting') {
           sawWaiting = true;
-          if (body.room_secret) lastWaitingSecret = body.room_secret;
+          if (typeof body.room_secret === 'string') lastWaitingSecret = body.room_secret;
           this._logPhase('waiting', { retries: this._matchRetries });
         }
       }
@@ -588,8 +1004,9 @@ export class ZeroMeshNetworkManager {
       if (i < backoff.length) {
         this._matchRetries++;
         try {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await this._sleep(backoff[i], signal);
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           if (err && err.name === 'AbortError') throw err;
           throw err;
         }
@@ -602,7 +1019,7 @@ export class ZeroMeshNetworkManager {
       this._logPhase('negotiate', { role: 'waiting', retries: this._matchRetries });
       return {
         role: 'waiting',
-        assignedPeerId: this.peerId,
+        assignedPeerId: this.peerId || '',
         roomSecret: lastWaitingSecret ?? this._roomSecret ?? null,
         invite: null
       };
@@ -610,14 +1027,19 @@ export class ZeroMeshNetworkManager {
 
     this._role = 'empty';
     this._logPhase('negotiate', { role: 'empty', retries: this._matchRetries });
-    return { role: 'empty', assignedPeerId: this.peerId, roomSecret: this._roomSecret ?? null, invite: null };
+    return { role: 'empty', assignedPeerId: this.peerId || '', roomSecret: this._roomSecret ?? null, invite: null };
   }
 
+  /**
+   * @param {PeerId} assignedPeerId
+   * @param {string|null} roomSecret
+   * @returns {void}
+   */
   _constructMesh(assignedPeerId, roomSecret) {
     this.peerId = assignedPeerId;
     // Normalize hostSecret to a lowercase hex string so downstream consumers
     // (WebSocket query params, HMAC, Authorization headers) never double-encode.
-    const normalizedRoomSecret = this._normalizeSecretHex(roomSecret);
+    const normalizedRoomSecret = this._normalizeSecretHex(roomSecret || null);
     if (normalizedRoomSecret) {
       this.hostSecret = normalizedRoomSecret;
     } else if (!this.hostSecret) {
@@ -628,26 +1050,33 @@ export class ZeroMeshNetworkManager {
       if (existing) this.hostSecret = existing;
     }
 
+    const wasmMod = this.wasmMod;
+    if (!wasmMod) {
+      throw new Error('[ZeroMesh] Wasm module not loaded.');
+    }
+
     const privKey = this.generateSecret();
     // Fail-fast: never silently fall back to a fresh session, which would
     // produce a scalar mismatch between the crypto session and the mesh.
-    if (typeof this.wasmMod.WasmCryptoSession.from_private_key !== 'function') {
+    if (typeof wasmMod.WasmCryptoSession.from_private_key !== 'function') {
       throw new Error('[ZeroMesh] WasmCryptoSession.from_private_key is unavailable; cannot construct crypto session.');
     }
     try {
-      this.cryptoSession = this.wasmMod.WasmCryptoSession.from_private_key(privKey);
-    } catch (err) {
+      this.cryptoSession = wasmMod.WasmCryptoSession.from_private_key(privKey);
+    } catch (/** @type {any} */ err) {
       throw new Error(`[ZeroMesh] Failed to construct crypto session from private key: ${err && err.message ? err.message : err}`);
     }
     if (!this.cryptoSession) {
       throw new Error('[ZeroMesh] Crypto session construction returned null/undefined.');
     }
-    this.gameMesh = new this.wasmMod.WasmMeshTopology(assignedPeerId, privKey);
-    this.proximityMesh = new this.wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
+    const gameMesh = new wasmMod.WasmMeshTopology(assignedPeerId, privKey);
+    this.gameMesh = gameMesh;
+    const proximityMesh = new wasmMod.WasmMeshTopology(`prox-${assignedPeerId}`, this.generateSecret());
+    this.proximityMesh = proximityMesh;
 
     // Pre-handshake invariant: mesh identity must agree with this.peerId.
-    if (typeof this.gameMesh.local_peer_id === 'function') {
-      const meshId = this.gameMesh.local_peer_id();
+    if (typeof gameMesh.local_peer_id === 'function') {
+      const meshId = String(gameMesh.local_peer_id());
       if (meshId !== this.peerId) {
         throw new Error(`[ZeroMesh] Identity invariant violated: gameMesh.local_peer_id()=${meshId} !== peerId=${this.peerId}`);
       }
@@ -656,6 +1085,9 @@ export class ZeroMeshNetworkManager {
     this._logPhase('construct', { peerId: this.peerId, hasRoomSecret: Boolean(roomSecret) });
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _connectLiveMesh() {
     try {
       // Phase 1: negotiate identity via /match with retry/backoff.
@@ -668,7 +1100,7 @@ export class ZeroMeshNetworkManager {
       // to the simulated mesh, which would silently mask key/scalar mismatches.
       try {
         this._constructMesh(negotiation.assignedPeerId, roomSecret);
-      } catch (cryptoErr) {
+      } catch (/** @type {any} */ cryptoErr) {
         console.error('[ZeroMesh] Fatal cryptographic initialization error:', cryptoErr);
         this._state = 'error';
         this._logPhase('error', { error: String(cryptoErr && cryptoErr.message || cryptoErr) });
@@ -678,12 +1110,13 @@ export class ZeroMeshNetworkManager {
       // hostSecret is normalized to a hex string inside _constructMesh.
       const hostSecretHex = this.hostSecret;
 
-      this.proximityMesh.set_on_message((senderPeerId, plaintext) => {
+      if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {any} */ senderPeerId, /** @type {any} */ plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
+        const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
         try {
-          const packet = typeof plaintext === 'string' && plaintext.trim().startsWith('{') ? JSON.parse(plaintext) : null;
+          const packet = text.trim().startsWith('{') ? JSON.parse(text) : null;
           if (packet && packet.type === 'PROXIMITY_BURN_MSG') {
-            if (typeof this.onProximityBurnMessage === 'function') {
+            if (typeof this.onProximityBurnMessage === 'function' && typeof packet.messageUuid === 'string') {
               this.onProximityBurnMessage(packet.messageUuid);
             }
             return;
@@ -693,7 +1126,7 @@ export class ZeroMeshNetworkManager {
             }
             return;
           }
-        } catch (e) {
+        } catch {
           // Plaintext chat
         }
         const peerObj = this.remotePeers.get(cleanSenderId);
@@ -702,18 +1135,22 @@ export class ZeroMeshNetworkManager {
           this.onProximityChat({
             senderId: cleanSenderId,
             name: senderName,
-            text: plaintext
+            text
           });
         }
       });
       this.pendingProximityEngines = new Map();
+      if (!this.wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded.');
       this.proximityCrypto = new this.wasmMod.WasmCryptoSession();
 
-      this._wireMeshCallbacks(this.gameMesh);
+      if (this.gameMesh) {
+        this._wireMeshCallbacks(this.gameMesh);
+      }
 
       if (role === 'joiner') {
         // Joiner flow: Accept offer, generate SDP answer, seal drop payload, and POST /drop.
         // If /match did not return an inline invite, fetch one from the invite endpoint.
+        /** @type {InvitePayload | null} */
         let invite = negotiation.invite;
         if (!invite) {
           invite = await this._fetchInviteForJoiner();
@@ -721,13 +1158,17 @@ export class ZeroMeshNetworkManager {
         if (!invite) {
           throw new Error('[ZeroMesh] Joiner role but no invite available');
         }
-        await this._joinWithInvite(invite, hostSecretHex);
+        if (invite.__takeover) {
+          await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
+        } else {
+          await this._joinWithInvite(invite, hostSecretHex);
+        }
       } else if (role === 'host' || role === 'empty') {
         // Seed host flow (role === 'host' or 'empty' after retry budget exhausted)
         this._logPhase('host', { peerId: this.peerId });
         this.setStatus(NetStatus.HOSTING);
         this.isHost = true;
-        this._setupHostSocket(hostSecretHex);
+        this._setupHostSocket(hostSecretHex || '');
         this._startHostHeartbeat();
         this.initNpcSpawner();
       } else if (role === 'waiting') {
@@ -737,7 +1178,7 @@ export class ZeroMeshNetworkManager {
         this.isHost = false;
         const invite = await this._fetchInviteForJoiner();
         if (invite && invite.__takeover) {
-          await this._takeOverAsHost(invite.roomSecret, hostSecretHex);
+          await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
         } else if (invite) {
           // Re-enter joiner flow with the fetched invite.
           await this._joinWithInvite(invite, hostSecretHex);
@@ -748,7 +1189,7 @@ export class ZeroMeshNetworkManager {
       } else {
         throw new Error(`[ZeroMesh] Unhandled negotiation role: ${role}`);
       }
-    } catch (err) {
+    } catch (/** @type {any} */ err) {
       const aborted = err && (
         err.name === 'AbortError' ||
         this._isAborted ||
@@ -771,6 +1212,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {Promise<InvitePayload|null>}
+   */
   async _fetchInviteForJoiner() {
     const doId = this._doId();
     const backoff = [100, 200, 400, 800, 1600];
@@ -779,24 +1223,38 @@ export class ZeroMeshNetworkManager {
     for (let i = 0; i <= backoff.length; i++) {
       if (signal && signal.aborted) return null;
       try {
-        const headers = { 'X-Peer-Id': this.peerId };
+        /** @type {Record<string, string>} */
+        const headers = { 'X-Peer-Id': this.peerId || '' };
         if (this.hostSecret) {
           headers['X-Host-Secret'] = this.hostSecret;
         }
+        /** @type {RequestInit} */
         const fetchOpts = { headers };
         if (signal) fetchOpts.signal = signal;
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const resp = await fetch(`${this.workerOrigin}/invite/${encodeURIComponent(doId)}`, fetchOpts);
         if (resp.ok) {
+          /** @type {Record<string, unknown>} */
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           const body = await resp.json();
           if (body && body.status === 'host') {
             // Previous host lease expired and this client was elected as host.
             // Signal takeover to the caller via a sentinel object.
-            return { __takeover: true, roomSecret: body.room_secret || null };
+            /** @type {InvitePayload} */
+            const takeoverInvite = {
+              __takeover: true,
+              roomSecret: typeof body.room_secret === 'string' ? body.room_secret : null
+            };
+            return takeoverInvite;
           }
-          if (body && body.invite) return body.invite;
-          if (body && body.invite_uuid) return body;
+          if (body && body.invite && typeof body.invite === 'object') {
+            return /** @type {InvitePayload} */ (body.invite);
+          }
+          if (body && typeof body.invite_uuid === 'string') {
+            return /** @type {InvitePayload} */ (body);
+          }
         }
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') return null;
         if (this._debug) console.warn('[ZeroMesh] /invite error:', err);
       }
@@ -804,8 +1262,9 @@ export class ZeroMeshNetworkManager {
       if (i < backoff.length) {
         this._matchRetries++;
         try {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await this._sleep(backoff[i], signal);
-        } catch (err) {
+        } catch (/** @type {any} */ err) {
           if (err && err.name === 'AbortError') return null;
           throw err;
         }
@@ -814,23 +1273,31 @@ export class ZeroMeshNetworkManager {
     return null;
   }
 
+  /**
+   * @param {string|null|undefined} hostSecretHex
+   * @returns {Promise<void>}
+   */
   async _pollForInvite(hostSecretHex) {
     const signal = this._lifecycleAbortController ? this._lifecycleAbortController.signal : null;
     while (!(signal && signal.aborted) && !this.isHost) {
       try {
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         await this._sleep(2000, signal);
-      } catch (err) {
+      } catch (/** @type {any} */ err) {
         if (err && err.name === 'AbortError') return;
         return;
       }
       if (signal && signal.aborted) return;
+      // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
       const invite = await this._fetchInviteForJoiner();
       if (invite && invite.__takeover) {
-        await this._takeOverAsHost(invite.roomSecret, hostSecretHex);
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
+        await this._takeOverAsHost(invite.roomSecret || null, hostSecretHex);
         return;
       }
       if (invite) {
         try {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await this._joinWithInvite(invite, hostSecretHex);
         } catch (e) {
           console.warn('[ZeroMesh] Join with polled invite failed:', e);
@@ -840,9 +1307,14 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string|null|undefined} roomSecret
+   * @param {string|null|undefined} hostSecretHex
+   * @returns {Promise<void>}
+   */
   async _takeOverAsHost(roomSecret, hostSecretHex) {
     console.log('[ZeroMesh] Previous host expired. Taking over as Host.');
-    const normalized = this._normalizeSecretHex(roomSecret) || this._normalizeSecretHex(hostSecretHex);
+    const normalized = this._normalizeSecretHex(roomSecret || null) || this._normalizeSecretHex(hostSecretHex || null);
     if (normalized) {
       this.hostSecret = normalized;
       this._roomSecret = normalized;
@@ -851,53 +1323,68 @@ export class ZeroMeshNetworkManager {
     this._role = 'host';
     this._logPhase('host', { peerId: this.peerId, takeover: true });
     this.setStatus(NetStatus.HOSTING);
-    this._setupHostSocket(this.hostSecret);
+    this._setupHostSocket(this.hostSecret || '');
     this._startHostHeartbeat();
     this.initNpcSpawner();
   }
 
-  async _joinWithInvite(invite, hostSecretHex) {
+  /**
+   * @param {InvitePayload} invite
+   * @param {string|null|undefined} _hostSecretHex
+   * @returns {Promise<void>}
+   */
+  async _joinWithInvite(invite, _hostSecretHex) {
     if (!invite) throw new Error('[ZeroMesh] Missing invite');
-    if (invite.assigned_peer_id && invite.assigned_peer_id !== this.peerId) {
-      if (typeof this.gameMesh.set_local_peer_id === 'function') {
-        this.gameMesh.set_local_peer_id(invite.assigned_peer_id);
+    const wasmMod = this.wasmMod;
+    if (!wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded');
+    if (typeof invite.assigned_peer_id === 'string' && invite.assigned_peer_id !== this.peerId) {
+      const assignedPeerId = invite.assigned_peer_id;
+      if (this.gameMesh && typeof this.gameMesh.set_local_peer_id === 'function') {
+        this.gameMesh.set_local_peer_id(assignedPeerId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.set_local_peer_id === 'function') {
-        try { this.proximityMesh.set_local_peer_id(`prox-${invite.assigned_peer_id}`); } catch (_) {}
+        try { this.proximityMesh.set_local_peer_id(`prox-${assignedPeerId}`); } catch {}
       }
-      this.peerId = invite.assigned_peer_id;
+      this.peerId = assignedPeerId;
     }
     this._logPhase('joiner', { peerId: this.peerId });
 
-    const offerSdpStr = typeof invite.sdp_offer === 'object' && invite.sdp_offer !== null
-      ? invite.sdp_offer.sdp
-      : invite.sdp_offer;
+    const offerSdpStr = (typeof invite.sdp_offer === 'object' && invite.sdp_offer !== null)
+      ? (typeof invite.sdp_offer.sdp === 'string' ? invite.sdp_offer.sdp : '')
+      : (typeof invite.sdp_offer === 'string' ? invite.sdp_offer : '');
 
-    const engine = new this.wasmMod.WasmWebRtcEngine();
+    const engine = new wasmMod.WasmWebRtcEngine();
     const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
+    // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
-    const hostPubX = new Uint8Array(invite.host_public_key);
-    const hostPubEd = invite.host_signing_key ? new Uint8Array(invite.host_signing_key) : null;
+    const hostPubX = new Uint8Array(Array.isArray(invite.host_public_key) ? invite.host_public_key : []);
+    const hostPubEd = Array.isArray(invite.host_signing_key) ? new Uint8Array(invite.host_signing_key) : null;
+    if (!this.cryptoSession) {
+      throw new Error('[ZeroMesh] Missing crypto session for joiner');
+    }
+    const hostPeerId = typeof invite.host_peer_id === 'string' ? invite.host_peer_id : 'host';
     const sealedSdpJson = this.cryptoSession.seal_drop_sdp(
-      invite.host_peer_id || 'host',
+      hostPeerId,
       hostPubX,
       hostPubEd,
       answerSdp
     );
 
+    const myPeerId = this.peerId || '';
     const dropPayload = {
       invite_uuid: invite.invite_uuid,
       token: invite.token,
       sdp_answer: { sdp: 'SEALED' },
       joiner_public_key: Array.from(this.cryptoSession.x25519_public_key_bytes()),
-      joiner_peer_id: this.peerId,
+      joiner_peer_id: myPeerId,
       joiner_signing_key: Array.from(this.cryptoSession.ed25519_public_key_bytes()),
       sealed_sdp_answer: JSON.parse(sealedSdpJson),
       signature: null
     };
 
-    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid)}`;
+    const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid || '')}`;
+    // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
     await fetch(dropUrl, {
       method: 'POST',
       headers: {
@@ -907,9 +1394,11 @@ export class ZeroMeshNetworkManager {
       body: JSON.stringify(dropPayload)
     });
 
-    this.gameMesh.register_peer(invite.host_peer_id || 'host', hostPubX, engine);
+    if (this.gameMesh) {
+      this.gameMesh.register_peer(hostPeerId, hostPubX, engine);
+    }
     if (this.activeBridges) {
-      this.activeBridges.set(invite.host_peer_id || 'host', bridge);
+      this.activeBridges.set(hostPeerId, bridge);
     }
     this.setStatus(NetStatus.CONNECTED_PEER);
     // Joiners must NOT open a host socket; doing so collides with the real
@@ -917,6 +1406,12 @@ export class ZeroMeshNetworkManager {
     this.isHost = false;
   }
 
+  /**
+   * @param {WasmWebRtcEngine} wasmEngine
+   * @param {boolean} isOfferer
+   * @param {Array<RTCIceServer>|null} iceServers
+   * @returns {WebRtcBridge}
+   */
   _attachBrowserWebRtc(wasmEngine, isOfferer, iceServers) {
     const hasBrowserRtc = typeof window !== 'undefined' && typeof window.RTCPeerConnection === 'function';
 
@@ -924,20 +1419,21 @@ export class ZeroMeshNetworkManager {
       // Headless / test fallback: delegate directly to the Wasm engine.
       return {
         async createOfferSdp() {
-          return wasmEngine.create_offer();
+          return String(wasmEngine.create_offer());
         },
         async acceptOfferAndCreateAnswerSdp(offerSdp) {
-          return wasmEngine.accept_offer_and_create_answer(offerSdp);
+          return String(wasmEngine.accept_offer_and_create_answer(offerSdp));
         },
         async applyAnswerSdp(answerSdp) {
-          return wasmEngine.apply_answer(answerSdp);
+          await wasmEngine.apply_answer(answerSdp);
         },
         close() {
-          try { wasmEngine.close(); } catch (_) {}
+          try { wasmEngine.close(); } catch {}
         }
       };
     }
 
+    /** @type {RTCPeerConnection} */
     const pc = new window.RTCPeerConnection({
       iceServers: iceServers || this.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }]
     });
@@ -945,22 +1441,32 @@ export class ZeroMeshNetworkManager {
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
       if (state === 'failed' || state === 'closed') {
-        try { wasmEngine.mark_closed(); } catch (_) {}
+        try { wasmEngine.mark_closed(); } catch {}
       }
     };
 
+    /** @type {RTCDataChannel | null} */
     let dc = null;
     // Per-DataChannel outbound FIFO queue. Messages produced while the channel
     // is still 'connecting' are buffered here and flushed on 'open' so that
     // initial mesh frames (HELLO, NPC snapshot, etc.) are never dropped.
+    /** @type {Array<string|Uint8Array|ArrayBuffer>} */
     const pending = [];
+    /**
+     * @param {string|Uint8Array|ArrayBuffer|ArrayBufferView} msg
+     * @returns {string|Uint8Array|ArrayBuffer}
+     */
     const cloneMessage = (msg) => {
       if (typeof msg === 'string') return msg;
       if (msg instanceof Uint8Array) return msg.slice();
       if (msg instanceof ArrayBuffer) return msg.slice(0);
       if (ArrayBuffer.isView(msg)) return new Uint8Array(msg.buffer.slice(msg.byteOffset, msg.byteOffset + msg.byteLength));
-      return msg;
+      return /** @type {string|Uint8Array|ArrayBuffer} */ (msg);
     };
+    /**
+     * @param {string|Uint8Array|ArrayBuffer|ArrayBufferView} data
+     * @returns {void}
+     */
     const sendOrQueue = (data) => {
       if (!dc) {
         pending.push(cloneMessage(data));
@@ -968,7 +1474,13 @@ export class ZeroMeshNetworkManager {
       }
       if (dc.readyState === 'open') {
         try {
-          dc.send(data);
+          if (typeof data === 'string') {
+            dc.send(data);
+          } else if (data instanceof ArrayBuffer) {
+            dc.send(data);
+          } else if (ArrayBuffer.isView(data)) {
+            dc.send(data);
+          }
         } catch (err) {
           // No future flush trigger exists for an open channel, so do not
           // enqueue; surface the failure instead.
@@ -982,29 +1494,40 @@ export class ZeroMeshNetworkManager {
     // Hook outbound tx callbacks immediately at engine creation so any frames
     // the Wasm engine emits before the DataChannel exists are buffered (not dropped).
     try {
-      wasmEngine.set_outbound_tx((text) => {
+      wasmEngine.set_outbound_tx((/** @type {string} */ text) => {
         sendOrQueue(text);
       });
-    } catch (_) {}
+    } catch {}
     try {
       if (typeof wasmEngine.set_outbound_binary_tx === 'function') {
-        wasmEngine.set_outbound_binary_tx((bytes) => {
+        wasmEngine.set_outbound_binary_tx((/** @type {Uint8Array} */ bytes) => {
           sendOrQueue(bytes);
         });
       }
-    } catch (_) {}
+    } catch {}
 
+    /**
+     * @param {RTCDataChannel} channel
+     * @returns {void}
+     */
     const wireDataChannel = (channel) => {
       dc = channel;
-      try { dc.binaryType = 'arraybuffer'; } catch (_) {}
+      try { channel.binaryType = 'arraybuffer'; } catch {}
 
       let opened = false;
-      dc.onopen = () => {
+      channel.addEventListener('open', () => {
         // Flush buffered outbound messages in FIFO order first.
         while (pending.length > 0) {
           const msg = pending.shift();
+          if (msg === undefined) continue;
           try {
-            dc.send(msg);
+            if (typeof msg === 'string') {
+              channel.send(msg);
+            } else if (msg instanceof ArrayBuffer) {
+              channel.send(msg);
+            } else if (ArrayBuffer.isView(msg)) {
+              channel.send(msg);
+            }
           } catch (e) {
             const kind = typeof msg === 'string' ? 'text' : 'binary';
             const size = typeof msg === 'string'
@@ -1018,35 +1541,35 @@ export class ZeroMeshNetworkManager {
         }
         if (!opened) {
           opened = true;
-          try { wasmEngine.mark_open(); } catch (_) {}
+          try { wasmEngine.mark_open(); } catch {}
         }
-      };
-      dc.onclose = () => {
+      });
+      channel.addEventListener('close', () => {
         pending.length = 0;
-        try { wasmEngine.mark_closed(); } catch (_) {}
-      };
-      dc.onerror = () => {
+        try { wasmEngine.mark_closed(); } catch {}
+      });
+      channel.addEventListener('error', () => {
         pending.length = 0;
-      };
-      dc.onmessage = (ev) => {
+      });
+      channel.addEventListener('message', (/** @type {MessageEvent} */ ev) => {
         if (typeof ev.data === 'string') {
-          try { wasmEngine.inject_incoming_text(ev.data); } catch (_) {}
+          try { wasmEngine.inject_incoming_text(ev.data); } catch {}
         } else if (ev.data instanceof ArrayBuffer) {
-          try { wasmEngine.inject_incoming_binary(new Uint8Array(ev.data)); } catch (_) {}
+          try { wasmEngine.inject_incoming_binary(new Uint8Array(ev.data)); } catch {}
         }
-      };
+      });
     };
 
     if (isOfferer === true) {
       const channel = pc.createDataChannel('zero-mesh', { ordered: true });
       wireDataChannel(channel);
     } else {
-      pc.ondatachannel = (ev) => {
+      pc.ondatachannel = (/** @type {RTCDataChannelEvent} */ ev) => {
         wireDataChannel(ev.channel);
       };
     }
 
-    const waitForIceGathering = () => new Promise((resolve) => {
+    const waitForIceGathering = () => /** @type {Promise<void>} */ (new Promise((resolve) => {
       if (pc.iceGatheringState === 'complete') {
         resolve();
         return;
@@ -1055,32 +1578,32 @@ export class ZeroMeshNetworkManager {
       const finish = () => {
         if (settled) return;
         settled = true;
-        try { pc.removeEventListener('icegatheringstatechange', onChange); } catch (_) {}
+        try { pc.removeEventListener('icegatheringstatechange', onChange); } catch {}
         resolve();
       };
       const onChange = () => {
         if (pc.iceGatheringState === 'complete') finish();
       };
-      try { pc.addEventListener('icegatheringstatechange', onChange); } catch (_) {}
+      try { pc.addEventListener('icegatheringstatechange', onChange); } catch {}
       const timeoutMs = (this.iceGatheringTimeoutMs && this.iceGatheringTimeoutMs > 0) ? this.iceGatheringTimeoutMs : 2500;
       setTimeout(finish, timeoutMs);
-    });
+    }));
 
     return {
       pc,
-      dc,
+      get dc() { return dc; },
       async createOfferSdp() {
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         await waitForIceGathering();
-        return pc.localDescription ? pc.localDescription.sdp : offer.sdp;
+        return (pc.localDescription ? pc.localDescription.sdp : offer.sdp) || '';
       },
       async acceptOfferAndCreateAnswerSdp(offerSdp) {
         await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await waitForIceGathering();
-        return pc.localDescription ? pc.localDescription.sdp : answer.sdp;
+        return (pc.localDescription ? pc.localDescription.sdp : answer.sdp) || '';
       },
       async applyAnswerSdp(answerSdp) {
         await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
@@ -1091,38 +1614,49 @@ export class ZeroMeshNetworkManager {
         }
       },
       close() {
-        try { if (dc) dc.close(); } catch (_) {}
-        try { pc.close(); } catch (_) {}
-        try { wasmEngine.mark_closed(); } catch (_) {}
+        try { if (dc) dc.close(); } catch {}
+        try { pc.close(); } catch {}
+        try { wasmEngine.mark_closed(); } catch {}
       }
     };
   }
 
+  /**
+   * @param {string|null|undefined} secretHex
+   * @returns {Promise<void>}
+   */
   async _stageNewInvite(secretHex) {
-    if (!this.wasmMod || !this.hostSecret) return;
+    const wasmMod = this.wasmMod;
+    const hostSecret = this.hostSecret;
+    if (!wasmMod || !hostSecret) return;
+    const cryptoSession = this.cryptoSession;
+    if (!cryptoSession) return;
     try {
-      this.pendingEngine = new this.wasmMod.WasmWebRtcEngine();
-      const bridge = this._attachBrowserWebRtc(this.pendingEngine, true, this.iceServers);
+      const pendingEngine = new wasmMod.WasmWebRtcEngine();
+      this.pendingEngine = pendingEngine;
+      const bridge = this._attachBrowserWebRtc(pendingEngine, true, this.iceServers);
       this.pendingBridge = bridge;
+      // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
       const sdpOffer = await bridge.createOfferSdp();
-      const inviteUuid = `inv-${this.peerId}-${Date.now().toString(36)}`;
+      const myPeerId = this.peerId || '';
+      const inviteUuid = `inv-${myPeerId}-${Date.now().toString(36)}`;
 
-      const secretBytes = this.hexToBytes(this.hostSecret);
+      const secretBytes = this.hexToBytes(hostSecret);
       if (!secretBytes) {
-        console.error('[ZeroMesh] Invalid hostSecret for invite staging:', this.hostSecret);
+        console.error('[ZeroMesh] Invalid hostSecret for invite staging:', hostSecret);
         return;
       }
-      const token = this.wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
+      const token = wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
       const invite = {
         do_id: this.roomId,
         invite_uuid: inviteUuid,
         token: token,
         sdp_offer: { sdp: sdpOffer },
-        host_public_key: Array.from(this.cryptoSession.x25519_public_key_bytes()),
+        host_public_key: Array.from(cryptoSession.x25519_public_key_bytes()),
         guest_private_key: null,
-        host_peer_id: this.peerId,
+        host_peer_id: myPeerId,
         assigned_peer_id: 'peer-' + Math.random().toString(36).substring(2, 8),
-        host_signing_key: Array.from(this.cryptoSession.ed25519_public_key_bytes())
+        host_signing_key: Array.from(cryptoSession.ed25519_public_key_bytes())
       };
 
       if (this.hostWs && this.hostWs.readyState === WebSocket.OPEN) {
@@ -1143,6 +1677,10 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string|null|undefined} secretHex
+   * @returns {void}
+   */
   _setupHostSocket(secretHex) {
     if (typeof WebSocket === 'undefined') return;
     try {
@@ -1150,19 +1688,21 @@ export class ZeroMeshNetworkManager {
       // so pass peer_id via the query string for host authentication.
       const wsUrl = this.workerOrigin.replace(/^http/, 'ws')
         + `/host/${encodeURIComponent(this.roomId)}`
-        + `?secret=${encodeURIComponent(secretHex)}`
-        + `&peer_id=${encodeURIComponent(this.peerId)}`;
+        + `?secret=${encodeURIComponent(secretHex || '')}`
+        + `&peer_id=${encodeURIComponent(this.peerId || '')}`;
       this.hostWs = new WebSocket(wsUrl);
 
-      this.hostWs.onopen = async () => {
+      this.hostWs.addEventListener('open', async () => {
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         await this._stageNewInvite(secretHex);
-      };
+      });
 
-      this.hostWs.onmessage = async (event) => {
+      this.hostWs.addEventListener('message', async (/** @type {MessageEvent} */ event) => {
         try {
           const drop = JSON.parse(event.data);
-          if (drop && drop.sealed_sdp_answer && this.pendingEngine) {
-            const joinerPubX = new Uint8Array(drop.joiner_public_key);
+          const pendingEngine = this.pendingEngine;
+          if (drop && drop.sealed_sdp_answer && pendingEngine && this.cryptoSession) {
+            const joinerPubX = new Uint8Array(drop.joiner_public_key || []);
             const joinerPubEd = drop.joiner_signing_key ? new Uint8Array(drop.joiner_signing_key) : null;
             const answerSdp = this.cryptoSession.open_drop_sdp(
               drop.joiner_peer_id,
@@ -1171,20 +1711,25 @@ export class ZeroMeshNetworkManager {
               JSON.stringify(drop.sealed_sdp_answer)
             );
             if (this.pendingBridge) {
+              // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
               await this.pendingBridge.applyAnswerSdp(answerSdp);
               if (this.activeBridges) {
                 this.activeBridges.set(drop.joiner_peer_id, this.pendingBridge);
               }
             } else {
-              await this.pendingEngine.apply_answer(answerSdp);
+              // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
+              await pendingEngine.apply_answer(answerSdp);
             }
-            this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, this.pendingEngine);
+            if (this.gameMesh) {
+              this.gameMesh.register_peer(drop.joiner_peer_id, joinerPubX, pendingEngine);
+            }
             this.pendingEngine = null;
             this.pendingBridge = null;
 
             // Greet newly connected joiner immediately before awaiting next invite ICE gathering
+            const myPeerId = this.peerId || '';
             this.sendTo(drop.joiner_peer_id, Protocol.createHello(
-              this.peerId,
+              myPeerId,
               this.localMeta.name,
               this.localMeta.jacketColor,
               this.localMeta.coatName,
@@ -1192,25 +1737,30 @@ export class ZeroMeshNetworkManager {
             ));
 
             // Replenish slot in dead drop pool for the next joiner
+            // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
             await this._stageNewInvite(secretHex);
           }
         } catch (err) {
           console.warn('[ZeroMesh] Error processing incoming drop on host WS:', err);
         }
-      };
+      });
     } catch (e) {
       console.warn('[ZeroMesh] Host socket connection warning:', e);
     }
   }
 
+  /**
+   * @param {WasmMeshTopology} mesh
+   * @returns {void}
+   */
   _wireMeshCallbacks(mesh) {
     if (!mesh) return;
 
-    mesh.set_on_state((originPeerId, topic, payloadBytes) => {
+    mesh.set_on_state((/** @type {PeerId} */ originPeerId, /** @type {string} */ topic, /** @type {Uint8Array} */ payloadBytes) => {
       if (topic === 'game_packet') {
         try {
           const str = new TextDecoder().decode(payloadBytes);
-          const packet = JSON.parse(str);
+          const packet = /** @type {WirePacket} */ (JSON.parse(str));
           this.handlePacket(originPeerId, packet);
         } catch (e) {
           console.warn('[ZeroMesh] Error parsing state packet:', e);
@@ -1222,10 +1772,11 @@ export class ZeroMeshNetworkManager {
       }
     });
 
-    mesh.set_on_peer_joined((peerId) => {
+    mesh.set_on_peer_joined((/** @type {PeerId} */ peerId) => {
       this.meshPeerIds.add(peerId);
+      const myPeerId = this.peerId || '';
       this.broadcast(Protocol.createHello(
-        this.peerId,
+        myPeerId,
         this.localMeta.name,
         this.localMeta.jacketColor,
         this.localMeta.coatName,
@@ -1233,7 +1784,7 @@ export class ZeroMeshNetworkManager {
       ));
     });
 
-    mesh.set_on_peer_left((peerId) => {
+    mesh.set_on_peer_left((/** @type {PeerId} */ peerId) => {
       this.meshPeerIds.delete(peerId);
       this.remotePeers.delete(peerId);
       if (typeof this.onPeerLeave === 'function') {
@@ -1242,6 +1793,9 @@ export class ZeroMeshNetworkManager {
     });
   }
 
+  /**
+   * @returns {Promise<void>}
+   */
   async _connectSimulatedMesh() {
     this.setStatus(NetStatus.CONNECTING);
     if (this._simulationHub) {
@@ -1254,7 +1808,8 @@ export class ZeroMeshNetworkManager {
         this.isHost = false;
         this.setStatus(NetStatus.CONNECTED_PEER);
       }
-      this._simulationHub.register(this.roomId, this.peerId, this);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.register(this.roomId, myPeerId, this);
     } else {
       this.isHost = true;
       this.setStatus(NetStatus.HOSTING);
@@ -1262,14 +1817,20 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {boolean}
+   */
   isNpcCoordinator() {
     if (!this.meshPeerIds.size) return this.isHost;
     const all = Array.from(this.meshPeerIds);
-    all.push(this.peerId);
+    all.push(this.peerId || '');
     all.sort();
     return all[0] === this.peerId;
   }
 
+  /**
+   * @returns {void}
+   */
   initNpcSpawner() {
     if (!this.isNpcCoordinator()) return;
     this.activeNpcs.clear();
@@ -1322,6 +1883,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {ActiveNpc|null}
+   */
   spawnNpc() {
     const usedPathIds = new Set(Array.from(this.activeNpcs.values()).map(n => n.pathId));
     const avail = this.npcPaths.filter(p => !usedPathIds.has(p.id));
@@ -1354,12 +1918,17 @@ export class ZeroMeshNetworkManager {
     return npcData;
   }
 
+  /**
+   * @param {string} id
+   * @returns {void}
+   */
   despawnNpc(id) {
     const npc = this.activeNpcs.get(id);
     if (!npc) return;
 
-    if (this.npcDespawnTimers.has(id)) {
-      clearTimeout(this.npcDespawnTimers.get(id));
+    const despawnTimer = this.npcDespawnTimers.get(id);
+    if (despawnTimer !== undefined) {
+      clearTimeout(despawnTimer);
       this.npcDespawnTimers.delete(id);
     }
     this.activeNpcs.delete(id);
@@ -1409,6 +1978,9 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   stopNpcSpawner() {
     for (const timer of this.npcDespawnTimers.values()) clearTimeout(timer);
     this.npcDespawnTimers.clear();
@@ -1417,9 +1989,13 @@ export class ZeroMeshNetworkManager {
     this.activeNpcs.clear();
   }
 
+  /**
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   broadcast(packet) {
     if (!packet) return;
-    if (!packet.senderId) packet.senderId = this.peerId;
+    if (!packet.senderId) packet.senderId = this.peerId ?? undefined;
     if (this.gameMesh && typeof this.gameMesh.broadcast_state === 'function') {
       try {
         const json = typeof packet === 'string' ? packet : JSON.stringify(packet);
@@ -1430,13 +2006,19 @@ export class ZeroMeshNetworkManager {
       }
     }
     if (this._simulationHub) {
-      this._simulationHub.broadcast(this.roomId, this.peerId, packet);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.broadcast(this.roomId, myPeerId, packet);
     }
   }
 
+  /**
+   * @param {PeerId} targetPeerId
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   sendTo(targetPeerId, packet) {
     if (!packet) return;
-    if (!packet.senderId) packet.senderId = this.peerId;
+    if (!packet.senderId) packet.senderId = this.peerId ?? undefined;
     if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
       try {
         const json = typeof packet === 'string' ? packet : JSON.stringify(packet);
@@ -1447,10 +2029,15 @@ export class ZeroMeshNetworkManager {
       }
     }
     if (this._simulationHub) {
-      this._simulationHub.sendTo(this.roomId, targetPeerId, this.peerId, packet);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.sendTo(this.roomId, targetPeerId, myPeerId, packet);
     }
   }
 
+  /**
+   * @param {GetLocalStateFn} getLocalStateFn
+   * @returns {void}
+   */
   startSyncLoop(getLocalStateFn) {
     if (this.syncInterval) clearInterval(this.syncInterval);
 
@@ -1460,11 +2047,15 @@ export class ZeroMeshNetworkManager {
       const state = getLocalStateFn();
       if (!state || !state.owner || !state.dog) return;
 
-      const packet = Protocol.createSyncState(this.peerId, state.owner, state.dog);
+      const myPeerId = this.peerId || '';
+      const packet = Protocol.createSyncState(myPeerId, state.owner, state.dog);
       this.broadcast(packet);
     }, 1000 / this.syncHz);
   }
 
+  /**
+   * @returns {void}
+   */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
     this.isHost = false;
@@ -1472,23 +2063,23 @@ export class ZeroMeshNetworkManager {
     this._stopHostHeartbeat();
     this.stopNpcSpawner();
     if (this.hostWs) {
-      try { this.hostWs.close(); } catch (e) {}
+      try { this.hostWs.close(); } catch {}
       this.hostWs = null;
     }
     if (this.activeBridges) {
-      for (const [id, bridge] of this.activeBridges.entries()) {
-        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch (_) {}
+      for (const [_id, bridge] of this.activeBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-      try { this.pendingBridge.close(); } catch (_) {}
+      try { this.pendingBridge.close(); } catch {}
       this.pendingBridge = null;
     }
     if (this.pendingProximityEngines) {
-      for (const [id, pending] of this.pendingProximityEngines.entries()) {
+      for (const [_id, pending] of this.pendingProximityEngines.entries()) {
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
       }
       this.pendingProximityEngines.clear();
@@ -1506,22 +2097,30 @@ export class ZeroMeshNetworkManager {
     this.setStatus(NetStatus.OFFLINE);
   }
 
+  /**
+   * @param {PeerId} senderId
+   * @param {WirePacket} packet
+   * @returns {void}
+   */
   handlePacket(senderId, packet) {
     if (!packet || typeof packet !== 'object') {
-      try { packet = JSON.parse(packet); } catch (e) { return; }
+      try { packet = /** @type {WirePacket} */ (JSON.parse(String(packet))); } catch { return; }
     }
     if (senderId === this.peerId) return;
 
     switch (packet.type) {
       case PacketType.HELLO: {
         this.meshPeerIds.add(senderId);
+        const extraMeta = (packet.extraMeta && typeof packet.extraMeta === 'object') ? packet.extraMeta : null;
+        const extraDogName = (extraMeta && typeof extraMeta.dogName === 'string') ? extraMeta.dogName : null;
+        /** @type {Partial<RemotePeerMeta>} */
         const meta = {
           name: packet.name || 'Walker',
           jacketColor: packet.jacketColor || '#1e3a8a',
           coatName: packet.dogCoatName || packet.coatName || 'Chocolate & Tan (Ziggy)',
           dogName: (typeof packet.dogName === 'string')
             ? packet.dogName
-            : ((packet.extraMeta && typeof packet.extraMeta.dogName === 'string') ? packet.extraMeta.dogName : 'Ziggy'),
+            : (extraDogName || 'Ziggy'),
           hasDog: (typeof packet.hasDog === 'boolean')
             ? packet.hasDog
             : ((typeof packet.dogName === 'string' && packet.dogName.length > 0) || Boolean(packet.dogCoatName)),
@@ -1548,11 +2147,11 @@ export class ZeroMeshNetworkManager {
             coatName: p.meta.coatName
           }));
 
-        this.sendTo(senderId, Protocol.createWelcome(
+        this.sendTo(senderId, /** @type {WirePacket} */ (/** @type {unknown} */ (Protocol.createWelcome(
           this.peerId,
           this.localMeta,
           peersList
-        ));
+        ))));
 
         // If coordinator, send NPC snapshot
         if (this.isNpcCoordinator() && this.activeNpcs.size > 0) {
@@ -1575,29 +2174,31 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.WELCOME: {
         this.meshPeerIds.add(senderId);
-        if (packet.hostMeta) {
-          this.ensureRemotePeer(senderId, packet.hostMeta);
+        if (packet.hostMeta && typeof packet.hostMeta === 'object') {
+          const hostMeta = /** @type {Partial<RemotePeerMeta>} */ (packet.hostMeta);
+          const hostPeerData = this.ensureRemotePeer(senderId, hostMeta);
           if (typeof this.onPeerJoin === 'function') {
-            this.onPeerJoin(senderId, packet.hostMeta);
+            this.onPeerJoin(senderId, hostPeerData.meta);
           }
         }
         if (Array.isArray(packet.peers)) {
           for (const p of packet.peers) {
-            const peerId = typeof p === 'string' ? p : p?.id;
-            const meta = typeof p === 'object' && p !== null ? {
-              name: p.name,
-              jacketColor: p.jacketColor,
-              coatName: p.coatName || p.dogCoatName,
+            const peerId = typeof p === 'string' ? p : (typeof p?.id === 'string' ? p.id : null);
+            /** @type {Partial<RemotePeerMeta>} */
+            const meta = (typeof p === 'object' && p !== null) ? {
+              name: typeof p.name === 'string' ? p.name : undefined,
+              jacketColor: typeof p.jacketColor === 'string' ? p.jacketColor : undefined,
+              coatName: typeof p.coatName === 'string' ? p.coatName : (typeof p.dogCoatName === 'string' ? p.dogCoatName : undefined),
               dogName: (typeof p.dogName === 'string') ? p.dogName : 'Ziggy',
               hasDog: (typeof p.hasDog === 'boolean')
                 ? p.hasDog
                 : ((typeof p.dogName === 'string' && p.dogName.length > 0) || Boolean(p.dogCoatName || p.coatName)),
-              hairStyle: p.hairStyle,
-              hairColor: p.hairColor,
-              pantsColor: p.pantsColor,
-              skinTone: p.skinTone,
-              collarColor: p.collarColor,
-              personality: p.personality || null
+              hairStyle: typeof p.hairStyle === 'string' ? p.hairStyle : undefined,
+              hairColor: typeof p.hairColor === 'string' ? p.hairColor : undefined,
+              pantsColor: typeof p.pantsColor === 'string' ? p.pantsColor : undefined,
+              skinTone: typeof p.skinTone === 'string' ? p.skinTone : undefined,
+              collarColor: typeof p.collarColor === 'string' ? p.collarColor : undefined,
+              personality: (p.personality && typeof p.personality === 'object') ? /** @type {import('./protocol.js').Personality} */ (p.personality) : null
             } : {};
             if (peerId && peerId !== this.peerId) {
               this.meshPeerIds.add(peerId);
@@ -1620,30 +2221,32 @@ export class ZeroMeshNetworkManager {
           }
         }
 
+        /** @type {import('./network.js').InterpolatorSnapshot} */
         const ownerSnap = packet.owner || {
-          x: packet.ownerX,
-          y: packet.ownerY,
-          vx: packet.ownerVx || 0,
-          vy: packet.ownerVy || 0,
-          angle: packet.ownerAngle || 0,
+          x: Number(packet.ownerX) || 0,
+          y: Number(packet.ownerY) || 0,
+          vx: Number(packet.ownerVx) || 0,
+          vy: Number(packet.ownerVy) || 0,
+          angle: Number(packet.ownerAngle) || 0,
           isMoving: Boolean(packet.isMoving),
           isLeashed: Boolean(packet.isLeashed)
         };
 
+        /** @type {import('./network.js').InterpolatorSnapshot} */
         const dogSnap = packet.dog || {
-          x: packet.dogX,
-          y: packet.dogY,
-          vx: packet.dogVx || 0,
-          vy: packet.dogVy || 0,
-          angle: packet.dogAngle || 0,
-          state: packet.dogState || 'FOLLOWING'
+          x: Number(packet.dogX) || 0,
+          y: Number(packet.dogY) || 0,
+          vx: Number(packet.dogVx) || 0,
+          vy: Number(packet.dogVy) || 0,
+          angle: Number(packet.dogAngle) || 0,
+          state: typeof packet.dogState === 'string' ? packet.dogState : 'FOLLOWING'
         };
 
         if (peerData.ownerInterpolator) {
-          peerData.ownerInterpolator.setTarget(ownerSnap);
+          peerData.ownerInterpolator.setTarget(/** @type {import('./network.js').InterpolatorSnapshot} */ (ownerSnap));
         }
         if (peerData.dogInterpolator) {
-          peerData.dogInterpolator.setTarget(dogSnap);
+          peerData.dogInterpolator.setTarget(/** @type {import('./network.js').InterpolatorSnapshot} */ (dogSnap));
         }
         break;
       }
@@ -1664,14 +2267,14 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.BARK: {
         if (typeof this.onBark === 'function') {
-          this.onBark(packet.dogId || senderId);
+          this.onBark(typeof packet.dogId === 'string' ? packet.dogId : senderId);
         }
         break;
       }
 
       case PacketType.PET: {
         if (typeof this.onPet === 'function') {
-          this.onPet(packet.dogId || senderId);
+          this.onPet(typeof packet.dogId === 'string' ? packet.dogId : senderId);
         }
         break;
       }
@@ -1685,14 +2288,14 @@ export class ZeroMeshNetworkManager {
 
       case PacketType.EMOTE: {
         if (typeof this.onEmote === 'function') {
-          this.onEmote(senderId, packet.emote);
+          this.onEmote(senderId, typeof packet.emote === 'string' ? packet.emote : '');
         }
         break;
       }
 
       case PacketType.CHAT_MESSAGE: {
         if (typeof this.onChatMessage === 'function') {
-          this.onChatMessage(senderId, packet.text);
+          this.onChatMessage(senderId, typeof packet.text === 'string' ? packet.text : '');
         }
         break;
       }
@@ -1700,21 +2303,25 @@ export class ZeroMeshNetworkManager {
       case PacketType.PROXIMITY_CHAT:
       case 'PROXIMITY_CHAT': {
         if (typeof this.onProximityChat === 'function') {
-          this.onProximityChat({
+          /** @type {ProximityChatPayload} */
+          const payload = {
             senderId: packet.senderId || senderId,
-            name: packet.name || 'Walker',
-            text: packet.text,
-            x: packet.x,
-            y: packet.y,
-            clusterPeers: packet.clusterPeers
-          });
+            name: typeof packet.name === 'string' ? packet.name : 'Walker',
+            text: typeof packet.text === 'string' ? packet.text : ''
+          };
+          if (typeof packet.x === 'number') payload.x = packet.x;
+          if (typeof packet.y === 'number') payload.y = packet.y;
+          if (Array.isArray(packet.clusterPeers)) {
+            payload.clusterPeers = packet.clusterPeers.filter((/** @type {unknown} */ id) => typeof id === 'string');
+          }
+          this.onProximityChat(payload);
         }
         break;
       }
 
       case 'PROXIMITY_BURN_MSG':
       case PacketType.PROXIMITY_BURN_MSG: {
-        if (typeof this.onProximityBurnMessage === 'function') {
+        if (typeof this.onProximityBurnMessage === 'function' && typeof packet.messageUuid === 'string') {
           this.onProximityBurnMessage(packet.messageUuid);
         }
         break;
@@ -1730,20 +2337,23 @@ export class ZeroMeshNetworkManager {
 
       case 'NPC_SNAPSHOT': {
         if (typeof this.onNpcSnapshot === 'function') {
-          this.onNpcSnapshot(packet.npcs || [], packet.serverTime || Date.now());
+          const npcs = Array.isArray(packet.npcs) ? packet.npcs : [];
+          const serverTime = typeof packet.serverTime === 'number' ? packet.serverTime : Date.now();
+          this.onNpcSnapshot(npcs, serverTime);
         }
         break;
       }
 
       case 'NPC_SPAWN': {
         if (typeof this.onNpcSpawn === 'function') {
-          this.onNpcSpawn(packet.npc || packet);
+          const npc = (packet.npc && typeof packet.npc === 'object') ? packet.npc : packet;
+          this.onNpcSpawn(npc);
         }
         break;
       }
 
       case 'NPC_DESPAWN': {
-        if (typeof this.onNpcDespawn === 'function') {
+        if (typeof this.onNpcDespawn === 'function' && typeof packet.id === 'string') {
           this.onNpcDespawn(packet.id);
         }
         break;
@@ -1755,7 +2365,12 @@ export class ZeroMeshNetworkManager {
   }
 
   // Dual-Mesh Proximity Chat
+  /**
+   * @param {Array<PeerId>} clusterPeerIds
+   * @returns {Promise<void>}
+   */
   async syncProximityCluster(clusterPeerIds) {
+    if (!this.wasmMod) return;
     const nextSet = new Set(clusterPeerIds || []);
     const joined = [...nextSet].filter(id => !this.activeClusterPeerIds.has(id));
     const left = [...this.activeClusterPeerIds].filter(id => !nextSet.has(id));
@@ -1763,19 +2378,23 @@ export class ZeroMeshNetworkManager {
 
     // For joining peers: send proximity offer if deterministic initiator (localId < remoteId)
     for (const remoteId of joined) {
-      if (this.peerId < remoteId) {
-        if (this.wasmMod && this.proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
+      if ((this.peerId || '') < remoteId) {
+        const wasmMod = this.wasmMod;
+        const proximityMesh = this.proximityMesh;
+        if (wasmMod && proximityMesh && typeof window !== 'undefined' && window.RTCPeerConnection) {
           try {
             const engine = new this.wasmMod.WasmWebRtcEngine();
             const bridge = this._attachBrowserWebRtc(engine, true, this.iceServers);
             if (this.pendingProximityEngines) {
               this.pendingProximityEngines.set(remoteId, { engine, bridge });
             }
+            // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
             const sdpOffer = await bridge.createOfferSdp();
+            const myPeerId = this.peerId || '';
             const inviteBytes = new TextEncoder().encode(JSON.stringify({
-              initiator: this.peerId,
+              initiator: myPeerId,
               sdpOffer,
-              pubKey: Array.from(this.proximityMesh.local_public_key()),
+              pubKey: Array.from(proximityMesh.local_public_key()),
               timestamp: Date.now()
             }));
             if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -1785,8 +2404,9 @@ export class ZeroMeshNetworkManager {
             console.warn('[ZeroMesh] Live proximity offer error:', e);
           }
         } else {
+          const myPeerId = this.peerId || '';
           const inviteBytes = new TextEncoder().encode(JSON.stringify({
-            initiator: this.peerId,
+            initiator: myPeerId,
             timestamp: Date.now()
           }));
           if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -1801,21 +2421,30 @@ export class ZeroMeshNetworkManager {
       if (this.pendingProximityEngines && this.pendingProximityEngines.has(remoteId)) {
         const pending = this.pendingProximityEngines.get(remoteId);
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
         this.pendingProximityEngines.delete(remoteId);
       }
       if (this.activeBridges && this.activeBridges.has(remoteId)) {
-        try { this.activeBridges.get(remoteId).close(); } catch (_) {}
+        const activeBridge = this.activeBridges.get(remoteId);
+        if (activeBridge) {
+          try { activeBridge.close(); } catch {}
+        }
         this.activeBridges.delete(remoteId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.remove_peer === 'function') {
-        try { this.proximityMesh.remove_peer(remoteId); } catch (e) {}
+        try { this.proximityMesh.remove_peer(remoteId); } catch {}
       }
     }
   }
 
+  /**
+   * @param {PeerId} originPeerId
+   * @param {Uint8Array|string} payloadBytes
+   * @returns {Promise<void>}
+   */
   async _handleProximityInvite(originPeerId, payloadBytes) {
+    /** @type {Record<string, unknown>} */
     let payload = {};
     try {
       const decoded = typeof payloadBytes === 'string' ? payloadBytes : new TextDecoder().decode(payloadBytes);
@@ -1824,20 +2453,24 @@ export class ZeroMeshNetworkManager {
       console.warn('[ZeroMesh] Failed decoding proximity invite:', e);
     }
 
-    if (payload.sdpOffer && this.wasmMod && this.proximityMesh) {
+    const wasmMod = this.wasmMod;
+    const proximityMesh = this.proximityMesh;
+    if (typeof payload.sdpOffer === 'string' && wasmMod && proximityMesh) {
       try {
-        const engine = new this.wasmMod.WasmWebRtcEngine();
+        const engine = new wasmMod.WasmWebRtcEngine();
         const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
+        // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(payload.sdpOffer);
-        const pubKeyBytes = payload.pubKey ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
-        this.proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
+        const pubKeyBytes = Array.isArray(payload.pubKey) ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
+        proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
         if (this.activeBridges) {
           this.activeBridges.set(originPeerId, bridge);
         }
+        const myPeerId = this.peerId || '';
         const dropBytes = new TextEncoder().encode(JSON.stringify({
-          responder: this.peerId,
+          responder: myPeerId,
           sdpAnswer: answerSdp,
-          pubKey: Array.from(this.proximityMesh.local_public_key()),
+          pubKey: Array.from(proximityMesh.local_public_key()),
           timestamp: Date.now()
         }));
         if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -1849,8 +2482,9 @@ export class ZeroMeshNetworkManager {
       }
     }
 
+    const myPeerId = this.peerId || '';
     const dropBytes = new TextEncoder().encode(JSON.stringify({
-      responder: this.peerId,
+      responder: myPeerId,
       timestamp: Date.now()
     }));
     if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
@@ -1858,7 +2492,13 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {PeerId} originPeerId
+   * @param {Uint8Array|string} payloadBytes
+   * @returns {Promise<void>}
+   */
   async _handleProximityDrop(originPeerId, payloadBytes) {
+    /** @type {Record<string, unknown>} */
     let payload = {};
     try {
       const decoded = typeof payloadBytes === 'string' ? payloadBytes : new TextDecoder().decode(payloadBytes);
@@ -1867,21 +2507,23 @@ export class ZeroMeshNetworkManager {
       console.warn('[ZeroMesh] Failed decoding proximity drop:', e);
     }
 
-    if (payload.sdpAnswer && this.pendingProximityEngines && this.pendingProximityEngines.has(originPeerId)) {
+    if (typeof payload.sdpAnswer === 'string' && this.pendingProximityEngines && this.pendingProximityEngines.has(originPeerId)) {
       try {
         const pending = this.pendingProximityEngines.get(originPeerId);
-        const engine = pending && pending.engine ? pending.engine : pending;
+        const engine = /** @type {WasmWebRtcEngine | null | undefined} */ (pending && pending.engine ? pending.engine : pending);
         const bridge = pending && pending.bridge ? pending.bridge : null;
         if (bridge) {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await bridge.applyAnswerSdp(payload.sdpAnswer);
           if (this.activeBridges) {
             this.activeBridges.set(originPeerId, bridge);
           }
-        } else {
+        } else if (engine && typeof engine.apply_answer === 'function') {
+          // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await engine.apply_answer(payload.sdpAnswer);
         }
-        if (this.proximityMesh) {
-          const pubKeyBytes = payload.pubKey ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
+        if (this.proximityMesh && engine) {
+          const pubKeyBytes = Array.isArray(payload.pubKey) ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
           this.proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
         }
       } catch (e) {
@@ -1892,19 +2534,24 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @param {string} text
+   * @param {Array<PeerId>} peers
+   * @returns {void}
+   */
   sendProximityChat(text, peers) {
     if (!text) return;
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         this.proximityMesh.broadcast_chat(text);
-        sentLive = true;
+        _sentLive = true;
       } catch (e) {
         console.warn('[ZeroMesh] Proximity broadcast_chat failed:', e);
       }
     }
 
-    if (!sentLive) {
+    if (!_sentLive) {
       if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function' && Array.isArray(peers) && peers.length > 0) {
         const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers);
         const bytes = new TextEncoder().encode(JSON.stringify(chatPacket));
@@ -1920,26 +2567,32 @@ export class ZeroMeshNetworkManager {
 
     // Simulation / local fallback
     if (this._simulationHub) {
-      this._simulationHub.broadcastProximityChat(this.roomId, this.peerId, this.localMeta.name, text, peers);
+      const myPeerId = this.peerId || '';
+      this._simulationHub.broadcastProximityChat(this.roomId, myPeerId, this.localMeta.name, text, peers);
     }
   }
 
+  /**
+   * @param {string} messageUuid
+   * @returns {void}
+   */
   burnProximityMessage(messageUuid) {
     if (!messageUuid) return;
+    const myPeerId = this.peerId || '';
     const packet = {
       type: 'PROXIMITY_BURN_MSG',
       messageUuid,
-      senderId: this.peerId
+      senderId: myPeerId
     };
     const jsonStr = JSON.stringify(packet);
     const bytes = new TextEncoder().encode(jsonStr);
 
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         if (typeof this.proximityMesh.broadcast_chat === 'function') {
           this.proximityMesh.broadcast_chat(jsonStr);
-          sentLive = true;
+          _sentLive = true;
         }
       } catch (e) {
         console.warn('[ZeroMesh] Proximity burn message broadcast failed:', e);
@@ -1960,20 +2613,24 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   burnProximitySession() {
+    const myPeerId = this.peerId || '';
     const packet = {
       type: 'PROXIMITY_BURN_ALL',
-      senderId: this.peerId
+      senderId: myPeerId
     };
     const jsonStr = JSON.stringify(packet);
     const bytes = new TextEncoder().encode(jsonStr);
 
-    let sentLive = false;
+    let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
         if (typeof this.proximityMesh.broadcast_chat === 'function') {
           this.proximityMesh.broadcast_chat(jsonStr);
-          sentLive = true;
+          _sentLive = true;
         }
       } catch (e) {
         console.warn('[ZeroMesh] Proximity burn session broadcast failed:', e);
@@ -1994,22 +2651,30 @@ export class ZeroMeshNetworkManager {
     }
   }
 
+  /**
+   * @returns {void}
+   */
   broadcastLeave() {
+    const myPeerId = this.peerId || '';
     const packet = {
       type: PacketType.PEER_LEFT,
-      peerId: this.peerId,
-      senderId: this.peerId
+      peerId: myPeerId,
+      senderId: myPeerId
     };
     this.broadcast(packet);
   }
 
+  /**
+   * @param {string} newRoomId
+   * @returns {Promise<void>}
+   */
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
 
     // 1. Broadcast peer departure to current room peers
     try {
       this.broadcastLeave();
-    } catch (_) {}
+    } catch {}
 
     // 2. Tear down current room network channels & bridges
     if (this.syncInterval) {
@@ -2021,23 +2686,23 @@ export class ZeroMeshNetworkManager {
     this.stopNpcSpawner();
 
     if (this.hostWs) {
-      try { this.hostWs.close(); } catch (_) {}
+      try { this.hostWs.close(); } catch {}
       this.hostWs = null;
     }
     if (this.activeBridges) {
-      for (const [id, bridge] of this.activeBridges.entries()) {
-        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch (_) {}
+      for (const [_id, bridge] of this.activeBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-      try { this.pendingBridge.close(); } catch (_) {}
+      try { this.pendingBridge.close(); } catch {}
       this.pendingBridge = null;
     }
     if (this.pendingProximityEngines) {
-      for (const [id, pending] of this.pendingProximityEngines.entries()) {
+      for (const [_id, pending] of this.pendingProximityEngines.entries()) {
         if (pending && pending.bridge && typeof pending.bridge.close === 'function') {
-          try { pending.bridge.close(); } catch (_) {}
+          try { pending.bridge.close(); } catch {}
         }
       }
       this.pendingProximityEngines.clear();
@@ -2062,12 +2727,19 @@ export class ZeroMeshNetworkManager {
     return await this.connect(newRoomId);
   }
 
+  /**
+   * @param {number} serverTime
+   * @returns {void}
+   */
   updateServerClock(serverTime) {
     if (typeof serverTime === 'number' && !isNaN(serverTime)) {
       this.serverClockOffset = serverTime - Date.now();
     }
   }
 
+  /**
+   * @returns {number}
+   */
   getServerTime() {
     return Date.now() + (this.serverClockOffset || 0);
   }

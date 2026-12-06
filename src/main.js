@@ -295,8 +295,6 @@ export class CliftonDownGame {
   }
 
   initNetworking() {
-    if (this.wasmSim && this.field && typeof this.wasmSim.set_colliders === 'function') {
-      const colliders = typeof this.field.getColliders === 'function'
     // Set initial local profile metadata for networking
     this.net.setLocalMeta({
       name: this.owner.name,

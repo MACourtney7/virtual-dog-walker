@@ -88,16 +88,11 @@ npm run deploy
 
 ## 4. Testing
 
-### Run Native Rust Unit Tests
-Verifies physics routines, leash clamping, and bounce restitution in `crates/dog_walker_core`:
+### Typecheck, Lint & Unit/Integration Suite
 ```bash
-cargo test
-```
-
-### Run Full Integration & Simulation Suite
-Executes end-to-end integration tests covering entity interpolation, network protocol schemas, proximity chat hysteresis, and NPC lifecycle:
-```bash
-python3 test/run_tests.py
+npm run typecheck
+npm run lint
+npm test
 ```
 
 ---
@@ -108,7 +103,7 @@ The production game client is hosted on **Cloudflare Pages** at [https://virtual
 
 ### CI/CD Pipeline
 Continuous integration and deployment are automated via GitHub Actions in `.github/workflows/ci.yml`:
-1. **Test Job**: Runs on all pushes and pull requests. Installs the Rust toolchain with target `wasm32-unknown-unknown`, checks out sibling repositories (`zero_protocol`, `zero_chat`), and executes `cargo test` and `python3 test/run_tests.py`.
+1. **Test Job**: Runs on all pushes and pull requests. Installs the Rust toolchain with target `wasm32-unknown-unknown`, checks out sibling repositories (`zero_protocol`, `zero_chat`), and executes `npm run typecheck`, `npm run lint`, and `npm test`.
 2. **Deploy Job**: Runs on push to `main` (and `workflow_dispatch`). Assembles production assets via `npm run build` and deploys `dist/` directly to Cloudflare Pages project `virtual-dog-walker`.
 
 ### Required GitHub Secrets

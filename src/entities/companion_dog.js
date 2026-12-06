@@ -778,20 +778,6 @@ export class CompanionDog {
     this.setHunger(hungerInfo);
   }
 
-  // Delegate to the existing emote/cue system for the hungry reaction.
-  // Guarded so it is a no-op when animation dependencies are unavailable.
-  playHungryAnimation() {
-    try {
-      this.setEmote('🍖', 2.0);
-      this.wagSpeed = Math.max(this.wagSpeed || 0, 8);
-      if (this.audio && typeof this.audio.playWhine === 'function') {
-        this.audio.playWhine();
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  }
 
   // Delegate to the existing emote/cue system for the feed reaction.
   // Guarded so it is a no-op when animation dependencies are unavailable.
@@ -867,7 +853,7 @@ export class CompanionDog {
     return true;
   }
 
-  onRemoteBark(sourceDog = null) {
+  onRemoteBark(_sourceDog = null) {
     const respondChance = 0.18 * this.personality.barkyness;
     if (Math.random() < respondChance && !this.isBarking && this.state !== DogState.FETCHING) {
       this.bark();

@@ -1,10 +1,10 @@
 // Clifton Down: Social Dog Walking Sandbox - Main Orchestrator
 
 import { Field, Camera } from './world/field.js';
-import { Owner, Gait } from './entities/owner.js';
+import { Owner } from './entities/owner.js';
 import { CompanionDog, CoatPreset, DogState, resolveCoatPresetByName } from './entities/companion_dog.js';
 import { TennisBall } from './entities/toy.js';
-import { NetworkManager, NetStatus } from './net/network.js';
+import { NetworkManager } from './net/network.js';
 import { Protocol, PacketType } from './net/protocol.js';
 import { SocialHUD } from './ui/social_hud.js';
 import './ui/home_sanctuary.js';
@@ -15,11 +15,11 @@ import { sound } from './systems/audio.js';
 import { TouchControls } from './ui/touch_controls.js';
 import { ProximityChat } from './ui/proximity_chat.js';
 // Legacy import for static inspection: import { WalkerNPC, JoggerNPC } from './entities/npc.js';
-import { ParkNPC, WalkerNPC, JoggerNPC } from './entities/npc.js';
-import { NPC_PATHS, getNpcPath } from './world/npc_paths.js';
+import { ParkNPC } from './entities/npc.js';
+import { NPC_PATHS } from './world/npc_paths.js';
 import { NavigationArrow } from './ui/navigation_arrow.js';
-import { weatherClient, WeatherType } from './systems/weather.js';
-import { environmentSystem, TimeOfDay } from './world/environment.js';
+import { weatherClient } from './systems/weather.js';
+import { environmentSystem } from './world/environment.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
 // Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
@@ -128,7 +128,7 @@ export class CliftonDownGame {
       this.navArrow.setTarget(dog.x, dog.y, 'DOG', 'Find your dog!', '#f59e0b');
     };
 
-    this.dog.onStrayResolved = (dog) => {
+    this.dog.onStrayResolved = (_dog) => {
       if (this.navArrow.target && this.navArrow.target.type === 'DOG') {
         this.navArrow.clearTarget();
       }
@@ -175,7 +175,7 @@ export class CliftonDownGame {
           this.net.syncProximityCluster(activePeerIds);
         }
       },
-      onClusterDissolved: (partingContext) => {
+      onClusterDissolved: (_partingContext) => {
         // Parting no longer drops turf markers
         if (this.hud && typeof this.hud.showToast === 'function') {
           this.hud.showToast('💬 Conversation ended.');
@@ -404,7 +404,7 @@ export class CliftonDownGame {
       sound.playBallPickup();
     };
 
-    this.net.onBark = (peerId, data) => {
+    this.net.onBark = (peerId, _data) => {
       const p = this.remotePlayers.get(peerId);
       if (p) {
         p.dog.bark(sound);
@@ -421,7 +421,7 @@ export class CliftonDownGame {
       }
     };
 
-    this.net.onWhistle = (peerId, packet) => {
+    this.net.onWhistle = (peerId, _packet) => {
       sound.playWhistle();
       const p = this.remotePlayers.get(peerId);
       if (p) {
@@ -1281,7 +1281,7 @@ export class CliftonDownGame {
     return npc;
   }
 
-  updateLocalSpawner(dt) {
+  updateLocalSpawner(_dt) {
     if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
     const targetCount = 8;
     while (this.npcs.size < targetCount) {

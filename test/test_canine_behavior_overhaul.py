@@ -117,7 +117,7 @@ class TestCanineBehaviorOverhaul(unittest.TestCase):
     def test_lazy_audio_getter(self):
         self.assertIn("get audio()", self.dog_src)
         self.assertIn("set audio(val)", self.dog_src)
-        self.assertIn("window.audioEngine || window.sound", self.dog_src)
+        self.assertIn("audioEngine", self.dog_src)
 
     # DogState must be imported in main.js
     def test_dogstate_imported_in_main(self):

@@ -38,6 +38,7 @@ mkdir -p "${DIST_DIR}"
 
 echo "Copying static runtime assets..."
 cp "${PROJECT_ROOT}/index.html" "${DIST_DIR}/"
+cp "${PROJECT_ROOT}/_headers" "${DIST_DIR}/_headers"
 cp -r "${PROJECT_ROOT}/src" "${DIST_DIR}/"
 
 # Prune non-runtime files that might exist inside src/

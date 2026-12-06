@@ -4,6 +4,8 @@ import { Protocol } from '../net/protocol.js';
 import { WSStatus } from '../net/network.js';
 import { NetStatus } from '../net/network.js';
 import { PUBLIC_ZONE_IDS, isPublicZoneId } from '../world/zones.js';
+import { HomeSanctuary } from './home_sanctuary.js';
+import { HomeFeeding } from './home_feeding.js';
 import { resolveCoatPresetByName } from '../entities/companion_dog.js';
 
 /**
@@ -441,8 +443,8 @@ export class SocialHUD {
 
     if (prev === 'sanctuary' && target !== 'sanctuary') {
       if (typeof window !== 'undefined') {
-        vdwWindow.HomeFeeding?.unmount?.();
-        vdwWindow.HomeSanctuary?.unmount?.();
+        HomeFeeding.unmount();
+        HomeSanctuary.unmount();
       }
     }
 
@@ -454,8 +456,8 @@ export class SocialHUD {
         const canvas = document.getElementById('home-field-canvas');
         // The sanctuary dog is a self-contained, always off-leash entity
         // initialized from the dog slot; never pass the world dog entity.
-        vdwWindow.HomeSanctuary?.mount?.(canvas, this.dogSlot);
-        vdwWindow.HomeFeeding?.mount?.();
+        HomeSanctuary.mount(canvas, this.dogSlot);
+        HomeFeeding.mount();
       }
       this.stopStageAnimation();
     } else {
@@ -1421,15 +1423,15 @@ export class SocialHUD {
         requestAnimationFrame(() => {
           if (this.currentHomeView === 'sanctuary' && modal.style.display === 'block') {
             const c = document.getElementById('home-field-canvas');
-            vdwWindow.HomeSanctuary?.mount?.(c, this.dogSlot);
+            HomeSanctuary.mount(c, this.dogSlot);
           }
         });
       }
     } else {
       this.stopStageAnimation();
       if (typeof window !== 'undefined') {
-        vdwWindow.HomeFeeding?.unmount?.();
-        vdwWindow.HomeSanctuary?.unmount?.();
+        HomeFeeding.unmount();
+        HomeSanctuary.unmount();
       }
     }
   }

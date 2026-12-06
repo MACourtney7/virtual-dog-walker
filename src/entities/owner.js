@@ -136,6 +136,8 @@ export class Owner {
     };
 
     // Gait & heading state
+    /** @type {any} */
+    this.dog = null;
     /** @type {string} */
     this.gait = Gait.STAND;
     this.targetHeading = this.angle;
@@ -446,7 +448,8 @@ export class Owner {
 
     /** @param {any} g */
     const candidates = gates.filter(g =>
-      g && g.targetZoneId && g.targetZoneId !== this.lastArrivedFromZoneId
+      /** @param {any} g */
+      (g) => g && g.targetZoneId && g.targetZoneId !== this.lastArrivedFromZoneId
     );
     const pool = candidates.length ? candidates : gates;
 

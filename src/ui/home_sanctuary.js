@@ -6,9 +6,7 @@
  * The module owns the `#home-field-canvas` element and drives a requestAnimationFrame
  * loop that renders a soft green lawn and a wandering dog.
  */
-// Record<string, any> covers __vdw* test globals
-(function (/** @type {Window & typeof globalThis & Record<string, any>} */ global) {
-  'use strict';
+const global = /** @type {any} */ (typeof window !== 'undefined' ? window : globalThis);
 
   // ---------------------------------------------------------------------------
   // Constants
@@ -2459,7 +2457,7 @@
    */
 
   /** @type {HomeSanctuaryController} */
-  var HomeSanctuary = {
+  export const HomeSanctuary = {
     mount: mount,
     unmount: unmount,
     getDogSlot: getDogSlot,
@@ -2517,10 +2515,3 @@
       REJECTION_ANIM_MS: REJECTION_ANIM_MS
     }
   };
-
-  global.HomeSanctuary = HomeSanctuary;
-
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = HomeSanctuary;
-  }
-})(/** @type {Window & typeof globalThis} */ (typeof window !== 'undefined' ? window : this));

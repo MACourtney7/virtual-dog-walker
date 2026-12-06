@@ -26,6 +26,7 @@ export function toSeconds(t) {
 
 export class ParkNPC {
   constructor(x = {}, y = 0, options = {}) {
+    /** @type {any} */
     let opts = {};
     let isLegacy = false;
     let legacyX = 0;

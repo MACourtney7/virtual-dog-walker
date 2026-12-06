@@ -8,23 +8,12 @@
  *
  * Exposes HomeFeeding on the module root (window in browsers).
  */
-(function () {
-  'use strict';
+import { HomeSanctuary } from './home_sanctuary.js';
 
-  // SSR / non-browser safe module root.
-  /**
-   * Loose bag of optional globals published on the module root.
-   * @typedef {Object} HomeFeedingGlobals
-   * @property {any} [HomeSanctuary]
-   * @property {any} [HomeFeeding]
-   * @property {any} [DogStateStore]
-   * @property {any} [__vdwDogStateStore]
-   * @property {any} [__vdwActiveDogSlot]
-   * @property {((message: string) => void)} [showToast]
-   */
-  var root = /** @type {HomeFeedingGlobals} */ (
-    typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {})
-  );
+const root = /** @type {any} */ (
+  typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {})
+);
+root.HomeSanctuary = HomeSanctuary;
 
   var STORAGE_KEY = 'virtual_dog_walker.last_feed_at';
 
@@ -1081,7 +1070,7 @@
     }
   };
 
-  root.HomeFeeding = {
+  export const HomeFeeding = {
     mount: mount,
     unmount: unmount,
     feed: feed,
@@ -1089,4 +1078,3 @@
     setDogStateStore: setDogStateStore,
     __testHooks: __testHooks
   };
-})();

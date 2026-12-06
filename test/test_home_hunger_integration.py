@@ -198,9 +198,8 @@ canvas.id = 'home-field-canvas';
 globalThis.__domShim.elements.set('home-field-canvas', canvas);
 
 // Import the IIFE module (attaches window.HomeFeeding).
-await import('./src/ui/home_feeding.js');
+const { HomeFeeding } = await import('./src/ui/home_feeding.js');
 
-const HomeFeeding = globalThis.HomeFeeding;
 HomeFeeding.mount({ dogStateStore: store });
 
 let result;
@@ -242,8 +241,7 @@ const canvas = globalThis.__domShim.makeEl('canvas');
 canvas.id = 'home-field-canvas';
 globalThis.__domShim.elements.set('home-field-canvas', canvas);
 
-await import('./src/ui/home_feeding.js');
-const HomeFeeding = globalThis.HomeFeeding;
+const { HomeFeeding } = await import('./src/ui/home_feeding.js');
 
 let bar;
 let btn;
@@ -298,8 +296,7 @@ const canvas = globalThis.__domShim.makeEl('canvas');
 canvas.id = 'home-field-canvas';
 globalThis.__domShim.elements.set('home-field-canvas', canvas);
 
-await import('./src/ui/home_sanctuary.js');
-const HomeSanctuary = globalThis.HomeSanctuary;
+const { HomeSanctuary } = await import('./src/ui/home_sanctuary.js');
 
 const hooks = HomeSanctuary.__testHooks;
 let activeAfterMount;
@@ -361,8 +358,7 @@ const canvas = globalThis.__domShim.makeEl('canvas');
 canvas.id = 'home-field-canvas';
 globalThis.__domShim.elements.set('home-field-canvas', canvas);
 
-await import('./src/ui/home_sanctuary.js');
-const HomeSanctuary = globalThis.HomeSanctuary;
+const { HomeSanctuary } = await import('./src/ui/home_sanctuary.js');
 let hungryAfter;
 let hungryLater;
 try {
@@ -413,8 +409,7 @@ const canvas = globalThis.__domShim.makeEl('canvas');
 canvas.id = 'home-field-canvas';
 globalThis.__domShim.elements.set('home-field-canvas', canvas);
 
-await import('./src/ui/home_sanctuary.js');
-const HomeSanctuary = globalThis.HomeSanctuary;
+const { HomeSanctuary } = await import('./src/ui/home_sanctuary.js');
 let hungryAfter;
 let playCount = 0;
 let animator;
@@ -485,8 +480,7 @@ const canvas = globalThis.__domShim.makeEl('canvas');
 canvas.id = 'home-field-canvas';
 globalThis.__domShim.elements.set('home-field-canvas', canvas);
 
-await import('./src/ui/home_sanctuary.js');
-const HomeSanctuary = globalThis.HomeSanctuary;
+const { HomeSanctuary } = await import('./src/ui/home_sanctuary.js');
 let result;
 let after;
 let stillFed;
@@ -496,9 +490,8 @@ let feedReactionCount = 0;
 try {
   HomeSanctuary.mount(canvas, { id: 'dog-1', name: 'Ziggy' });
 
-  await import('./src/ui/home_feeding.js');
-  const HomeFeeding = globalThis.HomeFeeding;
-
+  const { HomeFeeding } = await import('./src/ui/home_feeding.js');
+  
   // Stable spy dog adapter injected into HomeFeeding so playFeedReaction is
   // observed reliably regardless of how many times getCompanionDog() is called.
   const spyDog = {

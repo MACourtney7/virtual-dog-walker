@@ -70,8 +70,8 @@
 
 /** @type {Record<string, ZoneDescriptor>} */
 export const PARK_ZONES = {
-  'clifton-commons': {
-    id: 'clifton-commons',
+  'the-downs': {
+    id: 'the-downs',
     aliases: ['the-downs'],
     title: '🌳 The Downs',
     shortTitle: 'The Downs',
@@ -149,7 +149,7 @@ export const PARK_ZONES = {
         x: 3090,
         y: 1200,
         radius: 48,
-        targetZoneId: 'clifton-commons',
+        targetZoneId: 'the-downs',
         targetX: 220,
         targetY: 1200,
         icon: '🌳',
@@ -212,7 +212,7 @@ export const PARK_ZONES = {
         x: 1600,
         y: 110,
         radius: 48,
-        targetZoneId: 'clifton-commons',
+        targetZoneId: 'the-downs',
         targetX: 1600,
         targetY: 2180,
         icon: '🌳',
@@ -236,7 +236,7 @@ export const PARK_ZONES = {
 
 /** @type {string[]} */
 export const PUBLIC_ZONE_IDS = [
-  'clifton-commons',
+  'the-downs',
   'the-downs',
   'the-woodland',
   'the-beach',
@@ -255,11 +255,11 @@ export function isPublicZoneId(zoneId) {
 }
 
 /** @type {string} */
-const DEFAULT_ZONE_ID = 'clifton-commons';
+const DEFAULT_ZONE_ID = 'the-downs';
 
 /**
  * Resolve a zone config by id or alias.
- * Falls back to the default zone ('clifton-commons') when unknown.
+ * Falls back to the default zone ('the-downs') when unknown.
  *
  * @param {string} zoneId
  * @returns {ZoneDescriptor}

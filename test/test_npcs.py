@@ -30,7 +30,7 @@ Traces directly to AC-029.1 and AC-016.1 - AC-016.6:
    - Client 1 and Client 2 compute identical (x, y) coordinates and speech across time steps.
    - Path completion, despawn, and replacement spawn verified across both clients.
 9. Code Inspection of src/main.js:
-   - CliftonDownGame uses this.npcs = new Map().
+   - DownsGame uses this.npcs = new Map().
    - Network callbacks (onNpcSpawn, onNpcDespawn, onNpcSnapshot) are registered.
    - Solo spawner fallback is active when not authoritative.
    - Dynamic entities render array of NPCs.
@@ -814,7 +814,7 @@ class TestParkNPCs(unittest.TestCase):
             "type": "NPC_SPAWN",
             "npc": {
                 "id": "npc-sync-029",
-                "pathId": "ladies-mile-loop",
+                "pathId": "grand-avenue-loop",
                 "type": "walker",
                 "seed": 42,
                 "spawnTime": 1000.0
@@ -861,7 +861,7 @@ class TestParkNPCs(unittest.TestCase):
             "type": "NPC_SPAWN",
             "npc": {
                 "id": "npc-sync-replacement",
-                "pathId": "durdham-down-circuit",
+                "pathId": "north-meadow-circuit",
                 "type": "jogger",
                 "seed": 999,
                 "spawnTime": finish_t
@@ -884,7 +884,7 @@ class TestParkNPCs(unittest.TestCase):
     # 9. Code Inspection of src/main.js
     # --------------------------------------------------------------------------
     def test_main_js_npcs_map(self):
-        """Verify CliftonDownGame initializes this.npcs = new Map()."""
+        """Verify DownsGame initializes this.npcs = new Map()."""
         self.assertIn("this.npcs = new Map();", self.main_code)
 
     def test_main_js_network_callbacks(self):

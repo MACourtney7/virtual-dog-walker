@@ -1,6 +1,6 @@
 // @ts-check
-// Clifton Downs Live Weather Client & Diurnal Simulation Fallback
-// Integrates with Open-Meteo API (Bristol/Clifton: 51.464, -2.628) with offline fallback.
+// The Downss Live Weather Client & Diurnal Simulation Fallback
+// Integrates with Open-Meteo API (The Downs/The Downs: 51.464, -2.628) with offline fallback.
 
 /**
  * @typedef {'CLEAR' | 'OVERCAST' | 'DRIZZLE' | 'RAIN' | 'FOG'} WeatherTypeValue

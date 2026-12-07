@@ -526,7 +526,7 @@ export class SocialHUD {
 
   /**
    * Apply a peer's dog-presence metadata to a remote player entry.
-   * Mirrors CliftonDownGame.applyRemoteDogPresence so the same semantics are
+   * Mirrors DownsGame.applyRemoteDogPresence so the same semantics are
    * available on the HUD (and testable in isolation).
    */
   /**
@@ -1088,7 +1088,7 @@ export class SocialHUD {
             ? normalizePersonality(this.dog.personality)
             : { ...DEFAULT_PERSONALITY })
       };
-      localStorage.setItem('clifton_walker_profile', JSON.stringify(profileToSave));
+      localStorage.setItem('vdw_walker_profile', JSON.stringify(profileToSave));
     } catch (e) {
       console.warn('Could not save walker profile to localStorage:', e);
     }
@@ -1137,7 +1137,7 @@ export class SocialHUD {
   loadSavedProfile() {
     if (typeof localStorage === 'undefined') return;
     try {
-      const savedStr = localStorage.getItem('clifton_walker_profile');
+      const savedStr = localStorage.getItem('vdw_walker_profile');
       if (!savedStr) {
         // First-time launch: no dog yet, lock the Home modal open
         if (this.dog) {
@@ -1734,11 +1734,11 @@ export class SocialHUD {
     if (status === WSStatus.CONNECTED || status === NetStatus.CONNECTED_PEER || status === NetStatus.HOSTING) {
       const isCommons = !this.net.roomId ||
         this.net.roomId === 'the-commons' ||
-        this.net.roomId === 'clifton-commons' ||
+        this.net.roomId === 'the-downs' ||
         this.net.roomId === 'the-downs' ||
         this.net.roomId === 'the-woodland' ||
         this.net.roomId === 'the-beach' ||
-        this.net.roomId === 'clifton-field' ||
+        this.net.roomId === 'the-downs' ||
         (Array.isArray(PUBLIC_ZONE_IDS) && PUBLIC_ZONE_IDS.includes(this.net.roomId)) ||
         isPublicZoneId(this.net.roomId);
       if (badge) {

@@ -233,8 +233,8 @@ class MockCompanionDog:
                 self.emoteTimer = 2.0
 
 
-class MockCliftonDownGame:
-    """Python model mirroring CliftonDownGame ball management in src/main.js"""
+class MockDownsGame:
+    """Python model mirroring DownsGame ball management in src/main.js"""
     def __init__(self, start_x=1000.0, start_y=1000.0):
         self.owner = MockOwner(start_x, start_y, is_leashed=False)
         self.dog = MockCompanionDog(start_x + 40, start_y + 20, self.owner)
@@ -441,7 +441,7 @@ class TestFetchingMechanics(unittest.TestCase):
         ball is not thrown/carried, and dog is not fetching.
         Assert throwBall / throwBallAt aborts when canThrowBall() is False.
         """
-        game = MockCliftonDownGame(1000.0, 1000.0)
+        game = MockDownsGame(1000.0, 1000.0)
 
         # Initial state: ball is stowed in owner possession, dog is roaming
         self.assertTrue(game.ball.inOwnerPossession)
@@ -482,7 +482,7 @@ class TestFetchingMechanics(unittest.TestCase):
         AC-035.4: Assert that when an uncarried ball is on the ground within 32 px of owner,
         owner retrieves the ball into possession and dog fetching state is reset.
         """
-        game = MockCliftonDownGame(1000.0, 1000.0)
+        game = MockDownsGame(1000.0, 1000.0)
         # Drop ball on ground 20 px away from owner (within 32 px)
         game.ball.drop(1000.0 + 20.0, 1000.0)
         game.dog.chaseBall(game.ball)

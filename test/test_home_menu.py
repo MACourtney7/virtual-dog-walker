@@ -521,7 +521,7 @@ class TestNetworkProtocolAndStorage(unittest.TestCase):
         self.assertIn('dogName', self.protocol_js, "Protocol.createHello must include dogName")
 
     def test_localstorage_persists_dog_slot_and_name(self):
-        self.assertIn('clifton_walker_profile', self.hud_js, "Missing clifton_walker_profile localStorage key")
+        self.assertIn('vdw_walker_profile', self.hud_js, "Missing vdw_walker_profile localStorage key")
         self.assertIn('dogSlot', self.hud_js, "localStorage save must include dogSlot")
         self.assertIn('dogName', self.hud_js, "localStorage save must include dogName")
 
@@ -551,7 +551,7 @@ class TestHomeMenuBehavioralExecutable(unittest.TestCase):
 
     def test_exec_load_saved_empty_slot_locks(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: null
         }));
@@ -570,7 +570,7 @@ class TestHomeMenuBehavioralExecutable(unittest.TestCase):
 
     def test_exec_lock_blocks_modal_dismissal(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: null
         }));
@@ -597,7 +597,7 @@ class TestHomeMenuBehavioralExecutable(unittest.TestCase):
 
     def test_exec_remove_dog_persists_null_and_resets_dog(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Ziggy', coatKey: 'CHOCOLATE_TAN', collarColor: '#0d9488',
                      personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 } }
@@ -617,7 +617,7 @@ class TestHomeMenuBehavioralExecutable(unittest.TestCase):
 
         hud.removeDog();
 
-        const saved = JSON.parse(localStorage.getItem('clifton_walker_profile'));
+        const saved = JSON.parse(localStorage.getItem('vdw_walker_profile'));
         return {
           hadSlot: hadSlot,
           dogSlot: hud.dogSlot,
@@ -648,7 +648,7 @@ class TestHomeMenuBehavioralExecutable(unittest.TestCase):
 
     def test_exec_adopt_releases_lock_and_allows_walk(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: null
         }));
@@ -697,7 +697,7 @@ class TestHomeMenuBehavioralExecutable(unittest.TestCase):
 
     def test_exec_add_dog_populates_slot_and_unlocks(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: null
         }));
@@ -738,7 +738,7 @@ class TestHomeMenuBehavioralExecutable(unittest.TestCase):
 
     def test_exec_apply_remote_dog_presence_clears_dog(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Ziggy', coatKey: 'CHOCOLATE_TAN', collarColor: '#0d9488',
                      personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 } }
@@ -830,7 +830,7 @@ class TestHomeViewSplitBehavioral(unittest.TestCase):
 
     def test_exec_open_home_null_slot_forces_settings_and_lock(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: null
         }));
@@ -852,7 +852,7 @@ class TestHomeViewSplitBehavioral(unittest.TestCase):
 
     def test_exec_resolve_home_view_transitions(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Ziggy', coatKey: 'CHOCOLATE_TAN', collarColor: '#0d9488',
                      personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 } }
@@ -881,7 +881,7 @@ class TestHomeViewSplitBehavioral(unittest.TestCase):
 
     def test_exec_adopt_resets_tab_to_walker_and_shows_sanctuary(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: null
         }));
@@ -914,7 +914,7 @@ class TestHomeViewSplitBehavioral(unittest.TestCase):
 
     def test_exec_reopen_home_always_shows_sanctuary(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Ziggy', coatKey: 'CHOCOLATE_TAN', collarColor: '#0d9488',
                      personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 } }
@@ -939,7 +939,7 @@ class TestHomeViewSplitBehavioral(unittest.TestCase):
 
     def test_exec_dogs_tab_click_syncs_active_tab(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Ziggy', coatKey: 'CHOCOLATE_TAN', collarColor: '#0d9488',
                      personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 } }
@@ -963,7 +963,7 @@ class TestHomeViewSplitBehavioral(unittest.TestCase):
 
     def test_exec_split_stage_preview_draws_only_active_tab(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Ziggy', coatKey: 'CHOCOLATE_TAN', collarColor: '#0d9488',
                      personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 } }
@@ -1002,7 +1002,7 @@ class TestHomeViewSplitBehavioral(unittest.TestCase):
 
     def test_exec_init_while_hidden_defers_sanctuary_mount_until_open(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Ziggy', coatKey: 'CHOCOLATE_TAN', collarColor: '#0d9488',
                      personality: { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 } }

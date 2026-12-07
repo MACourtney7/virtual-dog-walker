@@ -52,7 +52,7 @@ def test_chat_and_emote_schema():
     chat_packet = {
         "type": "CHAT_MESSAGE",
         "senderId": "peer-1234",
-        "text": "Hello Clifton Down!",
+        "text": "Hello The Downs!",
         "timestamp": int(time.time() * 1000)
     }
     emote_packet = {
@@ -62,7 +62,7 @@ def test_chat_and_emote_schema():
         "timestamp": int(time.time() * 1000)
     }
     
-    assert chat_packet["text"] == "Hello Clifton Down!"
+    assert chat_packet["text"] == "Hello The Downs!"
     assert emote_packet["emote"] == "🐾"
     print("✅ test_chat_and_emote_schema passed")
 

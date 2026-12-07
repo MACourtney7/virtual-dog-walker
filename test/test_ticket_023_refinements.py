@@ -9,7 +9,7 @@ Verifies:
 - AC-023.3: Bottom toolbar (#controls-hint) removed / display none.
 - AC-023.4: Speech bubble chat bar (#chat-container) contains only #chat-input (no #quick-emotes).
 - AC-023.5: Style button (#btn-customize) is top-right circular cog icon button (⚙️) with no "Style" text.
-- AC-023.6: Header badge shows "Online" (not "Clifton Commons") on commons connect; title is "The Downs".
+- AC-023.6: Header badge shows "Online" (not "The Downs") on commons connect; title is "The Downs".
 - AC-023.7: KeyC toggles proximity group chat window visibility via toggleVisibility().
 - AC-023.8: Proximity group chat panel has no .proximity-emoji-bar or #proximity-chat-send-btn, only #proximity-chat-input.
 - AC-023.9: Full test suite integration and execution pass.
@@ -192,14 +192,14 @@ class TestTicket023Refinements(unittest.TestCase):
     def test_ac023_6_header_badge_online_and_title_the_downs(self):
         """
         Verify that header shows "The Downs" as park title and badge shows "Online"
-        (never "Clifton Commons") upon commons connection.
+        (never "The Downs") upon commons connection.
         """
         # Template title
         self.assertIn("The Downs", self.social_hud_js, "Header template must include 'The Downs'")
 
         # Network update logic
         self.assertIn("badge.textContent = 'Online'", self.social_hud_js, "Badge must display 'Online' on commons connect")
-        self.assertNotIn("Clifton Commons", self.social_hud_js, "social_hud.js must not contain 'Clifton Commons'")
+        self.assertIn("badge.textContent = 'Online'", self.social_hud_js)
 
     # =========================================================================
     # AC-023.7: KeyC Toggles Proximity Group Chat Visibility

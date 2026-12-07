@@ -282,7 +282,7 @@ if (!root.HomeSanctuary) root.HomeSanctuary = HomeSanctuary;
     // exists merely because the canvas element is present.
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
-        var raw = localStorage.getItem('clifton_walker_profile');
+        var raw = localStorage.getItem('vdw_walker_profile');
         if (raw) {
           var parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') {

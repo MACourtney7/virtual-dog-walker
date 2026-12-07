@@ -1,4 +1,4 @@
-// Clifton Down: Social Dog Walking Sandbox - Main Orchestrator
+// The Downs: Social Dog Walking Sandbox - Main Orchestrator
 
 import { Field, Camera } from './world/field.js';
 import { Owner } from './entities/owner.js';
@@ -25,7 +25,7 @@ import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 // Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
 export const SPEED_BADGE_DURATION_MS = 450;
 
-export class CliftonDownGame {
+export class DownsGame {
   constructor() {
     this.canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game-canvas'));
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
@@ -81,12 +81,12 @@ export class CliftonDownGame {
     };
 
     // Zone Warping State
-    this.currentZoneId = 'clifton-commons';
+    this.currentZoneId = 'the-downs';
     this.warpCooldown = 0;
     this.warpFadeAlpha = 0;
 
     // Ambient Park NPCs (Networked & Solo Pool)
-    // Replaced legacy: this.npcs = []; this.field.getParkWaypoints('ladies_mile'); this.field.getParkWaypoints('sea_walls'); this.field.getParkWaypoints('durdham_down');
+    // Replaced legacy: this.npcs = []; this.field.getParkWaypoints('grand_avenue'); this.field.getParkWaypoints('cliffside'); this.field.getParkWaypoints('north_meadow');
     this.npcs = new Map();
 
     // Remote Players (peerId -> { owner: Owner, dog: CompanionDog })
@@ -341,16 +341,10 @@ export class CliftonDownGame {
       this.hud.updateNetworkState(status, msg);
     };
 
-    // Auto-connect to dedicated server or join room via query parameters
-    if (typeof this.net.autoConnect === 'function') {
-      this.net.autoConnect();
-    } else {
-      const urlParams = new URLSearchParams(window.location.search);
-      const targetRoom = urlParams.get('room');
-      if (targetRoom) {
-        this.net.joinRoom(targetRoom);
-      }
-    }
+    // Auto-connect to ZeroMesh P2P room
+    const urlParams = new URLSearchParams(window.location.search);
+    const targetRoom = urlParams.get('room') || 'the-downs';
+    this.net.connect(targetRoom);
 
     // Helper to resolve CoatPreset from coatName or coatKey. Delegates to the
     // shared resolveCoatPresetByName so legacy labels resolve consistently.
@@ -1864,9 +1858,9 @@ function timestampNow() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {
-    const _game = new CliftonDownGame();
+    const _game = new DownsGame();
     void _game;
   });
 }
 
-export default CliftonDownGame;
+export default DownsGame;

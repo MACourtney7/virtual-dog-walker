@@ -1,5 +1,5 @@
 // @ts-check
-// The Downs (Clifton & Durdham Downs, Bristol) - Top-Down Environment, Camera & Depth-Sorted Rendering Engine
+// The Downs (The Downs & North Meadows, The Downs) - Top-Down Environment, Camera & Depth-Sorted Rendering Engine
 import { ParticleSystem } from '../systems/particles.js';
 import { getZoneConfig } from './zones.js';
 import {
@@ -401,7 +401,7 @@ export class Field {
     this.height = height;
 
     // Zone / biome configuration
-    this.zoneConfig = getZoneConfig('clifton-commons');
+    this.zoneConfig = getZoneConfig('the-downs');
     this.zoneId = this.zoneConfig.id;
     /** @type {WarpGate[]} */
     this.warpGates = (this.zoneConfig.warpGates || []).map(g => ({ ...g }));
@@ -604,7 +604,7 @@ export class Field {
     ctx.fillStyle = this.grassBase;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // 2. Avon Gorge Cliff Edge Backdrop (beyond West perimeter wall)
+    // 2. The Gorge Cliff Edge Backdrop (beyond West perimeter wall)
     const cliffGrad = ctx.createLinearGradient(0, 0, 80, 0);
     cliffGrad.addColorStop(0, '#1a2332');
     cliffGrad.addColorStop(0.5, '#2e3d4f');
@@ -612,7 +612,7 @@ export class Field {
     ctx.fillStyle = cliffGrad;
     ctx.fillRect(0, 0, 80, this.height);
 
-    // 3. Durdham Down Meadow Mown Stripes (x: 1800-3050, y: 200-850)
+    // 3. North Meadow Meadow Mown Stripes (x: 1800-3050, y: 200-850)
     ctx.save();
     const stripeAngle = -0.22;
     const mownLeft = 1750;
@@ -676,7 +676,7 @@ export class Field {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // A. Central Boulevard: Ladies Mile Avenue (Broad diagonal gravel avenue, width ~54px)
+    // A. Central Boulevard: Grand Avenue Avenue (Broad diagonal gravel avenue, width ~54px)
     // Southwest (400, 1900) to Northeast (2700, 500)
     // Soft grass edging
     ctx.strokeStyle = 'rgba(68, 115, 51, 0.45)';
@@ -718,7 +718,7 @@ export class Field {
     ctx.arc(2400, 450, 54, 0, Math.PI * 2);
     ctx.fill();
 
-    // Spur from Ladies Mile junction (2500, 620) to Water Tower (2400, 450)
+    // Spur from Grand Avenue junction (2500, 620) to Water Tower (2400, 450)
     ctx.strokeStyle = this.pathColor;
     ctx.lineWidth = 38;
     ctx.beginPath();
@@ -726,8 +726,8 @@ export class Field {
     ctx.lineTo(2400, 450);
     ctx.stroke();
 
-    // C. Secondary Woodland Dirt Trails (width ~30px) linking to Ladies Mile
-    // Trail 1: South woodland trail connecting to Ladies Mile SW entry (520, 1850)
+    // C. Secondary Woodland Dirt Trails (width ~30px) linking to Grand Avenue
+    // Trail 1: South woodland trail connecting to Grand Avenue SW entry (520, 1850)
     ctx.strokeStyle = this.dirtPathEdge;
     ctx.lineWidth = 34;
     ctx.beginPath();
@@ -742,7 +742,7 @@ export class Field {
     ctx.bezierCurveTo(680, 2080, 560, 1950, 520, 1850);
     ctx.stroke();
 
-    // Trail 2: South woodland trail winding through junction (1080, 1750) to Ladies Mile midpoint (1550, 1200)
+    // Trail 2: South woodland trail winding through junction (1080, 1750) to Grand Avenue midpoint (1550, 1200)
     ctx.strokeStyle = this.dirtPathEdge;
     ctx.lineWidth = 34;
     ctx.beginPath();
@@ -759,7 +759,7 @@ export class Field {
     ctx.bezierCurveTo(1040, 1620, 1380, 1400, 1550, 1200);
     ctx.stroke();
 
-    // Trail 3: Cross-meadow trail linking Ladies Mile midpoint (1550, 1200) to Sea Walls lookout (280, 1200)
+    // Trail 3: Cross-meadow trail linking Grand Avenue midpoint (1550, 1200) to Cliffside lookout (280, 1200)
     ctx.strokeStyle = this.dirtPathEdge;
     ctx.lineWidth = 32;
     ctx.beginPath();
@@ -774,7 +774,7 @@ export class Field {
     ctx.bezierCurveTo(1150, 1220, 680, 1180, 280, 1200);
     ctx.stroke();
 
-    // Trail 4: Sea Walls panoramic cliff-top trail (north-south along x: 280)
+    // Trail 4: Cliffside panoramic cliff-top trail (north-south along x: 280)
     ctx.strokeStyle = this.pathColor;
     ctx.lineWidth = 30;
     ctx.beginPath();
@@ -817,7 +817,7 @@ export class Field {
   initScenery() {
     // 1. Perimeter Boundary Walls
     // North, East, South: traditional stone boundary walls with corner pillars
-    // West: dramatic "Sea Walls" cliff edge perimeter wall with iron railings overlooking Avon Gorge
+    // West: dramatic "Cliffside" cliff edge perimeter wall with iron railings overlooking The Gorge
     const margin = 36;
     this.boundaries = [
       { id: 'wall-north', x: margin, y: margin, w: this.width - margin * 2, h: 20, type: 'stone' },
@@ -826,10 +826,10 @@ export class Field {
       { id: 'wall-east', x: this.width - margin - 20, y: margin, w: 20, h: this.height - margin * 2, type: 'stone' }
     ];
 
-    // 2. Durdham Down Water Tower Landmark Pavilion (x: 2400, y: 450, radius: 42)
+    // 2. North Meadow Water Tower Landmark Pavilion (x: 2400, y: 450, radius: 42)
     this.waterTower = {
       id: 'water-tower',
-      name: 'Durdham Down Water Tower',
+      name: 'North Meadow Water Tower',
       x: 2400,
       y: 450,
       radius: 42,
@@ -838,7 +838,7 @@ export class Field {
     };
     this.landmarks = this.waterTower ? [this.waterTower] : [];
 
-    // 3. West Zone: Sea Walls Rocky Limestone Outcrops (x: 100-500, y: 800-1600)
+    // 3. West Zone: Cliffside Rocky Limestone Outcrops (x: 100-500, y: 800-1600)
     this.rockOutcrops = [
       { id: 'rock-1', x: 160, y: 860, w: 56, h: 34, depthY: 876, r: 26 },
       { id: 'rock-2', x: 190, y: 1040, w: 62, h: 38, depthY: 1058, r: 28 },
@@ -870,14 +870,14 @@ export class Field {
         isBin: true
       }));
 
-    // 5. Wooden Park Benches (including 3 panoramic teak benches along Sea Walls)
+    // 5. Wooden Park Benches (including 3 panoramic teak benches along Cliffside)
     const benchPositions = [
-      // Sea Walls panoramic benches angled towards Avon Gorge overlook
+      // Cliffside panoramic benches angled towards The Gorge overlook
       { id: 'bench-sw-1', x: 220, y: 920, angle: -Math.PI / 2 },
       { id: 'bench-sw-2', x: 240, y: 1200, angle: -Math.PI / 2 },
       { id: 'bench-sw-3', x: 260, y: 1480, angle: -Math.PI / 2 },
 
-      // Ladies Mile avenue teak benches
+      // Grand Avenue avenue teak benches
       { id: 'bench-lm-1', x: 480, y: 1840, angle: -0.55 },
       { id: 'bench-lm-2', x: 1590, y: 1160, angle: -0.55 },
       { id: 'bench-lm-3', x: 2550, y: 580, angle: -0.55 },
@@ -905,13 +905,13 @@ export class Field {
       }));
 
     // 6. Mature Tree Arboretum & Scenery Zones
-    // A. Ladies Mile Avenue: SW (400, 1900) to NE (2700, 500) lined with sweet chestnut and lime trees
-    // B. South Zone: Clifton Down woodland dense oak groves (600-1600, 1600-2200)
-    // C. North Zone: Durdham Down open grassland meadow fringe (1800-3000, 200-800)
-    // D. West Zone: Sea Walls verge
+    // A. Grand Avenue Avenue: SW (400, 1900) to NE (2700, 500) lined with sweet chestnut and lime trees
+    // B. South Zone: The Downs woodland dense oak groves (600-1600, 1600-2200)
+    // C. North Zone: North Meadow open grassland meadow fringe (1800-3000, 200-800)
+    // D. West Zone: Cliffside verge
     // E. Central & East meadows: specimen oaks and chestnuts
     const treePositions = [
-      // --- Ladies Mile Avenue Tree Rows (Chestnut & Lime) ---
+      // --- Grand Avenue Avenue Tree Rows (Chestnut & Lime) ---
       // Row 1 (North-West side of avenue)
       { x: 509, y: 1768, r: 62, type: 'chestnut' },
       { x: 693, y: 1656, r: 60, type: 'lime' },
@@ -940,7 +940,7 @@ export class Field {
       { x: 2407, y: 744, r: 62, type: 'lime' },
       { x: 2591, y: 632, r: 60, type: 'chestnut' },
 
-      // --- South Zone: Clifton Down Woodland Oak Groves (x: 600-1600, y: 1600-2200) ---
+      // --- South Zone: The Downs Woodland Oak Groves (x: 600-1600, y: 1600-2200) ---
       { x: 680, y: 1720, r: 76, type: 'oak' },
       { x: 820, y: 1820, r: 80, type: 'oak' },
       { x: 740, y: 2020, r: 72, type: 'chestnut' },
@@ -959,7 +959,7 @@ export class Field {
       { x: 1220, y: 2260, r: 78, type: 'oak' },
       { x: 1520, y: 2200, r: 74, type: 'chestnut' },
 
-      // --- North Zone: Durdham Down Grasslands Fringe (x: 1800-3000, y: 200-800) ---
+      // --- North Zone: North Meadow Grasslands Fringe (x: 1800-3000, y: 200-800) ---
       { x: 1880, y: 320, r: 66, type: 'lime' },
       { x: 2150, y: 260, r: 70, type: 'chestnut' },
       { x: 2680, y: 310, r: 72, type: 'lime' },
@@ -967,7 +967,7 @@ export class Field {
       { x: 2880, y: 740, r: 68, type: 'lime' },
       { x: 1980, y: 720, r: 66, type: 'oak' },
 
-      // --- West Zone: Sea Walls Verge (x: 100-500, y: 800-1600) ---
+      // --- West Zone: Cliffside Verge (x: 100-500, y: 800-1600) ---
       { x: 420, y: 880, r: 62, type: 'oak' },
       { x: 440, y: 1120, r: 66, type: 'chestnut' },
       { x: 400, y: 1360, r: 64, type: 'oak' },
@@ -1023,15 +1023,15 @@ export class Field {
 
     // 8. Victorian Cast-Iron Streetlamps (Network of 12 streetlamps across The Downs)
     const lampPositions = [
-      // Along Cotswold avenue path / Ladies Mile
+      // Along Cotswold avenue path / Grand Avenue
       { id: 'streetlamp-1', x: 700, y: 520 },
       { id: 'streetlamp-2', x: 1100, y: 560 },
       { id: 'streetlamp-3', x: 1600, y: 600 },
       { id: 'streetlamp-4', x: 2100, y: 580 },
-      // Near Durdham Down Water Tower landmark
+      // Near North Meadow Water Tower landmark
       { id: 'streetlamp-5', x: 2300, y: 480 },
       { id: 'streetlamp-6', x: 2520, y: 490 },
-      // Along Sea Walls path
+      // Along Cliffside path
       { id: 'streetlamp-7', x: 280, y: 950 },
       { id: 'streetlamp-8', x: 290, y: 1350 },
       // Central & south park intersections / avenue crossings
@@ -1499,7 +1499,7 @@ export class Field {
       }
     }
 
-    // 6. Sea Walls limestone rock outcrops
+    // 6. Cliffside limestone rock outcrops
     for (const rock of this.rockOutcrops) {
       const dx = nx - rock.x;
       const dy = ny - (rock.depthY - 8);
@@ -1672,7 +1672,7 @@ export class Field {
       pushCircle(this.waterTower.x, this.waterTower.y, this.waterTower.radius);
     }
 
-    // 7. Sea Walls limestone rock outcrops
+    // 7. Cliffside limestone rock outcrops
     for (const rock of this.rockOutcrops) {
       pushCircle(rock.x, rock.depthY - 8, rock.r || 24);
     }
@@ -1686,10 +1686,10 @@ export class Field {
   // Predefined waypoint route loops for ambient park NPCs
   /**
    * @param {string} [loopType]
-   * @returns {Waypoint[]|{ladies_mile: Waypoint[], sea_walls: Waypoint[], durdham_down: Waypoint[]}}
+   * @returns {Waypoint[]|{grand_avenue: Waypoint[], cliffside: Waypoint[], north_meadow: Waypoint[]}}
    */
-  static getParkWaypoints(loopType = 'ladies_mile') {
-    const ladies_mile = [
+  static getParkWaypoints(loopType = 'grand_avenue') {
+    const grand_avenue = [
       { x: 420, y: 1880, id: 'lm-sw' },
       { x: 850, y: 1600 },
       { x: 1250, y: 1330 },
@@ -1705,7 +1705,7 @@ export class Field {
       { x: 480, y: 1840, isBench: true }
     ];
 
-    const sea_walls = [
+    const cliffside = [
       { x: 280, y: 800 },
       { x: 220, y: 920, isBench: true, isOverlook: true },
       { x: 260, y: 1060 },
@@ -1718,7 +1718,7 @@ export class Field {
       { x: 380, y: 880 }
     ];
 
-    const durdham_down = [
+    const north_meadow = [
       { x: 1550, y: 1200 },
       { x: 1797, y: 984 },
       { x: 1420, y: 820, isOverlook: true },
@@ -1732,28 +1732,28 @@ export class Field {
 
     if (loopType === 'all') {
       return {
-        ladies_mile,
-        sea_walls,
-        durdham_down
+        grand_avenue,
+        cliffside,
+        north_meadow
       };
     }
 
-    if (loopType === 'sea_walls') {
-      return sea_walls;
+    if (loopType === 'cliffside') {
+      return cliffside;
     }
 
-    if (loopType === 'durdham_down') {
-      return durdham_down;
+    if (loopType === 'north_meadow') {
+      return north_meadow;
     }
 
-    return ladies_mile;
+    return grand_avenue;
   }
 
   /**
    * @param {string} [loopType]
-   * @returns {Waypoint[]|{ladies_mile: Waypoint[], sea_walls: Waypoint[], durdham_down: Waypoint[]}}
+   * @returns {Waypoint[]|{grand_avenue: Waypoint[], cliffside: Waypoint[], north_meadow: Waypoint[]}}
    */
-  getParkWaypoints(loopType = 'ladies_mile') {
+  getParkWaypoints(loopType = 'grand_avenue') {
     return Field.getParkWaypoints(loopType);
   }
 
@@ -2066,7 +2066,7 @@ export class Field {
     ctx.fillStyle = this.grassBase;
     ctx.fillRect(left, top, right - left, bottom - top);
 
-    // 2. Avon Gorge Cliff Edge Backdrop (beyond West perimeter wall)
+    // 2. The Gorge Cliff Edge Backdrop (beyond West perimeter wall)
     if (left < 100) {
       const cliffGrad = ctx.createLinearGradient(0, top, 80, top);
       cliffGrad.addColorStop(0, '#1a2332');
@@ -2076,7 +2076,7 @@ export class Field {
       ctx.fillRect(0, top, 80, bottom - top);
     }
 
-    // 3. Durdham Down Meadow Mown Stripes (x: 1800-3050, y: 200-850)
+    // 3. North Meadow Meadow Mown Stripes (x: 1800-3050, y: 200-850)
     ctx.save();
     const stripeAngle = -0.22;
     const mownLeft = Math.max(left, 1750);
@@ -2145,7 +2145,7 @@ export class Field {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // A. Central Boulevard: Ladies Mile Avenue (Broad diagonal gravel avenue, width ~54px)
+    // A. Central Boulevard: Grand Avenue Avenue (Broad diagonal gravel avenue, width ~54px)
     // Southwest (400, 1900) to Northeast (2700, 500)
     // Soft grass edging
     ctx.strokeStyle = 'rgba(68, 115, 51, 0.45)';
@@ -2187,7 +2187,7 @@ export class Field {
     ctx.arc(2400, 450, 54, 0, Math.PI * 2);
     ctx.fill();
 
-    // Spur from Ladies Mile junction (2500, 620) to Water Tower (2400, 450)
+    // Spur from Grand Avenue junction (2500, 620) to Water Tower (2400, 450)
     ctx.strokeStyle = this.pathColor;
     ctx.lineWidth = 38;
     ctx.beginPath();
@@ -2195,8 +2195,8 @@ export class Field {
     ctx.lineTo(2400, 450);
     ctx.stroke();
 
-    // C. Secondary Woodland Dirt Trails (width ~30px) linking to Ladies Mile
-    // Trail 1: South woodland trail connecting to Ladies Mile SW entry (520, 1850)
+    // C. Secondary Woodland Dirt Trails (width ~30px) linking to Grand Avenue
+    // Trail 1: South woodland trail connecting to Grand Avenue SW entry (520, 1850)
     ctx.strokeStyle = this.dirtPathEdge;
     ctx.lineWidth = 34;
     ctx.beginPath();
@@ -2211,7 +2211,7 @@ export class Field {
     ctx.bezierCurveTo(680, 2080, 560, 1950, 520, 1850);
     ctx.stroke();
 
-    // Trail 2: South woodland trail winding through junction (1080, 1750) to Ladies Mile midpoint (1550, 1200)
+    // Trail 2: South woodland trail winding through junction (1080, 1750) to Grand Avenue midpoint (1550, 1200)
     ctx.strokeStyle = this.dirtPathEdge;
     ctx.lineWidth = 34;
     ctx.beginPath();
@@ -2228,7 +2228,7 @@ export class Field {
     ctx.bezierCurveTo(1040, 1620, 1380, 1400, 1550, 1200);
     ctx.stroke();
 
-    // Trail 3: Cross-meadow trail linking Ladies Mile midpoint (1550, 1200) to Sea Walls lookout (280, 1200)
+    // Trail 3: Cross-meadow trail linking Grand Avenue midpoint (1550, 1200) to Cliffside lookout (280, 1200)
     ctx.strokeStyle = this.dirtPathEdge;
     ctx.lineWidth = 32;
     ctx.beginPath();
@@ -2243,7 +2243,7 @@ export class Field {
     ctx.bezierCurveTo(1150, 1220, 680, 1180, 280, 1200);
     ctx.stroke();
 
-    // Trail 4: Sea Walls panoramic cliff-top trail (north-south along x: 280)
+    // Trail 4: Cliffside panoramic cliff-top trail (north-south along x: 280)
     ctx.strokeStyle = this.pathColor;
     ctx.lineWidth = 30;
     ctx.beginPath();
@@ -2592,7 +2592,7 @@ export class Field {
     ctx.restore();
   }
 
-  // Render rocky limestone outcrop along Sea Walls overlook
+  // Render rocky limestone outcrop along Cliffside overlook
   /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {RockOutcrop} rock
@@ -2607,7 +2607,7 @@ export class Field {
     ctx.ellipse(rock.x, rock.depthY, rock.w / 2 + 4, rock.h / 2, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Weathered Bristol limestone crag
+    // Weathered The Downs limestone crag
     ctx.fillStyle = '#64748b';
     ctx.beginPath();
     ctx.moveTo(rock.x - rock.w / 2, rock.depthY - 4);
@@ -2795,7 +2795,7 @@ export class Field {
       }
     }
 
-    // 2. Landmark beacon for Durdham Down Water Tower
+    // 2. Landmark beacon for North Meadow Water Tower
     if (this.waterTower) {
       sources.push({
         id: 'water-tower-beacon',
@@ -2983,7 +2983,7 @@ export class Field {
 
     for (const b of this.boundaries) {
       if (b.type === 'seawall') {
-        // West: Dramatic "Sea Walls" cliff edge perimeter wall with iron railings overlooking Avon Gorge
+        // West: Dramatic "Cliffside" cliff edge perimeter wall with iron railings overlooking The Gorge
         // 1. Heavy stone parapet base
         ctx.fillStyle = '#475569';
         ctx.fillRect(b.x, b.y, b.w, b.h);
@@ -2996,7 +2996,7 @@ export class Field {
         ctx.fillStyle = '#94a3b8';
         ctx.fillRect(b.x + b.w - 6, b.y, 6, b.h);
 
-        // 2. Iron railings overlooking the Avon Gorge
+        // 2. Iron railings overlooking the The Gorge
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 2;

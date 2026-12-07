@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Unit tests for Clifton Downs Live Weather Client & Diurnal Simulation Fallback:
+Unit tests for The Downss Live Weather Client & Diurnal Simulation Fallback:
 - WeatherType enum values
 - WMO weather interpretation code mapping
 - Diurnal simulation calculations across morning, midday, afternoon, night
@@ -37,7 +37,7 @@ class TestWeatherModuleSource(unittest.TestCase):
             )
 
     def test_open_meteo_coordinates(self):
-        """Verify Clifton Downs coordinates 51.464 and -2.628 are targeted."""
+        """Verify The Downss coordinates 51.464 and -2.628 are targeted."""
         self.assertIn("51.464", self.code)
         self.assertIn("-2.628", self.code)
         self.assertIn("api.open-meteo.com", self.code)

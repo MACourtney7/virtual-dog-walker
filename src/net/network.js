@@ -283,7 +283,7 @@ export class EntityInterpolator {
 export class NetworkManager extends ZeroMeshNetworkManager {
   constructor() {
     const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
-    super({ roomId: urlParams.get("room") || "clifton-commons" });
+    super({ roomId: urlParams.get("room") || "the-downs" });
     this.isZeroMesh = true;
     this.isDedicatedServer = false;
     this.isPartyKit = false;

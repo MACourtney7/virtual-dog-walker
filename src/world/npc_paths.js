@@ -1,5 +1,5 @@
 // @ts-check
-// The Downs (Clifton & Durdham Downs) - Precomputed Obstacle-Free NPC Path Library
+// The Downs (The Downs & North Meadows) - Precomputed Obstacle-Free NPC Path Library
 // Generated offline by tools/generate_npc_paths.py (Ticket-025, Ticket-030, Ticket-033)
 
 /**
@@ -23,7 +23,7 @@
 /** @type {readonly NpcPath[]} */
 export const NPC_PATHS = [
   {
-    "id": "ladies-mile-loop",
+    "id": "grand-avenue-loop",
     "type": "both",
     "waypoints": [
       { "x": 100, "y": 1950 },
@@ -50,7 +50,7 @@ export const NPC_PATHS = [
     ]
   },
   {
-    "id": "sea-walls-promenade",
+    "id": "cliffside-promenade",
     "type": "both",
     "waypoints": [
       { "x": 100, "y": 600 },
@@ -64,7 +64,7 @@ export const NPC_PATHS = [
     ]
   },
   {
-    "id": "durdham-down-circuit",
+    "id": "north-meadow-circuit",
     "type": "jogger",
     "waypoints": [
       { "x": 1750, "y": 100 },
@@ -144,7 +144,7 @@ export const NPC_PATHS = [
     ]
   },
   {
-    "id": "sea-walls-to-water-tower",
+    "id": "ridge-to-water-tower",
     "type": "walker",
     "waypoints": [
       { "x": 100, "y": 950 },
@@ -165,7 +165,7 @@ export const NPC_PATHS = [
     ]
   },
   {
-    "id": "clifton-woodland-traverse",
+    "id": "west-woodland-traverse",
     "type": "walker",
     "waypoints": [
       { "x": 1350, "y": 2280 },

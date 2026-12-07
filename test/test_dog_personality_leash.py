@@ -313,7 +313,7 @@ class TestDogPersonalityLeash(unittest.TestCase):
     def test_customizer_hud_personality_sliders_and_persistence(self):
         """
         Inspects customizer HUD personality traits, sliders under Dog Companion tab,
-        and persistence schema in clifton_walker_profile.
+        and persistence schema in vdw_walker_profile.
         """
         # Profile persistence serialization simulation
         profile = {

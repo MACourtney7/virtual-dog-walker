@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 Comprehensive Acceptance Test Suite for Ticket-017:
-UTC Day/Night Sepia Twilight & Clifton Downs Live Weather Simulation
+UTC Day/Night Sepia Twilight & The Downss Live Weather Simulation
 
 Traceability Matrix:
-- AC-017.1: Diurnal lighting calculation from UTC / local Bristol time.
+- AC-017.1: Diurnal lighting calculation from UTC / local The Downs time.
 - AC-017.2: Atmospheric lighting compositing, sepia twilight pass & radial streetlamp cutouts.
-- AC-017.3: Live weather client with Open-Meteo Bristol coordinates and robust diurnal offline fallback.
+- AC-017.3: Live weather client with Open-Meteo The Downs coordinates and robust diurnal offline fallback.
 - AC-017.4: Weather conditions drive particle effects (rain streaks, mist, fog sheets) & audio modulation.
 - AC-017.5: Scaffold integration & clean game loop wiring in src/main.js.
 """
@@ -76,7 +76,7 @@ class TestEnvironmentWeatherModuleScaffold(unittest.TestCase):
 
 class TestDiurnalLightingBands(unittest.TestCase):
     """
-    AC-017.1: Day/Night cycle calculates diurnal lighting state from UTC / local Bristol time.
+    AC-017.1: Day/Night cycle calculates diurnal lighting state from UTC / local The Downs time.
     Validates diurnal hour bands:
       - Dawn: 05:00 - 07:00 -> TimeOfDay.DAWN
       - Day: 07:00 - 17:00 -> TimeOfDay.DAY
@@ -169,7 +169,7 @@ class TestAtmosphericLightingAndStreetlamps(unittest.TestCase):
         self.assertIn("getLightSources()", self.field_code)
 
     def test_streetlamps_count_and_beacon(self):
-        """Verifies >= 8 streetlamps and the Durdham Down water tower beacon are registered."""
+        """Verifies >= 8 streetlamps and the North Meadow water tower beacon are registered."""
         # Streetlamps count in lampPositions
         match = re.search(r"const lampPositions = \[(.*?)\];", self.field_code, re.DOTALL)
         self.assertIsNotNone(match, "lampPositions array should be defined in field.js")
@@ -192,7 +192,7 @@ class TestAtmosphericLightingAndStreetlamps(unittest.TestCase):
 
 class TestWeatherClientAndOfflineSimulation(unittest.TestCase):
     """
-    AC-017.3: Live weather client retrieves Clifton conditions with robust offline simulation fallback.
+    AC-017.3: Live weather client retrieves The Downs conditions with robust offline simulation fallback.
     """
 
     def setUp(self):
@@ -200,8 +200,8 @@ class TestWeatherClientAndOfflineSimulation(unittest.TestCase):
         with open(weather_path, "r", encoding="utf-8") as f:
             self.weather_code = f.read()
 
-    def test_open_meteo_url_targets_clifton_downs(self):
-        """Verifies Open-Meteo URL targeting Clifton Downs (lat: 51.464, lon: -2.628)."""
+    def test_open_meteo_url_targets_the_downs(self):
+        """Verifies Open-Meteo URL targeting The Downss (lat: 51.464, lon: -2.628)."""
         self.assertIn("https://api.open-meteo.com/v1/forecast", self.weather_code)
         self.assertIn("51.464", self.weather_code)
         self.assertIn("-2.628", self.weather_code)

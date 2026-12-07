@@ -1,6 +1,6 @@
-# Virtual Dog Walker (Clifton Commons)
+# Virtual Dog Walker (The Downs)
 
-An open-world, 2D decentralized peer-to-peer (P2P) social dog-walking simulation set in Clifton Down (Bristol, UK). Powered by a pure, strictly typed JavaScript simulation engine (`tsc` with `checkJs: true, strict: true`) and the serverless `zero_network` WebAssembly P2P protocol stack (`zero_mesh`).
+An open-world, 2D decentralized peer-to-peer (P2P) social dog-walking simulation set in The Downs. Powered by a pure, strictly typed JavaScript simulation engine (`tsc` with `checkJs: true, strict: true`) and the serverless `zero_network` WebAssembly P2P protocol stack (`zero_mesh`).
 
 **Live Client:** [https://virtual-dog-walker.pages.dev](https://virtual-dog-walker.pages.dev)
 
@@ -41,7 +41,7 @@ virtual_dog_walker/
 │   ├── types/                # Shared TypeScript declaration contracts
 │   ├── ui/                   # Social HUD, Touch Controls, embedded ZeroChatWidget
 │   ├── wasm/                 # zero_mesh compiled Wasm bundle
-│   └── world/                # Clifton Down field map, paths, and nocturnal lighting
+│   └── world/                # The Downs field map, paths, and nocturnal lighting
 ├── scripts/
 │   ├── build_wasm.sh         # Compiles zero_mesh Wasm bundle & syncs ZeroChatWidget
 │   ├── build_pages.sh        # Assembles static Cloudflare Pages distribution bundle in dist/

@@ -31,7 +31,7 @@ class TestZoneRegistry(unittest.TestCase):
     def test_zone_definitions(self):
         """Verify all three core zones are defined in PARK_ZONES with valid biomes and dimensions."""
         self.assertIn("PARK_ZONES", self.zones_code)
-        self.assertIn("'clifton-commons'", self.zones_code)
+        self.assertIn("'the-downs'", self.zones_code)
         self.assertIn("'the-woodland'", self.zones_code)
         self.assertIn("'the-beach'", self.zones_code)
 
@@ -47,15 +47,15 @@ class TestZoneRegistry(unittest.TestCase):
     def test_public_zone_ids(self):
         """Verify PUBLIC_ZONE_IDS contains all public locations and aliases."""
         self.assertIn("PUBLIC_ZONE_IDS", self.zones_code)
-        for expected_id in ['clifton-commons', 'the-downs', 'the-woodland', 'the-beach']:
+        for expected_id in ['the-downs', 'the-downs', 'the-woodland', 'the-beach']:
             self.assertIn(expected_id, self.zones_code)
 
     def test_get_zone_config_and_register_zone(self):
         """Verify getZoneConfig and registerZone API presence and logic."""
         self.assertIn("export function getZoneConfig", self.zones_code)
         self.assertIn("export function registerZone", self.zones_code)
-        # Fallback to clifton-commons
-        self.assertIn("clifton-commons", self.zones_code)
+        # Fallback to the-downs
+        self.assertIn("the-downs", self.zones_code)
 
     def test_is_public_zone_id(self):
         """Verify isPublicZoneId helper is exported and used for public zone detection."""
@@ -188,7 +188,7 @@ class TestMainWarpOrchestrationAndHUD(unittest.TestCase):
         self.assertIn("setZoneTitle", self.hud_code)
         self.assertIn("hud-title", self.hud_code)
         # All public zones must be recognized as online commons
-        for zid in ['clifton-commons', 'the-downs', 'the-woodland', 'the-beach']:
+        for zid in ['the-downs', 'the-downs', 'the-woodland', 'the-beach']:
             self.assertIn(f"'{zid}'", self.hud_code)
 
 
@@ -293,7 +293,7 @@ class TestObstacleClearanceBehavioral(unittest.TestCase):
 
 
 class TestLandmarkCleanupOnReturn(unittest.TestCase):
-    """H2: Biome landmarks must not leak back into clifton-commons."""
+    """H2: Biome landmarks must not leak back into the-downs."""
 
     def setUp(self):
         with open(BIOMES_JS, "r", encoding="utf-8") as f:

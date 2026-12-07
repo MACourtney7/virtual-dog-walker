@@ -279,14 +279,14 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  */
 
 const FALLBACK_MANIFEST = [
-  { id: 'ladies-mile-loop', type: 'both', lengthPx: 3637.4 },
-  { id: 'sea-walls-promenade', type: 'both', lengthPx: 1478.2 },
-  { id: 'durdham-down-circuit', type: 'jogger', lengthPx: 1684.0 },
+  { id: 'grand-avenue-loop', type: 'both', lengthPx: 3637.4 },
+  { id: 'cliffside-promenade', type: 'both', lengthPx: 1478.2 },
+  { id: 'north-meadow-circuit', type: 'jogger', lengthPx: 1684.0 },
   { id: 'woodland-trail-loop', type: 'walker', lengthPx: 1747.6 },
   { id: 'central-meadow-ramble', type: 'walker', lengthPx: 3054.1 },
   { id: 'trans-downs-express', type: 'jogger', lengthPx: 3770.3 },
-  { id: 'sea-walls-to-water-tower', type: 'walker', lengthPx: 2966.6 },
-  { id: 'clifton-woodland-traverse', type: 'walker', lengthPx: 2289.4 },
+  { id: 'ridge-to-water-tower', type: 'walker', lengthPx: 2966.6 },
+  { id: 'west-woodland-traverse', type: 'walker', lengthPx: 2289.4 },
   { id: 'north-meadow-diagonal', type: 'both', lengthPx: 2656.5 },
   { id: 'perimeter-grand-loop', type: 'jogger', lengthPx: 7886.1 }
 ];
@@ -358,7 +358,7 @@ export class ZeroMeshNetworkManager {
     /** @type {PeerId} */
     this.peerId = '';
     /** @type {string} */
-    this.roomId = options.roomId || 'clifton-commons';
+    this.roomId = options.roomId || 'the-downs';
     this.isHost = false;
     this.isDedicatedServer = false;
     this.isZeroMesh = true;

@@ -783,7 +783,7 @@ class TestProximityChat(unittest.TestCase):
         self.assertTrue(sim.is_manually_hidden)
 
         # Incoming message arrives while cluster is active
-        sim.add_message("peer-1", "Buddy", "Hello from Clifton Down!", is_local=False)
+        sim.add_message("peer-1", "Buddy", "Hello from The Downs!", is_local=False)
 
         # Verify auto-unhide was triggered
         self.assertTrue(sim.is_hud_visible, "HUD should auto-unhide on message when cluster is active")
@@ -841,7 +841,7 @@ class TestProximityChat(unittest.TestCase):
         sim.update(0.016, local_owner, remotes)
         self.assertTrue(sim.is_cluster_active())
         sim.add_message("local", "Alice", "Hi Bob!", is_local=True)
-        sim.add_message("peer-1", "Bob", "Hey Alice, beautiful day at Clifton Down!", is_local=False)
+        sim.add_message("peer-1", "Bob", "Hey Alice, beautiful day at The Downs!", is_local=False)
         self.assertEqual(len(sim.messages), 2)
 
         # Peer-1 walks out of proximity (x: 500, >200px away)
@@ -868,7 +868,7 @@ class TestProximityChat(unittest.TestCase):
 
         peer_msgs = [m for m in sim.messages if m["senderId"] == "peer-1"]
         self.assertEqual(len(peer_msgs), 1)
-        self.assertEqual(peer_msgs[0]["text"], "Hey Alice, beautiful day at Clifton Down!")
+        self.assertEqual(peer_msgs[0]["text"], "Hey Alice, beautiful day at The Downs!")
 
     def test_ac021_2_retention_expiry_purges_messages(self):
         """
@@ -1096,9 +1096,9 @@ class TestProximityChat(unittest.TestCase):
         self.assertEqual(len(routing_sim.proximity_chat.messages), 0, "Proximity chat must have 0 entries for out-of-proximity chat")
 
         # 2. Remote player sends CHAT_MESSAGE while NOT in proximity
-        routing_sim.receive_remote_chat_message("peer-charlie", "I'm heading towards Sea Walls!")
+        routing_sim.receive_remote_chat_message("peer-charlie", "I'm heading towards Cliffside!")
         charlie_owner = routing_sim.remote_players["peer-charlie"]["owner"]
-        self.assertEqual(charlie_owner["chatText"], "I'm heading towards Sea Walls!")
+        self.assertEqual(charlie_owner["chatText"], "I'm heading towards Cliffside!")
         self.assertEqual(len(routing_sim.proximity_chat.messages), 0, "Proximity chat must have 0 entries for remote out-of-proximity chat")
 
     def test_ac022_3_static_code_analysis_duality_guardrails(self):

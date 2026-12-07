@@ -126,7 +126,7 @@ class TestCharacterCustomization(unittest.TestCase):
 
     def test_local_storage_profile_schema(self):
         """
-        Verifies clifton_walker_profile JSON schema handles expanded keys:
+        Verifies vdw_walker_profile JSON schema handles expanded keys:
         name, skinTone, hairStyle, hairColor, jacketColor, pantsColor, coatKey, collarColor.
         Verifies backward compatibility fallback for legacy profiles.
         """

@@ -2,7 +2,7 @@
 """
 Test Suite for Obstacle-Free NPC Path Library & Manifest (Ticket-025):
 - AC-025.1: Path count >= 8, >= 3 usable by joggers and >= 5 by walkers,
-            coverage across Ladies Mile, Sea Walls, Durdham Down, woodland, meadow.
+            coverage across Grand Avenue, Cliffside, North Meadow, woodland, meadow.
 - AC-025.2: Segments sampled at <= 8 px steps assert clearance from all trees,
             benches, and bins in field.js, strictly within world bounds.
 - AC-025.3: Manifest lengths match computed polyline lengths within 1.0 px.
@@ -84,7 +84,7 @@ def extract_field_obstacles():
 
     # Rocks
     rocks = []
-    rocks_match = re.search(r"// 3\. West Zone: Sea Walls Rocky Limestone Outcrops.*?this\.rockOutcrops = \[(.*?)\];", content, re.DOTALL)
+    rocks_match = re.search(r"// 3\. West Zone: Cliffside Rocky Limestone Outcrops.*?this\.rockOutcrops = \[(.*?)\];", content, re.DOTALL)
     if rocks_match:
         for m in re.finditer(r"\{\s*id:\s*['\"]([^'\"]+)['\"],\s*x:\s*(\d+),\s*y:\s*(\d+).*?depthY:\s*(\d+),\s*r:\s*(\d+)", rocks_match.group(1)):
             rocks.append({
@@ -124,9 +124,9 @@ class TestNpcPaths(unittest.TestCase):
 
         # Check coverage of key zones
         id_str = " ".join(ids)
-        self.assertTrue(any("ladies" in i for i in ids), "Missing Ladies Mile route")
-        self.assertTrue(any("sea-walls" in i or "sea_walls" in i for i in ids), "Missing Sea Walls route")
-        self.assertTrue(any("durdham" in i for i in ids), "Missing Durdham Down route")
+        self.assertTrue(any("grand-avenue" in i for i in ids), "Missing Grand Avenue route")
+        self.assertTrue(any("cliffside" in i for i in ids), "Missing Cliffside route")
+        self.assertTrue(any("north-meadow" in i for i in ids), "Missing North Meadow route")
         self.assertTrue(any("woodland" in i for i in ids), "Missing Woodland route")
         self.assertTrue(any("meadow" in i for i in ids), "Missing Meadow route")
 

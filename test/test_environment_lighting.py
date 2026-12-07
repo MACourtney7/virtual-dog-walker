@@ -2,7 +2,7 @@
 """
 Unit tests for Dynamic Diurnal Sepia Lighting Pass & Weather Particle Overlays (Ticket-017 / Brief-03):
 - TimeOfDay enum definition (DAWN, DAY, GOLDEN_HOUR, DUSK, NIGHT)
-- Diurnal hour ranges and Bristol local time calculation
+- Diurnal hour ranges and The Downs local time calculation
 - Time override controls (setTimeOverride, clearTimeOverride, getCurrentHour)
 - Ambient color and tint calculations across time-of-day states
 - Atmospheric lighting overlay rendering (day sun wash, sepia twilight, night offscreen cutout)

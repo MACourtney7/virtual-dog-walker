@@ -1,4 +1,4 @@
-// Procedural Web Audio API Sound Synthesizer & Clifton Down Ambient Nature Engine
+// Procedural Web Audio API Sound Synthesizer & The Downs Ambient Nature Engine
 // @ts-check
 
 /**

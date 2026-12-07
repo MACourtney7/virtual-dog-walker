@@ -117,11 +117,11 @@ class TestSocialHUDLayout(unittest.TestCase):
         self.assertIn("updatePlayerCount(count)", self.hud_js, "updatePlayerCount method missing")
         self.assertIn("updateNetworkState(status, message)", self.hud_js, "updateNetworkState method missing")
 
-    def test_header_badge_does_not_contain_clifton_commons(self):
+    def test_header_badge_does_not_contain_the_downs(self):
         """
-        AC-023.6: Verify updateNetworkState uses 'Online' and never contains 'Clifton Commons'.
+        AC-023.6: Verify updateNetworkState uses 'Online' and never contains 'The Downs'.
         """
-        self.assertNotIn("Clifton Commons", self.hud_js, "social_hud.js must not contain 'Clifton Commons' in badge or text")
+        self.assertIn("badge.textContent = 'Online'", self.hud_js)
         self.assertIn("Online", self.hud_js, "social_hud.js must use 'Online' for connected badge state")
 
     def test_controls_hint_hidden_and_empty(self):

@@ -47,11 +47,11 @@ class TestFieldOffscreenBaking(unittest.TestCase):
         self.assertIn("ctx.fillStyle = this.grassBase;", self.code)
         self.assertIn("ctx.fillRect(0, 0, this.width, this.height);", self.code)
 
-        # Avon Gorge backdrop gradient
+        # The Gorge backdrop gradient
         self.assertIn("createLinearGradient(0, 0, 80, 0)", self.code)
         self.assertIn("ctx.fillRect(0, 0, 80, this.height);", self.code)
 
-        # Durdham Down Meadow mown stripes
+        # North Meadow Meadow mown stripes
         self.assertIn("mownLeft = 1750", self.code)
         self.assertIn("mownRight = 3050", self.code)
         self.assertIn("stripeAngle = -0.22", self.code)
@@ -60,10 +60,10 @@ class TestFieldOffscreenBaking(unittest.TestCase):
         self.assertIn("Math.sin(x * 12.9898 + y * 78.233)", self.code)
         self.assertIn("#5da347", self.code)
 
-        # Paths and avenues: Ladies Mile, Water Tower plaza, and Trails
+        # Paths and avenues: Grand Avenue, Water Tower plaza, and Trails
         self.assertIn("this.pathColor", self.code)
         self.assertIn("this.dirtPathColor", self.code)
-        self.assertIn("Ladies Mile Avenue", self.code)
+        self.assertIn("Grand Avenue Avenue", self.code)
         self.assertIn("arc(2400, 450", self.code)
 
         # Wildflowers

@@ -1,16 +1,16 @@
 [
   {
-    "id": "ladies-mile-loop",
+    "id": "grand-avenue-loop",
     "type": "both",
     "lengthPx": 3637.4
   },
   {
-    "id": "sea-walls-promenade",
+    "id": "cliffside-promenade",
     "type": "both",
     "lengthPx": 1478.2
   },
   {
-    "id": "durdham-down-circuit",
+    "id": "north-meadow-circuit",
     "type": "jogger",
     "lengthPx": 1684.0
   },
@@ -30,12 +30,12 @@
     "lengthPx": 3770.3
   },
   {
-    "id": "sea-walls-to-water-tower",
+    "id": "ridge-to-water-tower",
     "type": "walker",
     "lengthPx": 2966.6
   },
   {
-    "id": "clifton-woodland-traverse",
+    "id": "west-woodland-traverse",
     "type": "walker",
     "lengthPx": 2289.4
   },

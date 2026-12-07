@@ -550,7 +550,7 @@ class TestHomeSanctuaryBehavioral(unittest.TestCase):
 
     def test_exec_real_profile_identity_used_in_feed_and_toast(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: { name: 'Barnaby', coatKey: 'GOLDEN', collarColor: '#dc2626' }
         }));
@@ -609,7 +609,7 @@ class TestHomeSanctuaryBehavioral(unittest.TestCase):
 
     def test_exec_feed_disabled_when_dog_slot_is_null(self):
         snippet = """
-        localStorage.setItem('clifton_walker_profile', JSON.stringify({
+        localStorage.setItem('vdw_walker_profile', JSON.stringify({
           name: 'Walker',
           dogSlot: null
         }));

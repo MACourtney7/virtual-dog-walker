@@ -15,14 +15,14 @@ try:
         DEFAULT_PATH_MANIFEST = json.load(f)
 except Exception:
     DEFAULT_PATH_MANIFEST = [
-        {"id": "ladies-mile-loop", "type": "both", "lengthPx": 3637.4},
-        {"id": "sea-walls-promenade", "type": "both", "lengthPx": 1478.2},
-        {"id": "durdham-down-circuit", "type": "jogger", "lengthPx": 1684.0},
+        {"id": "grand-avenue-loop", "type": "both", "lengthPx": 3637.4},
+        {"id": "cliffside-promenade", "type": "both", "lengthPx": 1478.2},
+        {"id": "north-meadow-circuit", "type": "jogger", "lengthPx": 1684.0},
         {"id": "woodland-trail-loop", "type": "walker", "lengthPx": 1747.6},
         {"id": "central-meadow-ramble", "type": "walker", "lengthPx": 3054.1},
         {"id": "trans-downs-express", "type": "jogger", "lengthPx": 3770.3},
-        {"id": "sea-walls-to-water-tower", "type": "walker", "lengthPx": 2966.6},
-        {"id": "clifton-woodland-traverse", "type": "walker", "lengthPx": 2289.4},
+        {"id": "ridge-to-water-tower", "type": "walker", "lengthPx": 2966.6},
+        {"id": "west-woodland-traverse", "type": "walker", "lengthPx": 2289.4},
         {"id": "north-meadow-diagonal", "type": "both", "lengthPx": 2656.5},
         {"id": "perimeter-grand-loop", "type": "jogger", "lengthPx": 7886.1}
     ]
@@ -30,7 +30,7 @@ except Exception:
 
 class MockDeadDropCoordinator:
     """Simulates zero_network DeadDropRoom atomic matchmaking and multi-host staging."""
-    def __init__(self, room_id="clifton-commons"):
+    def __init__(self, room_id="the-downs"):
         self.room_id = room_id
         self.staged_invites = {}  # host_peer_id -> invite_dict
         self.completed_drops = {}  # invite_uuid -> drop_dict
@@ -52,7 +52,7 @@ class MockDeadDropCoordinator:
 
 class MockZeroMeshPeer:
     """Simulates a ZeroMeshNetworkManager instance running on a browser peer."""
-    def __init__(self, peer_id, name="Walker", room_id="clifton-commons"):
+    def __init__(self, peer_id, name="Walker", room_id="the-downs"):
         self.peer_id = peer_id
         self.name = name
         self.room_id = room_id
@@ -177,7 +177,7 @@ class MockZeroMeshPeer:
             self._next_npc_seq += 1
             new_npc = {
                 "id": new_id,
-                "pathId": "ladies-mile-loop",
+                "pathId": "grand-avenue-loop",
                 "type": "walker",
                 "npcType": "walker",
                 "seed": 54321,
@@ -210,7 +210,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
     """Test suite verifying dead-drop matchmaking, game mesh replication, NPC authority, and dual-mesh proximity chat."""
 
     def test_dead_drop_empty_room_seed_and_matchmaking(self):
-        coord = MockDeadDropCoordinator("clifton-commons")
+        coord = MockDeadDropCoordinator("the-downs")
 
         # 1. First peer arrives into empty room
         peer1 = MockZeroMeshPeer("peer-1", name="Alice")
@@ -593,14 +593,14 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers)", net_code)
         self.assertIn("case PacketType.PROXIMITY_CHAT:", net_code)
 
-    def test_social_hud_recognizes_clifton_commons_as_public_online_badge(self):
+    def test_social_hud_recognizes_the_downs_as_public_online_badge(self):
         """Regression test (unification-008):
-        Verify SocialHUD status badge recognizes 'clifton-commons' as public commons (green 'Online' and 'Share Park').
+        Verify SocialHUD status badge recognizes 'the-downs' as public commons (green 'Online' and 'Share Park').
         """
         # 1. Logic validation
         def compute_hud_state(room_id, status="CONNECTED"):
             if status in ("CONNECTED", "CONNECTED_PEER", "HOSTING"):
-                is_commons = not room_id or room_id == 'the-commons' or room_id == 'clifton-commons' or room_id == 'clifton-field'
+                is_commons = not room_id or room_id == 'the-commons' or room_id == 'the-downs' or room_id == 'the-downs'
                 if is_commons:
                     badge_text = "Online"
                     badge_bg = "#059669"
@@ -612,15 +612,15 @@ class TestZeroMeshIntegration(unittest.TestCase):
                 return is_commons, badge_text, badge_bg, label_text
             return False, "Offline", "#64748b", "Share Park"
 
-        # Verify clifton-commons displays green Online badge and Share Park
-        is_comm, text, bg, label = compute_hud_state("clifton-commons")
+        # Verify the-downs displays green Online badge and Share Park
+        is_comm, text, bg, label = compute_hud_state("the-downs")
         self.assertTrue(is_comm)
         self.assertEqual(text, "Online")
         self.assertEqual(bg, "#059669")
         self.assertEqual(label, "Share Park")
 
         # Verify other public aliases
-        for r in ("", None, "the-commons", "clifton-field"):
+        for r in ("", None, "the-commons", "the-downs"):
             is_comm, text, bg, label = compute_hud_state(r)
             self.assertTrue(is_comm)
             self.assertEqual(text, "Online")
@@ -637,7 +637,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
         with open(hud_js_path, "r", encoding="utf-8") as f:
             hud_code = f.read()
 
-        self.assertIn("this.net.roomId === 'clifton-commons'", hud_code)
+        self.assertIn("this.net.roomId === 'the-downs'", hud_code)
         self.assertIn("badge.textContent = 'Online'", hud_code)
         self.assertIn("label.textContent = isCommons ? 'Share Park' : 'Share Link'", hud_code)
 
@@ -722,7 +722,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("this.onProximityBurnMessage(packet.messageUuid)", net_code)
         self.assertIn("this.onProximityBurnSession()", net_code)
 
-        # 4. Verify CliftonDownGame wiring in src/main.js
+        # 4. Verify DownsGame wiring in src/main.js
         main_js_path = os.path.join(root_dir, "src", "main.js")
         with open(main_js_path, "r", encoding="utf-8") as f:
             main_code = f.read()
@@ -779,7 +779,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertEqual(parsed_session["type"], "PROXIMITY_BURN_ALL")
 
     def test_pages_host_detection_regression(self):
-        """Verify network.js checks 'pages.dev' to select ZeroMeshNetworkManager with clifton-commons room."""
+        """Verify network.js checks 'pages.dev' to select ZeroMeshNetworkManager with the-downs room."""
         network_js_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "network.js")
         self.assertTrue(os.path.exists(network_js_path), f"network.js must exist at {network_js_path}")
         with open(network_js_path, "r", encoding="utf-8") as f:
@@ -787,8 +787,8 @@ class TestZeroMeshIntegration(unittest.TestCase):
 
         # Check pages.dev hostname detection
         self.assertIn("extends ZeroMeshNetworkManager", code)
-        # Check default room fallback to 'clifton-commons'
-        self.assertIn("clifton-commons", code)
+        # Check default room fallback to 'the-downs'
+        self.assertIn("the-downs", code)
         self.assertIn("ZeroMeshNetworkManager", code)
 
     def test_invite_and_drop_payload_serde_schema_contract(self):

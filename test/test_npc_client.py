@@ -110,9 +110,9 @@ class SimulatedClientNetworkManager:
                 )
 
 
-class SimulatedCliftonDownGameClient:
+class SimulatedDownsGameClient:
     """
-    Simulates CliftonDownGame client NPC orchestration matching ticket-028:
+    Simulates DownsGame client NPC orchestration matching ticket-028:
     - this.npcs = new Map()
     - spawnNetworkNpc(data)
     - removeNpc(id)
@@ -284,14 +284,14 @@ class TestClientNpcSync(unittest.TestCase):
         net_a = SimulatedClientNetworkManager(is_authoritative=True)
         net_b = SimulatedClientNetworkManager(is_authoritative=True)
 
-        client_a = SimulatedCliftonDownGameClient(net=net_a, paths=self.paths, current_time_sec=1000.0)
-        client_b = SimulatedCliftonDownGameClient(net=net_b, paths=self.paths, current_time_sec=1000.0)
+        client_a = SimulatedDownsGameClient(net=net_a, paths=self.paths, current_time_sec=1000.0)
+        client_b = SimulatedDownsGameClient(net=net_b, paths=self.paths, current_time_sec=1000.0)
 
         npc_packet = {
             "type": "NPC_SPAWN",
             "npc": {
                 "id": "npc-sync-01",
-                "pathId": "ladies-mile-loop",
+                "pathId": "grand-avenue-loop",
                 "type": "walker",
                 "seed": 12345,
                 "spawnTime": 1000.0
@@ -331,8 +331,8 @@ class TestClientNpcSync(unittest.TestCase):
 
         # Test for both Walker (22 px/s) and Jogger (48 px/s)
         test_cases = [
-            ("walker", 22.0, "sea-walls-promenade"),
-            ("jogger", 48.0, "durdham-down-circuit")
+            ("walker", 22.0, "cliffside-promenade"),
+            ("jogger", 48.0, "north-meadow-circuit")
         ]
 
         for npc_type, speed, path_id in test_cases:
@@ -402,7 +402,7 @@ class TestClientNpcSync(unittest.TestCase):
 
         # Late joiner client receives packet at late_join_time
         net_late = SimulatedClientNetworkManager(is_authoritative=True)
-        client_late = SimulatedCliftonDownGameClient(net=net_late, paths=self.paths, current_time_sec=late_join_time)
+        client_late = SimulatedDownsGameClient(net=net_late, paths=self.paths, current_time_sec=late_join_time)
 
         late_packet = {
             "type": "NPC_SPAWN",
@@ -432,7 +432,7 @@ class TestClientNpcSync(unittest.TestCase):
         AC-028.2: Verify that receiving NPC_DESPAWN removes the NPC from npcs map.
         """
         net = SimulatedClientNetworkManager(is_authoritative=True)
-        client = SimulatedCliftonDownGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
+        client = SimulatedDownsGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
 
         # Spawn NPC
         net.handlePacket({
@@ -462,9 +462,9 @@ class TestClientNpcSync(unittest.TestCase):
         it is cleaned up in update loop.
         """
         net = SimulatedClientNetworkManager(is_authoritative=True)
-        client = SimulatedCliftonDownGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
+        client = SimulatedDownsGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
 
-        path = self.path_map["sea-walls-promenade"]
+        path = self.path_map["cliffside-promenade"]
         walker_speed = 22.0
         # Calculate expected finish time
         seg_len_sum = sum(
@@ -478,7 +478,7 @@ class TestClientNpcSync(unittest.TestCase):
             "type": "NPC_SPAWN",
             "npc": {
                 "id": "npc-finishing",
-                "pathId": "sea-walls-promenade",
+                "pathId": "cliffside-promenade",
                 "type": "walker",
                 "seed": 100,
                 "spawnTime": 1000.0
@@ -501,14 +501,14 @@ class TestClientNpcSync(unittest.TestCase):
         without page or client reload.
         """
         net = SimulatedClientNetworkManager(is_authoritative=True)
-        client = SimulatedCliftonDownGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
+        client = SimulatedDownsGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
 
         # Spawn initial NPC
         net.handlePacket({
             "type": "NPC_SPAWN",
             "npc": {
                 "id": "npc-old",
-                "pathId": "ladies-mile-loop",
+                "pathId": "grand-avenue-loop",
                 "type": "jogger",
                 "seed": 1,
                 "spawnTime": 1000.0
@@ -547,7 +547,7 @@ class TestClientNpcSync(unittest.TestCase):
         the client automatically maintains an active pool of 5 NPCs on distinct paths.
         """
         net_solo = SimulatedClientNetworkManager(is_authoritative=False)
-        client_solo = SimulatedCliftonDownGameClient(net=net_solo, paths=self.paths, current_time_sec=1000.0)
+        client_solo = SimulatedDownsGameClient(net=net_solo, paths=self.paths, current_time_sec=1000.0)
 
         self.assertFalse(client_solo.isNetworkAuthoritative())
         self.assertEqual(len(client_solo.npcs), 5, "Solo pool should have exactly 5 NPCs initialized")
@@ -563,7 +563,7 @@ class TestClientNpcSync(unittest.TestCase):
         the spawner replaces it to restore the target pool of 5 NPCs.
         """
         net_solo = SimulatedClientNetworkManager(is_authoritative=False)
-        client_solo = SimulatedCliftonDownGameClient(net=net_solo, paths=self.paths, current_time_sec=1000.0)
+        client_solo = SimulatedDownsGameClient(net=net_solo, paths=self.paths, current_time_sec=1000.0)
 
         self.assertEqual(len(client_solo.npcs), 5)
 
@@ -585,7 +585,7 @@ class TestClientNpcSync(unittest.TestCase):
         AC-028.3: Verify solo NPCs use valid paths from NPC_PATHS with valid speeds and seed identities.
         """
         net_solo = SimulatedClientNetworkManager(is_authoritative=False)
-        client_solo = SimulatedCliftonDownGameClient(net=net_solo, paths=self.paths, current_time_sec=1000.0)
+        client_solo = SimulatedDownsGameClient(net=net_solo, paths=self.paths, current_time_sec=1000.0)
 
         valid_path_ids = {p["id"] for p in self.paths}
 
@@ -610,7 +610,7 @@ class TestClientNpcSync(unittest.TestCase):
 
     def test_deterministic_speech_timing(self):
         """Verify deterministic speech timeline timing using walker (22.0 px/s) and jogger (48.0 px/s) speeds."""
-        path = self.path_map["sea-walls-promenade"]
+        path = self.path_map["cliffside-promenade"]
         walker = ClientParkNPC(
             id="npc-speech-walker",
             pathId=path["id"],
@@ -645,7 +645,7 @@ class TestClientNpcSync(unittest.TestCase):
         """
         net = SimulatedClientNetworkManager()
         net.status = "CONNECTING"
-        client = SimulatedCliftonDownGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
+        client = SimulatedDownsGameClient(net=net, paths=self.paths, current_time_sec=1000.0)
 
         self.assertEqual(len(client.npcs), 0, "No local NPCs should be spawned while net.status is CONNECTING")
         client.updateLocalSpawner(0)
@@ -682,7 +682,7 @@ class TestClientNpcSync(unittest.TestCase):
         snapshot_pkt = {
             "type": "NPC_SNAPSHOT",
             "serverTime": server_now,
-            "npcs": [{"id": "s1", "pathId": "ladies-mile-loop", "type": "walker", "seed": 10, "spawnTime": 1000.0}]
+            "npcs": [{"id": "s1", "pathId": "grand-avenue-loop", "type": "walker", "seed": 10, "spawnTime": 1000.0}]
         }
         net.handlePacket(snapshot_pkt, localNow=local_now)
 
@@ -769,14 +769,14 @@ class TestClientNpcSync(unittest.TestCase):
         and has opacity === 1.0. At elapsed === 0, opacity is at least 0.25 (never 0.0).
         """
         net = SimulatedClientNetworkManager(is_authoritative=True)
-        client = SimulatedCliftonDownGameClient(net=net, paths=self.paths, current_time_sec=1793461296.0)
+        client = SimulatedDownsGameClient(net=net, paths=self.paths, current_time_sec=1793461296.0)
 
         ms_spawn_time = 1793461296000
         net.handlePacket({
             "type": "NPC_SPAWN",
             "npc": {
                 "id": "npc-ms-sync",
-                "pathId": "ladies-mile-loop",
+                "pathId": "grand-avenue-loop",
                 "type": "walker",
                 "seed": 55,
                 "spawnTime": ms_spawn_time

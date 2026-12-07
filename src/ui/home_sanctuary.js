@@ -464,7 +464,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     // Primary source of truth: the SocialHUD-persisted walker profile.
     var rawProfile = null;
     try {
-      rawProfile = global.localStorage.getItem('clifton_walker_profile');
+      rawProfile = global.localStorage.getItem('vdw_walker_profile');
     } catch {
       rawProfile = null;
     }

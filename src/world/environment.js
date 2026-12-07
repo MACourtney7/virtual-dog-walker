@@ -1,5 +1,5 @@
 // @ts-check
-// The Downs (Clifton & Durdham Downs, Bristol) - Dynamic Diurnal Sepia Lighting Pass & Weather Particle Overlays
+// The Downs (The Downs & North Meadows, The Downs) - Dynamic Diurnal Sepia Lighting Pass & Weather Particle Overlays
 
 /**
  * @typedef {import('../types/domain').Vec2} Vec2
@@ -167,12 +167,12 @@ export const WeatherType = Object.freeze({
 });
 
 /**
- * Calculates Bristol (Europe/London) local hour (float 0.0 - 24.0),
+ * Calculates The Downs (Europe/London) local hour (float 0.0 - 24.0),
  * automatically respecting GMT (UTC+0) and BST (UTC+1).
  *
  * @returns {number}
  */
-export function getBristolHour() {
+export function getDownsHour() {
   try {
     const now = new Date();
     const formatter = new Intl.DateTimeFormat('en-GB', {
@@ -264,7 +264,7 @@ export class EnvironmentSystem {
     if (this.timeOverride !== null && this.timeOverride !== undefined) {
       return this.timeOverride;
     }
-    return getBristolHour();
+    return getDownsHour();
   }
 
   /**

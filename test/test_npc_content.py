@@ -101,17 +101,17 @@ PY_COMMON_PHRASES = [
     "The grass smells wonderful after the morning dew.",
     "Good morning! Great day to be outdoors.",
     "Mind your step near the bridle path.",
-    "Always peaceful up here on Ladies Mile.",
+    "Always peaceful up here on Grand Avenue.",
     "Look at that hawk hovering over the gorge!",
     "The trees are really starting to turn nicely.",
     "It's nice to see so many dogs having fun.",
-    "Nothing beats fresh Bristol air.",
+    "Nothing beats fresh The Downs air.",
     "I should walk up here every single morning.",
     "Hope the clouds hold off for another hour.",
     "The turf is nice and soft underfoot.",
     "Splendid weather for a stroll.",
     "Keep moving, stay warm!",
-    "Sea Walls has such a dramatic drop.",
+    "Cliffside has such a dramatic drop.",
     "Look at all those happy tails wagging.",
     "I love watching the autumn leaves drift across the grass.",
     "Such a wide open sky today.",
@@ -125,7 +125,7 @@ PY_COMMON_PHRASES = [
     "What a gentle and friendly park community.",
     "Watching the crows circling above.",
     "Great spot to sit and think for a while.",
-    "Can't beat a stroll around Durdham Down."
+    "Can't beat a stroll around North Meadow."
 ]
 
 PY_ODD_PHRASES = [

@@ -181,6 +181,7 @@
 
 /**
  * @typedef {Object} ProximityChatPacket
+ * @property {string} [messageUuid]
  * @property {string} type
  * @property {PeerId} senderId
  * @property {string} name
@@ -534,12 +535,23 @@ export class Protocol {
    * @param {Array<PeerId>} [clusterPeers]
    * @returns {ProximityChatPacket}
    */
-  static createProximityChat(peerId, name, text, x, y, clusterPeers = []) {
+  /**
+   * @param {string} peerId
+   * @param {string} name
+   * @param {string} text
+   * @param {number} x
+   * @param {number} y
+   * @param {string[]} [clusterPeers]
+   * @param {string | null} [messageUuid]
+   * @returns {ProximityChatPacket}
+   */
+  static createProximityChat(peerId, name, text, x, y, clusterPeers = [], messageUuid = null) {
     return {
       type: PacketType.PROXIMITY_CHAT,
       senderId: peerId,
       name,
       text,
+      messageUuid: messageUuid || undefined,
       x: Math.round(x * 10) / 10,
       y: Math.round(y * 10) / 10,
       clusterPeers,

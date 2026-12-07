@@ -2566,12 +2566,19 @@ export class ZeroMeshNetworkManager {
    * @param {Array<PeerId>} peers
    * @returns {void}
    */
-  sendProximityChat(text, peers) {
+  /**
+   * @param {string} text
+   * @param {string[]} peers
+   * @param {string|null} [messageUuid]
+   * @returns {void}
+   */
+  sendProximityChat(text, peers, messageUuid = null) {
     if (!text) return;
     let _sentLive = false;
     if (this.proximityMesh && typeof this.proximityMesh.peer_count === 'function' && this.proximityMesh.peer_count() > 0) {
       try {
-        this.proximityMesh.broadcast_chat(text);
+        const payload = messageUuid ? JSON.stringify({ type: 'PROXIMITY_CHAT', messageUuid, text }) : text;
+        this.proximityMesh.broadcast_chat(payload);
         _sentLive = true;
       } catch (e) {
         console.warn('[ZeroMesh] Proximity broadcast_chat failed:', e);
@@ -2580,7 +2587,7 @@ export class ZeroMeshNetworkManager {
 
     if (!_sentLive) {
       if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function' && Array.isArray(peers) && peers.length > 0) {
-        const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers);
+        const chatPacket = Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers, messageUuid);
         const bytes = new TextEncoder().encode(JSON.stringify(chatPacket));
         for (const peerId of peers) {
           try {
@@ -2626,7 +2633,7 @@ export class ZeroMeshNetworkManager {
       }
     }
 
-    if (this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
+    if (!_sentLive && this.gameMesh && typeof this.gameMesh.send_direct_state === 'function') {
       const targets = this.meshPeerIds && this.meshPeerIds.size > 0
         ? Array.from(this.meshPeerIds)
         : Array.from(this.remotePeers.keys());

@@ -549,7 +549,7 @@ export class ProximityChat {
     this._isClearing = true;
     try {
       if (this.widget && typeof this.widget.burnAllMessages === 'function') {
-        this.widget.burnAllMessages();
+        this.widget.burnAllMessages({ silent: true });
       }
     } finally {
       this._isClearing = false;

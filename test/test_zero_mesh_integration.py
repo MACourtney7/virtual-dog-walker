@@ -589,8 +589,8 @@ class TestZeroMeshIntegration(unittest.TestCase):
             "await engine.apply_answer(payload.sdpAnswer);" in net_code or
             "await bridge.applyAnswerSdp(payload.sdpAnswer);" in net_code
         )
-        self.assertIn("this.proximityMesh.broadcast_chat(text);", net_code)
-        self.assertIn("Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers)", net_code)
+        self.assertIn("this.proximityMesh.broadcast_chat(", net_code)
+        self.assertIn("Protocol.createProximityChat(this.peerId, this.localMeta.name, text, 0, 0, peers", net_code)
         self.assertIn("case PacketType.PROXIMITY_CHAT:", net_code)
 
     def test_social_hud_recognizes_the_downs_as_public_online_badge(self):
@@ -700,7 +700,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("onSendMessage: (text) => this.sendMessage(text)", prox_code)
         self.assertIn("this.widget.appendMessage", prox_code)
         self.assertIn("this.widget.dissolveMessageById(messageUuid)", prox_code)
-        self.assertIn("this.widget.burnAllMessages()", prox_code)
+        self.assertIn("this.widget.burnAllMessages(", prox_code)
         self.assertIn("this.widget.setPeers(activePeers, activePeers.length", prox_code)
         self.assertNotIn("this.widget.setPeers(this.activeCluster, this.activeCluster.length", prox_code)
 

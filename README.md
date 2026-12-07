@@ -1,6 +1,11 @@
 # Virtual Dog Walker (The Downs)
 
-An open-world, 2D decentralized peer-to-peer (P2P) social dog-walking simulation set in The Downs. Powered by a pure, strictly typed JavaScript simulation engine (`tsc` with `checkJs: true, strict: true`) and the serverless `zero_network` WebAssembly P2P protocol stack (`zero_mesh`).
+An open-world, 2D decentralized peer-to-peer (P2P) social dog-walking simulation set in **The Downs**. Powered by a pure, strictly typed JavaScript simulation engine (`tsc` with `checkJs: true, strict: true`) and the serverless `zero_network` WebAssembly P2P protocol stack (`zero_mesh`).
+
+- **Multi-Zone Exploration**: Seamless warp gates connecting **The Downs**, **The Beach**, and **The Woodland**, plus private meadows via `?room=<id>`.
+- **P2P Multiplayer & NPCs**: `ZeroMeshNetworkManager` backed by `zero_mesh` WASM for WebRTC DataChannel replication and deterministic NPC spawning.
+- **Proximity Encrypted Chat**: Embedded `ZeroChatWidget` with spatial hysteresis and ephemeral message burn.
+- **Home Sanctuary & Kennel**: Single-slot dog adoption, persistent care timers (Feed, Groom, Rest), and autonomous sanctuary animations.
 
 **Live Client:** [https://virtual-dog-walker.pages.dev](https://virtual-dog-walker.pages.dev)
 
@@ -36,20 +41,27 @@ virtual_dog_walker/
 │   ├── entities/             # Owner, Companion Dog, Tennis Ball, NPC entities
 │   ├── input/                # Pointer click priority handling
 │   ├── net/                  # ZeroMeshNetworkManager P2P WebRTC networking
-│   ├── state/                # DogStateStore & localStorage persistence
-│   ├── systems/              # Spatial audio, weather simulation
+│   ├── state/                # DogStateStore & localStorage persistence (10m/20m/30m care timers)
+│   ├── systems/              # Spatial audio, weather, coastal water, particles
 │   ├── types/                # Shared TypeScript declaration contracts
-│   ├── ui/                   # Social HUD, Touch Controls, embedded ZeroChatWidget
+│   ├── ui/                   # Social HUD, HomeSanctuary, HomeFeeding, NavigationArrow, TouchControls, ZeroChatWidget
 │   ├── wasm/                 # zero_mesh compiled Wasm bundle
-│   └── world/                # The Downs field map, paths, and nocturnal lighting
+│   └── world/                # Field map, zones.js, zone_biomes.js, npc_paths.js, leash, lighting
 ├── scripts/
 │   ├── build_wasm.sh         # Compiles zero_mesh Wasm bundle & syncs ZeroChatWidget
 │   ├── build_pages.sh        # Assembles static Cloudflare Pages distribution bundle in dist/
 │   └── prune_dist.sh         # Prunes non-runtime files from dist/
-├── test/                     # Python, Node contract/invariant, and Playwright smoke tests
+├── test/                     # Python unit/integration, Node contract/invariant, and Playwright E2E tests (test_multiplayer_e2e.mjs)
 ├── index.html                # Main game canvas & UI mount points
 └── wrangler.jsonc            # Cloudflare Pages configuration
 ```
+
+---
+
+## 2b. Controls & Gameplay
+
+- **Movement & Pacing**: Click/tap-to-direct, keyboard/touch controls, and gait pacing (`STAND`, `STROLL`, `WALK`, `JOG`, `WANDER` autopilot).
+- **Dog & Care Mechanics**: Toggle leash, whistle recall, tennis-ball fetch, waste pickup/bin disposal, and Home Sanctuary care actions (Feed, Groom, Rest).
 
 ---
 

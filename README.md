@@ -93,6 +93,7 @@ npm run deploy
 npm run typecheck
 npm run lint
 npm test
+npm run test:multiplayer   # optional: WORKER_HTTP_ORIGIN=http://127.0.0.1:8787
 ```
 
 ---

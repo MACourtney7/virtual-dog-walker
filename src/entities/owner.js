@@ -855,6 +855,12 @@ export class Owner {
       const cadence = 4.0 + (speed / 265) * 8.0;
       this.walkPhase += dt * cadence;
     }
+    if (this.emoteTimer > 0) {
+      this.emoteTimer = Math.max(0, this.emoteTimer - dt);
+      if (this.emoteTimer === 0) {
+        /** @type {any} */ (this).emoteBubble = null;
+      }
+    }
     this.depthY = this.y + 12;
   }
 

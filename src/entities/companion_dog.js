@@ -1134,6 +1134,12 @@ export class CompanionDog {
       dt
     );
 
+    if (this.isBarking) {
+      this.barkWaveRadius += 160 * dt;
+      this.barkWaveAlpha = Math.max(0, 1.0 - this.barkWaveRadius / 60);
+      if (this.barkWaveAlpha <= 0) this.isBarking = false;
+    }
+
     this.depthY = this.y + 6;
   }
 
@@ -1613,6 +1619,12 @@ export class CompanionDog {
           }
         }
       }
+    }
+
+    if (this.isBarking) {
+      this.barkWaveRadius += 160 * dt;
+      this.barkWaveAlpha = Math.max(0, 1.0 - this.barkWaveRadius / 60);
+      if (this.barkWaveAlpha <= 0) this.isBarking = false;
     }
 
     this.depthY = this.y + 6;

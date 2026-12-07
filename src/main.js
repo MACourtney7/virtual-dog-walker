@@ -1634,8 +1634,14 @@ export class DownsGame {
         remote.dog.y = dogState.y;
         remote.dog.vx = dogState.vx;
         remote.dog.vy = dogState.vy;
+        const prevDogState = remote.dog.state;
         remote.dog.angle = dogState.angle;
         remote.dog.state = dogState.state;
+        if (prevDogState !== 'BARKING' && dogState.state === 'BARKING' && !remote.dog.isBarking) {
+          remote.dog.isBarking = true;
+          remote.dog.barkWaveRadius = 6;
+          remote.dog.barkWaveAlpha = 1.0;
+        }
         if (dogState.emoteBubble) {
           remote.dog.emoteBubble = dogState.emoteBubble;
           remote.dog.emoteTimer = Math.max(remote.dog.emoteTimer || 0, 0.5);

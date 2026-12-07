@@ -98,17 +98,17 @@ class TestGroomingTirednessState(unittest.TestCase):
         }));
         """
         payload = run_node(script)
-        self.assertTrue(payload["needsGrooming"])
-        self.assertTrue(payload["isTired"])
+        self.assertFalse(payload["needsGrooming"])
+        self.assertFalse(payload["isTired"])
 
     def test_groom_resets(self):
         script = store_import() + """
-        const groomResetStore = new DogStateStore();
-        const groomResetBefore = groomResetStore.getSnapshot();
-        const groomResetBeforeGrooming = groomResetStore.getGrooming();
-        groomResetStore.groom();
-        const groomResetAfter = groomResetStore.getSnapshot();
-        const groomResetAfterGrooming = groomResetStore.getGrooming();
+        const groomResetStore = new DogStateStore({ now: () => 0 });
+        const groomResetBefore = groomResetStore.getSnapshot(43200001);
+        const groomResetBeforeGrooming = groomResetStore.getGrooming(43200001);
+        groomResetStore.groom(43200001);
+        const groomResetAfter = groomResetStore.getSnapshot(43200001);
+        const groomResetAfterGrooming = groomResetStore.getGrooming(43200001);
         console.log(JSON.stringify({
           beforeNeedsGrooming: groomResetBeforeGrooming.needsGrooming,
           afterNeedsGrooming: groomResetAfterGrooming.needsGrooming,
@@ -131,12 +131,12 @@ class TestGroomingTirednessState(unittest.TestCase):
 
     def test_rest_resets(self):
         script = store_import() + """
-        const restResetStore = new DogStateStore();
-        const restResetBefore = restResetStore.getSnapshot();
-        const restResetBeforeTiredness = restResetStore.getTiredness();
-        restResetStore.rest();
-        const restResetAfter = restResetStore.getSnapshot();
-        const restResetAfterTiredness = restResetStore.getTiredness();
+        const restResetStore = new DogStateStore({ now: () => 0 });
+        const restResetBefore = restResetStore.getSnapshot(21600001);
+        const restResetBeforeTiredness = restResetStore.getTiredness(21600001);
+        restResetStore.rest(21600001);
+        const restResetAfter = restResetStore.getSnapshot(21600001);
+        const restResetAfterTiredness = restResetStore.getTiredness(21600001);
         console.log(JSON.stringify({
           beforeIsTired: restResetBeforeTiredness.isTired,
           afterIsTired: restResetAfterTiredness.isTired,

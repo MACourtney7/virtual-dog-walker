@@ -51,7 +51,7 @@ class TestDogStateStore(unittest.TestCase):
             "}));"
         )
         self.assertEqual(data["key"], "virtual_dog_walker.dog_state.v1")
-        self.assertEqual(data["dur"], 120000)
+        self.assertEqual(data["dur"], 14400000)
         self.assertEqual(data["anim"], 5000)
 
     def test_initial_state_shape(self):
@@ -63,23 +63,23 @@ class TestDogStateStore(unittest.TestCase):
         self.assertEqual(data["needs"]["hunger"]["lastFedAt"], 1000)
         self.assertEqual(data["needs"]["hunger"]["durationMs"], 5000)
 
-    def test_not_hungry_at_119999ms(self):
+    def test_not_hungry_at_14399999ms(self):
         data = run_node(
             "const store = new DogStateStore({ storage: null, now: () => 0 });"
             "store.feed(0);"
-            "const h = store.getHunger(119999);"
+            "const h = store.getHunger(14399999);"
             "console.log(JSON.stringify(h));"
         )
         self.assertFalse(data["isHungry"])
         self.assertEqual(data["remainingMs"], 1)
-        self.assertEqual(data["elapsedMs"], 119999)
+        self.assertEqual(data["elapsedMs"], 14399999)
         self.assertEqual(data["hungryAt"], data["lastFedAt"] + data["durationMs"])
 
-    def test_hungry_at_120000ms(self):
+    def test_hungry_at_14400000ms(self):
         data = run_node(
             "const store = new DogStateStore({ storage: null, now: () => 0 });"
             "store.feed(0);"
-            "const h = store.getHunger(120000);"
+            "const h = store.getHunger(14400000);"
             "console.log(JSON.stringify(h));"
         )
         self.assertTrue(data["isHungry"])
@@ -95,18 +95,18 @@ class TestDogStateStore(unittest.TestCase):
             "};"
             "const s1 = new DogStateStore({ storage, now: () => 0 });"
             "s1.feed(0);"
-            "const before = s1.getHunger(200000);"
-            "s1.feed(200000);"
-            "const after = s1.getHunger(200000);"
-            "const s2 = new DogStateStore({ storage, now: () => 200000 });"
-            "const reloaded = s2.getHunger(200000);"
+            "const before = s1.getHunger(15000000);"
+            "s1.feed(15000000);"
+            "const after = s1.getHunger(15000000);"
+            "const s2 = new DogStateStore({ storage, now: () => 15000000 });"
+            "const reloaded = s2.getHunger(15000000);"
             "console.log(JSON.stringify({ before, after, reloaded }));"
         )
         self.assertTrue(data["before"]["isHungry"])
         self.assertFalse(data["after"]["isHungry"])
-        self.assertEqual(data["after"]["lastFedAt"], 200000)
+        self.assertEqual(data["after"]["lastFedAt"], 15000000)
         self.assertFalse(data["reloaded"]["isHungry"])
-        self.assertEqual(data["reloaded"]["lastFedAt"], 200000)
+        self.assertEqual(data["reloaded"]["lastFedAt"], 15000000)
 
     def test_corrupt_json_resets_cleanly(self):
         data = run_node(
@@ -186,8 +186,8 @@ class TestDogStateStore(unittest.TestCase):
             "const persisted = JSON.parse(mem['virtual_dog_walker.dog_state.v1']);"
             "console.log(JSON.stringify({ snap, persisted }));"
         )
-        self.assertEqual(data["snap"]["needs"]["hunger"]["durationMs"], 120000)
-        self.assertEqual(data["persisted"]["needs"]["hunger"]["durationMs"], 120000)
+        self.assertEqual(data["snap"]["needs"]["hunger"]["durationMs"], 14400000)
+        self.assertEqual(data["persisted"]["needs"]["hunger"]["durationMs"], 14400000)
 
     def test_clock_rollback_clamps_elapsed(self):
         data = run_node(

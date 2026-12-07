@@ -2,9 +2,9 @@
 // ES module with a globalThis fallback for non-module consumers.
 
 export const DOG_STATE_STORAGE_KEY = 'virtual_dog_walker.dog_state.v1';
-export const DEFAULT_HUNGER_DURATION_MS = 120000; // 2 minutes
-export const DEFAULT_GROOMING_DURATION_MS = 180000; // 3 minutes
-export const DEFAULT_TIREDNESS_DURATION_MS = 180000; // 3 minutes
+export const DEFAULT_HUNGER_DURATION_MS = 4 * 60 * 60 * 1000; // 4 hours
+export const DEFAULT_GROOMING_DURATION_MS = 12 * 60 * 60 * 1000; // 12 hours
+export const DEFAULT_TIREDNESS_DURATION_MS = 6 * 60 * 60 * 1000; // 6 hours
 export const DEFAULT_HUNGRY_ANIMATION_INTERVAL_MS = 5000; // 5 seconds
 
 export function createInitialDogState(nowMs = Date.now(), hungerDurationMs = DEFAULT_HUNGER_DURATION_MS) {
@@ -17,11 +17,11 @@ export function createInitialDogState(nowMs = Date.now(), hungerDurationMs = DEF
         durationMs: hungerDurationMs
       },
       grooming: {
-        lastGroomedAt: null,
+        lastGroomedAt: nowMs,
         durationMs: DEFAULT_GROOMING_DURATION_MS
       },
       tiredness: {
-        lastRestedAt: null,
+        lastRestedAt: nowMs,
         durationMs: DEFAULT_TIREDNESS_DURATION_MS
       }
     }

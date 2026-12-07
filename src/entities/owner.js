@@ -840,6 +840,25 @@ export class Owner {
   }
 
   /**
+   * Advances walkPhase for a remote owner based on frame displacement or synced velocity.
+   * @param {number} dt
+   * @param {number} [prevX]
+   * @param {number} [prevY]
+   * @returns {void}
+   */
+  updateRemoteAnimation(dt, prevX = this.x, prevY = this.y) {
+    if (dt <= 0) return;
+    const dispSpeed = Math.hypot(this.x - prevX, this.y - prevY) / dt;
+    const velSpeed = Math.hypot(this.vx || 0, this.vy || 0);
+    const speed = Math.max(dispSpeed, this.isMoving ? velSpeed : 0);
+    if (speed > 2) {
+      const cadence = 4.0 + (speed / 265) * 8.0;
+      this.walkPhase += dt * cadence;
+    }
+    this.depthY = this.y + 12;
+  }
+
+  /**
    * @param {any} dt
    * @param {any} field
    */

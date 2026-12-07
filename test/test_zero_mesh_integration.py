@@ -889,6 +889,36 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("this.proximityChat.receiveMessage(data);", main_code)
         self.assertIn("this.proximityChat.purgePeerMessages(peerId);", main_code)
 
+    def test_remote_owner_and_dog_animation_sync(self):
+        """Verify remote owner walkPhase and remote dog gaitMode/gaitPhase advance from movement."""
+        import subprocess
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        script = (
+            "import assert from 'node:assert/strict';"
+            "import { Owner } from './src/entities/owner.js';"
+            "import { CompanionDog } from './src/entities/companion_dog.js';"
+            "const owner = new Owner(100, 100, { isLocal: false, name: 'Remote' });"
+            "owner.isMoving = true; owner.vx = 120; owner.vy = 0; owner.x = 102;"
+            "owner.updateRemoteAnimation(0.016, 100, 100);"
+            "assert.ok(owner.walkPhase > 0, 'remote owner walkPhase should advance');"
+            "const dog = new CompanionDog(owner, { isRemote: true });"
+            "dog.x = 100; dog.y = 100;"
+            "dog.vx = 100; dog.vy = 0; dog.x = 102;"
+            "dog.updateRemoteAnimation(0.016, 100, 100);"
+            "assert.notEqual(dog.gaitMode, 'IDLE');"
+            "assert.ok(dog.gaitPhase > 0, 'remote dog gaitPhase should advance');"
+            "dog.vx = 0; dog.vy = 0;"
+            "dog.updateRemoteAnimation(0.016, dog.x, dog.y);"
+            "assert.equal(dog.gaitMode, 'IDLE');"
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=root_dir,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, f"Node animation test failed: {res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

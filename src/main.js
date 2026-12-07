@@ -1608,6 +1608,8 @@ export class DownsGame {
 
       const ownerState = interpolatorData.ownerInterpolator.update(dt);
       if (ownerState) {
+        const prevOwnerX = remote.owner.x;
+        const prevOwnerY = remote.owner.y;
         remote.owner.x = ownerState.x;
         remote.owner.y = ownerState.y;
         remote.owner.vx = ownerState.vx;
@@ -1615,18 +1617,28 @@ export class DownsGame {
         remote.owner.angle = ownerState.angle;
         remote.owner.isMoving = ownerState.isMoving;
         remote.owner.isLeashed = !!ownerState.isLeashed;
-        remote.owner.depthY = remote.owner.y + 12;
+        if (typeof remote.owner.updateRemoteAnimation === 'function') {
+          remote.owner.updateRemoteAnimation(dt, prevOwnerX, prevOwnerY);
+        } else {
+          remote.owner.depthY = remote.owner.y + 12;
+        }
       }
 
       const dogState = interpolatorData.dogInterpolator.update(dt);
       if (dogState) {
+        const prevDogX = remote.dog.x;
+        const prevDogY = remote.dog.y;
         remote.dog.x = dogState.x;
         remote.dog.y = dogState.y;
         remote.dog.vx = dogState.vx;
         remote.dog.vy = dogState.vy;
         remote.dog.angle = dogState.angle;
         remote.dog.state = dogState.state;
-        remote.dog.depthY = remote.dog.y + 6;
+        if (typeof remote.dog.updateRemoteAnimation === 'function') {
+          remote.dog.updateRemoteAnimation(dt, prevDogX, prevDogY);
+        } else {
+          remote.dog.depthY = remote.dog.y + 6;
+        }
       }
     }
 

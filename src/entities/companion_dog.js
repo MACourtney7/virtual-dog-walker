@@ -1072,6 +1072,55 @@ export class CompanionDog {
    * @param {any} dt
    * @param {any} field
    */
+  /**
+   * Updates gaitMode, gaitPhase, and gallop puff particles from current speed.
+   * @param {number} dt
+   * @param {number} curSpeed
+   * @param {any} [field]
+   * @returns {void}
+   */
+  _updateGaitAnimation(dt, curSpeed, field = null) {
+    if (!Number.isFinite(curSpeed) || curSpeed < 10) {
+      this.gaitMode = 'IDLE';
+    } else if (this.state === DogState.FETCHING || this.state === DogState.RECALLED || this.state === DogState.ZOOMIES || curSpeed >= 220) {
+      this.gaitMode = 'GALLOP';
+      this.gaitPhase += dt * 16.5;
+      this.gallopPuffTimer += dt;
+      if (this.gallopPuffTimer >= 0.28) {
+        this.gallopPuffTimer = 0;
+        if (field && field.particleSystem) {
+          field.particleSystem.emitGallopPuff(this.x, this.y, this.angle);
+        }
+      }
+    } else if (curSpeed >= 65) {
+      this.gaitMode = 'TROT';
+      this.gaitPhase += dt * 11.0;
+    } else {
+      this.gaitMode = 'WALK';
+      this.gaitPhase += dt * 6.5;
+    }
+  }
+
+  /**
+   * Advances gaitMode and gaitPhase for a remote dog based on displacement or synced velocity.
+   * @param {number} dt
+   * @param {number} [prevX]
+   * @param {number} [prevY]
+   * @returns {void}
+   */
+  updateRemoteAnimation(dt, prevX = this.x, prevY = this.y) {
+    if (dt <= 0) return;
+    const dispSpeed = Math.hypot(this.x - prevX, this.y - prevY) / dt;
+    const velSpeed = Math.hypot(this.vx || 0, this.vy || 0);
+    const curSpeed = Math.max(dispSpeed, velSpeed);
+    this._updateGaitAnimation(dt, curSpeed, null);
+    this.depthY = this.y + 6;
+  }
+
+  /**
+   * @param {number} dt
+   * @param {any} field
+   */
   update(dt, field, /** @type {any[]} */ otherDogs = [], activeBall = null, /** @type {any[]} */ npcs = []) {
     const isLeashed = Boolean(this.owner && this.owner.isLeashed);
     const nearbyNPCs = npcs || [];
@@ -1189,25 +1238,7 @@ export class CompanionDog {
     }
 
     // Dynamic Gait cadence & galloping particles
-    if (curSpeed < 10) {
-      this.gaitMode = 'IDLE';
-    } else if (this.state === DogState.FETCHING || this.state === DogState.RECALLED || this.state === DogState.ZOOMIES || curSpeed >= 220) {
-      this.gaitMode = 'GALLOP';
-      this.gaitPhase += dt * 16.5;
-      this.gallopPuffTimer += dt;
-      if (this.gallopPuffTimer >= 0.28) {
-        this.gallopPuffTimer = 0;
-        if (field && field.particleSystem) {
-          field.particleSystem.emitGallopPuff(this.x, this.y, this.angle);
-        }
-      }
-    } else if (curSpeed >= 65) {
-      this.gaitMode = 'TROT';
-      this.gaitPhase += dt * 11.0;
-    } else {
-      this.gaitMode = 'WALK';
-      this.gaitPhase += dt * 6.5;
-    }
+    this._updateGaitAnimation(dt, curSpeed, field);
 
     // Scent trail deposition: dog leaves subtle scent nodes while trotting/walking
     if (field && typeof field.addScent === 'function') {

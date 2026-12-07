@@ -149,6 +149,21 @@ async function run() {
       { timeout: 10000 }
     );
 
+    // Phase 2: Host (Tab A) hard-reloads back into the same room; Joiner (Tab B) must recover mesh to 2 players
+    await pageA.reload({ waitUntil: "domcontentloaded" });
+    await Promise.all([
+      pageA.waitForFunction(
+        () => document.getElementById("hud-player-count")?.textContent?.includes("2"),
+        null,
+        { timeout: 25000 }
+      ),
+      pageB.waitForFunction(
+        () => document.getElementById("hud-player-count")?.textContent?.includes("2"),
+        null,
+        { timeout: 25000 }
+      ),
+    ]);
+
     assert.deepEqual(errorsA, [], `Page A errors: ${errorsA.join("; ")}`);
     assert.deepEqual(errorsB, [], `Page B errors: ${errorsB.join("; ")}`);
     console.log(`✅ Multiplayer E2E passed in room ${roomId}`);

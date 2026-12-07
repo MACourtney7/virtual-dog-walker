@@ -1692,6 +1692,18 @@ export class ZeroMeshNetworkManager {
         + `&peer_id=${encodeURIComponent(this.peerId || '')}`;
       this.hostWs = new WebSocket(wsUrl);
 
+      this.hostWs.addEventListener('close', () => {
+        if (this.isHost && !this._isAborted) {
+          if (this._hostWsReconnectTimer) clearTimeout(this._hostWsReconnectTimer);
+          this._hostWsReconnectTimer = setTimeout(() => {
+            this._hostWsReconnectTimer = null;
+            if (this.isHost && !this._isAborted) {
+              this._setupHostSocket(secretHex);
+            }
+          }, 1500);
+        }
+      });
+
       this.hostWs.addEventListener('open', async () => {
         // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
         await this._stageNewInvite(secretHex);
@@ -1787,8 +1799,23 @@ export class ZeroMeshNetworkManager {
     mesh.set_on_peer_left((/** @type {PeerId} */ peerId) => {
       this.meshPeerIds.delete(peerId);
       this.remotePeers.delete(peerId);
+      const bridge = this.activeBridges?.get?.(peerId);
+      if (bridge && typeof bridge.close === 'function') {
+        try { bridge.close(); } catch { /* ignore */ }
+      }
+      this.activeBridges?.delete?.(peerId);
       if (typeof this.onPeerLeave === 'function') {
         this.onPeerLeave(peerId);
+      }
+      if (!this.isHost && this.meshPeerIds.size === 0 && !this._isAborted) {
+        if (this._renegotiateTimer) clearTimeout(this._renegotiateTimer);
+        const jitterMs = 400 + Math.floor(Math.random() * 600);
+        this._renegotiateTimer = setTimeout(() => {
+          this._renegotiateTimer = null;
+          if (!this._isAborted && !this.isHost && this.meshPeerIds.size === 0) {
+            this._connectLiveMesh().catch(() => {});
+          }
+        }, jitterMs);
       }
     });
   }

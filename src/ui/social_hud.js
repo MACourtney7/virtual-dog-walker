@@ -1111,7 +1111,8 @@ export class SocialHUD {
       accessory: this.owner.accessory || 'NONE',
       skinTone: this.owner.skinTone,
       collarColor: this.dogSlot ? this.dogSlot.collarColor : '#0d9488',
-      dogName: this.dogSlot ? this.dogSlot.name : 'Ziggy',
+      dogName: this.dogSlot ? this.dogSlot.name : '',
+      hasDog: Boolean(this.dogSlot),
       personality
     };
     this.net.setLocalMeta({

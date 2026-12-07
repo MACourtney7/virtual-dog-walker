@@ -919,6 +919,36 @@ class TestZeroMeshIntegration(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, f"Node animation test failed: {res.stderr}")
 
+    def test_broadcast_profile_updates_has_dog_after_adoption(self):
+        """Verify SocialHUD.broadcastProfile() sets hasDog: Boolean(this.dogSlot) and updates HELLO/WELCOME."""
+        hud_path = os.path.join(os.path.dirname(__file__), "..", "src", "ui", "social_hud.js")
+        with open(hud_path, "r", encoding="utf-8") as f:
+            hud_code = f.read()
+        self.assertIn("hasDog: Boolean(this.dogSlot),", hud_code)
+        self.assertIn("dogName: this.dogSlot ? this.dogSlot.name : '',", hud_code)
+
+        import subprocess
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        script = (
+            "import assert from 'node:assert/strict';"
+            "import { Protocol } from './src/net/protocol.js';"
+            "let localMeta = { name: 'Host', jacketColor: '#1e3a8a', coatName: 'Chocolate & Tan (Ziggy)', hasDog: false, dogName: '' };"
+            "localMeta = { ...localMeta, hasDog: true, dogName: 'Ziggy' };"
+            "assert.equal(localMeta.hasDog, true);"
+            "const hello = Protocol.createHello('host-1', localMeta.name, localMeta.jacketColor, localMeta.coatName, localMeta);"
+            "assert.equal(hello.hasDog, true);"
+            "assert.equal(hello.dogName, 'Ziggy');"
+            "const welcome = Protocol.createWelcome('host-1', localMeta, []);"
+            "assert.equal(welcome.hostMeta.hasDog, true);"
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=root_dir,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, f"Node hasDog test failed: {res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

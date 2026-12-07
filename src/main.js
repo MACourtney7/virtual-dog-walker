@@ -395,6 +395,7 @@ export class DownsGame {
       if (meta?.skinTone) remoteOwner.skinTone = meta.skinTone;
 
       const remoteDog = new CompanionDog(this.owner.x + 30, this.owner.y + 20, /** @type {any} */ (remoteOwner), coat);
+      remoteDog.isRemote = true;
       remoteDog.name = (meta && meta.dogName) ? meta.dogName : 'Ziggy';
       if (meta?.collarColor) remoteDog.collarColor = meta.collarColor;
       if (meta?.personality) {
@@ -1580,6 +1581,7 @@ export class DownsGame {
         const remoteOwner = new Owner(this.owner.x, this.owner.y, meta.name || 'Walker', false);
         remoteOwner.jacketColor = meta.jacketColor || '#1e3a8a';
         const remoteDog = new CompanionDog(this.owner.x + 30, this.owner.y + 20, /** @type {any} */ (remoteOwner), coat);
+      remoteDog.isRemote = true;
         remoteDog.name = (meta && meta.dogName) ? meta.dogName : 'Ziggy';
         remote = { owner: remoteOwner, dog: remoteDog, hasDog: true };
         this.applyRemoteDogPresence(remote, meta);
@@ -1634,6 +1636,13 @@ export class DownsGame {
         remote.dog.vy = dogState.vy;
         remote.dog.angle = dogState.angle;
         remote.dog.state = dogState.state;
+        if (dogState.emoteBubble) {
+          remote.dog.emoteBubble = dogState.emoteBubble;
+          remote.dog.emoteTimer = Math.max(remote.dog.emoteTimer || 0, 0.5);
+        } else {
+          remote.dog.emoteBubble = null;
+          remote.dog.emoteTimer = 0;
+        }
         if (typeof remote.dog.updateRemoteAnimation === 'function') {
           remote.dog.updateRemoteAnimation(dt, prevDogX, prevDogY);
         } else {

@@ -2278,7 +2278,8 @@ export class ZeroMeshNetworkManager {
           vx: Number(packet.dogVx) || 0,
           vy: Number(packet.dogVy) || 0,
           angle: Number(packet.dogAngle) || 0,
-          state: typeof packet.dogState === 'string' ? packet.dogState : 'FOLLOWING'
+          state: typeof packet.dogState === 'string' ? packet.dogState : 'FOLLOWING',
+          emoteBubble: typeof packet.dogEmoteBubble === 'string' ? packet.dogEmoteBubble : null
         };
 
         if (peerData.ownerInterpolator) {

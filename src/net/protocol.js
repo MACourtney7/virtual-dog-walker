@@ -32,6 +32,8 @@
  * @property {number} vy
  * @property {number} angle
  * @property {string} state
+ * @property {string | null} [emoteBubble]
+ * @property {number} [emoteTimer]
  */
 
 /**
@@ -408,7 +410,8 @@ export class Protocol {
         vx: Math.round(dog.vx),
         vy: Math.round(dog.vy),
         angle: Math.round(dog.angle * 100) / 100,
-        state: dog.state
+        state: dog.state,
+        emoteBubble: (dog.emoteTimer && dog.emoteTimer > 0 && dog.emoteBubble) ? dog.emoteBubble : null
       }
     };
   }

@@ -949,6 +949,36 @@ class TestZeroMeshIntegration(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, f"Node hasDog test failed: {res.stderr}")
 
+    def test_remote_dog_emote_bubble_sync_and_is_remote_guard(self):
+        """Verify dog emoteBubble replicates via SYNC_STATE and remote dogs never run local emote AI."""
+        import subprocess
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        script = (
+            "import assert from 'node:assert/strict';"
+            "import { Protocol } from './src/net/protocol.js';"
+            "import { Owner } from './src/entities/owner.js';"
+            "import { CompanionDog } from './src/entities/companion_dog.js';"
+            "const pktActive = Protocol.createSyncState('p1', { x: 0, y: 0, vx: 0, vy: 0, angle: 0, isMoving: false, isLeashed: true }, { x: 10, y: 10, vx: 0, vy: 0, angle: 0, state: 'FOLLOWING', emoteBubble: '❤️', emoteTimer: 1.5 });"
+            "assert.equal(pktActive.dog.emoteBubble, '❤️');"
+            "const pktCleared = Protocol.createSyncState('p1', { x: 0, y: 0, vx: 0, vy: 0, angle: 0, isMoving: false, isLeashed: true }, { x: 10, y: 10, vx: 0, vy: 0, angle: 0, state: 'FOLLOWING', emoteBubble: '❤️', emoteTimer: 0 });"
+            "assert.equal(pktCleared.dog.emoteBubble, null);"
+            "const owner = new Owner(100, 100, { isLocal: false, name: 'Remote' });"
+            "const dog = new CompanionDog(100, 100, owner);"
+            "dog.isRemote = true;"
+            "dog.state = 'SITTING';"
+            "dog.update(0.016, null);"
+            "assert.equal(dog.emoteBubble, null);"
+            "assert.equal(dog.isSitting, true);"
+            "assert.equal(typeof dog.tailAngle, 'number');"
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=root_dir,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, f"Node remote dog emote test failed: {res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

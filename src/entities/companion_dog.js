@@ -332,6 +332,7 @@ export class CompanionDog {
     this.flankAngle = FLANK_LEFT.mid; // smoothed flank bearing relative to owner.angle
 
     // Ear spring physics (secondary damper system)
+    this.isRemote = false;
     this.leftEar = { angle: 0, vel: 0 };
     this.rightEar = { angle: 0, vel: 0 };
     this.springK = 180;
@@ -1114,6 +1115,25 @@ export class CompanionDog {
     const velSpeed = Math.hypot(this.vx || 0, this.vy || 0);
     const curSpeed = Math.max(dispSpeed, velSpeed);
     this._updateGaitAnimation(dt, curSpeed, null);
+
+    this.isSitting = this.state === DogState.SITTING;
+    this.isSniffing = this.state === DogState.SNIFFING_TRAIL || this.state === DogState.IDLE_SNIFF;
+    this.noseTwitch = this.isSniffing ? Math.sin(Date.now() * 0.025) * 1.6 : 0;
+
+    const movingWag = curSpeed > 10 ? 1.3 : 0.8;
+    this.tailAngle = Math.sin(Date.now() * 0.001 * (this.wagSpeed || 4) * movingWag) * (this.wagAmp || 0.35);
+
+    const targetEar = curSpeed > 120 ? -0.35 : 0;
+    stepEarSpringsToTargets(
+      this.leftEar,
+      this.rightEar,
+      targetEar,
+      targetEar,
+      this.springK || 120,
+      this.springDamp || 14,
+      dt
+    );
+
     this.depthY = this.y + 6;
   }
 
@@ -1122,6 +1142,10 @@ export class CompanionDog {
    * @param {any} field
    */
   update(dt, field, /** @type {any[]} */ otherDogs = [], activeBall = null, /** @type {any[]} */ npcs = []) {
+    if (this.isRemote) {
+      this.updateRemoteAnimation(dt, this.x, this.y);
+      return;
+    }
     const isLeashed = Boolean(this.owner && this.owner.isLeashed);
     const nearbyNPCs = npcs || [];
     this.checkNPCInteractions(nearbyNPCs);

@@ -1006,6 +1006,11 @@ export class DownsGame {
 
     this.owner.x = targetX;
     this.owner.y = targetY;
+    if (this.camera) {
+      const zoom = (typeof this.camera.zoom === 'number' && this.camera.zoom > 0) ? this.camera.zoom : 1.0;
+      this.camera.x = targetX - (this.camera.viewportWidth / (2 * zoom));
+      this.camera.y = targetY - (this.camera.viewportHeight / (2 * zoom));
+    }
     this.dog.x = targetX - 30;
     this.dog.y = targetY + 20;
     this.dog.vx = 0;

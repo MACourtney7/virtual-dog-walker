@@ -80,3 +80,36 @@ test("Invariant: state & cue integrity for sniff, zoomies, and stray", () => {
   dog.update(DT, field, [], [], null);
   assert.notEqual(dog.state, DogState.LOST);
 });
+
+test("Bug 1: loadZone('the-downs') -> ('the-beach') -> ('the-downs') restores parkland palette", () => {
+  const fresh = new Field(2600, 1900);
+  const field = new Field(2600, 1900);
+  field.loadZone("the-beach");
+  assert.equal(field.grassBase, "#dfbe82");
+  field.loadZone("the-downs");
+  assert.equal(field.grassBase, fresh.grassBase);
+  assert.equal(field.grassDark, fresh.grassDark);
+  assert.equal(field.pathColor, fresh.pathColor);
+});
+
+test("Bug 2: off-leash dog stays near (targetX, targetY) after warp", () => {
+  const { field, owner, dog } = createWorld();
+  dog.isLeashed = false;
+  const targetX = 1600;
+  const targetY = 1200;
+  const cam = { x: targetX - 640, y: targetY - 360, viewportWidth: 1280, viewportHeight: 720, zoom: 1 };
+  owner.camera = cam;
+  dog.camera = cam;
+  owner.x = targetX;
+  owner.y = targetY;
+  dog.x = targetX - 30;
+  dog.y = targetY + 20;
+  dog.vx = 0;
+  dog.vy = 0;
+
+  for (let i = 0; i < 15; i++) {
+    dog.update(DT, field, [], [], null);
+  }
+  const dist = Math.hypot(dog.x - targetX, dog.y - targetY);
+  assert.ok(dist < 250, `Expected off-leash dog near warp arrival, got dist=${dist.toFixed(1)}`);
+});

@@ -153,7 +153,16 @@ export function initBiomeScenery(field, biome) {
     return;
   }
 
-  // Default / parkland: restore the original park scenery.
+  // Default / parkland: restore the original park scenery and palette.
+  field.grassBase = '#3e6b2c';
+  field.grassDark = '#335824';
+  field.grassLight = '#4c8237';
+  field.grassMown = '#447831';
+  field.pathColor = '#c8b693';
+  field.pathEdge = '#968160';
+  field.pathDetail = '#ded3be';
+  field.dirtPathColor = '#8c7353';
+  field.dirtPathEdge = '#6f573c';
   if (typeof field.initScenery === 'function') {
     field.initScenery();
   }

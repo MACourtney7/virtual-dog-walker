@@ -55,7 +55,7 @@ jobs:
   deploy:
     name: Deploy to Cloudflare Pages
     needs: test
-    if: (startsWith(github.ref, 'refs/tags/v') && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && !github.event.deleted) || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -75,6 +75,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: virtual_dog_walker
+          fetch-depth: 0
 
       - name: Checkout zero_protocol sibling
         if: steps.check_creds.outputs.has_token == 'true'
@@ -156,8 +157,17 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy to Cloudflare Pages
-        if: steps.check_creds.outputs.has_token == 'true'
+      - name: Deploy to Cloudflare Pages (Dev Preview)
+        if: steps.check_creds.outputs.has_token == 'true' && !startsWith(github.ref, 'refs/tags/v')
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: virtual_dog_walker
+          command: 'pages deploy dist --project-name=virtual-dog-walker --branch=dev --commit-dirty=true'
+
+      - name: Deploy to Cloudflare Pages (Production)
+        if: steps.check_creds.outputs.has_token == 'true' && startsWith(github.ref, 'refs/tags/v')
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

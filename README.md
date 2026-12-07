@@ -117,7 +117,7 @@ The production game client is hosted on **Cloudflare Pages** at [https://virtual
 ### CI/CD Pipeline
 Continuous integration and deployment are automated via GitHub Actions in `.github/workflows/ci.yml`:
 1. **Test Job**: Runs on all pushes and pull requests. Installs the Rust toolchain with target `wasm32-unknown-unknown`, checks out sibling repositories (`zero_protocol`, `zero_chat`), and executes `npm run typecheck`, `npm run lint`, and `npm test`.
-2. **Deploy Job**: Runs on push to `main` (and `workflow_dispatch`). Assembles production assets via `npm run build` and deploys `dist/` directly to Cloudflare Pages project `virtual-dog-walker`.
+2. **Deploy Job**: Runs on `push` to `main` (deploying to `dev.virtual-dog-walker.pages.dev` via `--branch=dev`), `workflow_dispatch`, and `v*` tag pushes (deploying to production `virtual-dog-walker.pages.dev` via `--branch=main`). Assembles assets via `npm run build` and deploys `dist/` to Cloudflare Pages project `virtual-dog-walker`.
 
 ### Required GitHub Secrets
 - `CLOUDFLARE_API_TOKEN`: Cloudflare API token with `Cloudflare Pages: Edit` permissions.

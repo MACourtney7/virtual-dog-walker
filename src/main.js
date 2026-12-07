@@ -297,7 +297,9 @@ export class DownsGame {
       }
 
       let zoom = 1.0;
-      if (width < 600) {
+      if (this._hasPinchZoomed && typeof this.camera.zoom === 'number') {
+        zoom = this.camera.zoom;
+      } else if (width < 600) {
         zoom = Math.max(0.75, Math.min(0.85, 0.75 + (width / 600) * 0.10));
       } else if (width < 900) {
         zoom = 0.88;
@@ -316,6 +318,51 @@ export class DownsGame {
       }
     }
     resize();
+
+    if (this.canvas && typeof this.canvas.addEventListener === 'function') {
+      let pinchStartDist = 0;
+      let pinchStartZoom = 1.0;
+      /** @param {TouchList} touches */
+      const getTouchDist = (touches) => Math.hypot(
+        touches[0].clientX - touches[1].clientX,
+        touches[0].clientY - touches[1].clientY
+      );
+
+      this.canvas.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches.length >= 2) {
+          this._isPinching = true;
+          this._pinchCooldownUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 300;
+          if (this._pendingGestureTimer) {
+            clearTimeout(this._pendingGestureTimer);
+            /** @type {any} */
+            this._pendingGestureTimer = null;
+          }
+          /** @type {any} */
+          this._pendingGesture = null;
+          pinchStartDist = Math.max(1, getTouchDist(e.touches));
+          pinchStartZoom = (typeof this.camera.zoom === 'number' && this.camera.zoom > 0) ? this.camera.zoom : 1.0;
+        }
+      }, { passive: true });
+
+      this.canvas.addEventListener('touchmove', (e) => {
+        if (this._isPinching && e.touches && e.touches.length >= 2) {
+          e.preventDefault();
+          const dist = getTouchDist(e.touches);
+          const nextZoom = Math.max(0.5, Math.min(2.0, pinchStartZoom * (dist / pinchStartDist)));
+          this.camera.zoom = nextZoom;
+          this._hasPinchZoomed = true;
+        }
+      }, { passive: false });
+
+      const endPinch = (/** @type {TouchEvent} */ e) => {
+        if (this._isPinching && (!e.touches || e.touches.length < 2)) {
+          this._isPinching = false;
+          this._pinchCooldownUntil = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 250;
+        }
+      };
+      this.canvas.addEventListener('touchend', endPinch, { passive: true });
+      this.canvas.addEventListener('touchcancel', endPinch, { passive: true });
+    }
   }
 
   initNetworking() {
@@ -792,6 +839,12 @@ export class DownsGame {
       if (e.button !== undefined && e.button !== 0) return;
 
       // Immediate wander-mode cancellation on the very first primary
+      const nowMs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (this._isPinching || (this._pinchCooldownUntil && nowMs < this._pinchCooldownUntil)) {
+        cancelPendingSingle();
+        return;
+      }
+
       // pointerdown, without waiting for the 280ms double-click window.
       if (this.owner && this.owner.wanderMode) {
         this.owner.wanderMode = false;

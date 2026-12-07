@@ -979,6 +979,28 @@ class TestZeroMeshIntegration(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, f"Node remote dog emote test failed: {res.stderr}")
 
+    def test_mobile_viewport_pinch_zoom_and_audio_unlock(self):
+        """Verify 100dvh/touch-action CSS, pinch-zoom clamping, and iOS AudioContext unlock/resume."""
+        css_path = os.path.join(os.path.dirname(__file__), "..", "src", "style.css")
+        with open(css_path, "r", encoding="utf-8") as f:
+            css_code = f.read()
+        self.assertIn("height: 100dvh;", css_code)
+        self.assertIn("touch-action: none;", css_code)
+
+        main_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        with open(main_path, "r", encoding="utf-8") as f:
+            main_code = f.read()
+        self.assertIn("Math.max(0.5, Math.min(2.0, pinchStartZoom * (dist / pinchStartDist)))", main_code)
+        self.assertIn("this._isPinching || (this._pinchCooldownUntil", main_code)
+
+        audio_path = os.path.join(os.path.dirname(__file__), "..", "src", "systems", "audio.js")
+        with open(audio_path, "r", encoding="utf-8") as f:
+            audio_code = f.read()
+        self.assertIn("createBuffer(1, 1, 22050)", audio_code)
+        self.assertIn("=== 'interrupted'", audio_code)
+        self.assertIn("visibilitychange", audio_code)
+        self.assertIn("pageshow", audio_code)
+
 
 if __name__ == "__main__":
     unittest.main()

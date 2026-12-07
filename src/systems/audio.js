@@ -44,6 +44,9 @@ class SoundSynthesizer {
 
     /** @type {AudioBuffer | undefined} */
     this._cachedNoise = undefined;
+    this._iosSilentUnlocked = false;
+    this._lifecycleInstalled = false;
+    this.installLifecycleHandlers();
   }
 
   /**
@@ -57,8 +60,8 @@ class SoundSynthesizer {
         this.ctx = new AudioCtx();
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+    if (this.ctx && (this.ctx.state === 'suspended' || /** @type {string} */ (this.ctx.state) === 'interrupted')) {
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -66,11 +69,45 @@ class SoundSynthesizer {
    * @returns {void}
    */
   unlockAudio() {
-    if (!this.ctx) {
-      this.ensureContext();
-    } else if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+    this.ensureContext();
+    if (this.ctx && !this._iosSilentUnlocked) {
+      try {
+        const buf = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ctx.destination);
+        src.start(0);
+        this._iosSilentUnlocked = true;
+      } catch {
+        // Ignore if context is not yet ready
+      }
     }
+  }
+
+  /**
+   * Registers global gesture unlock and foreground recovery listeners.
+   * @returns {void}
+   */
+  installLifecycleHandlers() {
+    if (this._lifecycleInstalled) return;
+    if (typeof window === 'undefined') return;
+    this._lifecycleInstalled = true;
+
+    const onGesture = () => this.unlockAudio();
+    for (const evt of ['touchstart', 'pointerdown', 'click', 'keydown']) {
+      window.addEventListener(evt, onGesture, { passive: true, capture: true });
+    }
+
+    const onForeground = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (this.ctx && (this.ctx.state === 'suspended' || /** @type {string} */ (this.ctx.state) === 'interrupted')) {
+        this.ctx.resume().catch(() => {});
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onForeground);
+    }
+    window.addEventListener('pageshow', onForeground);
   }
 
   /**

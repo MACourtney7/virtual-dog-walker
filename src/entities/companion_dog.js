@@ -1533,6 +1533,31 @@ export class CompanionDog {
     // Obstacle and world boundary collisions
     if (field) {
       resolveFieldCollision(this, this.radius, field);
+      // Prevent on-leash owner + dog from straddling/orbiting opposite sides of a tree trunk
+      if (isLeashed && this.owner && Array.isArray(/** @type {any} */ (field).trees)) {
+        const ox = this.owner.x;
+        const oy = this.owner.y;
+        const dx = this.x - ox;
+        const dy = this.y - oy;
+        const segLenSq = dx * dx + dy * dy;
+        if (segLenSq > 1e-4) {
+          for (const t of /** @type {any} */ (field).trees) {
+            const tx = t.x;
+            const ty = typeof t.depthY === 'number' ? t.depthY : t.y;
+            const tr = (t.trunkRadius || t.radius || 16) + this.radius;
+            const proj = Math.max(0, Math.min(1, ((tx - ox) * dx + (ty - oy) * dy) / segLenSq));
+            const cx = ox + proj * dx;
+            const cy = oy + proj * dy;
+            const distToSeg = Math.hypot(tx - cx, ty - cy);
+            if (proj > 0.05 && proj < 0.95 && distToSeg < tr) {
+              const nx = distToSeg > 1e-4 ? (cx - tx) / distToSeg : -dy / Math.sqrt(segLenSq);
+              const ny = distToSeg > 1e-4 ? (cy - ty) / distToSeg : dx / Math.sqrt(segLenSq);
+              this.x += nx * (tr - distToSeg + 2) * 0.35;
+              this.y += ny * (tr - distToSeg + 2) * 0.35;
+            }
+          }
+        }
+      }
     }
 
     this.depthY = this.y + 6;

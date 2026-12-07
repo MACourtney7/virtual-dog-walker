@@ -1076,6 +1076,23 @@ class TestZeroMeshIntegration(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, f"Node peer teardown test failed: {res.stderr}")
 
+    def test_version_tracking_and_guarded_auto_reload(self):
+        """Verify build_pages.sh emits version.json/_headers and main.js guards against reload loops."""
+        build_sh = os.path.join(os.path.dirname(__file__), "..", "scripts", "build_pages.sh")
+        with open(build_sh, "r", encoding="utf-8") as f:
+            build_code = f.read()
+        self.assertIn("version.json", build_code)
+        self.assertIn("_headers", build_code)
+        self.assertIn("Cache-Control: no-store", build_code)
+
+        main_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        with open(main_path, "r", encoding="utf-8") as f:
+            main_code = f.read()
+        self.assertIn("initVersionPoller()", main_code)
+        self.assertIn("vdw_reloaded_version", main_code)
+        self.assertIn("cache: 'no-store'", main_code)
+        self.assertIn("window.location.reload()", main_code)
+
 
 if __name__ == "__main__":
     unittest.main()

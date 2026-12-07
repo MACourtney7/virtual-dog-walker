@@ -282,6 +282,62 @@ export class DownsGame {
     }
   }
 
+  /**
+   * Polls /version.json on startup, visibilitychange, and every 5 minutes
+   * to auto-reload stale tabs when a new version is deployed.
+   * @returns {void}
+   */
+  initVersionPoller() {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    /** @type {string | null} */
+    this.runningVersion = null;
+
+    const checkVersion = async () => {
+      try {
+        const res = await fetch('/version.json', { cache: 'no-store' });
+        if (!res || !res.ok) return;
+        const data = await res.json();
+        const latestVersion = data && typeof data.version === 'string' ? data.version.trim() : '';
+        if (!latestVersion) return;
+
+        if (!this.runningVersion) {
+          this.runningVersion = latestVersion;
+          return;
+        }
+
+        if (latestVersion !== this.runningVersion) {
+          try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('vdw_reloaded_version') === latestVersion) {
+              return;
+            }
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem('vdw_reloaded_version', latestVersion);
+            }
+          } catch {
+            // Ignore storage errors
+          }
+          try { this.net?.broadcastLeave?.(); } catch {}
+          if (this.hud && typeof this.hud.showToast === 'function') {
+            this.hud.showToast(`Updating to ${latestVersion}...`);
+          }
+          window.location.reload();
+        }
+      } catch {
+        // Ignore offline/local dev fetch failures
+      }
+    };
+
+    checkVersion();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkVersion();
+        }
+      });
+    }
+    setInterval(checkVersion, 5 * 60 * 1000);
+  }
+
   initCanvas() {
     const resize = () => {
       const width = window.visualViewport ? window.visualViewport.width : (typeof window !== 'undefined' ? window.innerWidth : 1280);
@@ -484,6 +540,8 @@ export class DownsGame {
       window.addEventListener('pagehide', handleTabClose);
       window.addEventListener('beforeunload', handleTabClose);
     }
+
+    this.initVersionPoller();
 
     // Handle Network Events
     /** @param {any} data */

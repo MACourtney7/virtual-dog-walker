@@ -44,6 +44,29 @@ cp -r "${PROJECT_ROOT}/src" "${DIST_DIR}/"
 # Prune non-runtime files that might exist inside src/
 "${PROJECT_ROOT}/scripts/prune_dist.sh" "${DIST_DIR}"
 
+# Emit build-time version.json and Cloudflare Pages _headers
+if [[ "${GITHUB_REF_TYPE:-}" == "tag" && -n "${GITHUB_REF_NAME:-}" ]]; then
+    APP_VERSION="${GITHUB_REF_NAME}"
+else
+    APP_VERSION="$(git -C "${PROJECT_ROOT}" describe --tags --always 2>/dev/null || true)"
+    if [[ -z "${APP_VERSION}" ]]; then
+        PKG_VER="$(node -e "console.log(require('${PROJECT_ROOT}/package.json').version)" 2>/dev/null || echo "0.1.0")"
+        APP_VERSION="${PKG_VER}-$(date -u +%Y%m%d%H%M%S)"
+    fi
+fi
+printf '{"version":"%s"}\n' "${APP_VERSION}" > "${DIST_DIR}/version.json"
+
+cat > "${DIST_DIR}/_headers" << 'EOF'
+/version.json
+  Cache-Control: no-store
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+EOF
+
 # Verify dist mirrors source for critical runtime files.
 if [[ -f "${PROJECT_ROOT}/src/net/zero_mesh_network.js" ]]; then
     if ! cmp -s "${PROJECT_ROOT}/src/net/zero_mesh_network.js" "${DIST_DIR}/src/net/zero_mesh_network.js"; then

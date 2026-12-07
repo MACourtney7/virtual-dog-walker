@@ -183,7 +183,7 @@ const store = new DogStateStore({ storage: globalThis.localStorage, now: clock }
 store.feed(0);
 
 // Advance past the 2-minute hunger threshold.
-now = 130000;
+now = 14500000;
 const before = store.getHunger(now);
 
 // Publish the shared store so HomeFeeding resolves it.
@@ -226,7 +226,7 @@ console.log(JSON.stringify({
         self.assertTrue(data["beforeHungry"])
         self.assertTrue(data["ate"])
         self.assertFalse(data["afterHungry"])
-        self.assertEqual(data["afterLastFedAt"], 130000)
+        self.assertEqual(data["afterLastFedAt"], 14500000)
         self.assertIsNotNone(data["persisted"])
 
     def test_mount_is_idempotent_and_unmount_cleans_up(self):
@@ -365,7 +365,7 @@ try {
   HomeSanctuary.mount(canvas, { id: 'dog-1', name: 'Ziggy' });
 
   // Advance past the hunger threshold and re-sync via the store subscription.
-  now = 130000;
+  now = 14500000;
   store.feed(130000); // triggers subscribers; resets lastFedAt to 130000
   const hooks = HomeSanctuary.__testHooks;
   const dogAfter = hooks.getDog();
@@ -373,7 +373,7 @@ try {
 
   // Now advance past the threshold again without feeding: the store should
   // report hungry.
-  now = 260000;
+  now = 29000000;
   const hungerNow = store.getHunger(now);
   hungryLater = hungerNow.isHungry;
 } finally {
@@ -426,7 +426,7 @@ try {
   }
 
   // Advance past the 120000ms hunger threshold.
-  now = 120001;
+  now = 14400001;
 
   // Drive the store subscription (simulates a tick that re-reads hunger).
   if (typeof store.notify === 'function') store.notify();
@@ -513,7 +513,7 @@ try {
     }
 
     // Advance past the hunger threshold and tick the animator: hungry animation fires.
-    now = 120001;
+    now = 14400001;
     if (animator && typeof animator.tick === 'function') {
       animator.tick(now);
     }
@@ -536,7 +536,7 @@ try {
     // hungry. Use the store's actual duration so this stays correct even when
     // the debug timer is shortened.
     const hungerDurationMs = store.getHunger(now).durationMs;
-    now = 120001 + Math.max(1, Math.floor(hungerDurationMs / 2));
+    now = 14400001 + Math.max(1, Math.floor(hungerDurationMs / 2));
     stillFed = store.getHunger(now);
   } finally {
     HomeFeeding.unmount();
@@ -560,7 +560,7 @@ console.log(JSON.stringify({
         self.assertTrue(data["beforeHungry"])
         self.assertTrue(data["ate"])
         self.assertFalse(data["afterHungry"])
-        self.assertEqual(data["afterLastFedAt"], 120001)
+        self.assertEqual(data["afterLastFedAt"], 14400001)
         self.assertFalse(data["stillFedHungry"])
         # Hungry animation fired before feeding.
         self.assertGreaterEqual(data["hungryPlayCountBeforeFeed"], 1)

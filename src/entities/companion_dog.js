@@ -3514,9 +3514,10 @@ export class CompanionDog {
       stretchY = 0.9;
     } else if (this.gaitMode === 'GALLOP') {
       const cycle = Math.sin(this.gaitPhase);
-      const stretch = 1.0 + Math.max(0, cycle) * 0.28 - Math.max(0, -cycle) * 0.12;
+      const rawStretch = 1.0 + Math.max(0, cycle) * 0.14 - Math.max(0, -cycle) * 0.06;
+      const stretch = Math.max(0.94, Math.min(1.08, rawStretch));
       stretchX = stretch;
-      stretchY = 1.0 / Math.sqrt(stretch);
+      stretchY = Math.max(0.94, Math.min(1.05, 1.0 / Math.sqrt(stretch)));
     } else if (this.gaitMode === 'TROT') {
       trotBob = Math.abs(Math.sin(this.gaitPhase)) * 1.5;
     }

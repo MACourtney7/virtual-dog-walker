@@ -593,6 +593,7 @@ export class Field {
     if (!this.bakedCanvas) return;
     const ctx = /** @type {CanvasRenderingContext2D} */ (/** @type {unknown} */ (this.bakedCanvas.getContext('2d')));
     if (!ctx) return;
+    ctx.clearRect(0, 0, this.width, this.height);
 
     const biome = this.zoneConfig?.biome || 'parkland';
     if (biome !== 'parkland') {

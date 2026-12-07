@@ -415,7 +415,9 @@ export class Owner {
   stepGait(delta) {
     const dir = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
     if (dir === 0) return;
-    const idx = GAIT_ORDER.indexOf(/** @type {any} */ (this.gait));
+    const idx = this.gait === Gait.WANDER
+      ? 1
+      : GAIT_ORDER.indexOf(/** @type {any} */ (this.gait));
     const nextIdx = Math.max(0, Math.min(GAIT_ORDER.length - 1, idx + dir));
     if (nextIdx === idx) return;
     this.setGait(GAIT_ORDER[nextIdx]);

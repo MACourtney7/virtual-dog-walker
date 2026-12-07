@@ -1735,10 +1735,8 @@ export class SocialHUD {
       const isCommons = !this.net.roomId ||
         this.net.roomId === 'the-commons' ||
         this.net.roomId === 'the-downs' ||
-        this.net.roomId === 'the-downs' ||
         this.net.roomId === 'the-woodland' ||
         this.net.roomId === 'the-beach' ||
-        this.net.roomId === 'the-downs' ||
         (Array.isArray(PUBLIC_ZONE_IDS) && PUBLIC_ZONE_IDS.includes(this.net.roomId)) ||
         isPublicZoneId(this.net.roomId);
       if (badge) {

@@ -1181,6 +1181,9 @@ export class DownsGame {
     if (sound && typeof sound.playWhistle === 'function') {
       sound.playWhistle();
     }
+    if (this.owner && typeof this.owner.setEmote === 'function') {
+      this.owner.setEmote('📯', 2.0);
+    }
     this.hud.showToast('📯 Whistle! Ziggy recalled to heel');
     if (this.net && typeof this.net.broadcast === 'function') {
       if (typeof Protocol.createWhistle === 'function') {

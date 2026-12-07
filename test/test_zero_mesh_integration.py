@@ -1001,6 +1001,32 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("visibilitychange", audio_code)
         self.assertIn("pageshow", audio_code)
 
+    def test_remote_owner_emote_and_chat_timer_expiry(self):
+        """Verify remote owner emote (including whistle 📯) and chatText clear when timers expire."""
+        import subprocess
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        script = (
+            "import assert from 'node:assert/strict';"
+            "import { Owner } from './src/entities/owner.js';"
+            "const owner = new Owner(100, 100, { isLocal: false, name: 'Remote' });"
+            "owner.setEmote('📯', 0.5);"
+            "owner.setChat('Hello!', 0.5);"
+            "assert.equal(owner.emote, '📯');"
+            "assert.equal(owner.chatText, 'Hello!');"
+            "owner.updateRemoteAnimation(0.6, 100, 100);"
+            "assert.equal(owner.emote, null);"
+            "assert.equal(owner.emoteTimer, 0);"
+            "assert.equal(owner.chatText, null);"
+            "assert.equal(owner.chatTimer, 0);"
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=root_dir,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, f"Node remote owner emote test failed: {res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

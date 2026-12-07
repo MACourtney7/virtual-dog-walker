@@ -119,7 +119,7 @@ class TestTouchControls(unittest.TestCase):
 
     def test_gait_badge(self):
         self.assertIn("setCurrentGait", self.src)
-        self.assertIn("touch-gait-badge", self.src)
+        self.assertNotIn("touch-gait-badge", self.src)
 
     def test_joystick_removed(self):
         self.assertNotIn("joystick-base", self.src)
@@ -1534,7 +1534,7 @@ class TestTouchControlRemoval(unittest.TestCase):
         self.assertNotIn("btn-touch-pace-up", self.src)
 
     def test_gait_badge_remains(self):
-        self.assertIn("touch-gait-badge", self.src)
+        self.assertNotIn("touch-gait-badge", self.src)
         self.assertIn("setCurrentGait", self.src)
 
     def test_action_buttons_remain(self):

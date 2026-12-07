@@ -858,7 +858,14 @@ export class Owner {
     if (this.emoteTimer > 0) {
       this.emoteTimer = Math.max(0, this.emoteTimer - dt);
       if (this.emoteTimer === 0) {
+        this.emote = null;
         /** @type {any} */ (this).emoteBubble = null;
+      }
+    }
+    if (this.chatTimer > 0) {
+      this.chatTimer = Math.max(0, this.chatTimer - dt);
+      if (this.chatTimer === 0) {
+        this.chatText = null;
       }
     }
     this.depthY = this.y + 12;

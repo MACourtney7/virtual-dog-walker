@@ -201,8 +201,10 @@ class TestPaceControls(unittest.TestCase):
         # Pace buttons removed in unification-021
         self.assertNotIn("btn-touch-pace-down", code)
         self.assertNotIn("btn-touch-pace-up", code)
-        # Gait badge and setter preserved
-        self.assertIn("touch-gait-badge", code)
+        # Gait badge, pet button, and bottom-left shout/chat button removed
+        self.assertNotIn("touch-gait-badge", code)
+        self.assertNotIn("id=\"btn-touch-pet\"", code)
+        self.assertNotIn("id=\"btn-touch-chat\"", code)
         self.assertIn("setCurrentGait", code)
 
     def test_joystick_removed(self):

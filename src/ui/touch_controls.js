@@ -112,22 +112,16 @@ export class TouchControls {
       '-webkit-user-select: none',
       'pointer-events: auto'
     ].join(';');
-    this.pacePad.innerHTML = `
-      <div class="touch-gait-badge" id="touch-gait-badge" style="min-width:64px;padding:6px 10px;border-radius:14px;background:rgba(15,23,42,0.85);color:#fde047;font:600 13px system-ui,-apple-system,sans-serif;text-align:center;letter-spacing:0.5px;touch-action:manipulation;user-select:none;-webkit-user-select:none;">STAND</div>
-    `;
-    this.overlay.appendChild(this.pacePad);
-    this.gaitBadge = this.pacePad.querySelector('#touch-gait-badge');
-
-    // 2. Action Pad (Bottom Right)
+    // 1. Action Pad (Bottom Right)
+    this.pacePad = null;
+    this.gaitBadge = null;
     this.actionPad = document.createElement('div');
     this.actionPad.id = 'touch-action-pad';
 
     this.actionPad.innerHTML = `
       <button class="touch-action-btn" id="btn-touch-throw" aria-label="Throw Ball">🎾</button>
       <button class="touch-action-btn" id="btn-touch-whistle" aria-label="Whistle / Recall Dog">📯</button>
-      <button class="touch-action-btn" id="btn-touch-pet" aria-label="Pet Dog">❤️</button>
       <button class="touch-action-btn" id="btn-touch-leash" aria-label="Toggle Leash">🦮</button>
-      <button class="touch-action-btn" id="btn-touch-chat" aria-label="Chat">💬</button>
     `;
 
     this.overlay.appendChild(this.actionPad);

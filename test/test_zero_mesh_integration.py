@@ -867,6 +867,27 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("accessory: this.owner.accessory || 'NONE'", main_code)
         self.assertIn("remoteOwner.accessory = meta?.accessory || 'NONE'", main_code)
 
+    def test_proximity_burn_uuid_propagation_and_immediate_leave(self):
+        """Verify messageUuid propagation on send/receive and immediate leave-and-burn on departure."""
+        chat_path = os.path.join(os.path.dirname(__file__), "..", "src", "ui", "proximity_chat.js")
+        with open(chat_path, "r", encoding="utf-8") as f:
+            chat_code = f.read()
+        self.assertIn("this.onSendMessage(trimmed, this.getActivePeers(), messageUuid);", chat_code)
+        self.assertIn("this.purgePeerMessages(id);", chat_code)
+        self.assertIn("this.purgePeerMessages(peerId);", chat_code)
+
+        net_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "zero_mesh_network.js")
+        with open(net_path, "r", encoding="utf-8") as f:
+            net_code = f.read()
+        self.assertIn("if (typeof packet.messageUuid === 'string') payload.messageUuid = packet.messageUuid;", net_code)
+        self.assertIn("if (messageUuid) payload.messageUuid = messageUuid;", net_code)
+
+        main_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        with open(main_path, "r", encoding="utf-8") as f:
+            main_code = f.read()
+        self.assertIn("this.net.sendProximityChat(text, peers, messageUuid);", main_code)
+        self.assertIn("this.proximityChat.receiveMessage(data);", main_code)
+        self.assertIn("this.proximityChat.purgePeerMessages(peerId);", main_code)
 
 
 if __name__ == "__main__":

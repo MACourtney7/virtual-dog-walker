@@ -79,6 +79,7 @@ export const PLAYER_PALETTE = ['#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#c08
  * @callback OnSendMessage
  * @param {string} text
  * @param {string[]} activePeers
+ * @param {string} messageUuid
  * @returns {void}
  */
 
@@ -102,7 +103,7 @@ export const PLAYER_PALETTE = ['#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#c08
  * @property {OnClusterFormed} [onClusterFormed] - Callback when cluster forms (participants)
  * @property {OnClusterDissolved} [onClusterDissolved] - Callback when cluster dissolves (partingContext)
  * @property {OnClusterChanged} [onClusterChanged] - Callback when cluster membership updates (activePeerIds)
- * @property {OnSendMessage} [onSendMessage] - Callback when local player sends message (text, activePeers)
+ * @property {OnSendMessage} [onSendMessage] - Callback when local player sends message (text, activePeers, messageUuid)
  * @property {OnBurnMessage} [onBurnMessage] - Callback when message is burned across network (messageUuid)
  * @property {OnBurnSession} [onBurnSession] - Callback when session is burned across network ()
  * @property {(count: number) => void} [onUnreadCountChange] - Callback when unread count changes
@@ -413,7 +414,7 @@ export class ProximityChat {
     }
 
     if (typeof this.onSendMessage === 'function') {
-      this.onSendMessage(trimmed, this.getActivePeers());
+      this.onSendMessage(trimmed, this.getActivePeers(), messageUuid);
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
@@ -867,7 +868,7 @@ export class ProximityChat {
       if (wasActive) {
         if (this.activeCluster) {
           for (const peerId of this.activeCluster) {
-            this.departureTimers.set(peerId, Date.now());
+            this.purgePeerMessages(peerId);
           }
         }
         /** @type {PartingContext} */
@@ -1003,7 +1004,7 @@ export class ProximityChat {
         if (leftIds.length > 0) {
           membershipChanged = true;
           for (const id of leftIds) {
-            this.departureTimers.set(id, Date.now());
+            this.purgePeerMessages(id);
             const prevP = this.participants.find(p => p.id === id);
             const name = prevP ? prevP.name : 'A player';
             this.addSystemMessage(`${name} left the conversation.`);
@@ -1024,7 +1025,7 @@ export class ProximityChat {
       if (wasActive) {
         if (this.activeCluster) {
           for (const peerId of this.activeCluster) {
-            this.departureTimers.set(peerId, Date.now());
+            this.purgePeerMessages(peerId);
           }
         }
         // Cluster DISSOLVES: close/slide-out HUD

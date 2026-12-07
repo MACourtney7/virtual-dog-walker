@@ -125,6 +125,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {PeerId} senderId
  * @property {string} name
  * @property {string} text
+ * @property {string} [messageUuid]
  * @property {number} [x]
  * @property {number} [y]
  * @property {Array<PeerId>} [clusterPeers]
@@ -1112,9 +1113,12 @@ export class ZeroMeshNetworkManager {
 
       if (this.proximityMesh) this.proximityMesh.set_on_message((/** @type {any} */ senderPeerId, /** @type {any} */ plaintext) => {
         const cleanSenderId = String(senderPeerId).replace(/^prox-/, '');
-        const text = typeof plaintext === 'string' ? plaintext : String(plaintext);
+        const rawText = typeof plaintext === 'string' ? plaintext : String(plaintext);
+        let text = rawText;
+        /** @type {string | undefined} */
+        let messageUuid;
         try {
-          const packet = text.trim().startsWith('{') ? JSON.parse(text) : null;
+          const packet = rawText.trim().startsWith('{') ? JSON.parse(rawText) : null;
           if (packet && packet.type === 'PROXIMITY_BURN_MSG') {
             if (typeof this.onProximityBurnMessage === 'function' && typeof packet.messageUuid === 'string') {
               this.onProximityBurnMessage(packet.messageUuid);
@@ -1125,6 +1129,11 @@ export class ZeroMeshNetworkManager {
               this.onProximityBurnSession();
             }
             return;
+          } else if (packet && packet.type === 'PROXIMITY_CHAT' && typeof packet.text === 'string') {
+            text = packet.text;
+            if (typeof packet.messageUuid === 'string') {
+              messageUuid = packet.messageUuid;
+            }
           }
         } catch {
           // Plaintext chat
@@ -1132,11 +1141,14 @@ export class ZeroMeshNetworkManager {
         const peerObj = this.remotePeers.get(cleanSenderId);
         const senderName = (peerObj && peerObj.meta && peerObj.meta.name) ? peerObj.meta.name : 'Walker';
         if (typeof this.onProximityChat === 'function') {
-          this.onProximityChat({
+          /** @type {ProximityChatPayload} */
+          const payload = {
             senderId: cleanSenderId,
             name: senderName,
             text
-          });
+          };
+          if (messageUuid) payload.messageUuid = messageUuid;
+          this.onProximityChat(payload);
         }
       });
       this.pendingProximityEngines = new Map();
@@ -2336,6 +2348,7 @@ export class ZeroMeshNetworkManager {
             name: typeof packet.name === 'string' ? packet.name : 'Walker',
             text: typeof packet.text === 'string' ? packet.text : ''
           };
+          if (typeof packet.messageUuid === 'string') payload.messageUuid = packet.messageUuid;
           if (typeof packet.x === 'number') payload.x = packet.x;
           if (typeof packet.y === 'number') payload.y = packet.y;
           if (Array.isArray(packet.clusterPeers)) {

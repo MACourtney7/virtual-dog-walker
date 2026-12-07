@@ -167,10 +167,10 @@ export class DownsGame {
     this.proximityChat = new ProximityChat({
       radius: 200,
       joinRadius: 160,
-      onSendMessage: (text, clusterPeerIds) => {
+      onSendMessage: (text, clusterPeerIds, messageUuid) => {
         const peers = clusterPeerIds || this.proximityChat.getActivePeers();
         if (this.net && typeof this.net.sendProximityChat === 'function') {
-          this.net.sendProximityChat(text, peers);
+          this.net.sendProximityChat(text, peers, messageUuid);
         } else if (this.net && typeof this.net.broadcast === 'function') {
           if (typeof Protocol.createProximityChat === 'function') {
             this.net.broadcast(Protocol.createProximityChat(
@@ -213,7 +213,7 @@ export class DownsGame {
       /** @param {any} data */
       this.net.onProximityChat = (data) => {
         if (data && data.text) {
-          this.proximityChat.addMessage(data.senderId, data.name || data.senderName, data.text);
+          this.proximityChat.receiveMessage(data);
         }
       };
       /** @param {any} uuid */
@@ -421,6 +421,7 @@ export class DownsGame {
         this.remotePlayers.delete(peerId);
         this.hud.updatePlayerCount(this.remotePlayers.size + 1);
         if (this.proximityChat) {
+          this.proximityChat.purgePeerMessages(peerId);
           this.proximityChat.update(0, this.owner, this.remotePlayers);
         }
       }
@@ -514,7 +515,7 @@ export class DownsGame {
     /** @param {any} data */
     this.net.onProximityChat = (data) => {
       if (!data) return;
-      this.proximityChat.addMessage(data.senderId, data.name || 'Walker', data.text, false);
+      this.proximityChat.receiveMessage(data);
     };
     /** @param {any} uuid */
     this.net.onProximityBurnMessage = (uuid) => this.proximityChat && this.proximityChat.burnMessage(uuid);

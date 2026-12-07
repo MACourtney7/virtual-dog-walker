@@ -365,7 +365,7 @@ try {
   HomeSanctuary.mount(canvas, { id: 'dog-1', name: 'Ziggy' });
 
   // Advance past the hunger threshold and re-sync via the store subscription.
-  now = 14500000;
+  now = 650000;
   store.feed(130000); // triggers subscribers; resets lastFedAt to 130000
   const hooks = HomeSanctuary.__testHooks;
   const dogAfter = hooks.getDog();

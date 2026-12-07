@@ -51,7 +51,7 @@ class TestDogStateStore(unittest.TestCase):
             "}));"
         )
         self.assertEqual(data["key"], "virtual_dog_walker.dog_state.v1")
-        self.assertEqual(data["dur"], 14400000)
+        self.assertEqual(data["dur"], 600000)
         self.assertEqual(data["anim"], 5000)
 
     def test_initial_state_shape(self):
@@ -63,23 +63,23 @@ class TestDogStateStore(unittest.TestCase):
         self.assertEqual(data["needs"]["hunger"]["lastFedAt"], 1000)
         self.assertEqual(data["needs"]["hunger"]["durationMs"], 5000)
 
-    def test_not_hungry_at_14399999ms(self):
+    def test_not_hungry_at_599999ms(self):
         data = run_node(
             "const store = new DogStateStore({ storage: null, now: () => 0 });"
             "store.feed(0);"
-            "const h = store.getHunger(14399999);"
+            "const h = store.getHunger(599999);"
             "console.log(JSON.stringify(h));"
         )
         self.assertFalse(data["isHungry"])
         self.assertEqual(data["remainingMs"], 1)
-        self.assertEqual(data["elapsedMs"], 14399999)
+        self.assertEqual(data["elapsedMs"], 599999)
         self.assertEqual(data["hungryAt"], data["lastFedAt"] + data["durationMs"])
 
-    def test_hungry_at_14400000ms(self):
+    def test_hungry_at_600000ms(self):
         data = run_node(
             "const store = new DogStateStore({ storage: null, now: () => 0 });"
             "store.feed(0);"
-            "const h = store.getHunger(14400000);"
+            "const h = store.getHunger(600000);"
             "console.log(JSON.stringify(h));"
         )
         self.assertTrue(data["isHungry"])
@@ -186,8 +186,8 @@ class TestDogStateStore(unittest.TestCase):
             "const persisted = JSON.parse(mem['virtual_dog_walker.dog_state.v1']);"
             "console.log(JSON.stringify({ snap, persisted }));"
         )
-        self.assertEqual(data["snap"]["needs"]["hunger"]["durationMs"], 14400000)
-        self.assertEqual(data["persisted"]["needs"]["hunger"]["durationMs"], 14400000)
+        self.assertEqual(data["snap"]["needs"]["hunger"]["durationMs"], 600000)
+        self.assertEqual(data["persisted"]["needs"]["hunger"]["durationMs"], 600000)
 
     def test_clock_rollback_clamps_elapsed(self):
         data = run_node(

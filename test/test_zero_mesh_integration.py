@@ -1027,6 +1027,55 @@ class TestZeroMeshIntegration(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, f"Node remote owner emote test failed: {res.stderr}")
 
+    def test_peer_left_idempotent_teardown_staleness_and_pagehide(self):
+        """Verify PEER_LEFT idempotent _removePeer, staleness sweep, ICE grace, and pagehide departure."""
+        net_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "zero_mesh_network.js")
+        with open(net_path, "r", encoding="utf-8") as f:
+            net_code = f.read()
+        self.assertIn("case PacketType.PEER_LEFT:", net_code)
+        self.assertIn("_removePeer(", net_code)
+        self.assertIn("_startStalenessSweep()", net_code)
+        self.assertIn("state === 'disconnected'", net_code)
+
+        main_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        with open(main_path, "r", encoding="utf-8") as f:
+            main_code = f.read()
+        self.assertIn("window.addEventListener('pagehide', handleTabClose);", main_code)
+        self.assertIn("window.addEventListener('beforeunload', handleTabClose);", main_code)
+
+        import subprocess
+        root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        script = (
+            "import assert from 'node:assert/strict';"
+            "import { NetworkManager } from './src/net/network.js';"
+            "import { PacketType } from './src/net/protocol.js';"
+            "const mgr = new NetworkManager('test-room');"
+            "mgr._isAborted = true;"
+            "const leftCalls = [];"
+            "mgr.onPeerLeave = (id) => leftCalls.push(id);"
+            "mgr.ensureRemotePeer('peer-a', { name: 'A' });"
+            "mgr.meshPeerIds.add('peer-a');"
+            "mgr.handlePacket('peer-a', { type: PacketType.PEER_LEFT, peerId: 'peer-a' });"
+            "mgr.handlePacket('peer-a', { type: PacketType.PEER_LEFT, peerId: 'peer-a' });"
+            "assert.deepEqual(leftCalls, ['peer-a']);"
+            "assert.equal(mgr.remotePeers.has('peer-a'), false);"
+            "const stalePeer = mgr.ensureRemotePeer('peer-stale', { name: 'Stale' });"
+            "stalePeer.lastSeen = Date.now() - 7000;"
+            "const freshPeer = mgr.ensureRemotePeer('peer-fresh', { name: 'Fresh' });"
+            "freshPeer.lastSeen = Date.now();"
+            "for (const [pid, pd] of mgr.remotePeers.entries()) { if (Date.now() - pd.lastSeen > 6000) mgr._removePeer(pid); }"
+            "assert.equal(mgr.remotePeers.has('peer-stale'), false);"
+            "assert.equal(mgr.remotePeers.has('peer-fresh'), true);"
+            "assert.deepEqual(leftCalls, ['peer-a', 'peer-stale']);"
+        )
+        res = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=root_dir,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, f"Node peer teardown test failed: {res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -83,6 +83,7 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {EntityInterpolator} ownerInterpolator
  * @property {EntityInterpolator} dogInterpolator
  * @property {RemotePeerMeta} meta
+ * @property {number} [lastSeen]
  */
 
 /**
@@ -742,6 +743,7 @@ export class ZeroMeshNetworkManager {
       peerData = {
         ownerInterpolator: new EntityInterpolator(),
         dogInterpolator: new EntityInterpolator(),
+        lastSeen: Date.now(),
         meta: {
           name: meta.name || 'Walker',
           jacketColor: meta.jacketColor || '#1e3a8a',
@@ -1450,9 +1452,28 @@ export class ZeroMeshNetworkManager {
       iceServers: iceServers || this.iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }]
     });
 
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let iceDisconnectTimer = null;
+    const clearIceDisconnectTimer = () => {
+      if (iceDisconnectTimer) {
+        clearTimeout(iceDisconnectTimer);
+        iceDisconnectTimer = null;
+      }
+    };
+
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
-      if (state === 'failed' || state === 'closed') {
+      if (state === 'connected' || state === 'completed') {
+        clearIceDisconnectTimer();
+      } else if (state === 'disconnected') {
+        if (!iceDisconnectTimer) {
+          iceDisconnectTimer = setTimeout(() => {
+            iceDisconnectTimer = null;
+            try { wasmEngine.mark_closed(); } catch {}
+          }, 5000);
+        }
+      } else if (state === 'failed' || state === 'closed') {
+        clearIceDisconnectTimer();
         try { wasmEngine.mark_closed(); } catch {}
       }
     };
@@ -1809,27 +1830,79 @@ export class ZeroMeshNetworkManager {
     });
 
     mesh.set_on_peer_left((/** @type {PeerId} */ peerId) => {
-      this.meshPeerIds.delete(peerId);
-      this.remotePeers.delete(peerId);
-      const bridge = this.activeBridges?.get?.(peerId);
-      if (bridge && typeof bridge.close === 'function') {
-        try { bridge.close(); } catch { /* ignore */ }
-      }
-      this.activeBridges?.delete?.(peerId);
-      if (typeof this.onPeerLeave === 'function') {
-        this.onPeerLeave(peerId);
-      }
-      if (!this.isHost && this.meshPeerIds.size === 0 && !this._isAborted) {
-        if (this._renegotiateTimer) clearTimeout(this._renegotiateTimer);
-        const jitterMs = 400 + Math.floor(Math.random() * 600);
-        this._renegotiateTimer = setTimeout(() => {
-          this._renegotiateTimer = null;
-          if (!this._isAborted && !this.isHost && this.meshPeerIds.size === 0) {
-            this._connectLiveMesh().catch(() => {});
-          }
-        }, jitterMs);
-      }
+      this._removePeer(peerId);
     });
+    this._startStalenessSweep();
+  }
+
+  /**
+   * Idempotently tears down a departed peer and notifies the game layer.
+   * @param {PeerId} peerId
+   * @returns {void}
+   */
+  _removePeer(peerId) {
+    if (!peerId) return;
+    if (!this.remotePeers.has(peerId) && !this.meshPeerIds.has(peerId)) return;
+
+    this.meshPeerIds.delete(peerId);
+    this.remotePeers.delete(peerId);
+
+    const bridge = this.activeBridges?.get?.(peerId);
+    if (bridge && typeof bridge.close === 'function') {
+      try { bridge.close(); } catch { /* ignore */ }
+    }
+    this.activeBridges?.delete?.(peerId);
+
+    const pendingProx = this.pendingProximityEngines?.get?.(peerId);
+    if (pendingProx) {
+      if (pendingProx.bridge && typeof pendingProx.bridge.close === 'function') {
+        try { pendingProx.bridge.close(); } catch { /* ignore */ }
+      }
+      this.pendingProximityEngines.delete(peerId);
+    }
+
+    try { /** @type {any} */ (this.gameMesh)?.remove_peer?.(peerId); } catch { /* ignore */ }
+    try { /** @type {any} */ (this.proximityMesh)?.remove_peer?.(peerId); } catch { /* ignore */ }
+
+    if (typeof this.onPeerLeave === 'function') {
+      this.onPeerLeave(peerId);
+    }
+
+    if (!this.isHost && this.meshPeerIds.size === 0 && !this._isAborted) {
+      if (this._renegotiateTimer) clearTimeout(this._renegotiateTimer);
+      const jitterMs = 400 + Math.floor(Math.random() * 600);
+      this._renegotiateTimer = setTimeout(() => {
+        this._renegotiateTimer = null;
+        if (!this._isAborted && !this.isHost && this.meshPeerIds.size === 0) {
+          this._connectLiveMesh().catch(() => {});
+        }
+      }, jitterMs);
+    }
+  }
+
+  /**
+   * @returns {void}
+   */
+  _startStalenessSweep() {
+    this._stopStalenessSweep();
+    this._stalenessInterval = setInterval(() => {
+      const now = Date.now();
+      for (const [peerId, peerData] of this.remotePeers.entries()) {
+        if (peerData && typeof peerData.lastSeen === 'number' && now - peerData.lastSeen > 6000) {
+          this._removePeer(peerId);
+        }
+      }
+    }, 2000);
+  }
+
+  /**
+   * @returns {void}
+   */
+  _stopStalenessSweep() {
+    if (this._stalenessInterval) {
+      clearInterval(this._stalenessInterval);
+      this._stalenessInterval = null;
+    }
   }
 
   /**
@@ -2097,8 +2170,10 @@ export class ZeroMeshNetworkManager {
    */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
+    this._stopStalenessSweep();
     this.isHost = false;
     this._abortLifecycle();
+    this._stopStalenessSweep();
     this._stopHostHeartbeat();
     this.stopNpcSpawner();
     if (this.hostWs) {
@@ -2259,6 +2334,7 @@ export class ZeroMeshNetworkManager {
             this.onPeerJoin(senderId, peerData.meta);
           }
         }
+        peerData.lastSeen = Date.now();
 
         /** @type {import('./network.js').InterpolatorSnapshot} */
         const ownerSnap = packet.owner || {
@@ -2288,6 +2364,12 @@ export class ZeroMeshNetworkManager {
         if (peerData.dogInterpolator) {
           peerData.dogInterpolator.setTarget(/** @type {import('./network.js').InterpolatorSnapshot} */ (dogSnap));
         }
+        break;
+      }
+
+      case PacketType.PEER_LEFT: {
+        const leavingId = typeof packet.peerId === 'string' ? packet.peerId : senderId;
+        this._removePeer(leavingId);
         break;
       }
 
@@ -2730,6 +2812,7 @@ export class ZeroMeshNetworkManager {
       this.syncInterval = null;
     }
     this._abortLifecycle();
+    this._stopStalenessSweep();
     this._stopHostHeartbeat();
     this.stopNpcSpawner();
 

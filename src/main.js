@@ -475,6 +475,16 @@ export class DownsGame {
       }
     };
 
+    if (typeof window !== 'undefined' && !this._departureListenersBound) {
+      this._departureListenersBound = true;
+      const handleTabClose = () => {
+        try { this.net?.broadcastLeave?.(); } catch {}
+        try { this.net?.stop?.(); } catch {}
+      };
+      window.addEventListener('pagehide', handleTabClose);
+      window.addEventListener('beforeunload', handleTabClose);
+    }
+
     // Handle Network Events
     /** @param {any} data */
     this.net.onBallThrown = (data) => {

@@ -362,7 +362,6 @@ export class ZeroMeshNetworkManager {
     /** @type {string} */
     this.roomId = options.roomId || 'the-downs';
     this.isHost = false;
-    this.isDedicatedServer = false;
     this.isZeroMesh = true;
 
     /** @type {LocalMeta} */

@@ -98,25 +98,7 @@ export class TouchControls {
     this.overlay = document.createElement('div');
     this.overlay.id = 'touch-controls-overlay';
 
-    // 1. Discrete Pace Controls (Bottom Left)
-    this.pacePad = document.createElement('div');
-    this.pacePad.id = 'touch-pace-pad';
-    this.pacePad.style.cssText = [
-      'position: fixed',
-      'left: 16px',
-      'bottom: 24px',
-      'display: flex',
-      'align-items: center',
-      'gap: 10px',
-      'z-index: 1000',
-      'touch-action: manipulation',
-      'user-select: none',
-      '-webkit-user-select: none',
-      'pointer-events: auto'
-    ].join(';');
-    // 1. Action Pad (Bottom Right)
-    this.pacePad = null;
-    this.gaitBadge = null;
+    // Action Pad (Bottom Right)
     this.actionPad = document.createElement('div');
     this.actionPad.id = 'touch-action-pad';
 

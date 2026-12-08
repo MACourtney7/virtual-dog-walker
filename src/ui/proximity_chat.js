@@ -199,6 +199,25 @@ export class ProximityChat {
     panel.id = 'proximity-chat-panel';
     panel.className = 'hidden';
 
+    /*
+      Canonical HUD DOM structure (rendered by ZeroChatWidget):
+      <div id="proximity-chat-header" class="proximity-chat-header">
+        <div class="proximity-pills-list" id="proximity-pills-list"></div>
+      </div>
+      <div id="proximity-chat-messages" class="proximity-chat-messages"></div>
+      <div id="proximity-chat-input-container" class="proximity-chat-input-container">
+        <div id="proximity-chat-input-bar" class="proximity-input-row">
+          <input
+            type="text"
+            id="proximity-chat-input"
+            placeholder="Say something to the group... (Enter to send)"
+            maxlength="100"
+            autocomplete="off"
+          />
+        </div>
+      </div>
+    */
+
     if (this.container) {
       this.container.appendChild(panel);
     } else if (document.body) {

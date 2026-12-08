@@ -624,6 +624,22 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
+   * Clears and nulls the host WebSocket reconnect timer and the joiner
+   * renegotiation timer so they cannot fire against a torn-down lifecycle.
+   * @returns {void}
+   */
+  _clearReconnectTimers() {
+    if (this._hostWsReconnectTimer) {
+      try { clearTimeout(this._hostWsReconnectTimer); } catch {}
+      this._hostWsReconnectTimer = null;
+    }
+    if (this._renegotiateTimer) {
+      try { clearTimeout(this._renegotiateTimer); } catch {}
+      this._renegotiateTimer = null;
+    }
+  }
+
+  /**
    * @returns {Promise<void>}
    */
   async _sendHostHeartbeat() {
@@ -2169,11 +2185,11 @@ export class ZeroMeshNetworkManager {
    */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
-    this._stopStalenessSweep();
     this.isHost = false;
     this._abortLifecycle();
     this._stopStalenessSweep();
     this._stopHostHeartbeat();
+    this._clearReconnectTimers();
     this.stopNpcSpawner();
     if (this.hostWs) {
       try { this.hostWs.close(); } catch {}
@@ -2813,6 +2829,7 @@ export class ZeroMeshNetworkManager {
     this._abortLifecycle();
     this._stopStalenessSweep();
     this._stopHostHeartbeat();
+    this._clearReconnectTimers();
     this.stopNpcSpawner();
 
     if (this.hostWs) {

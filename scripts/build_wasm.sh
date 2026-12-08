@@ -5,11 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ZERO_PROTOCOL_DIR="${PROJECT_ROOT}/../zero_protocol"
 OUT_DIR_MESH="${PROJECT_ROOT}/src/wasm"
-OUT_DIR_CORE="${PROJECT_ROOT}/src/wasm_core"
 
 echo "=== Building zero_mesh WebAssembly Package ==="
 if [[ ! -f "${ZERO_PROTOCOL_DIR}/crates/zero_mesh/Cargo.toml" ]]; then
-    echo "Error: zero_protocol crate not found at ${ZERO_PROTOCOL_DIR}/crates/zero_mesh/Cargo.toml" >&2
+    echo "Error: zero_mesh crate not found at ${ZERO_PROTOCOL_DIR}/crates/zero_mesh/Cargo.toml" >&2
     echo "Expected zero_protocol to be checked out as a sibling of virtual_dog_walker." >&2
     exit 1
 fi

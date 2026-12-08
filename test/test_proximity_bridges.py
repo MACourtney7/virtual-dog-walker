@@ -79,6 +79,40 @@ HARNESS = textwrap.dedent(
     """
 )
 
+TIMER_HARNESS = textwrap.dedent(
+    """
+    import { ZeroMeshNetworkManager } from './src/net/zero_mesh_network.js';
+
+    const fired = [];
+    const mgr = new ZeroMeshNetworkManager({ roomId: 'the-downs' });
+    mgr.peerId = 'peer-a';
+
+    // Arm both reconnect/renegotiation timers with short delays that would
+    // fire quickly if not cleared by switchRoom().
+    mgr._hostWsReconnectTimer = setTimeout(() => { fired.push('hostWsReconnect'); }, 50);
+    mgr._renegotiateTimer = setTimeout(() => { fired.push('renegotiate'); }, 50);
+
+    // switchRoom() tears down the old lifecycle and must clear both timers.
+    // Stub connect() so we don't attempt real network I/O in the harness.
+    mgr.connect = async () => {};
+    await mgr.switchRoom('the-beach');
+
+    const clearedAfterSwitch = {
+      hostWsReconnect: mgr._hostWsReconnectTimer === null,
+      renegotiate: mgr._renegotiateTimer === null
+    };
+
+    // Wait long enough that the original timers would have fired.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    console.log(JSON.stringify({
+      fired,
+      clearedAfterSwitch,
+      roomId: mgr.roomId
+    }));
+    """
+)
+
 
 @unittest.skipUnless(
     _node_available() and os.path.isfile(SRC_FILE),
@@ -117,6 +151,37 @@ class TestProximityBridges(unittest.TestCase):
         # syncProximityCluster must skip peers not in meshPeerIds.
         self.assertTrue(result["skippedSend"], result)
         self.assertTrue(result["pendingEmpty"], result)
+
+    def test_switch_room_clears_reconnect_timers(self):
+        harness_path = os.path.join(REPO_ROOT, "_timer_hygiene_harness.mjs")
+        with open(harness_path, "w", encoding="utf-8") as fh:
+            fh.write(TIMER_HARNESS)
+        try:
+            proc = subprocess.run(
+                ["node", harness_path],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        finally:
+            try:
+                os.remove(harness_path)
+            except OSError:
+                pass
+
+        self.assertEqual(proc.returncode, 0, f"node harness failed: {proc.stderr}")
+        out = proc.stdout.strip().splitlines()
+        self.assertTrue(out, f"no output from harness: {proc.stderr}")
+        result = json.loads(out[-1])
+
+        # Both timers must be nulled by switchRoom().
+        self.assertTrue(result["clearedAfterSwitch"]["hostWsReconnect"], result)
+        self.assertTrue(result["clearedAfterSwitch"]["renegotiate"], result)
+        # Neither timer may fire after teardown.
+        self.assertEqual(result["fired"], [], result)
+        # Room switch must have taken effect.
+        self.assertEqual(result["roomId"], "the-beach", result)
 
 
 if __name__ == "__main__":

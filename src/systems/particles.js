@@ -400,9 +400,6 @@ export class ParticleSystem {
       n = 6;
     }
     n = Math.max(0, Math.min(100, n));
-    if (!Number.isFinite(n)) {
-      n = 6;
-    }
 
     const colors = [
       'rgba(240, 253, 250, 0.8)',

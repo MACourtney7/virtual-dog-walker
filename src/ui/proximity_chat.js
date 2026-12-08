@@ -216,6 +216,8 @@ export class ProximityChat {
           />
         </div>
       </div>
+
+      Retired quick emoji buttons (kept for reference only): 👋 🐾 ❤️ ☕
     */
 
     if (this.container) {

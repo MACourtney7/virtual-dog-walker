@@ -22,10 +22,6 @@ import { weatherClient } from './systems/weather.js';
 import { environmentSystem } from './world/environment.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
-// Speed-up floating chevron badges have been retired. The gait-change hook
-// below still fires so future feedback (audio, haptics, etc.) can subscribe.
-export const SPEED_BADGE_DURATION_MS = 450;
-
 export class DownsGame {
   constructor() {
     this.canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game-canvas'));
@@ -249,19 +245,6 @@ export class DownsGame {
     // Click feedback markers (unified single 'x' reticle)
     /** @type {any[]} */
     this.clickFeedback = [];
-
-    // Speed-up floating chevron badges have been retired; the array is kept
-    // as a no-op sink so the gait-change hook has a stable target.
-    /** @type {any[]} */
-    this.speedBadges = [];
-
-    // Wire the Owner gait-change hook so speed-up transitions can be observed
-    // without fragile per-frame polling in update().
-    if (this.owner) {
-      this.owner.onGaitChange = (prevGait, nextGait) => {
-        this.spawnSpeedBadge(prevGait, nextGait);
-      };
-    }
 
     // Environment & Weather Systems
     this.weatherClient = weatherClient;
@@ -1067,21 +1050,6 @@ export class DownsGame {
   }
 
   /**
-   * Speed-up floating chevron badges have been retired. This hook is retained
-   * so gait transitions (STROLL->WALK, WALK->JOG) can drive future feedback
-   * without reintroducing per-frame polling.
-   * @param {any} prevGait
-   * @param {any} nextGait
-   * @returns {void}
-   */
-  spawnSpeedBadge(prevGait, nextGait) {
-    // Speed-up floating chevron badges have been retired.
-    void prevGait;
-    void nextGait;
-    void this.speedBadges;
-  }
-
-  /**
    * @param {any} targetZoneId
    * @param {any} targetX
    * @param {any} targetY
@@ -1595,8 +1563,6 @@ export class DownsGame {
     this.updateLocalSpawner(dt);
 
     // 3. Update Local Entities
-    // Speed badges are spawned via the Owner.onGaitChange hook (see constructor),
-    // so no fragile frame-polling is required here.
     this.owner.update(dt, this.field);
 
     // Collision resolution is handled inside Owner.update() via resolveCollisionWithResult.

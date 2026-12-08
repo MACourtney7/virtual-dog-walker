@@ -1754,7 +1754,7 @@ export class SocialHUD {
     } else if (status === WSStatus.CONNECTING || status === NetStatus.CONNECTING) {
       this._isOnlineCommons = false;
       if (badge) {
-        badge.textContent = '⏳ Connecting...';
+        badge.textContent = 'Connecting...';
         badge.style.background = '#d97706';
       }
       if (label) {

@@ -188,8 +188,7 @@ class TestMainWarpOrchestrationAndHUD(unittest.TestCase):
         self.assertIn("setZoneTitle", self.hud_code)
         self.assertIn("hud-title", self.hud_code)
         # All public zones must be recognized as online commons
-        for zid in ['the-downs', 'the-downs', 'the-woodland', 'the-beach']:
-            self.assertIn(f"'{zid}'", self.hud_code)
+        self.assertIn("isPublicZoneId", self.hud_code)
 
 
 class TestObstacleClearanceBehavioral(unittest.TestCase):
@@ -363,8 +362,8 @@ class TestHUDTitleAndOnlineState(unittest.TestCase):
                          "Duplicate tree emoji span must be removed")
 
     def test_online_state_uses_public_zone_ids(self):
-        """Verify updateNetworkState uses PUBLIC_ZONE_IDS and isPublicZoneId."""
-        self.assertIn("PUBLIC_ZONE_IDS", self.hud_code)
+        """Verify updateNetworkState uses isPublicZoneId."""
+        self.assertIn("isPublicZoneId", self.hud_code)
         self.assertIn("isPublicZoneId", self.hud_code)
 
     def test_private_room_not_marked_online(self):

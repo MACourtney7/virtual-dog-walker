@@ -415,6 +415,8 @@ export class ZeroMeshNetworkManager {
     this.pendingBridge = null;
     /** @type {Map<PeerId, WebRtcBridge>} */
     this.activeBridges = new Map();
+    /** @type {Map<PeerId, WebRtcBridge>} */
+    this.activeProximityBridges = new Map();
 
     // Event hooks
     /** @type {PeerJoinCallback|null} */
@@ -1868,6 +1870,12 @@ export class ZeroMeshNetworkManager {
     }
     this.activeBridges?.delete?.(peerId);
 
+    const proxBridge = this.activeProximityBridges?.get?.(peerId);
+    if (proxBridge && typeof proxBridge.close === 'function') {
+      try { proxBridge.close(); } catch { /* ignore */ }
+    }
+    this.activeProximityBridges?.delete?.(peerId);
+
     const pendingProx = this.pendingProximityEngines?.get?.(peerId);
     if (pendingProx) {
       if (pendingProx.bridge && typeof pendingProx.bridge.close === 'function') {
@@ -2200,6 +2208,12 @@ export class ZeroMeshNetworkManager {
         try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
+    }
+    if (this.activeProximityBridges) {
+      for (const [_id, bridge] of this.activeProximityBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
+      }
+      this.activeProximityBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
       try { this.pendingBridge.close(); } catch {}
@@ -2563,12 +2577,12 @@ export class ZeroMeshNetworkManager {
         }
         this.pendingProximityEngines.delete(remoteId);
       }
-      if (this.activeBridges && this.activeBridges.has(remoteId)) {
-        const activeBridge = this.activeBridges.get(remoteId);
+      if (this.activeProximityBridges && this.activeProximityBridges.has(remoteId)) {
+        const activeBridge = this.activeProximityBridges.get(remoteId);
         if (activeBridge) {
           try { activeBridge.close(); } catch {}
         }
-        this.activeBridges.delete(remoteId);
+        this.activeProximityBridges.delete(remoteId);
       }
       if (this.proximityMesh && typeof this.proximityMesh.remove_peer === 'function') {
         try { this.proximityMesh.remove_peer(remoteId); } catch {}
@@ -2601,8 +2615,8 @@ export class ZeroMeshNetworkManager {
         const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(payload.sdpOffer);
         const pubKeyBytes = Array.isArray(payload.pubKey) ? new Uint8Array(payload.pubKey) : new Uint8Array(32);
         proximityMesh.register_peer(originPeerId, pubKeyBytes, engine);
-        if (this.activeBridges) {
-          this.activeBridges.set(originPeerId, bridge);
+        if (this.activeProximityBridges) {
+          this.activeProximityBridges.set(originPeerId, bridge);
         }
         const myPeerId = this.peerId || '';
         const dropBytes = new TextEncoder().encode(JSON.stringify({
@@ -2653,8 +2667,8 @@ export class ZeroMeshNetworkManager {
         if (bridge) {
           // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
           await bridge.applyAnswerSdp(payload.sdpAnswer);
-          if (this.activeBridges) {
-            this.activeBridges.set(originPeerId, bridge);
+          if (this.activeProximityBridges) {
+            this.activeProximityBridges.set(originPeerId, bridge);
           }
         } else if (engine && typeof engine.apply_answer === 'function') {
           // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
@@ -2841,6 +2855,12 @@ export class ZeroMeshNetworkManager {
         try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
       }
       this.activeBridges.clear();
+    }
+    if (this.activeProximityBridges) {
+      for (const [_id, bridge] of this.activeProximityBridges.entries()) {
+        try { if (bridge && typeof bridge.close === 'function') bridge.close(); } catch {}
+      }
+      this.activeProximityBridges.clear();
     }
     if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
       try { this.pendingBridge.close(); } catch {}

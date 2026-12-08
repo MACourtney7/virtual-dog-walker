@@ -638,7 +638,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
             hud_code = f.read()
 
         self.assertIn("this.net.roomId === 'the-downs'", hud_code)
-        self.assertIn("badge.textContent = 'Online'", hud_code)
+        self.assertIn("badge.textContent = `${this.playerCount || 1} Online`", hud_code)
         self.assertIn("label.textContent = isCommons ? 'Share Park' : 'Share Link'", hud_code)
 
     def test_unified_zero_chat_widget_mounted_in_proximity_chat(self):

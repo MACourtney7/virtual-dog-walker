@@ -230,11 +230,8 @@ export class SocialHUD {
       this.hudOverlay.innerHTML = `
         <div class="hud-panel">
           <div class="hud-pill">
-            <span id="hud-title" class="hud-title" style="font-weight: 700; color: #f8fafc;">🌳 The Downs</span>
+            <span id="hud-title" class="hud-title" style="font-weight: 700; color: #f8fafc;">The Downs</span>
             <span class="hud-pill-badge" id="hud-mode-badge">Solo</span>
-          </div>
-          <div class="hud-pill" id="hud-player-count">
-            <span>🐾 1</span>
           </div>
         </div>
         <button id="btn-customize" class="style-toggle-btn" aria-label="Home" title="Home">
@@ -1707,7 +1704,7 @@ export class SocialHUD {
   setZoneTitle(title) {
     const el = document.getElementById('hud-title') || document.querySelector('.hud-title');
     if (el && title) {
-      el.textContent = title;
+      el.textContent = String(title).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim() || String(title);
     }
   }
 
@@ -1716,9 +1713,10 @@ export class SocialHUD {
    * @returns {void}
    */
   updatePlayerCount(count) {
-    const pill = document.getElementById('hud-player-count');
-    if (pill) {
-      pill.innerHTML = `<span>🐾 ${count}</span>`;
+    this.playerCount = Math.max(1, Number(count) || 1);
+    const badge = document.getElementById('hud-mode-badge');
+    if (badge && this._isOnlineCommons) {
+      badge.textContent = `${this.playerCount} Online`;
     }
   }
 
@@ -1740,9 +1738,10 @@ export class SocialHUD {
         this.net.roomId === 'the-beach' ||
         (Array.isArray(PUBLIC_ZONE_IDS) && PUBLIC_ZONE_IDS.includes(this.net.roomId)) ||
         isPublicZoneId(this.net.roomId);
+      this._isOnlineCommons = isCommons;
       if (badge) {
         if (isCommons) {
-          badge.textContent = 'Online';
+          badge.textContent = `${this.playerCount || 1} Online`;
           badge.style.background = '#059669';
         } else {
           badge.textContent = `🔒 Meadow (${this.net.roomId})`;
@@ -1753,6 +1752,7 @@ export class SocialHUD {
         label.textContent = isCommons ? 'Share Park' : 'Share Link';
       }
     } else if (status === WSStatus.CONNECTING || status === NetStatus.CONNECTING) {
+      this._isOnlineCommons = false;
       if (badge) {
         badge.textContent = '⏳ Connecting...';
         badge.style.background = '#d97706';

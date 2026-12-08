@@ -50,7 +50,6 @@ class TestSocialHUDLayout(unittest.TestCase):
 
         # Top-left panel content
         self.assertIn('The Downs', overlay_html, "Missing 'The Downs' park title pill in hudOverlay template")
-        self.assertIn('id="hud-player-count"', overlay_html, "Missing #hud-player-count in hudOverlay template")
         self.assertIn('id="hud-mode-badge"', overlay_html, "Missing #hud-mode-badge in hudOverlay template")
 
     def test_css_top_left_alignment(self):
@@ -100,8 +99,7 @@ class TestSocialHUDLayout(unittest.TestCase):
         # Element IDs present in social_hud.js
         required_ids = [
             'btn-customize',
-            'hud-mode-badge',
-            'hud-player-count'
+            'hud-mode-badge'
         ]
         for el_id in required_ids:
             self.assertIn(f"'{el_id}'", self.hud_js, f"ID '{el_id}' not referenced in social_hud.js")
@@ -121,7 +119,7 @@ class TestSocialHUDLayout(unittest.TestCase):
         """
         AC-023.6: Verify updateNetworkState uses 'Online' and never contains 'The Downs'.
         """
-        self.assertIn("badge.textContent = 'Online'", self.hud_js)
+        self.assertIn("badge.textContent = `${this.playerCount || 1} Online`", self.hud_js)
         self.assertIn("Online", self.hud_js, "social_hud.js must use 'Online' for connected badge state")
 
     def test_controls_hint_hidden_and_empty(self):

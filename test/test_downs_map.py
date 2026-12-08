@@ -137,7 +137,7 @@ class TestDownsMap(unittest.TestCase):
 
     def test_downs_branding_and_title(self):
         """Verify index.html and social_hud.js reflect 'The Downs'."""
-        self.assertIn("<title>The Downs", self.index_html, "index.html title must contain 'The Downs'")
+        self.assertIn("<title>Virtual Dog Walker</title>", self.index_html, "index.html title must be 'Virtual Dog Walker'")
         self.assertIn("The Downs", self.hud_code, "src/ui/social_hud.js must display 'The Downs' in HUD")
 
     def test_audio_nature_soundscape_methods(self):

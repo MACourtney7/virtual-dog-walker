@@ -198,8 +198,8 @@ class TestTicket023Refinements(unittest.TestCase):
         self.assertIn("The Downs", self.social_hud_js, "Header template must include 'The Downs'")
 
         # Network update logic
-        self.assertIn("badge.textContent = 'Online'", self.social_hud_js, "Badge must display 'Online' on commons connect")
-        self.assertIn("badge.textContent = 'Online'", self.social_hud_js)
+        self.assertIn("badge.textContent = `${this.playerCount || 1} Online`", self.social_hud_js, "Badge must display 'N Online' on commons connect")
+        self.assertIn("badge.textContent = `${this.playerCount || 1} Online`", self.social_hud_js)
 
     # =========================================================================
     # AC-023.7: KeyC Toggles Proximity Group Chat Visibility

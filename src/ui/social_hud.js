@@ -834,7 +834,6 @@ export class SocialHUD {
       }
     }
 
-    this.isHomeLocked = false;
     this.renderDogSlot();
     this.renderHomeStage();
     this.updateCloseButtonState();

@@ -2,7 +2,7 @@
 // Social HUD Component - Room Status, One-Click Share, Chat Input, and Character Customizer
 import { Protocol } from '../net/protocol.js';
 import { NetStatus } from '../net/network.js';
-import { PUBLIC_ZONE_IDS, isPublicZoneId } from '../world/zones.js';
+import { isPublicZoneId } from '../world/zones.js';
 import { HomeSanctuary } from './home_sanctuary.js';
 import { HomeFeeding } from './home_feeding.js';
 import { resolveCoatPresetByName } from '../entities/companion_dog.js';
@@ -1697,10 +1697,6 @@ export class SocialHUD {
     if (status === NetStatus.CONNECTED_PEER || status === NetStatus.HOSTING) {
       const isCommons = !this.net.roomId ||
         this.net.roomId === 'the-commons' ||
-        this.net.roomId === 'the-downs' ||
-        this.net.roomId === 'the-woodland' ||
-        this.net.roomId === 'the-beach' ||
-        (Array.isArray(PUBLIC_ZONE_IDS) && PUBLIC_ZONE_IDS.includes(this.net.roomId)) ||
         isPublicZoneId(this.net.roomId);
       this._isOnlineCommons = isCommons;
       if (badge) {

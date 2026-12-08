@@ -79,6 +79,93 @@ HARNESS = textwrap.dedent(
     """
 )
 
+LEAVE_WITHOUT_DROP_HARNESS = textwrap.dedent(
+    """
+    import { ZeroMeshNetworkManager } from './src/net/zero_mesh_network.js';
+
+    function makeBridge(label, log) {
+      return {
+        pc: undefined,
+        dc: null,
+        async createOfferSdp() { return 'offer-' + label; },
+        async acceptOfferAndCreateAnswerSdp() { return 'answer-' + label; },
+        async applyAnswerSdp() {},
+        close() { log.push(label); }
+      };
+    }
+
+    const log = [];
+    const mgr = new ZeroMeshNetworkManager({ roomId: 'test-room' });
+    mgr.peerId = 'peer-a';
+
+    // Main gameMesh bridge for peer-b.
+    const gameBridge = makeBridge('game-b', log);
+    mgr.activeBridges.set('peer-b', gameBridge);
+
+    // Proximity bridge for peer-b.
+    const proxBridge = makeBridge('prox-b', log);
+    mgr.activeProximityBridges.set('peer-b', proxBridge);
+
+    // Simulate leaving the proximity cluster (no drop received).
+    mgr.activeClusterPeerIds = new Set(['peer-b']);
+    await mgr.syncProximityCluster([]);
+
+    console.log(JSON.stringify({
+      closed: log.slice(),
+      gameBridgeStillPresent: mgr.activeBridges.has('peer-b'),
+      proxBridgeRemoved: !mgr.activeProximityBridges.has('peer-b')
+    }));
+    """
+)
+
+FULL_LIFECYCLE_HARNESS = textwrap.dedent(
+    """
+    import { ZeroMeshNetworkManager } from './src/net/zero_mesh_network.js';
+
+    function makeBridge(label, log) {
+      return {
+        pc: undefined,
+        dc: null,
+        async createOfferSdp() { return 'offer-' + label; },
+        async acceptOfferAndCreateAnswerSdp() { return 'answer-' + label; },
+        async applyAnswerSdp() {},
+        close() { log.push(label); }
+      };
+    }
+
+    const log = [];
+    const mgr = new ZeroMeshNetworkManager({ roomId: 'test-room' });
+    mgr.peerId = 'peer-a';
+
+    // Main gameMesh bridge for peer-b.
+    const gameBridge = makeBridge('game-b', log);
+    mgr.activeBridges.set('peer-b', gameBridge);
+
+    // Proximity bridge for peer-b.
+    const proxBridge = makeBridge('prox-b', log);
+    mgr.activeProximityBridges.set('peer-b', proxBridge);
+
+    // Join the proximity cluster.
+    mgr.activeClusterPeerIds = new Set();
+    await mgr.syncProximityCluster(['peer-b']);
+
+    const afterJoin = {
+      gameBridgeStillPresent: mgr.activeBridges.has('peer-b'),
+      proxBridgeStillPresent: mgr.activeProximityBridges.has('peer-b')
+    };
+
+    // Leave the proximity cluster.
+    await mgr.syncProximityCluster([]);
+
+    console.log(JSON.stringify({
+      afterJoin,
+      closed: log.slice(),
+      gameBridgeStillPresent: mgr.activeBridges.has('peer-b'),
+      proxBridgeRemoved: !mgr.activeProximityBridges.has('peer-b')
+    }));
+    """
+)
+
 TIMER_HARNESS = textwrap.dedent(
     """
     import { ZeroMeshNetworkManager } from './src/net/zero_mesh_network.js';
@@ -151,6 +238,68 @@ class TestProximityBridges(unittest.TestCase):
         # syncProximityCluster must skip peers not in meshPeerIds.
         self.assertTrue(result["skippedSend"], result)
         self.assertTrue(result["pendingEmpty"], result)
+
+    def test_leave_without_drop_closes_only_proximity_bridge(self):
+        harness_path = os.path.join(REPO_ROOT, "_leave_without_drop_harness.mjs")
+        with open(harness_path, "w", encoding="utf-8") as fh:
+            fh.write(LEAVE_WITHOUT_DROP_HARNESS)
+        try:
+            proc = subprocess.run(
+                ["node", harness_path],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        finally:
+            try:
+                os.remove(harness_path)
+            except OSError:
+                pass
+
+        self.assertEqual(proc.returncode, 0, f"node harness failed: {proc.stderr}")
+        out = proc.stdout.strip().splitlines()
+        self.assertTrue(out, f"no output from harness: {proc.stderr}")
+        result = json.loads(out[-1])
+
+        # Leaving the proximity cluster must close ONLY the proximity bridge.
+        self.assertIn("prox-b", result["closed"], result)
+        self.assertNotIn("game-b", result["closed"], result)
+        self.assertTrue(result["gameBridgeStillPresent"], result)
+        self.assertTrue(result["proxBridgeRemoved"], result)
+
+    def test_full_proximity_lifecycle(self):
+        harness_path = os.path.join(REPO_ROOT, "_full_lifecycle_harness.mjs")
+        with open(harness_path, "w", encoding="utf-8") as fh:
+            fh.write(FULL_LIFECYCLE_HARNESS)
+        try:
+            proc = subprocess.run(
+                ["node", harness_path],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        finally:
+            try:
+                os.remove(harness_path)
+            except OSError:
+                pass
+
+        self.assertEqual(proc.returncode, 0, f"node harness failed: {proc.stderr}")
+        out = proc.stdout.strip().splitlines()
+        self.assertTrue(out, f"no output from harness: {proc.stderr}")
+        result = json.loads(out[-1])
+
+        # Joining must not disturb the game bridge.
+        self.assertTrue(result["afterJoin"]["gameBridgeStillPresent"], result)
+        self.assertTrue(result["afterJoin"]["proxBridgeStillPresent"], result)
+
+        # Leaving must close ONLY the proximity bridge.
+        self.assertIn("prox-b", result["closed"], result)
+        self.assertNotIn("game-b", result["closed"], result)
+        self.assertTrue(result["gameBridgeStillPresent"], result)
+        self.assertTrue(result["proxBridgeRemoved"], result)
 
     def test_switch_room_clears_reconnect_timers(self):
         harness_path = os.path.join(REPO_ROOT, "_timer_hygiene_harness.mjs")

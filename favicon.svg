@@ -1,13 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Sturdy warm chestnut trunk with flared roots (no ground mound) -->
-  <path d="M 22 59 C 26 55, 27 46, 26 34 L 38 34 C 37 46, 38 55, 42 59 C 37 58, 34 57.5, 32 58.5 C 30 57.5, 27 58, 22 59 Z" fill="#946030" />
-  <path d="M 28.5 58 C 29.5 50, 29.5 42, 29 34 L 34 34 C 33.5 42, 33.5 50, 34.5 58 Z" fill="#b87b42" />
+  <!-- Sturdy warm chestnut trunk with flared roots -->
+  <path d="M 22 59 C 26 55, 27 46, 26 35 L 38 35 C 37 46, 38 55, 42 59 C 37 58, 34 57.5, 32 58.5 C 30 57.5, 27 58, 22 59 Z" fill="#946030" />
+  <path d="M 28.5 58 C 29.5 50, 29.5 42, 29 35 L 34 35 C 33.5 42, 33.5 50, 34.5 58 Z" fill="#b87b42" />
 
-  <!-- Broad, high-contrast oak canopy -->
-  <circle cx="17" cy="28" r="13" fill="#3f7d2c" />
-  <circle cx="47" cy="28" r="13" fill="#3f7d2c" />
-  <circle cx="32" cy="22" r="17" fill="#4f9638" />
-  <circle cx="21" cy="24" r="11.5" fill="#63b046" />
-  <circle cx="43" cy="25" r="11" fill="#63b046" />
-  <circle cx="32" cy="16" r="12" fill="#7ec856" />
+  <!-- Broad, rounded oak dome (continuous oval silhouette + offset foliage clusters) -->
+  <ellipse cx="32" cy="24" rx="26" ry="18" fill="#3f7d2c" />
+  <ellipse cx="32" cy="22" rx="23" ry="15" fill="#4f9638" />
+  <circle cx="23" cy="20" r="11" fill="#63b046" />
+  <circle cx="40" cy="21" r="10.5" fill="#63b046" />
+  <ellipse cx="31" cy="16" rx="14" ry="8.5" fill="#7ec856" />
 </svg>

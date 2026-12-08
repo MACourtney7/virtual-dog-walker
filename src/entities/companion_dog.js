@@ -976,10 +976,7 @@ export class CompanionDog {
       this.hasBall = false;
       this.targetBall.drop(this.x, this.y);
       /** @type {any} */
-      /** @type {any} */
-    this.audio = null;
-    /** @type {any} */
-    this.targetBall = null;
+      this.targetBall = null;
     }
 
     if (wasLost && typeof this.onStrayResolved === 'function') {
@@ -1284,10 +1281,7 @@ export class CompanionDog {
       if (this.state === DogState.FETCHING) {
         this.state = DogState.FOLLOWING;
         /** @type {any} */
-        /** @type {any} */
-    this.audio = null;
-    /** @type {any} */
-    this.targetBall = null;
+        this.targetBall = null;
         this.hasBall = false;
       }
       if (activeBall && /** @type {any} */ (activeBall).isThrown) {
@@ -3220,10 +3214,7 @@ export class CompanionDog {
         this.hasBall = false;
         this.targetBall.drop(this.x, this.y);
         /** @type {any} */
-        /** @type {any} */
-    this.audio = null;
-    /** @type {any} */
-    this.targetBall = null;
+        this.targetBall = null;
         this.state = DogState.ROAMING;
         return;
       }
@@ -3248,10 +3239,7 @@ export class CompanionDog {
         }
         this.hasBall = false;
         /** @type {any} */
-        /** @type {any} */
-    this.audio = null;
-    /** @type {any} */
-    this.targetBall = null;
+        this.targetBall = null;
         this.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
         this.pet();
         this.emoteBubble = '❤️';

@@ -78,22 +78,6 @@ export class DownsGame {
     /** @type {any} */
     this.net = new NetworkManager();
 
-    this.net.onNpcSpawn = (/** @type {any} */ npcData) => {
-      this.handleNpcSpawn(npcData);
-    };
-
-    this.net.onNpcDespawn = (/** @type {any} */ npcId) => {
-      this.removeNpc(npcId);
-    };
-
-    this.net.onNpcSnapshot = (/** @type {any} */ snapshotNpcs, /** @type {any} */ serverTime) => {
-      this.handleNpcSnapshot(snapshotNpcs, serverTime);
-    };
-
-    if (this.net.activeNpcs && this.net.activeNpcs.size > 0 && this.npcs.size === 0) {
-      this.handleNpcSnapshot(Array.from(this.net.activeNpcs.values()), Date.now());
-    }
-
     // Shared dog state store (hunger timer) + periodic hungry animator.
     // Published globally so the home view modules can resolve the same
     // instance without a hard import cycle.
@@ -191,17 +175,6 @@ export class DownsGame {
       this.proximityChat.onBurnSession = () => this.net && this.net.burnProximitySession();
     }
 
-    if (this.net) {
-      /** @param {any} data */
-      this.net.onProximityChat = (data) => {
-        if (data && data.text) {
-          this.proximityChat.receiveMessage(data);
-        }
-      };
-      /** @param {any} uuid */
-      this.net.onProximityBurnMessage = (uuid) => this.proximityChat && this.proximityChat.burnMessage(uuid);
-      this.net.onProximityBurnSession = () => this.proximityChat && this.proximityChat.clearMessages();
-    }
     this.hud.proximityChat = this.proximityChat;
 
     // Touch Controls

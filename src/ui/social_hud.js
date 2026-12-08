@@ -1,7 +1,6 @@
 // @ts-check
 // Social HUD Component - Room Status, One-Click Share, Chat Input, and Character Customizer
 import { Protocol } from '../net/protocol.js';
-import { WSStatus } from '../net/network.js';
 import { NetStatus } from '../net/network.js';
 import { PUBLIC_ZONE_IDS, isPublicZoneId } from '../world/zones.js';
 import { HomeSanctuary } from './home_sanctuary.js';
@@ -1730,11 +1729,7 @@ export class SocialHUD {
     const badge = document.getElementById('hud-mode-badge');
     const label = document.getElementById('btn-room-label');
 
-    if (status === WSStatus.CONNECTED || status === NetStatus.CONNECTED_PEER || status === NetStatus.HOSTING) {
-      if (this._connectingTicker) {
-        clearInterval(this._connectingTicker);
-        this._connectingTicker = null;
-      }
+    if (status === NetStatus.CONNECTED_PEER || status === NetStatus.HOSTING) {
       const isCommons = !this.net.roomId ||
         this.net.roomId === 'the-commons' ||
         this.net.roomId === 'the-downs' ||
@@ -1755,38 +1750,16 @@ export class SocialHUD {
       if (label) {
         label.textContent = isCommons ? 'Share Park' : 'Share Link';
       }
-    } else if (status === WSStatus.CONNECTING || status === NetStatus.CONNECTING) {
+    } else if (status === NetStatus.CONNECTING) {
       this._isOnlineCommons = false;
       if (badge) {
-        let dots = 1;
-        badge.textContent = 'Connecting.';
-        badge.style.background = '#d97706';
-        if (this._connectingTicker) clearInterval(this._connectingTicker);
-        this._connectingTicker = setInterval(() => {
-          dots = (dots % 3) + 1;
-          badge.textContent = `Connecting${'.'.repeat(dots)}`;
-        }, 450);
-      }
-      if (label) {
-        label.textContent = 'Connecting...';
-      }
-    } else if (status === WSStatus.RECONNECTING) {
-      if (this._connectingTicker) {
-        clearInterval(this._connectingTicker);
-        this._connectingTicker = null;
-      }
-      if (badge) {
-        badge.textContent = '🔄 Reconnecting...';
+        badge.textContent = 'Connecting...';
         badge.style.background = '#d97706';
       }
       if (label) {
         label.textContent = 'Connecting...';
       }
-    } else if (status === WSStatus.DISCONNECTED || status === WSStatus.ERROR || status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
-      if (this._connectingTicker) {
-        clearInterval(this._connectingTicker);
-        this._connectingTicker = null;
-      }
+    } else if (status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
       if (badge) {
         badge.textContent = 'Solo (Offline)';
         badge.style.background = '#64748b';

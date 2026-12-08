@@ -7,13 +7,13 @@ ZERO_PROTOCOL_DIR="${PROJECT_ROOT}/../zero_protocol"
 OUT_DIR_MESH="${PROJECT_ROOT}/src/wasm"
 
 echo "=== Building zero_mesh WebAssembly Package ==="
-if [[ ! -f "${ZERO_PROTOCOL_DIR}/zero_mesh/Cargo.toml" ]]; then
-    echo "Error: zero_mesh crate not found at ${ZERO_PROTOCOL_DIR}/zero_mesh/Cargo.toml" >&2
+if [[ ! -f "${ZERO_PROTOCOL_DIR}/crates/zero_mesh/Cargo.toml" ]]; then
+    echo "Error: zero_mesh crate not found at ${ZERO_PROTOCOL_DIR}/crates/zero_mesh/Cargo.toml" >&2
     echo "Expected zero_protocol to be checked out as a sibling of virtual_dog_walker." >&2
     exit 1
 fi
-echo "Building crate from ${ZERO_PROTOCOL_DIR}/zero_mesh..."
-cargo build --manifest-path "${ZERO_PROTOCOL_DIR}/zero_mesh/Cargo.toml" --target wasm32-unknown-unknown --release
+echo "Building crate from ${ZERO_PROTOCOL_DIR}/crates/zero_mesh..."
+cargo build --manifest-path "${ZERO_PROTOCOL_DIR}/crates/zero_mesh/Cargo.toml" --target wasm32-unknown-unknown --release
 
 MESH_TARGET_ROOT="${CARGO_TARGET_DIR:-${ZERO_PROTOCOL_DIR}/target}"
 WASM_TARGET_MESH="${MESH_TARGET_ROOT}/wasm32-unknown-unknown/release/zero_mesh.wasm"

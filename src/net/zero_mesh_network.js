@@ -73,7 +73,6 @@ export class ZeroMeshNetworkManager {
     this.peerId = null;
     this.roomId = options.roomId || 'clifton-commons';
     this.isHost = false;
-    this.isDedicatedServer = false;
     this.isZeroMesh = true;
 
     this.localMeta = {

@@ -1,12 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Sturdy warm chestnut trunk with flared roots -->
-  <path d="M 22 59 C 26 55, 27 46, 26 35 L 38 35 C 37 46, 38 55, 42 59 C 37 58, 34 57.5, 32 58.5 C 30 57.5, 27 58, 22 59 Z" fill="#946030" />
-  <path d="M 28.5 58 C 29.5 50, 29.5 42, 29 35 L 34 35 C 33.5 42, 33.5 50, 34.5 58 Z" fill="#b87b42" />
+  <!-- Chunky trunk + forked limbs -->
+  <path d="M 25 58 L 28 36 L 36 36 L 39 58 Z" fill="#a46b34" />
+  <path d="M 28 43 L 17 35 L 20 32 L 29 39 Z" fill="#8b5726" />
+  <path d="M 36 42 L 47 34 L 44 31 L 35 38 Z" fill="#8b5726" />
 
-  <!-- Broad, rounded oak dome (continuous oval silhouette + offset foliage clusters) -->
-  <ellipse cx="32" cy="24" rx="26" ry="18" fill="#3f7d2c" />
-  <ellipse cx="32" cy="22" rx="23" ry="15" fill="#4f9638" />
-  <circle cx="23" cy="20" r="11" fill="#63b046" />
-  <circle cx="40" cy="21" r="10.5" fill="#63b046" />
-  <ellipse cx="31" cy="16" rx="14" ry="8.5" fill="#7ec856" />
+  <!-- Geometric canopy blocks with bold negative-space breaks -->
+  <path d="M 8 31 C 8 23, 15 18, 23 19 L 25 27 L 15 34 C 11 34, 8 33, 8 31 Z" fill="#3b8236" />
+  <path d="M 56 31 C 56 23, 49 18, 41 19 L 39 27 L 49 34 C 53 34, 56 33, 56 31 Z" fill="#3b8236" />
+  <path d="M 16 20 C 18 11, 26 7, 35 8 L 33 19 L 21 23 Z" fill="#54a342" />
+  <path d="M 37 8 C 45 9, 51 15, 51 23 L 40 24 L 35 18 Z" fill="#72c24e" />
+  <path d="M 22 25 L 42 25 L 39 34 L 25 34 Z" fill="#46913b" />
 </svg>

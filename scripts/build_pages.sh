@@ -44,6 +44,10 @@ cp -r "${PROJECT_ROOT}/src" "${DIST_DIR}/"
 # Prune non-runtime files that might exist inside src/
 "${PROJECT_ROOT}/scripts/prune_dist.sh" "${DIST_DIR}"
 
+if [[ -f "${PROJECT_ROOT}/favicon.svg" ]]; then
+    cp "${PROJECT_ROOT}/favicon.svg" "${DIST_DIR}/favicon.svg"
+fi
+
 # Emit build-time version.json and Cloudflare Pages _headers
 if [[ "${GITHUB_REF_TYPE:-}" == "tag" && -n "${GITHUB_REF_NAME:-}" ]]; then
     APP_VERSION="${GITHUB_REF_NAME}"

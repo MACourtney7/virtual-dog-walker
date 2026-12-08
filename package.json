@@ -1,6 +1,6 @@
 {
   "name": "virtual_dog_walker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Virtual Dog Walker - 2D decentralized P2P social dog walking sandbox",
   "type": "module",
   "scripts": {

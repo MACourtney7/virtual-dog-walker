@@ -1081,12 +1081,12 @@ export class DownsGame {
     this.dog.y = targetY + 20;
     this.dog.vx = 0;
     this.dog.vy = 0;
-    this.dog.roamTarget = null;
+    this.dog.roamWaypoint = null;
     this.dog.packPlayWaypoint = null;
-    this.dog.scentTarget = null;
+    this.dog.targetScent = null;
     this.dog.zoomiesTimer = 0;
     if (this.dog.state === DogState.ZOOMIES || this.dog.state === DogState.LOST) {
-      this.dog.state = this.dog.isLeashed ? DogState.FOLLOWING : DogState.ROAMING;
+      this.dog.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
     }
 
     this.dog.isStray = false;

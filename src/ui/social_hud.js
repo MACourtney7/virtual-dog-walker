@@ -1471,26 +1471,7 @@ export class SocialHUD {
    * @returns {void}
    */
   bindEvents() {
-    // 1. Room Button action
-    const btnRoomAction = document.getElementById('btn-room-action');
-    if (btnRoomAction) {
-      btnRoomAction.addEventListener('click', () => {
-        if (!this.net.roomId) {
-          // In Solo mode: Host room
-          this.net.hostRoom();
-        } else {
-          // In Hosted or Joined mode: Copy Share Link
-          const shareUrl = this.net.getShareUrl();
-          navigator.clipboard.writeText(shareUrl).then(() => {
-            this.showToast('📋 Field link copied! Send to friends to join.');
-          }).catch(() => {
-            prompt('Copy field link:', shareUrl);
-          });
-        }
-      });
-    }
-
-    // 2. Customizer modal toggle
+    // 1. Customizer modal toggle
     const btnCustomize = document.getElementById('btn-customize');
     const modal = document.getElementById('customizer-modal');
     const closeModal = document.getElementById('btn-close-customizer') || document.getElementById('close-modal');
@@ -1657,21 +1638,7 @@ export class SocialHUD {
       });
     }
 
-    // 3. Quick Emote buttons (guarded)
-    const emoteBtns = document.querySelectorAll('.emote-btn');
-    if (emoteBtns && emoteBtns.length > 0) {
-      emoteBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-          const emote = btn.getAttribute('data-emote');
-          this.owner.setEmote(emote);
-          this.net.broadcast({ type: 'EMOTE', senderId: this.net.peerId, emote });
-          const chatContainer = document.getElementById('chat-container');
-          if (chatContainer) chatContainer.style.display = 'none';
-        });
-      });
-    }
-
-    // 4. Chat Input
+    // 2. Chat Input
     const chatInput = /** @type {HTMLInputElement | null} */ (document.getElementById('chat-input'));
     if (chatInput) {
       chatInput.addEventListener('keydown', (e) => {
@@ -1727,7 +1694,6 @@ export class SocialHUD {
   updateNetworkState(status, message) {
     void message;
     const badge = document.getElementById('hud-mode-badge');
-    const label = document.getElementById('btn-room-label');
 
     if (status === NetStatus.CONNECTED_PEER || status === NetStatus.HOSTING) {
       const isCommons = !this.net.roomId ||
@@ -1747,33 +1713,21 @@ export class SocialHUD {
           badge.style.background = '#8b5cf6';
         }
       }
-      if (label) {
-        label.textContent = isCommons ? 'Share Park' : 'Share Link';
-      }
     } else if (status === NetStatus.CONNECTING) {
       this._isOnlineCommons = false;
       if (badge) {
         badge.textContent = 'Connecting...';
         badge.style.background = '#d97706';
       }
-      if (label) {
-        label.textContent = 'Connecting...';
-      }
     } else if (status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
       if (badge) {
         badge.textContent = 'Solo (Offline)';
         badge.style.background = '#64748b';
       }
-      if (label) {
-        label.textContent = 'Host Field';
-      }
     } else {
       if (badge) {
         badge.textContent = 'Solo (Offline)';
         badge.style.background = '#64748b';
-      }
-      if (label) {
-        label.textContent = 'Host Field';
       }
     }
   }

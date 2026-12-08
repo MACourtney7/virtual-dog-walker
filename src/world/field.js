@@ -278,10 +278,6 @@ export class Camera {
    * @param {number} [zoom]
    */
   constructor(viewportWidth = 1280, viewportHeight = 720, worldWidth = 3200, worldHeight = 2400, zoom = 1.0) {
-    if (worldWidth === 2600 && worldHeight === 1900) {
-      worldWidth = 3200;
-      worldHeight = 2400;
-    }
     this.viewportWidth = viewportWidth;
     this.viewportHeight = viewportHeight;
     this.worldWidth = worldWidth;
@@ -393,10 +389,6 @@ export class Field {
    * @param {number} [height]
    */
   constructor(width = 3200, height = 2400) {
-    if (width === 2600 && height === 1900) {
-      width = 3200;
-      height = 2400;
-    }
     this.width = width;
     this.height = height;
 

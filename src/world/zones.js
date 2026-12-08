@@ -237,7 +237,6 @@ export const PARK_ZONES = {
 /** @type {string[]} */
 export const PUBLIC_ZONE_IDS = [
   'the-downs',
-  'the-downs',
   'the-woodland',
   'the-beach',
 ];

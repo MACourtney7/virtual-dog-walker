@@ -2030,20 +2030,6 @@ class TestFeedback(unittest.TestCase):
         self.assertEqual(badge_level('WALK', 'STAND'), 0)
         self.assertEqual(badge_level('JOG', 'STAND'), 0)
 
-    def test_speed_badge_duration_exported(self):
-        import re
-        m = re.search(r"export const SPEED_BADGE_DURATION_MS\s*=\s*([0-9.]+)", self.main_src)
-        self.assertIsNotNone(m, "SPEED_BADGE_DURATION_MS must be exported from main.js")
-        duration = float(m.group(1))
-        self.assertGreaterEqual(duration, 400)
-        self.assertLessEqual(duration, 500)
-
-    def test_speed_badge_state_and_spawn(self):
-        self.assertIn("this.speedBadges = [];", self.main_src)
-        self.assertIn("spawnSpeedBadge", self.main_src)
-
-    def test_speed_badge_render_floats_and_fades(self):
-        self.assertIn("Speed-up floating chevron badges have been retired", self.main_src)
 
 
 # ---------------------------------------------------------------------------
@@ -2102,10 +2088,6 @@ class TestGaitChangeHook(unittest.TestCase):
         self.assertIn("const prevGait = this.gait;", block)
         self.assertIn("if (typeof this.onGaitChange === 'function') {", block)
         self.assertIn("this.onGaitChange(prevGait, this.gait);", block)
-
-    def test_main_wires_hook(self):
-        self.assertIn("this.owner.onGaitChange = (prevGait, nextGait) => {", self.main_src)
-        self.assertIn("this.spawnSpeedBadge(prevGait, nextGait);", self.main_src)
 
     def test_no_frame_polling_in_update(self):
         # The fragile frame-polling block must be gone.

@@ -5,7 +5,7 @@ import { Owner } from './entities/owner.js';
 import { CompanionDog, CoatPreset, DogState, resolveCoatPresetByName } from './entities/companion_dog.js';
 import { TennisBall } from './entities/toy.js';
 import { NetworkManager } from './net/network.js';
-import { Protocol, PacketType } from './net/protocol.js';
+import { Protocol } from './net/protocol.js';
 import { SocialHUD } from './ui/social_hud.js';
 import './ui/home_sanctuary.js';
 import './ui/home_feeding.js';
@@ -22,9 +22,6 @@ import { weatherClient } from './systems/weather.js';
 import { environmentSystem } from './world/environment.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 
-// Speed-up floating chevron badge lifetime (ms). Must stay within [400, 500].
-export const SPEED_BADGE_DURATION_MS = 450;
-
 export class DownsGame {
   constructor() {
     this.canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game-canvas'));
@@ -32,7 +29,7 @@ export class DownsGame {
 
     // World & Viewport
     /** @type {any} */
-    this.field = new Field(2600, 1900);
+    this.field = new Field(3200, 2400);
     /** @type {any} */
     this.camera = new Camera(
       typeof window !== 'undefined' ? window.innerWidth : 1280,
@@ -62,23 +59,8 @@ export class DownsGame {
     this.owner.camera = this.camera;
     this.dog.camera = this.camera;
 
-    // Speed-up floating chevron badges have been retired (unification-023).
-    // Kept as an empty array for backwards compatibility with any external
-    // inspection code; nothing is ever pushed into it.
     /** @type {any} */
     this.sound = null;
-    /** @type {any[]} */
-    this.speedBadges = [];
-
-    // Wire gait-change hook at the transition source (Owner.setGait).
-    // spawnSpeedBadge() is now a safe no-op.
-    /**
-     * @param {any} prevGait
-     * @param {any} nextGait
-     */
-    this.owner.onGaitChange = (prevGait, nextGait) => {
-      this.spawnSpeedBadge(prevGait, nextGait);
-    };
 
     // Zone Warping State
     this.currentZoneId = 'the-downs';
@@ -223,7 +205,6 @@ export class DownsGame {
     this.hud.proximityChat = this.proximityChat;
 
     // Touch Controls
-    this.joystickActive = false;
     this.touchControls = new TouchControls({
       onPaceDown: () => this.owner.stepGait(-1),
       onPaceUp: () => this.owner.stepGait(+1),
@@ -558,7 +539,7 @@ export class DownsGame {
     /** @param {any} data */
     this.net.onBallThrown = (data) => {
       this.ball.throw(data.fromX, data.fromY, data.dirX, data.dirY, data.speed);
-      /** @type {any} */ (sound).playBallPickup();
+      /** @type {any} */ (sound).playBallBounce();
     };
 
     /**
@@ -663,36 +644,6 @@ export class DownsGame {
 
     if (this.net.activeNpcs && this.net.activeNpcs.size > 0 && this.npcs.size === 0) {
       this.handleNpcSnapshot(Array.from(this.net.activeNpcs.values()), Date.now());
-    }
-
-    // Intercept packets on underlying network adapter if adapter lacks native dispatch
-    if (this.net.adapter && typeof this.net.adapter.handlePacket === 'function') {
-      const originalHandlePacket = this.net.adapter.handlePacket.bind(this.net.adapter);
-      this.net.adapter.handlePacket = (/** @type {any[]} */ ...args) => {
-        const packet = args.length > 1 ? args[1] : args[0];
-        const senderId = args.length > 1 ? args[0] : (packet ? packet.senderId : null);
-        if (packet) {
-          if (packet.type === PacketType.PROXIMITY_CHAT || packet.type === 'PROXIMITY_CHAT') {
-            const data = { ...packet, senderId: packet.senderId || senderId };
-            this.net.onProximityChat(data);
-            if (this.net.isHost && typeof this.net.relayToOthers === 'function') {
-              this.net.relayToOthers(senderId, packet);
-            }
-            return;
-          }
-          if (packet.type === 'profile_update' || packet.type === 'PROFILE_UPDATE') {
-            const data = { ...packet, senderId: packet.senderId || senderId };
-            if (typeof this.net.onProfileUpdate === 'function') {
-              this.net.onProfileUpdate(data.senderId, data);
-            }
-            if (this.net.isHost && typeof this.net.relayToOthers === 'function') {
-              this.net.relayToOthers(senderId, packet);
-            }
-            return;
-          }
-        }
-        return originalHandlePacket(...args);
-      };
     }
 
     // Start 16Hz sync loop
@@ -1098,25 +1049,6 @@ export class DownsGame {
     }
   }
 
-  /** @param {any} vec */
-  handleJoystickMove(vec) {
-    if (vec.active) {
-      this.joystickActive = true;
-      this.owner.keys.up = vec.vy < -0.2;
-      this.owner.keys.down = vec.vy > 0.2;
-      this.owner.keys.left = vec.vx < -0.2;
-      this.owner.keys.right = vec.vx > 0.2;
-      this.owner.angle = vec.angle;
-      this.owner.isMoving = true;
-    } else if (this.joystickActive) {
-      this.joystickActive = false;
-      this.owner.keys.up = false;
-      this.owner.keys.down = false;
-      this.owner.keys.left = false;
-      this.owner.keys.right = false;
-    }
-  }
-
   /**
    * @param {any} targetZoneId
    * @param {any} targetX
@@ -1271,13 +1203,6 @@ export class DownsGame {
         this.net.broadcast({ type: 'WHISTLE', senderId: this.net.peerId, x: this.owner.x, y: this.owner.y, timestamp: Date.now() });
       }
     }
-  }
-
-  /**
-   * @deprecated Manual barking is retired in Ticket-023 (AC-023.2). Dogs bark autonomously based on personality traits, NPC reactions, and peer responses.
-   */
-  barkDog() {
-    // Deprecated: manual barking retired in favor of autonomous canine behavior
   }
 
   petDog() {
@@ -1475,7 +1400,7 @@ export class DownsGame {
   isNetworkAuthoritative() {
     if (!this.net) return false;
     const isConnected = this.net.status === 'CONNECTED' || this.net.status === 'CONNECTED_SERVER' || this.net.status === 'HOSTING' || this.net.status === 'CONNECTED_PEER';
-    return Boolean((this.net.isDedicatedServer || this.net.isPartyKit || this.net.isHost) && isConnected);
+    return Boolean(this.net.isHost && isConnected);
   }
 
   spawnLocalNpc(prewarmFraction = 0.0) {
@@ -1638,8 +1563,6 @@ export class DownsGame {
     this.updateLocalSpawner(dt);
 
     // 3. Update Local Entities
-    // Speed badges are spawned via the Owner.onGaitChange hook (see constructor),
-    // so no fragile frame-polling is required here.
     this.owner.update(dt, this.field);
 
     // Collision resolution is handled inside Owner.update() via resolveCollisionWithResult.
@@ -1866,17 +1789,6 @@ export class DownsGame {
     this.camera.update(dt);
   }
 
-  // Retired (unification-023): walking speed increase chevrons were too small
-  // to be legible. Kept as a safe no-op so the Owner.onGaitChange hook and any
-  // external callers remain valid.
-  /**
-   * @param {any} _prevGait
-   * @param {any} _nextGait
-   */
-  spawnSpeedBadge(_prevGait, _nextGait) {
-    // Intentionally empty.
-  }
-
   render() {
     if (!this.ctx) return;
 
@@ -1938,8 +1850,6 @@ export class DownsGame {
         this.ctx.restore();
       }
     }
-
-    // Speed-up floating chevron badges retired (unification-023).
 
     // In-World Contextual Interaction Badges
     const isTouch = typeof TouchControls !== 'undefined' && TouchControls.isTouchDevice && TouchControls.isTouchDevice();

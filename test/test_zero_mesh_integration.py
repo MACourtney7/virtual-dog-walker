@@ -637,7 +637,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
         with open(hud_js_path, "r", encoding="utf-8") as f:
             hud_code = f.read()
 
-        self.assertIn("this.net.roomId === 'the-downs'", hud_code)
+        self.assertIn("isPublicZoneId(this.net.roomId)", hud_code)
         self.assertIn("badge.textContent = `${this.playerCount || 1} Online`", hud_code)
         # The share button/label was pruned in refactor-02; ensure it stays gone.
         self.assertNotIn("label.textContent = isCommons ? 'Share Park' : 'Share Link'", hud_code)

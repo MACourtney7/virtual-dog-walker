@@ -157,8 +157,6 @@ export class ProximityChat {
     this.input = null;
     /** @type {HTMLButtonElement | null} */
     this.sendBtn = null;
-    /** @type {HTMLElement[]} */
-    this.emojiBtns = [];
 
     /** @type {boolean} */
     this.isManuallyHidden = false;
@@ -175,12 +173,6 @@ export class ProximityChat {
     /** @type {((e: FocusEvent) => void) | null} */
     this._boundInputFocus = null;
 
-    /** @type {((e: KeyboardEvent) => void) | null} */
-    this._boundOnKeyDown = null;
-    /** @type {((e: MouseEvent) => void) | null} */
-    this._boundOnSendClick = null;
-    /** @type {Array<{ btn: HTMLElement, handler: (e: MouseEvent) => void }>} */
-    this._boundEmojiClicks = [];
     /** @type {boolean} */
     this._isClearing = false;
     /** @type {(() => void) | null} */
@@ -206,25 +198,6 @@ export class ProximityChat {
     const panel = document.createElement('div');
     panel.id = 'proximity-chat-panel';
     panel.className = 'hidden';
-
-    /*
-      <div id="proximity-chat-header" class="proximity-chat-header">
-        <div class="proximity-pills-list" id="proximity-pills-list"></div>
-      </div>
-      <div id="proximity-chat-messages" class="proximity-chat-messages"></div>
-      <div id="proximity-chat-input-container" class="proximity-chat-input-container">
-        <!-- Retired quick emoji bar: 👋, 🐾, ❤️, ☕ and send button in Ticket-023 in favor of streamlined text input -->
-        <div id="proximity-chat-input-bar" class="proximity-input-row">
-          <input
-            type="text"
-            id="proximity-chat-input"
-            placeholder="Say something to the group... (Enter to send)"
-            maxlength="100"
-            autocomplete="off"
-          />
-        </div>
-      </div>
-    */
 
     if (this.container) {
       this.container.appendChild(panel);
@@ -271,7 +244,6 @@ export class ProximityChat {
     this.inputContainer = /** @type {HTMLElement | null} */ (this.widget.form || (this.panel ? this.panel.querySelector('#proximity-chat-form') : null));
     this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
     this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
-    this.emojiBtns = [];
 
     // Check and clean up existing #chat-toggle-btn
     const existingToggle = document.getElementById('chat-toggle-btn');
@@ -349,19 +321,6 @@ export class ProximityChat {
     }
 
     this.updateViewport();
-  }
-
-  /**
-   * @returns {void}
-   */
-  _handleInputSubmit() {
-    if (!this.input) return;
-    const text = this.input.value.trim();
-    if (text) {
-      this.sendMessage(text);
-      this.input.value = '';
-      this.input.focus();
-    }
   }
 
   /**
@@ -1093,9 +1052,6 @@ export class ProximityChat {
     }
     this.widget = null;
 
-    if (this.input && this._boundOnKeyDown) {
-      this.input.removeEventListener('keydown', this._boundOnKeyDown);
-    }
     if (this.input && this._boundInputFocus) {
       this.input.removeEventListener('focus', /** @type {EventListener} */ (this._boundInputFocus));
     }
@@ -1107,13 +1063,6 @@ export class ProximityChat {
     }
     this._boundViewportHandler = null;
     this.updateViewport = null;
-    if (this.sendBtn && this._boundOnSendClick) {
-      this.sendBtn.removeEventListener('click', this._boundOnSendClick);
-    }
-    for (const { btn, handler } of this._boundEmojiClicks) {
-      btn.removeEventListener('click', handler);
-    }
-    this._boundEmojiClicks = [];
 
     if (this.toggleBtn && this._boundOnToggleClick) {
       this.toggleBtn.removeEventListener('click', this._boundOnToggleClick);
@@ -1136,7 +1085,6 @@ export class ProximityChat {
     this.inputContainer = null;
     this.input = null;
     this.sendBtn = null;
-    this.emojiBtns = [];
 
     this.activeCluster = null;
     this.participants = [];

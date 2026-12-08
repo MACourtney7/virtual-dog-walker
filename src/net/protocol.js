@@ -530,15 +530,6 @@ export class Protocol {
   }
 
   /**
-   * @param {PeerId} peerId
-   * @param {string} name
-   * @param {string} text
-   * @param {number} x
-   * @param {number} y
-   * @param {Array<PeerId>} [clusterPeers]
-   * @returns {ProximityChatPacket}
-   */
-  /**
    * @param {string} peerId
    * @param {string} name
    * @param {string} text

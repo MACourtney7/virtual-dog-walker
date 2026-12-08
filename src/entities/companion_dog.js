@@ -345,8 +345,6 @@ export class CompanionDog {
 
     // Fetching state
     /** @type {any} */
-    this.audio = null;
-    /** @type {any} */
     this.targetBall = null;
     this.hasBall = false;
 

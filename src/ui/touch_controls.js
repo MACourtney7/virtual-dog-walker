@@ -28,6 +28,7 @@
  * @property {(() => void) | null} [onPraise]
  * @property {(() => void) | null} [onPickup]
  * @property {(() => void) | null} [onDispose]
+ * @property {(() => void) | null} [onWander]
  */
 
 /**
@@ -49,7 +50,8 @@ export class TouchControls {
       onWhistle: callbacks.onWhistle || null,
       onPraise: callbacks.onPraise || null,
       onPickup: callbacks.onPickup || null,
-      onDispose: callbacks.onDispose || null
+      onDispose: callbacks.onDispose || null,
+      onWander: callbacks.onWander || null
     };
 
     /** @type {ContextualAction} */
@@ -122,6 +124,7 @@ export class TouchControls {
       <button class="touch-action-btn" id="btn-touch-throw" aria-label="Throw Ball">🎾</button>
       <button class="touch-action-btn" id="btn-touch-whistle" aria-label="Whistle / Recall Dog">📯</button>
       <button class="touch-action-btn" id="btn-touch-leash" aria-label="Toggle Leash">🦮</button>
+      <button class="touch-action-btn" id="btn-touch-wander" aria-label="Toggle Wander">🧭</button>
     `;
 
     this.overlay.appendChild(this.actionPad);
@@ -246,6 +249,25 @@ export class TouchControls {
       }
     });
     bindButton('btn-touch-chat', () => this.callbacks.onChat?.());
+    bindButton('btn-touch-wander', () => this.callbacks.onWander?.());
+  }
+
+  /**
+   * @param {boolean} active
+   * @returns {void}
+   */
+  setWander(active) {
+    const btn = document.getElementById('btn-touch-wander');
+    if (!btn) return;
+    if (active) {
+      btn.classList.add('is-active');
+      btn.style.boxShadow = '0 0 0 2px #fde047';
+      btn.setAttribute('aria-pressed', 'true');
+    } else {
+      btn.classList.remove('is-active');
+      btn.style.boxShadow = '';
+      btn.setAttribute('aria-pressed', 'false');
+    }
   }
 
   /**

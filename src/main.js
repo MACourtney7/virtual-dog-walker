@@ -234,6 +234,17 @@ export class DownsGame {
       onPet: () => this.petDog(),
       onPickup: () => this.pickUpPoop(),
       onDispose: () => this.disposePoopBag(),
+      onWander: () => {
+        if (!this.owner) return;
+        if (this.owner.wanderMode) {
+          this.owner.wanderMode = false;
+        } else {
+          this.owner.wanderMode = true;
+          this.owner.wanderBaseHeading = this.owner.angle;
+          this.owner.wanderPhase = 0;
+        }
+        this.touchControls?.setWander?.(Boolean(this.owner.wanderMode));
+      },
       onChat: () => {
         if (this.proximityChat && this.proximityChat.isClusterActive()) {
           const proxInput = document.getElementById('proximity-chat-input');
@@ -1678,6 +1689,7 @@ export class DownsGame {
     this.touchControls?.setThrowEnabled(this.canThrowBall());
     if (this.touchControls && typeof this.touchControls.setCurrentGait === 'function') {
       this.touchControls.setCurrentGait(this.owner.gait);
+      this.touchControls.setWander(Boolean(this.owner.wanderMode));
     }
 
     // Grass footstep sound (cadence scales with gait)

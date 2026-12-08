@@ -1714,11 +1714,6 @@ export class SocialHUD {
         badge.textContent = 'Connecting...';
         badge.style.background = '#d97706';
       }
-    } else if (status === NetStatus.OFFLINE || status === NetStatus.ERROR) {
-      if (badge) {
-        badge.textContent = 'Solo (Offline)';
-        badge.style.background = '#64748b';
-      }
     } else {
       if (badge) {
         badge.textContent = 'Solo (Offline)';

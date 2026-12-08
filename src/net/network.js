@@ -59,10 +59,6 @@
  */
 
 /**
- * @typedef {{ id?: string; open?: boolean; destroyed?: boolean; disconnected?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; connect: (id: string, opts?: Record<string, unknown>) => PeerJsConnection; reconnect?: () => void; destroy?: () => void }} PeerJsInstance
- */
-
-/**
  * @typedef {Record<string, unknown> & {
  *   type?: string, peerId?: string, senderId?: string, name?: string,
  *   jacketColor?: string, coatName?: string, dogCoatName?: string, dogName?: string,
@@ -81,14 +77,6 @@
  *   initiatorName?: string, targetName?: string,
  *   emote?: string, timestamp?: number, dogId?: string
  * } & Record<string, unknown>} WirePacket
- */
-
-/**
- * @typedef {{ peer: string; open?: boolean; on: (event: string, cb: (...args: unknown[]) => void) => void; send: (data: unknown) => void; close: () => void }} PeerJsConnection
- */
-
-/**
- * @typedef {Window & { Peer?: new (...args: unknown[]) => PeerJsInstance }} PeerWindow
  */
 
 /**
@@ -189,8 +177,6 @@
  * @property {PeerId|null} [peerId]
  * @property {string|null} [roomId]
  * @property {boolean} [isHost]
- * @property {boolean} [isDedicatedServer]
- * @property {boolean} [isPartyKit]
  * @property {number} [serverClockOffset]
  * @property {LocalMeta} [localMeta]
  * @property {NpcSpawnCallback|null} [onNpcSpawn]
@@ -206,15 +192,6 @@
  * @property {(serverTime: number) => void} [updateServerClock]
  * @property {() => number} [getServerTime]
  */
-export const WSStatus = {
-  DISCONNECTED: 'DISCONNECTED',
-  CONNECTING: 'CONNECTING',
-  CONNECTED: 'CONNECTED',
-  ROOM_JOINED: 'ROOM_JOINED',
-  RECONNECTING: 'RECONNECTING',
-  ERROR: 'ERROR'
-};
-export { ZeroMeshNetworkManager as WebSocketNetworkManager };
 import { ZeroMeshNetworkManager } from './zero_mesh_network.js';
 
 export const NetStatus = {
@@ -286,7 +263,5 @@ export class NetworkManager extends ZeroMeshNetworkManager {
     const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
     super({ roomId: urlParams.get("room") || "the-downs" });
     this.isZeroMesh = true;
-    this.isDedicatedServer = false;
-    this.isPartyKit = false;
   }
 }

@@ -639,7 +639,9 @@ class TestZeroMeshIntegration(unittest.TestCase):
 
         self.assertIn("this.net.roomId === 'the-downs'", hud_code)
         self.assertIn("badge.textContent = `${this.playerCount || 1} Online`", hud_code)
-        self.assertIn("label.textContent = isCommons ? 'Share Park' : 'Share Link'", hud_code)
+        # The share button/label was pruned in refactor-02; ensure it stays gone.
+        self.assertNotIn("label.textContent = isCommons ? 'Share Park' : 'Share Link'", hud_code)
+        self.assertNotIn('id="btn-room-action"', hud_code)
 
     def test_unified_zero_chat_widget_mounted_in_proximity_chat(self):
         """Regression test (unification-009):

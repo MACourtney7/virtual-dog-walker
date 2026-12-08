@@ -30,9 +30,6 @@ class TestTombstoneCleanup(unittest.TestCase):
         with open(self.main_js_path, "r", encoding="utf-8") as f:
             self.main_js = f.read()
 
-        with open(self.tombstone_js_path, "r", encoding="utf-8") as f:
-            self.tombstone_js = f.read()
-
         with open(self.proximity_chat_js_path, "r", encoding="utf-8") as f:
             self.proximity_chat_js = f.read()
 
@@ -75,18 +72,17 @@ class TestTombstoneCleanup(unittest.TestCase):
         self.assertNotIn("ChatTombstone", self.main_js, "main.js must not import or reference ChatTombstone")
         self.assertNotIn("TOMBSTONE_DROP", self.main_js, "main.js must not reference TOMBSTONE_DROP")
 
-    def test_ac018_4_entity_deprecated_or_inert(self):
+    def test_ac018_4_entity_removed(self):
         """
-        AC-018.4: Verify ChatTombstone entity in src/entities/tombstone.js:
-        - Marked @deprecated in docstring.
-        - Inert behavior: isDead is initialized to true.
-        - update(dt) returns false.
-        - draw(ctx) is an inert no-op.
+        AC-018.4: Verify the deprecated ChatTombstone stub has been fully removed:
+        - src/entities/tombstone.js no longer exists.
+        - No source file imports or references ChatTombstone.
         """
-        self.assertIn("@deprecated", self.tombstone_js, "ChatTombstone must be marked as @deprecated")
-        self.assertIn("this.isDead = true", self.tombstone_js, "ChatTombstone must initialize isDead to true")
-        self.assertIn("return false", self.tombstone_js, "ChatTombstone.update must return false")
-        self.assertIn("draw(ctx) {}", self.tombstone_js, "ChatTombstone.draw must be a no-op")
+        self.assertFalse(
+            os.path.exists(self.tombstone_js_path),
+            "src/entities/tombstone.js must be deleted",
+        )
+        self.assertNotIn("ChatTombstone", self.main_js, "main.js must not import or reference ChatTombstone")
 
 
 if __name__ == "__main__":

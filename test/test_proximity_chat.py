@@ -351,7 +351,6 @@ class TestProximityChat(unittest.TestCase):
         self.base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
         self.chat_js_path = os.path.join(self.base_dir, "src", "ui", "proximity_chat.js")
         self.css_path = os.path.join(self.base_dir, "src", "style.css")
-        self.tombstone_js_path = os.path.join(self.base_dir, "src", "entities", "tombstone.js")
         self.field_js_path = os.path.join(self.base_dir, "src", "world", "field.js")
         self.protocol_js_path = os.path.join(self.base_dir, "src", "net", "protocol.js")
         self.main_js_path = os.path.join(self.base_dir, "src", "main.js")
@@ -362,9 +361,6 @@ class TestProximityChat(unittest.TestCase):
 
         with open(self.css_path, "r", encoding="utf-8") as f:
             self.css = f.read()
-
-        with open(self.tombstone_js_path, "r", encoding="utf-8") as f:
-            self.tombstone_js = f.read()
 
         with open(self.field_js_path, "r", encoding="utf-8") as f:
             self.field_js = f.read()

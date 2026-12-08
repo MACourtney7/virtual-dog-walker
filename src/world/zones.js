@@ -235,11 +235,7 @@ export const PARK_ZONES = {
 };
 
 /** @type {string[]} */
-export const PUBLIC_ZONE_IDS = [
-  'the-downs',
-  'the-woodland',
-  'the-beach',
-];
+export const PUBLIC_ZONE_IDS = Object.keys(PARK_ZONES);
 
 /**
  * Returns true when the given id refers to a public zone (either a registered

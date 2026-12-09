@@ -2510,17 +2510,7 @@ export class Field {
    * @returns {void}
    */
   renderCanopyHighlights(ctx, left, top, right, bottom) {
-    // Subtle golden hour sun-glint across the top leaves
-    ctx.save();
-    ctx.fillStyle = 'rgba(243, 201, 72, 0.09)';
-    for (const tree of this.trees) {
-      if (tree.x > left - 100 && tree.x < right + 100 && tree.y > top - 100 && tree.y < bottom + 100) {
-        ctx.beginPath();
-        ctx.arc(tree.x - tree.radius * 0.3, tree.y - tree.radius * 0.3, tree.radius * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
+    fieldRenderer.renderCanopyHighlights(this, ctx, left, top, right, bottom);
   }
 
   /**
@@ -2532,30 +2522,7 @@ export class Field {
    * @returns {void}
    */
   renderLeafClusters(ctx, left, top, right, bottom) {
-    if (!Array.isArray(this.leafClusters)) return;
-    ctx.save();
-    for (const cluster of this.leafClusters) {
-      if (cluster.isScattered) continue;
-      if (
-        cluster.x + cluster.radius < left ||
-        cluster.x - cluster.radius > right ||
-        cluster.y + cluster.radius < top ||
-        cluster.y - cluster.radius > bottom
-      ) {
-        continue;
-      }
-      for (const leaf of cluster.leaves) {
-        ctx.save();
-        ctx.translate(cluster.x + leaf.dx, cluster.y + leaf.dy);
-        ctx.rotate(leaf.angle);
-        ctx.fillStyle = leaf.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, leaf.w, leaf.h, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-    ctx.restore();
+    fieldRenderer.renderLeafClusters(this, ctx, left, top, right, bottom);
   }
 
   /**
@@ -2567,46 +2534,7 @@ export class Field {
    * @returns {void}
    */
   renderWoodlandSticks(ctx, left, top, right, bottom) {
-    if (!Array.isArray(this.sticks)) return;
-    ctx.save();
-    for (const stick of this.sticks) {
-      if (stick.isCarried) continue;
-      if (stick.x < left - 30 || stick.x > right + 30 || stick.y < top - 30 || stick.y > bottom + 30) continue;
-
-      ctx.save();
-      ctx.translate(stick.x, stick.y);
-      ctx.rotate(stick.angle);
-
-      // Soft ground stick shadow
-      ctx.fillStyle = 'rgba(20, 35, 15, 0.28)';
-      ctx.fillRect(-stick.length / 2, 2, stick.length, 2);
-
-      // Fallen woodland stick twig body
-      ctx.strokeStyle = '#54361e';
-      ctx.lineWidth = 3.0;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-stick.length / 2, 0);
-      ctx.lineTo(stick.length / 2, 0);
-      ctx.stroke();
-
-      // Small secondary twig fork
-      ctx.strokeStyle = '#6c4728';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-stick.length * 0.15, 0);
-      ctx.lineTo(-stick.length * 0.05, -5.0);
-      ctx.stroke();
-
-      // Tiny green bud on fork
-      ctx.fillStyle = '#65a30d';
-      ctx.beginPath();
-      ctx.arc(-stick.length * 0.05, -5.0, 1.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-    }
-    ctx.restore();
+    fieldRenderer.renderWoodlandSticks(this, ctx, left, top, right, bottom);
   }
 
   /**
@@ -2618,23 +2546,7 @@ export class Field {
    * @returns {void}
    */
   renderScentTrails(ctx, left, top, right, bottom) {
-    if (!Array.isArray(this.scentTrails)) return;
-    ctx.save();
-    for (const scent of this.scentTrails) {
-      if (scent.x < left - 20 || scent.x > right + 20 || scent.y < top - 20 || scent.y > bottom + 20) continue;
-      const alpha = Math.max(0, Math.min(0.65, (scent.life / (scent.maxLife || 22)) * 0.65));
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = scent.type === 'squirrel' ? 'rgba(245, 158, 11, 0.7)' : 'rgba(56, 189, 248, 0.7)';
-      ctx.fillStyle = scent.type === 'squirrel' ? '#f59e0b' : '#38bdf8';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(scent.x, scent.y, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(scent.x, scent.y, 5.0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
+    fieldRenderer.renderScentTrails(this, ctx, left, top, right, bottom);
   }
 
   /**
@@ -2646,22 +2558,7 @@ export class Field {
    * @returns {void}
    */
   renderParticles(ctx, left, top, right, bottom) {
-    ctx.save();
-    ctx.fillStyle = '#f8fafc';
-    for (const p of this.ambientParticles) {
-      if (p.x >= left && p.x <= right && p.y >= top && p.y <= bottom) {
-        ctx.globalAlpha = p.alpha;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-
-    // Render active dynamic particle system (autumn leaves, gallop dust, sniffing rings)
-    if (this.particleSystem && typeof this.particleSystem.draw === 'function') {
-      this.particleSystem.draw(ctx);
-    }
+    fieldRenderer.renderParticles(this, ctx, left, top, right, bottom);
   }
 
   /**
@@ -2669,83 +2566,6 @@ export class Field {
    * @returns {void}
    */
   renderPerimeterWalls(ctx) {
-    ctx.save();
-
-    for (const b of this.boundaries) {
-      if (b.type === 'seawall') {
-        // West: Dramatic "Cliffside" cliff edge perimeter wall with iron railings overlooking The Gorge
-        // 1. Heavy stone parapet base
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(b.x, b.y, b.w, b.h);
-
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
-
-        // Stone cap slab
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillRect(b.x + b.w - 6, b.y, 6, b.h);
-
-        // 2. Iron railings overlooking the The Gorge
-        ctx.fillStyle = '#0f172a';
-        ctx.strokeStyle = '#1e293b';
-        ctx.lineWidth = 2;
-
-        // Horizontal iron top rail
-        ctx.beginPath();
-        ctx.moveTo(b.x + 8, b.y);
-        ctx.lineTo(b.x + 8, b.y + b.h);
-        ctx.stroke();
-
-        // Vertical railing pickets every 12px
-        for (let ry = b.y + 6; ry < b.y + b.h - 6; ry += 12) {
-          ctx.beginPath();
-          ctx.moveTo(b.x + 2, ry);
-          ctx.lineTo(b.x + 14, ry);
-          ctx.stroke();
-
-          // Spearhead finial
-          ctx.fillStyle = '#0f172a';
-          ctx.beginPath();
-          ctx.arc(b.x + 8, ry, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else {
-        // Traditional Pennant stone boundary wall (North, East, South)
-        ctx.fillStyle = '#4a5568';
-        ctx.fillRect(b.x, b.y, b.w, b.h);
-
-        ctx.strokeStyle = '#2d3748';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
-
-        // Stone cap texture highlights
-        ctx.fillStyle = '#718096';
-        if (b.w > b.h) {
-          ctx.fillRect(b.x + 2, b.y + 2, b.w - 4, 3);
-        } else {
-          ctx.fillRect(b.x + 2, b.y + 2, 3, b.h - 4);
-        }
-      }
-    }
-
-    // Four corner stone pillars
-    const margin = 36;
-    const corners = [
-      { x: margin - 6, y: margin - 6 },
-      { x: this.width - margin - 14, y: margin - 6 },
-      { x: margin - 6, y: this.height - margin - 14 },
-      { x: this.width - margin - 14, y: this.height - margin - 14 }
-    ];
-
-    ctx.fillStyle = '#2d3748';
-    for (const c of corners) {
-      ctx.fillRect(c.x, c.y, 24, 24);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(c.x + 4, c.y + 4, 16, 16);
-      ctx.fillStyle = '#2d3748';
-    }
-
-    ctx.restore();
+    fieldRenderer.renderPerimeterWalls(this, ctx);
   }
 }

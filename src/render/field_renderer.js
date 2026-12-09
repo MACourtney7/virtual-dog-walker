@@ -9,6 +9,11 @@
  * @typedef {import('../world/field.js').WaterTower} WaterTower
  * @typedef {import('../world/field.js').RockOutcrop} RockOutcrop
  * @typedef {import('../world/field.js').Streetlamp} Streetlamp
+ * @typedef {import('../world/field.js').LeafCluster} LeafCluster
+ * @typedef {import('../world/field.js').Stick} Stick
+ * @typedef {import('../world/field.js').ScentTrail} ScentTrail
+ * @typedef {import('../world/field.js').AmbientParticle} AmbientParticle
+ * @typedef {import('../world/field.js').Boundary} Boundary
  */
 
 /**
@@ -383,9 +388,131 @@ export function renderRock(ctx, rock) {
  * @returns {void}
  */
 export function renderStreetlamp(ctx, lamp) {
-  // TODO(Brief 03): move the streetlamp body out of Field.renderStreetlamp.
-  void ctx;
-  void lamp;
+  ctx.save();
+
+  // 1. Elliptical base ground shadow (rgba(0, 0, 0, 0.25))
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(lamp.x + 3, lamp.depthY, 12, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Cast-iron post: flared base and decorative plinth (#1e293b / #262626)
+  ctx.fillStyle = '#1e293b';
+  // Flared tiered base
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - 7, lamp.depthY);
+  ctx.lineTo(lamp.x - 5, lamp.depthY - 5);
+  ctx.lineTo(lamp.x - 3, lamp.depthY - 10);
+  ctx.lineTo(lamp.x + 3, lamp.depthY - 10);
+  ctx.lineTo(lamp.x + 5, lamp.depthY - 5);
+  ctx.lineTo(lamp.x + 7, lamp.depthY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Base collar ring
+  ctx.fillStyle = '#262626';
+  ctx.fillRect(lamp.x - 4, lamp.depthY - 12, 8, 2.5);
+
+  // Tapered vertical shaft (from y - 12 up to lantern base y - 44)
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - 2.5, lamp.depthY - 12);
+  ctx.lineTo(lamp.x - 2, lamp.depthY - 44);
+  ctx.lineTo(lamp.x + 2, lamp.depthY - 44);
+  ctx.lineTo(lamp.x + 2.5, lamp.depthY - 12);
+  ctx.closePath();
+  ctx.fill();
+
+  // Shaft middle decorative ring
+  ctx.fillStyle = '#262626';
+  ctx.fillRect(lamp.x - 3.5, lamp.depthY - 28, 7, 2);
+
+  // 3. Decorative ladder bar crossarm (Victorian lamplighter ladder rest)
+  ctx.fillStyle = '#262626';
+  ctx.fillRect(lamp.x - 9, lamp.depthY - 40, 18, 2);
+  // Ladder bar end finial knobs
+  ctx.beginPath();
+  ctx.arc(lamp.x - 9, lamp.depthY - 39, 1.5, 0, Math.PI * 2);
+  ctx.arc(lamp.x + 9, lamp.depthY - 39, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Lantern cradle / base bracket
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - 4, lamp.depthY - 44);
+  ctx.lineTo(lamp.x - 6.5, lamp.depthY - 47);
+  ctx.lineTo(lamp.x + 6.5, lamp.depthY - 47);
+  ctx.lineTo(lamp.x + 4, lamp.depthY - 44);
+  ctx.closePath();
+  ctx.fill();
+
+  // 5. Four-pane glass lantern casing with black iron framing
+  const lanternBottomY = lamp.depthY - 47;
+  const lanternTopY = lamp.depthY - 58;
+  const lanternHalfWBottom = 6;
+  const lanternHalfWTop = 7.5;
+
+  // Glass chamber fill (subtle warm glow background)
+  ctx.fillStyle = 'rgba(254, 240, 138, 0.45)';
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - lanternHalfWBottom, lanternBottomY);
+  ctx.lineTo(lamp.x - lanternHalfWTop, lanternTopY);
+  ctx.lineTo(lamp.x + lanternHalfWTop, lanternTopY);
+  ctx.lineTo(lamp.x + lanternHalfWBottom, lanternBottomY);
+  ctx.closePath();
+  ctx.fill();
+
+  // 6. Warm luminous lantern glow core inside glass chamber
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.arc(lamp.x, (lanternBottomY + lanternTopY) / 2, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  ctx.arc(lamp.x, (lanternBottomY + lanternTopY) / 2, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Lantern glass panes black iron frame & vertical divider
+  ctx.strokeStyle = '#262626';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - lanternHalfWBottom, lanternBottomY);
+  ctx.lineTo(lamp.x - lanternHalfWTop, lanternTopY);
+  ctx.lineTo(lamp.x + lanternHalfWTop, lanternTopY);
+  ctx.lineTo(lamp.x + lanternHalfWBottom, lanternBottomY);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Center vertical pane strut
+  ctx.beginPath();
+  ctx.moveTo(lamp.x, lanternBottomY);
+  ctx.lineTo(lamp.x, lanternTopY);
+  ctx.stroke();
+
+  // 7. Victorian Lantern Cap / Hood and pointed top finial
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(lamp.x - lanternHalfWTop - 1.5, lanternTopY);
+  ctx.lineTo(lamp.x, lanternTopY - 5);
+  ctx.lineTo(lamp.x + lanternHalfWTop + 1.5, lanternTopY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Pointed top finial spire
+  ctx.strokeStyle = '#262626';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(lamp.x, lanternTopY - 5);
+  ctx.lineTo(lamp.x, lanternTopY - 9);
+  ctx.stroke();
+
+  ctx.fillStyle = '#d4af37';
+  ctx.beginPath();
+  ctx.arc(lamp.x, lanternTopY - 7, 1.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
 }
 
 /**
@@ -400,13 +527,17 @@ export function renderStreetlamp(ctx, lamp) {
  * @returns {void}
  */
 export function renderCanopyHighlights(field, ctx, left, top, right, bottom) {
-  // TODO(Brief 02): move the canopy highlight body out of Field.
-  void field;
-  void ctx;
-  void left;
-  void top;
-  void right;
-  void bottom;
+  // Subtle golden hour sun-glint across the top leaves
+  ctx.save();
+  ctx.fillStyle = 'rgba(243, 201, 72, 0.09)';
+  for (const tree of field.trees) {
+    if (tree.x > left - 100 && tree.x < right + 100 && tree.y > top - 100 && tree.y < bottom + 100) {
+      ctx.beginPath();
+      ctx.arc(tree.x - tree.radius * 0.3, tree.y - tree.radius * 0.3, tree.radius * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 /**
@@ -421,13 +552,30 @@ export function renderCanopyHighlights(field, ctx, left, top, right, bottom) {
  * @returns {void}
  */
 export function renderLeafClusters(field, ctx, left, top, right, bottom) {
-  // TODO(Brief 02): move the leaf cluster body out of Field.
-  void field;
-  void ctx;
-  void left;
-  void top;
-  void right;
-  void bottom;
+  if (!Array.isArray(field.leafClusters)) return;
+  ctx.save();
+  for (const cluster of field.leafClusters) {
+    if (cluster.isScattered) continue;
+    if (
+      cluster.x + cluster.radius < left ||
+      cluster.x - cluster.radius > right ||
+      cluster.y + cluster.radius < top ||
+      cluster.y - cluster.radius > bottom
+    ) {
+      continue;
+    }
+    for (const leaf of cluster.leaves) {
+      ctx.save();
+      ctx.translate(cluster.x + leaf.dx, cluster.y + leaf.dy);
+      ctx.rotate(leaf.angle);
+      ctx.fillStyle = leaf.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, leaf.w, leaf.h, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
 }
 
 /**
@@ -442,13 +590,46 @@ export function renderLeafClusters(field, ctx, left, top, right, bottom) {
  * @returns {void}
  */
 export function renderWoodlandSticks(field, ctx, left, top, right, bottom) {
-  // TODO(Brief 02): move the woodland sticks body out of Field.
-  void field;
-  void ctx;
-  void left;
-  void top;
-  void right;
-  void bottom;
+  if (!Array.isArray(field.sticks)) return;
+  ctx.save();
+  for (const stick of field.sticks) {
+    if (stick.isCarried) continue;
+    if (stick.x < left - 30 || stick.x > right + 30 || stick.y < top - 30 || stick.y > bottom + 30) continue;
+
+    ctx.save();
+    ctx.translate(stick.x, stick.y);
+    ctx.rotate(stick.angle);
+
+    // Soft ground stick shadow
+    ctx.fillStyle = 'rgba(20, 35, 15, 0.28)';
+    ctx.fillRect(-stick.length / 2, 2, stick.length, 2);
+
+    // Fallen woodland stick twig body
+    ctx.strokeStyle = '#54361e';
+    ctx.lineWidth = 3.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-stick.length / 2, 0);
+    ctx.lineTo(stick.length / 2, 0);
+    ctx.stroke();
+
+    // Small secondary twig fork
+    ctx.strokeStyle = '#6c4728';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-stick.length * 0.15, 0);
+    ctx.lineTo(-stick.length * 0.05, -5.0);
+    ctx.stroke();
+
+    // Tiny green bud on fork
+    ctx.fillStyle = '#65a30d';
+    ctx.beginPath();
+    ctx.arc(-stick.length * 0.05, -5.0, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 /**
@@ -463,13 +644,23 @@ export function renderWoodlandSticks(field, ctx, left, top, right, bottom) {
  * @returns {void}
  */
 export function renderScentTrails(field, ctx, left, top, right, bottom) {
-  // TODO(Brief 02): move the scent trail body out of Field.
-  void field;
-  void ctx;
-  void left;
-  void top;
-  void right;
-  void bottom;
+  if (!Array.isArray(field.scentTrails)) return;
+  ctx.save();
+  for (const scent of field.scentTrails) {
+    if (scent.x < left - 20 || scent.x > right + 20 || scent.y < top - 20 || scent.y > bottom + 20) continue;
+    const alpha = Math.max(0, Math.min(0.65, (scent.life / (scent.maxLife || 22)) * 0.65));
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = scent.type === 'squirrel' ? 'rgba(245, 158, 11, 0.7)' : 'rgba(56, 189, 248, 0.7)';
+    ctx.fillStyle = scent.type === 'squirrel' ? '#f59e0b' : '#38bdf8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(scent.x, scent.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(scent.x, scent.y, 5.0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /**
@@ -484,13 +675,22 @@ export function renderScentTrails(field, ctx, left, top, right, bottom) {
  * @returns {void}
  */
 export function renderParticles(field, ctx, left, top, right, bottom) {
-  // TODO(Brief 02): move the particle body out of Field.
-  void field;
-  void ctx;
-  void left;
-  void top;
-  void right;
-  void bottom;
+  ctx.save();
+  ctx.fillStyle = '#f8fafc';
+  for (const p of field.ambientParticles) {
+    if (p.x >= left && p.x <= right && p.y >= top && p.y <= bottom) {
+      ctx.globalAlpha = p.alpha;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Render active dynamic particle system (autumn leaves, gallop dust, sniffing rings)
+  if (field.particleSystem && typeof field.particleSystem.draw === 'function') {
+    field.particleSystem.draw(ctx);
+  }
 }
 
 /**
@@ -501,7 +701,82 @@ export function renderParticles(field, ctx, left, top, right, bottom) {
  * @returns {void}
  */
 export function renderPerimeterWalls(field, ctx) {
-  // TODO(Brief 02): move the perimeter wall body out of Field.
-  void field;
-  void ctx;
+  ctx.save();
+
+  for (const b of field.boundaries) {
+    if (b.type === 'seawall') {
+      // West: Dramatic "Cliffside" cliff edge perimeter wall with iron railings overlooking The Gorge
+      // 1. Heavy stone parapet base
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+      // Stone cap slab
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(b.x + b.w - 6, b.y, 6, b.h);
+
+      // 2. Iron railings overlooking the The Gorge
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 2;
+
+      // Horizontal iron top rail
+      ctx.beginPath();
+      ctx.moveTo(b.x + 8, b.y);
+      ctx.lineTo(b.x + 8, b.y + b.h);
+      ctx.stroke();
+
+      // Vertical railing pickets every 12px
+      for (let ry = b.y + 6; ry < b.y + b.h - 6; ry += 12) {
+        ctx.beginPath();
+        ctx.moveTo(b.x + 2, ry);
+        ctx.lineTo(b.x + 14, ry);
+        ctx.stroke();
+
+        // Spearhead finial
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(b.x + 8, ry, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Traditional Pennant stone boundary wall (North, East, South)
+      ctx.fillStyle = '#4a5568';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+
+      ctx.strokeStyle = '#2d3748';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+      // Stone cap texture highlights
+      ctx.fillStyle = '#718096';
+      if (b.w > b.h) {
+        ctx.fillRect(b.x + 2, b.y + 2, b.w - 4, 3);
+      } else {
+        ctx.fillRect(b.x + 2, b.y + 2, 3, b.h - 4);
+      }
+    }
+  }
+
+  // Four corner stone pillars
+  const margin = 36;
+  const corners = [
+    { x: margin - 6, y: margin - 6 },
+    { x: field.width - margin - 14, y: margin - 6 },
+    { x: margin - 6, y: field.height - margin - 14 },
+    { x: field.width - margin - 14, y: field.height - margin - 14 }
+  ];
+
+  ctx.fillStyle = '#2d3748';
+  for (const c of corners) {
+    ctx.fillRect(c.x, c.y, 24, 24);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(c.x + 4, c.y + 4, 16, 16);
+    ctx.fillStyle = '#2d3748';
+  }
+
+  ctx.restore();
 }

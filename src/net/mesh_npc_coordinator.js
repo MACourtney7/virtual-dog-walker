@@ -1,6 +1,7 @@
 // @ts-check
 
 import { Protocol, PacketType } from './protocol.js';
+import { NPC_PATHS } from '../world/npc_paths.js';
 
 export const WALKER_SPEED = 22;
 export const JOGGER_SPEED = 48;
@@ -34,7 +35,15 @@ export function computePathLength(path) {
   return total || 1000;
 }
 
-export const MANIFEST = FALLBACK_MANIFEST;
+/**
+ * Default path manifest. Prefers the canonical world NPC path pool so every
+ * client resolves the same `pathId` values; falls back to the embedded
+ * manifest only when the world pool is unavailable or empty.
+ * @type {any[]}
+ */
+export const MANIFEST = (Array.isArray(NPC_PATHS) && NPC_PATHS.length > 0)
+  ? /** @type {any[]} */ (NPC_PATHS)
+  : FALLBACK_MANIFEST;
 
 /**
  * Coordinates P2P NPC spawning, despawning, and replacement timers.

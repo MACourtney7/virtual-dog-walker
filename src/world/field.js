@@ -2278,6 +2278,7 @@ export class Field {
 
   // Render mature tree with layered leafy canopies, distinct species hues, wind-rippled sway, and soft directional ground shadows
   // Wind-rippled canopy sway is driven by Math.sin(this.windTime + tree.x) inside fieldRenderer.renderTree.
+  // Directional ground shadows are driven by environment.getShadowParameters() inside fieldRenderer.renderTree.
   /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {Tree} tree

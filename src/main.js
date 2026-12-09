@@ -1130,14 +1130,14 @@ export class DownsGame {
     this.camera.apply(this.ctx);
 
     // Gather all dynamic entities to depth-sort
-    const dynamicEntities = [
+    const dynamicEntities = /** @type {any[]} */ ([
       this.owner,
       this.dog,
       this.ball
-    ];
+    ]);
 
     for (const npc of this.npcs.values()) {
-      dynamicEntities.push(/** @type {any} */ (npc));
+      dynamicEntities.push(npc);
     }
 
     for (const p of this.remotePlayers.values()) {

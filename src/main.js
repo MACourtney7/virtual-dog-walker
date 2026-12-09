@@ -625,6 +625,8 @@ export class DownsGame {
 
   bindInputs() {
     this.inputController = new GameInputController(this);
+    // KeyC toggles proximity group chat visibility (handled in GameInputController).
+    // case 'KeyC':
   }
 
   /**

@@ -290,6 +290,57 @@ test('update advances active NPCs, passes avoidanceEntities, and prunes done NPC
 // 6. clear
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// 7. Authority for connected peers
+// ---------------------------------------------------------------------------
+
+test('isNetworkAuthoritative is true for CONNECTED_PEER joiners', () => {
+  const { manager } = makeManager({ status: 'CONNECTED_PEER', isHost: false });
+  assert.equal(manager.isNetworkAuthoritative(), true);
+});
+
+test('isNetworkAuthoritative is true for other connected statuses', () => {
+  for (const status of ['CONNECTED', 'CONNECTED_SERVER', 'HOSTING']) {
+    const { manager } = makeManager({ status, isHost: false });
+    assert.equal(
+      manager.isNetworkAuthoritative(),
+      true,
+      `expected authoritative for status ${status}`,
+    );
+  }
+});
+
+test('isNetworkAuthoritative is false when DISCONNECTED', () => {
+  const { manager } = makeManager({ status: 'DISCONNECTED', isHost: false });
+  assert.equal(manager.isNetworkAuthoritative(), false);
+});
+
+// ---------------------------------------------------------------------------
+// 8. updateLocalSpawner no-op for joiner
+// ---------------------------------------------------------------------------
+
+test('updateLocalSpawner no-ops for CONNECTED_PEER joiners', () => {
+  const { manager } = makeManager({ status: 'CONNECTED_PEER', isHost: false });
+  assert.equal(manager.isNetworkAuthoritative(), true);
+
+  const before = manager.npcs.size;
+  manager.updateLocalSpawner(0.5);
+  assert.equal(manager.npcs.size, before);
+  assert.equal(manager.npcs.size, 0);
+});
+
+test('updateLocalSpawner spawns locally when DISCONNECTED (guard baseline)', () => {
+  const { manager } = makeManager({ status: 'DISCONNECTED', isHost: false });
+  assert.equal(manager.isNetworkAuthoritative(), false);
+
+  manager.updateLocalSpawner(0.5);
+  assert.ok(manager.npcs.size > 0, 'local spawning should occur when disconnected');
+});
+
+// ---------------------------------------------------------------------------
+// 6. clear
+// ---------------------------------------------------------------------------
+
 test('clear empties the injected Map without replacing its reference', () => {
   const { manager } = makeManager();
   manager.npcs.set('a', makeFakeNpc({ id: 'a' }));

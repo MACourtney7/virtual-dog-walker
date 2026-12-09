@@ -34,6 +34,9 @@
  * @property {string} state
  * @property {string | null} [emoteBubble]
  * @property {number} [emoteTimer]
+ * @property {number} [wagSpeed]
+ * @property {boolean} [hasStick]
+ * @property {boolean} [hasBall]
  */
 
 /**
@@ -391,6 +394,27 @@ export class Protocol {
    * @returns {SyncStatePacket}
    */
   static createSyncState(peerId, owner, dog) {
+    /** @type {DogSnapshot} */
+    const dogSnapshot = {
+      x: Math.round(dog.x * 10) / 10,
+      y: Math.round(dog.y * 10) / 10,
+      vx: Math.round(dog.vx),
+      vy: Math.round(dog.vy),
+      angle: Math.round(dog.angle * 100) / 100,
+      state: dog.state,
+      emoteBubble: (dog.emoteTimer && dog.emoteTimer > 0 && dog.emoteBubble) ? dog.emoteBubble : null
+    };
+    // Optional animation/possession fields. Only emitted when the sender
+    // actually has them, so older/custom peers never see `undefined` values.
+    if (typeof dog.wagSpeed === 'number') {
+      dogSnapshot.wagSpeed = Math.round(dog.wagSpeed * 100) / 100;
+    }
+    if (typeof dog.hasStick === 'boolean') {
+      dogSnapshot.hasStick = dog.hasStick;
+    }
+    if (typeof dog.hasBall === 'boolean') {
+      dogSnapshot.hasBall = dog.hasBall;
+    }
     return {
       type: PacketType.SYNC_STATE,
       senderId: peerId,
@@ -404,15 +428,7 @@ export class Protocol {
         isMoving: owner.isMoving,
         isLeashed: owner.isLeashed
       },
-      dog: {
-        x: Math.round(dog.x * 10) / 10,
-        y: Math.round(dog.y * 10) / 10,
-        vx: Math.round(dog.vx),
-        vy: Math.round(dog.vy),
-        angle: Math.round(dog.angle * 100) / 100,
-        state: dog.state,
-        emoteBubble: (dog.emoteTimer && dog.emoteTimer > 0 && dog.emoteBubble) ? dog.emoteBubble : null
-      }
+      dog: dogSnapshot
     };
   }
 

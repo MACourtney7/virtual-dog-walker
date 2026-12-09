@@ -428,6 +428,8 @@ export class ZeroMeshNetworkManager {
     this.targetNpcCount = TARGET_NPC_COUNT;
     /** @type {Array<NpcPathEntry>} */
     this.npcPaths = MANIFEST;
+    // Re-entrancy guard for coordinator failover inside _removePeer.
+    this._assumingNpcAuthority = false;
 
     // NPC lifecycle delegate (holds a reference to this.activeNpcs)
     this.npcCoordinator = new MeshNpcCoordinator({
@@ -1862,6 +1864,22 @@ export class ZeroMeshNetworkManager {
       this.onPeerLeave(peerId);
     }
 
+    // Coordinator failover: if this peer is now the elected NPC coordinator but
+    // holds no NPCs (e.g. the previous coordinator departed), assume spawning
+    // authority exactly once. The re-entrancy guard prevents recursive
+    // invocation when _removePeer is triggered for peers that were never
+    // coordinators.
+    if (!this._assumingNpcAuthority && this.isNpcCoordinator() && this.activeNpcs.size === 0) {
+      this._assumingNpcAuthority = true;
+      try {
+        this.initNpcSpawner();
+      } catch (e) {
+        console.warn('[ZeroMesh] Failed to assume NPC spawning authority:', e);
+      } finally {
+        this._assumingNpcAuthority = false;
+      }
+    }
+
     if (!this.isHost && this.meshPeerIds.size === 0 && !this._isAborted) {
       if (this._renegotiateTimer) clearTimeout(this._renegotiateTimer);
       const jitterMs = 400 + Math.floor(Math.random() * 600);
@@ -2326,9 +2344,13 @@ export class ZeroMeshNetworkManager {
       }
 
       case 'NPC_SNAPSHOT': {
+        const npcs = Array.isArray(packet.npcs) ? packet.npcs : [];
+        const serverTime = typeof packet.serverTime === 'number' ? packet.serverTime : Date.now();
+        // Advance the local clock to the authoritative server time *before*
+        // handing the snapshot to the game layer so NPC interpolation is
+        // anchored to the same timeline.
+        this.updateServerClock(serverTime);
         if (typeof this.onNpcSnapshot === 'function') {
-          const npcs = Array.isArray(packet.npcs) ? packet.npcs : [];
-          const serverTime = typeof packet.serverTime === 'number' ? packet.serverTime : Date.now();
           this.onNpcSnapshot(npcs, serverTime);
         }
         break;

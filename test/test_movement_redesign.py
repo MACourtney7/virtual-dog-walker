@@ -26,14 +26,6 @@ def read(rel_path):
         if os.path.exists(renderer_path):
             with open(renderer_path, "r", encoding="utf-8") as rf:
                 content += "\n" + rf.read()
-    elif rel_path == "src/main.js":
-        # Input handling (keyboard, pointer gestures, brake light, click
-        # feedback) was extracted into src/input/game_input.js. Concatenate it
-        # so static-inspection assertions that target input logic still match.
-        input_path = os.path.join(base, "..", "src/input/game_input.js")
-        if os.path.exists(input_path):
-            with open(input_path, "r", encoding="utf-8") as inf:
-                content += "\n" + inf.read()
     return content
 
 

@@ -91,7 +91,7 @@ export class DownsGame {
     /** @type {OwnerType} */
     this.owner = new Owner(startX, startY, 'Walker', true);
     /** @type {CompanionDogType} */
-    this.dog = new CompanionDog(startX + 40, startY + 20, this.owner, CoatPreset.CHOCOLATE_TAN);
+    this.dog = new CompanionDog(startX + 40, startY + 20, /** @type {any} */ (this.owner), CoatPreset.CHOCOLATE_TAN);
     // Wire the owner -> dog back-reference so Owner.update() can resolve the
     // leash dog (taut-limit stop, leash clamping).
     this.owner.dog = this.dog;
@@ -103,7 +103,7 @@ export class DownsGame {
     // Wire the physical screen viewport (Camera) into the entities so the
     // CompanionDog can bound itself to the visible screen perimeter when
     // off-leash.
-    this.owner.camera = this.camera;
+    /** @type {any} */ (this.owner).camera = this.camera;
     this.dog.camera = this.camera;
 
     /** @type {any} */
@@ -508,7 +508,7 @@ export class DownsGame {
       this.dog.state = (this.owner && this.owner.isLeashed) ? DogState.FOLLOWING : DogState.ROAMING;
     }
 
-    this.dog.isStray = false;
+    /** @type {any} */ (this.dog).isStray = false;
     this.dog.isLost = false;
     if (this.navArrow) this.navArrow.clearTarget();
 
@@ -591,7 +591,7 @@ export class DownsGame {
       this.dog.pet();
     }
     if (this.owner) {
-      this.owner.emoteBubble = '👏';
+      /** @type {any} */ (this.owner).emoteBubble = '👏';
       this.owner.emoteTimer = 2.0;
     }
     if (this.sound && typeof this.sound.playPet === 'function') {
@@ -654,15 +654,15 @@ export class DownsGame {
     const pile = this.activePoopPileNearPlayer;
     if (this.field && typeof this.field.pickupPoop === 'function') {
       this.field.pickupPoop(pile.x, pile.y);
-    } else if (this.field && typeof this.field.removePoopPile === 'function') {
+    } else if (this.field && typeof this.field.removePoopPile === 'function' && pile.id) {
       this.field.removePoopPile(pile.id);
     }
     this.hasPoopBag = true;
-    /** @type {any} */
     this.activePoopPileNearPlayer = null;
     this.hud.showToast('💩 Cleaned up waste! Dispose in a bin.');
-    if (this.hud && typeof this.hud.updateInventory === 'function') {
-      this.hud.updateInventory(true);
+    const hudAny = /** @type {any} */ (this.hud);
+    if (hudAny && typeof hudAny.updateInventory === 'function') {
+      hudAny.updateInventory(true);
     }
 
     if (this.field && typeof this.field.getNearestBin === 'function') {
@@ -676,7 +676,6 @@ export class DownsGame {
   disposePoopBag() {
     if (!this.activeBinNearPlayer || !this.hasPoopBag) return;
     this.hasPoopBag = false;
-    /** @type {any} */
     this.activeBinNearPlayer = null;
 
     if (this.navArrow && this.navArrow.target && this.navArrow.target.type === 'BIN') {
@@ -984,7 +983,7 @@ export class DownsGame {
 
     // Collision resolution is handled inside Owner.update() via resolveCollisionWithResult.
 
-    this.dog.update(dt, this.field, allDogs, this.ball, Array.from(this.npcs.values()));
+    this.dog.update(dt, this.field, allDogs, /** @type {any} */ (this.ball), Array.from(this.npcs.values()));
     this.ball.update(dt, this.field);
 
     // Direct Owner Ball Pickup Safeguard
@@ -1048,7 +1047,7 @@ export class DownsGame {
     // 5. Update Proximity Chat Spatial Clustering
     if (this.proximityChat) {
       if (this.owner && this.net && this.net.peerId) {
-        this.owner.id = this.net.peerId;
+        /** @type {any} */ (this.owner).id = this.net.peerId;
       }
       this.proximityChat.update(dt, this.owner, this.remotePlayers);
     }
@@ -1138,7 +1137,7 @@ export class DownsGame {
     ];
 
     for (const npc of this.npcs.values()) {
-      dynamicEntities.push(npc);
+      dynamicEntities.push(/** @type {any} */ (npc));
     }
 
     for (const p of this.remotePlayers.values()) {
@@ -1210,7 +1209,7 @@ export class DownsGame {
         }
       }
       for (const npc of this.npcs.values()) {
-        players.push(npc);
+        players.push(/** @type {any} */ (npc));
       }
       this.environment.render(this.ctx, this.camera, this.field, this.camera.viewportWidth, this.camera.viewportHeight, players);
     }

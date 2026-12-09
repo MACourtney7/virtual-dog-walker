@@ -31,7 +31,6 @@ import { NPC_PATHS } from './npc_paths.js';
 /** @type {any} */
 const NpcCtor = ParkNPC;
 
-/** @type {any[]} */
 /** @type {readonly any[]} */
 const NPC_PATH_POOL = NPC_PATHS;
 

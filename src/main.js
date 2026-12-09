@@ -1,3 +1,4 @@
+// @ts-check
 // The Downs: Social Dog Walking Sandbox - Main Orchestrator
 
 import { Field, Camera } from './world/field.js';
@@ -24,15 +25,59 @@ import { environmentSystem } from './world/environment.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 import { GameInputController } from './input/game_input.js';
 
+/**
+ * @typedef {import('./world/field.js').Field} FieldType
+ * @typedef {import('./world/field.js').Camera} CameraType
+ * @typedef {import('./entities/owner.js').Owner} OwnerType
+ * @typedef {import('./entities/companion_dog.js').CompanionDog} CompanionDogType
+ * @typedef {import('./entities/toy.js').TennisBall} TennisBallType
+ * @typedef {import('./ui/social_hud.js').SocialHUD} SocialHUDType
+ * @typedef {import('./net/network.js').NetworkManager} NetworkManagerType
+ * @typedef {import('./net/game_net_bridge.js').GameNetBridge} GameNetBridgeType
+ * @typedef {import('./ui/proximity_chat.js').ProximityChat} ProximityChatType
+ * @typedef {import('./ui/touch_controls.js').TouchControls} TouchControlsType
+ * @typedef {import('./ui/navigation_arrow.js').NavigationArrow} NavigationArrowType
+ * @typedef {import('./input/game_input.js').GameInputController} GameInputControllerType
+ * @typedef {import('./state/dog_state_store.js').DogStateStore} DogStateStoreType
+ * @typedef {import('./entities/npc.js').ParkNPC} ParkNPCType
+ * @typedef {import('./world/environment.js').EnvironmentSystem} EnvironmentSystemType
+ * @typedef {import('./systems/weather.js').WeatherClient} WeatherClientType
+ */
+
+/**
+ * Minimal structural shape of a poop pile used for proximity tracking.
+ * @typedef {Object} PoopPileLike
+ * @property {number} x
+ * @property {number} y
+ * @property {string} [id]
+ */
+
+/**
+ * Minimal structural shape of a dog bin used for proximity tracking.
+ * @typedef {Object} BinLike
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * Click feedback reticle marker.
+ * @typedef {Object} ClickFeedbackMarker
+ * @property {number} worldX
+ * @property {number} worldY
+ * @property {number} startedAt
+ * @property {number} durationMs
+ * @property {string} color
+ */
+
 export class DownsGame {
   constructor() {
     this.canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('game-canvas'));
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
 
     // World & Viewport
-    /** @type {any} */
+    /** @type {FieldType} */
     this.field = new Field(3200, 2400);
-    /** @type {any} */
+    /** @type {CameraType} */
     this.camera = new Camera(
       typeof window !== 'undefined' ? window.innerWidth : 1280,
       typeof window !== 'undefined' ? window.innerHeight : 720,
@@ -43,9 +88,9 @@ export class DownsGame {
     // Local Entities
     const startX = 1350;
     const startY = 1000;
-    /** @type {any} */
+    /** @type {OwnerType} */
     this.owner = new Owner(startX, startY, 'Walker', true);
-    /** @type {any} */
+    /** @type {CompanionDogType} */
     this.dog = new CompanionDog(startX + 40, startY + 20, this.owner, CoatPreset.CHOCOLATE_TAN);
     // Wire the owner -> dog back-reference so Owner.update() can resolve the
     // leash dog (taut-limit stop, leash clamping).
@@ -70,14 +115,15 @@ export class DownsGame {
     this.warpFadeAlpha = 0;
 
     // Ambient Park NPCs (Networked & Solo Pool)
-    // Replaced legacy: this.npcs = []; this.field.getParkWaypoints('grand_avenue'); this.field.getParkWaypoints('cliffside'); this.field.getParkWaypoints('north_meadow');
+    /** @type {Map<string, ParkNPCType>} */
     this.npcs = new Map();
 
     // Remote Players (peerId -> { owner: Owner, dog: CompanionDog })
+    /** @type {Map<string, { owner: OwnerType, dog: CompanionDogType, hasDog?: boolean }>} */
     this.remotePlayers = new Map();
 
     // Networking
-    /** @type {any} */
+    /** @type {NetworkManagerType} */
     this.net = new NetworkManager();
 
     // Shared dog state store (hunger timer) + periodic hungry animator.
@@ -94,15 +140,16 @@ export class DownsGame {
     }
 
     // UI HUD
-    /** @type {any} */
+    /** @type {SocialHUDType} */
     this.hud = new SocialHUD(this.net, this.owner, this.dog, CoatPreset);
 
     // Directional Navigation Compass Arrow & Waste Management State
+    /** @type {NavigationArrowType} */
     this.navArrow = new NavigationArrow();
     this.hasPoopBag = false;
-    /** @type {any} */
+    /** @type {PoopPileLike | null} */
     this.activePoopPileNearPlayer = null;
-    /** @type {any} */
+    /** @type {BinLike | null} */
     this.activeBinNearPlayer = null;
 
     // Dog Stray Run-Off and Waste Drop Event Callbacks
@@ -218,7 +265,7 @@ export class DownsGame {
     this.lastFootstepTime = 0;
 
     // Click feedback markers (unified single 'x' reticle)
-    /** @type {any[]} */
+    /** @type {ClickFeedbackMarker[]} */
     this.clickFeedback = [];
 
     // Environment & Weather Systems
@@ -238,6 +285,7 @@ export class DownsGame {
 
     this.initCanvas();
     this.bindInputs();
+    this.initVersionPoller();
 
     // Multiplayer wiring is delegated to GameNetBridge. The bridge owns the
     // net event handlers, remote-peer interpolation, and NPC spawn callbacks.
@@ -272,6 +320,8 @@ export class DownsGame {
    * @returns {void}
    */
   initVersionPoller() {
+    if (this._versionPollerStarted) return;
+    this._versionPollerStarted = true;
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
     /** @type {string | null} */
     this.runningVersion = null;
@@ -910,7 +960,6 @@ export class DownsGame {
     const npcList = Array.from(this.npcs.values());
 
     // Collect all avoidance entities for NPCs
-    // const avoidanceEntities = [this.owner, this.dog, ...this.npcs];
     const avoidanceEntities = [this.owner, this.dog, ...npcList];
     for (const p of this.remotePlayers.values()) {
       avoidanceEntities.push(p.owner);
@@ -920,7 +969,6 @@ export class DownsGame {
     }
 
     // Update ambient NPCs
-    // npc.update(dt, this.field, avoidanceEntities)
     for (const [id, npc] of this.npcs) {
       npc.update(dt, nowSec, avoidanceEntities);
       if (npc.isDone(nowSec)) {
@@ -936,7 +984,6 @@ export class DownsGame {
 
     // Collision resolution is handled inside Owner.update() via resolveCollisionWithResult.
 
-    // this.dog.update(dt, this.field, allDogs, this.ball, this.npcs);
     this.dog.update(dt, this.field, allDogs, this.ball, Array.from(this.npcs.values()));
     this.ball.update(dt, this.field);
 
@@ -1090,7 +1137,6 @@ export class DownsGame {
       this.ball
     ];
 
-    // for (const npc of this.npcs) {
     for (const npc of this.npcs.values()) {
       dynamicEntities.push(npc);
     }

@@ -1065,9 +1065,29 @@ export class Owner {
     return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
   }
 
+  // Directional 2.5D axes derived from the owner's facing angle.
+  // +x = forward (heading), +y = screen-right of heading. The transverse
+  // (shoulder/hip) axis is perpendicular to the heading with vertical
+  // foreshortening so the silhouette reads as a 2.5D body.
+  /** @param {any} angle */
+  computeDirectionalAxes(angle = this.angle) {
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    return {
+      cosA,
+      sinA,
+      // Perpendicular (transverse) axis with 2.5D vertical foreshortening.
+      perpX: -sinA,
+      perpY: cosA * 0.36
+    };
+  }
+
   /** @param {any} ctx */
   draw(ctx) {
-    return renderOwner(this, ctx);
+    // Expose the directional axes to the renderer so the shoulder/hip
+    // rotation math lives on the entity (single source of truth).
+    const axes = this.computeDirectionalAxes(this.angle);
+    return renderOwner(this, ctx, axes);
   }
 }
 

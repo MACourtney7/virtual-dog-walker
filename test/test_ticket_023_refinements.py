@@ -35,6 +35,13 @@ class TestTicket023Refinements(unittest.TestCase):
 
         with open(cls.main_js_path, "r", encoding="utf-8") as f:
             cls.main_js = f.read()
+        # Input handling (keyboard, pointer gestures) was extracted into
+        # src/input/game_input.js. Concatenate it so static-inspection
+        # assertions that target input logic (e.g. KeyC) still match.
+        game_input_js_path = os.path.join(cls.root_dir, "src", "input", "game_input.js")
+        if os.path.exists(game_input_js_path):
+            with open(game_input_js_path, "r", encoding="utf-8") as f:
+                cls.main_js += "\n" + f.read()
         with open(cls.social_hud_js_path, "r", encoding="utf-8") as f:
             cls.social_hud_js = f.read()
         with open(cls.touch_controls_js_path, "r", encoding="utf-8") as f:

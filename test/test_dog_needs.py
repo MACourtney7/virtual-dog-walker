@@ -5,7 +5,7 @@ These tests exercise the JS modules `src/entities/companion_dog.js` and
 
   * `getEffectiveSpeed()` returns the base speed when no needs are active.
   * Any single active need (hunger / grooming / tiredness) reduces speed by
-    the flat `NEED_SPEED_MULTIPLIER` (0.4x).
+    the flat `NEED_SPEED_MULTIPLIER` (0.15x).
   * Multiple simultaneous needs do NOT stack multiplicatively.
   * Speed is restored once needs clear.
   * The need getters are read-only (no setter / assignment is a no-op or throws).
@@ -105,7 +105,7 @@ class DogNeedsTest(unittest.TestCase):
         )
         self.assertEqual(out["base"], 200)
         self.assertEqual(out["effective"], 200)
-        self.assertEqual(out["multiplier"], 0.4)
+        self.assertEqual(out["multiplier"], 0.15)
 
     def test_speed_reduced_when_hungry(self):
         out = _run_node(
@@ -120,7 +120,7 @@ class DogNeedsTest(unittest.TestCase):
         )
         self.assertTrue(out["isHungry"])
         self.assertEqual(out["base"], 200)
-        self.assertAlmostEqual(out["effective"], 200 * 0.4, places=9)
+        self.assertAlmostEqual(out["effective"], 200 * 0.15, places=9)
 
     def test_speed_reduced_when_needs_grooming(self):
         out = _run_node(
@@ -135,7 +135,7 @@ class DogNeedsTest(unittest.TestCase):
         )
         self.assertTrue(out["needsGrooming"])
         self.assertEqual(out["base"], 200)
-        self.assertAlmostEqual(out["effective"], 200 * 0.4, places=9)
+        self.assertAlmostEqual(out["effective"], 200 * 0.15, places=9)
 
     def test_speed_reduced_when_tired(self):
         out = _run_node(
@@ -150,7 +150,7 @@ class DogNeedsTest(unittest.TestCase):
         )
         self.assertTrue(out["isTired"])
         self.assertEqual(out["base"], 200)
-        self.assertAlmostEqual(out["effective"], 200 * 0.4, places=9)
+        self.assertAlmostEqual(out["effective"], 200 * 0.15, places=9)
 
     def test_speed_not_multiplicative_for_multiple_needs(self):
         out = _run_node(
@@ -166,9 +166,9 @@ class DogNeedsTest(unittest.TestCase):
             """
         )
         self.assertEqual(out["base"], 200)
-        # Single flat multiplier, NOT 0.4^3.
-        self.assertAlmostEqual(out["effective"], 200 * 0.4, places=9)
-        self.assertGreater(abs(out["effective"] - 200 * (0.4 ** 3)), 1e-6)
+        # Single flat multiplier, NOT 0.15^3.
+        self.assertAlmostEqual(out["effective"], 200 * 0.15, places=9)
+        self.assertGreater(abs(out["effective"] - 200 * (0.15 ** 3)), 1e-6)
 
     def test_speed_restored_when_needs_clear(self):
         out = _run_node(
@@ -187,7 +187,7 @@ class DogNeedsTest(unittest.TestCase):
             results.base = dog.speed;
             """
         )
-        self.assertAlmostEqual(out["reduced"], 200 * 0.4, places=9)
+        self.assertAlmostEqual(out["reduced"], 200 * 0.15, places=9)
         self.assertEqual(out["restored"], 200)
         self.assertEqual(out["base"], 200)
 
@@ -336,9 +336,9 @@ class DogNeedsTest(unittest.TestCase):
         base_dx = out["baseDx"]
         self.assertGreater(base_dx, 0)
         # Each single need reduces displacement by the flat multiplier.
-        self.assertAlmostEqual(out["hungryDx"], base_dx * 0.4, places=6)
-        self.assertAlmostEqual(out["dirtyDx"], base_dx * 0.4, places=6)
-        self.assertAlmostEqual(out["tiredDx"], base_dx * 0.4, places=6)
+        self.assertAlmostEqual(out["hungryDx"], base_dx * 0.15, places=6)
+        self.assertAlmostEqual(out["dirtyDx"], base_dx * 0.15, places=6)
+        self.assertAlmostEqual(out["tiredDx"], base_dx * 0.15, places=6)
         # Restored once needs clear.
         self.assertAlmostEqual(out["restoredDx"], base_dx, places=6)
 
@@ -425,7 +425,7 @@ class DogNeedsTest(unittest.TestCase):
         )
         base_phase = out["basePhase"]
         self.assertGreater(base_phase, 0)
-        self.assertAlmostEqual(out["hungryPhase"], base_phase * 0.4, places=6)
+        self.assertAlmostEqual(out["hungryPhase"], base_phase * 0.15, places=6)
 
 
 if __name__ == '__main__':

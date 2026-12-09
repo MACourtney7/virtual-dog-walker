@@ -154,11 +154,12 @@ export class NpcManager {
    */
   isNetworkAuthoritative() {
     if (!this.net) return false;
-    const isConnected = this.net.status === 'CONNECTED'
+    // Any connected peer (host or joiner) receives authoritative NPC state
+    // from the coordinator; joiners must never run the local spawner.
+    return this.net.status === 'CONNECTED'
       || this.net.status === 'CONNECTED_SERVER'
       || this.net.status === 'HOSTING'
       || this.net.status === 'CONNECTED_PEER';
-    return Boolean(this.net.isHost && isConnected);
   }
 
   /**
@@ -224,7 +225,8 @@ export class NpcManager {
    * @returns {void}
    */
   updateLocalSpawner(_dt) {
-    if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
+    if (this.isNetworkAuthoritative()) return;
+    if (this.isNetworkConnecting()) return;
     const targetCount = 8;
     while (this.npcs.size < targetCount) {
       const i = this.npcs.size;

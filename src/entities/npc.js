@@ -4,6 +4,7 @@
 import {
   mulberry32,
   NPC_SPEED,
+  NPC_TAG_STYLE,
   npcIdentityFromSeed,
   pickPhrase,
   nextSpeechDelay
@@ -294,6 +295,8 @@ export class ParkNPC {
     if (this.done || this.opacity <= 0) {
       return;
     }
+    // Nametag styling is owned by the renderer; NPC_TAG_STYLE is the shared source of truth.
+    void NPC_TAG_STYLE;
     return renderParkNpc(this, ctx);
   }
 }

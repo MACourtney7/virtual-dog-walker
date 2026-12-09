@@ -1,5 +1,13 @@
 // @ts-check
 
+import {
+  PointerAction,
+  PET_DISTANCE,
+  hitTestPoop,
+  hitTestTrashBin,
+  resolvePointerAction
+} from './pointer_priority.js';
+
 /**
  * @typedef {Object} GameInputOptions
  * @property {boolean} [autoBind]
@@ -341,61 +349,42 @@ export class GameInputController {
       return;
     }
 
-    // --- Immediate hits (no double-click delay) ---
+    // --- Immediate target resolution (no double-click delay) ---
+    // Priority + hit-testing live in pointer_priority.js so there is exactly
+    // one source of truth:
+    //   PICKUP_POOP > DEPOSIT_TRASH (hasPoopBag only) > OWNER_INTERACT > PET_DOG > MOVE
+    const immediate = this._resolveImmediateTarget({
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      onPlayer,
+      owner,
+      camera,
+      game
+    });
 
-    // 1. Companion dog
-    // On-leash petting is only allowed while the owner is STAND; otherwise
-    // dog clicks must not hijack brake/movement gestures.
-    if (game.dog) {
-      const dogScreen = camera.worldToScreen(game.dog.x, game.dog.y);
-      const distToDog = Math.hypot(e.clientX - dogScreen.x, e.clientY - dogScreen.y);
-      const dogPetAllowed = !owner.isLeashed || owner.gait === 'STAND';
-      if (distToDog < 48 && dogPetAllowed) {
-        // Immediate interaction supersedes any pending deferred field gesture
-        // and resets double-click state so the next field tap is a fresh single.
-        this.cancelPendingGesture();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        game.petDog();
-        owner.setGait('STAND');
-        return;
-      }
+    if (immediate.action === PointerAction.PICKUP_POOP) {
+      this._resetClickState();
+      game.pickUpPoop();
+      return;
     }
 
-    // 2. Poop pile
-    if (game.activePoopPileNearPlayer) {
-      const poopScreen = camera.worldToScreen(
-        game.activePoopPileNearPlayer.x,
-        game.activePoopPileNearPlayer.y
-      );
-      const distToPoopScreen = Math.hypot(e.clientX - poopScreen.x, e.clientY - poopScreen.y);
-      if (distToPoopScreen < 40) {
-        this.cancelPendingGesture();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        game.pickUpPoop();
-        return;
-      }
+    if (immediate.action === PointerAction.DEPOSIT_TRASH) {
+      this._resetClickState();
+      game.disposePoopBag();
+      return;
     }
 
-    // 3. Dog bin
-    if (game.activeBinNearPlayer && game.hasPoopBag) {
-      const binScreen = camera.worldToScreen(
-        game.activeBinNearPlayer.x,
-        game.activeBinNearPlayer.y
-      );
-      const distToBinScreen = Math.hypot(e.clientX - binScreen.x, e.clientY - binScreen.y);
-      if (distToBinScreen < 44) {
-        this.cancelPendingGesture();
-        this._lastClickTime = 0;
-        this._lastClickX = 0;
-        this._lastClickY = 0;
-        game.disposePoopBag();
-        return;
-      }
+    if (immediate.action === PointerAction.PET_DOG) {
+      // Immediate interaction supersedes any pending deferred field gesture
+      // and resets double-click state so the next field tap is a fresh single.
+      this._resetClickState();
+      game.petDog();
+      owner.setGait('STAND');
+      return;
     }
+
+    // OWNER_INTERACT and MOVE fall through to the deferred gesture handling
+    // below (avatar brake / field steer, single vs double click).
 
     // --- Deferred gestures (single vs double click) ---
     // Capture hit type + heading AT PRESS TIME so the owner's later movement
@@ -455,6 +444,116 @@ export class GameInputController {
         if (pending) this._resolveCapturedPress(pending, false);
       }, this.DOUBLE_CLICK_MS);
     }
+  }
+
+  /**
+   * Reset deferred/double-click state after an immediate interaction fires.
+   */
+  _resetClickState() {
+    this.cancelPendingGesture();
+    this._lastClickTime = 0;
+    this._lastClickX = 0;
+    this._lastClickY = 0;
+  }
+
+  /**
+   * Collect candidate poop piles for hit-testing.
+   * Prefers the world-space list when the game exposes one, otherwise the
+   * single pile already flagged as in-range for the owner.
+   * @param {any} game
+   * @returns {any[]}
+   */
+  _collectPoopPiles(game) {
+    if (!game) return [];
+    const list = Array.isArray(game.poopPiles)
+      ? game.poopPiles
+      : (Array.isArray(game.poops) ? game.poops : null);
+    if (list) return list;
+    if (game.activePoopPileNearPlayer) return [game.activePoopPileNearPlayer];
+    return [];
+  }
+
+  /**
+   * Collect candidate trash bins for hit-testing.
+   * Prefers the world-space list when the game exposes one, otherwise the
+   * single bin already flagged as in-range for the owner.
+   * @param {any} game
+   * @returns {any[]}
+   */
+  _collectBins(game) {
+    if (!game) return [];
+    const list = Array.isArray(game.bins)
+      ? game.bins
+      : (Array.isArray(game.trashBins) ? game.trashBins : null);
+    if (list) return list;
+    if (game.activeBinNearPlayer) return [game.activeBinNearPlayer];
+    return [];
+  }
+
+  /**
+   * Resolve the single highest-priority immediate pointer target for a press.
+   * All ordering and hit-testing is delegated to pointer_priority.js; this
+   * method only gathers the candidates.
+   *
+   * @param {{
+   *   pointerX: number,
+   *   pointerY: number,
+   *   onPlayer: boolean,
+   *   owner: any,
+   *   camera: any,
+   *   game: any
+   * }} input
+   * @returns {{ action: string, candidate: any }}
+   */
+  _resolveImmediateTarget({ pointerX, pointerY, onPlayer, owner, camera, game }) {
+    const project = (x, y) => {
+      if (!camera || typeof camera.worldToScreen !== 'function') return null;
+      const screen = camera.worldToScreen(x, y);
+      if (!screen || typeof screen.x !== 'number' || typeof screen.y !== 'number') return null;
+      return screen;
+    };
+
+    const poopCandidate = hitTestPoop({
+      pointerX,
+      pointerY,
+      poopPiles: this._collectPoopPiles(game),
+      ownerX: owner.x,
+      ownerY: owner.y,
+      project
+    });
+
+    const trashCandidate = hitTestTrashBin({
+      pointerX,
+      pointerY,
+      bins: this._collectBins(game),
+      ownerX: owner.x,
+      ownerY: owner.y,
+      project
+    });
+
+    let dogCandidate = null;
+    const dog = game && game.dog;
+    if (dog) {
+      // On-leash petting is only allowed while the owner is STAND; otherwise
+      // dog clicks must not hijack brake/movement gestures.
+      const dogPetAllowed = !owner.isLeashed || owner.gait === 'STAND';
+      if (dogPetAllowed) {
+        const dogScreen = project(dog.x, dog.y);
+        if (dogScreen) {
+          const distToDog = Math.hypot(pointerX - dogScreen.x, pointerY - dogScreen.y);
+          if (distToDog < PET_DISTANCE) dogCandidate = dog;
+        }
+      }
+    }
+
+    return resolvePointerAction({
+      poopCandidate,
+      trashCandidate,
+      hasPoopBag: !!(game && game.hasPoopBag === true),
+      ownerCandidate: onPlayer ? owner : null,
+      dogCandidate,
+      fallback: null
+    });
   }
 
   /**

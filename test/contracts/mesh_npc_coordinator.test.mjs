@@ -5,7 +5,7 @@ import '../../src/net/network.js';
 import { MeshNpcCoordinator } from '../../src/net/mesh_npc_coordinator.js';
 import { PacketType } from '../../src/net/protocol.js';
 import { ZeroMeshNetworkManager } from '../../src/net/zero_mesh_network.js';
-import { NPC_PATHS } from '../../src/world/npc_paths.js';
+import { NPC_PATHS, NPC_PATHS_BY_ZONE, getNpcPathsForZone, getNpcPath } from '../../src/world/npc_paths.js';
 
 test('MeshNpcCoordinator spawns NPCs whose pathIds all exist in NPC_PATHS', () => {
   const validPathIds = new Set(NPC_PATHS.map((p) => p.id));
@@ -95,6 +95,51 @@ test('ZeroMeshNetworkManager host remains NPC coordinator and sends NPC_SNAPSHOT
     const snapshotMsg = sent.find((m) => m.targetId === 'peer-joiner' && m.packet?.type === 'NPC_SNAPSHOT');
     assert.ok(snapshotMsg, 'Host should send NPC_SNAPSHOT to peer-joiner on HELLO');
     assert.ok(Array.isArray(snapshotMsg.packet.npcs) && snapshotMsg.packet.npcs.length === 1);
+  } finally {
+    net.stop();
+  }
+});
+
+test('getNpcPathsForZone returns zone-specific paths and getNpcPath resolves across all three zones', () => {
+  const beachPaths = getNpcPathsForZone('the-beach');
+  const woodlandPaths = getNpcPathsForZone('the-woodland');
+  const downsPaths = getNpcPathsForZone('the-downs');
+
+  assert.ok(Array.isArray(beachPaths) && beachPaths.length > 0);
+  assert.ok(Array.isArray(woodlandPaths) && woodlandPaths.length > 0);
+  assert.deepEqual(downsPaths, NPC_PATHS);
+
+  for (const [zoneId, paths] of Object.entries(NPC_PATHS_BY_ZONE)) {
+    for (const p of paths) {
+      const resolved = getNpcPath(p.id);
+      assert.ok(resolved, `getNpcPath('${p.id}') failed for zone '${zoneId}'`);
+      assert.equal(resolved.id, p.id);
+    }
+  }
+});
+
+test('all the-beach NPC waypoints have y < 1800 (out of the ocean)', () => {
+  const beachPaths = getNpcPathsForZone('the-beach');
+  for (const p of beachPaths) {
+    for (const wp of p.waypoints) {
+      assert.ok(
+        wp.y < 1800,
+        `Beach path '${p.id}' has waypoint y=${wp.y} >= 1800`
+      );
+    }
+  }
+});
+
+test('ZeroMeshNetworkManager switches npcCoordinator.npcPaths to beach paths on switchRoom(the-beach)', async () => {
+  const net = new ZeroMeshNetworkManager();
+  try {
+    net.connect = async (roomId) => {
+      net.roomId = roomId;
+      net.npcPaths = getNpcPathsForZone(roomId);
+      net.npcCoordinator.setNpcPaths(net.npcPaths);
+    };
+    await net.switchRoom('the-beach');
+    assert.deepEqual(net.npcCoordinator.npcPaths, getNpcPathsForZone('the-beach'));
   } finally {
     net.stop();
   }

@@ -77,6 +77,15 @@ export class MeshNpcCoordinator {
   }
 
   /**
+   * Update the active NPC path pool for the current zone.
+   * @param {any[]} paths
+   * @returns {void}
+   */
+  setNpcPaths(paths) {
+    this.npcPaths = Array.isArray(paths) && paths.length > 0 ? paths : MANIFEST;
+  }
+
+  /**
    * Initialize pre-warmed NPC population when this peer is the coordinator.
    * @returns {void}
    */

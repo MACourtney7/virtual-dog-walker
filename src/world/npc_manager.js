@@ -1,7 +1,7 @@
 // @ts-check
 
 import { ParkNPC } from '../entities/npc.js';
-import { NPC_PATHS } from './npc_paths.js';
+import { getNpcPathsForZone } from './npc_paths.js';
 
 /**
  * Minimal shape of an ambient NPC entity managed by this module (ParkNPC).
@@ -31,8 +31,7 @@ import { NPC_PATHS } from './npc_paths.js';
 /** @type {any} */
 const NpcCtor = ParkNPC;
 
-/** @type {readonly any[]} */
-const NPC_PATH_POOL = NPC_PATHS;
+
 
 /**
  * Owns the ambient park NPC lifecycle: network spawn/despawn/snapshot
@@ -51,6 +50,8 @@ export class NpcManager {
     // Preserve the injected map identity; only allocate when none was given.
     /** @type {Map<string, ManagedNpc>} */
     this.npcs = options.npcs || new Map();
+    /** @type {string} */
+    this.zoneId = 'the-downs';
   }
 
   /**
@@ -172,7 +173,7 @@ export class NpcManager {
     for (const npc of this.npcs.values()) {
       if (npc && npc.pathId) usedPathIds.add(npc.pathId);
     }
-    const pool = Array.isArray(NPC_PATH_POOL) ? NPC_PATH_POOL : [];
+    const pool = getNpcPathsForZone(this.zoneId);
     const available = pool.filter((/** @type {any} */ p) => !usedPathIds.has(p.id));
     const candidates = available.length > 0 ? available : pool;
     if (!candidates || candidates.length === 0) return null;
@@ -262,6 +263,15 @@ export class NpcManager {
    * Remove all ambient NPCs while preserving the injected map identity.
    * @returns {void}
    */
+  /**
+   * Set the active zone for local NPC spawning.
+   * @param {string} zoneId
+   * @returns {void}
+   */
+  setZone(zoneId) {
+    this.zoneId = zoneId || 'the-downs';
+  }
+
   clear() {
     this.npcs.clear();
   }

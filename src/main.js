@@ -521,6 +521,7 @@ export class DownsGame {
 
     this.remotePlayers.clear();
     this.npcManager.clear();
+    this.npcManager.setZone(this.currentZoneId);
 
     if (this.hud) {
       const title = (this.field && this.field.zoneConfig && this.field.zoneConfig.title) || targetZoneId;

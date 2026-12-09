@@ -223,10 +223,135 @@ export const NPC_PATHS = [
 export const NPC_PATH_IDS = NPC_PATHS.map(p => p.id);
 
 /**
- * Look up an NPC path descriptor by its stable identifier.
+ * Zone-keyed NPC path descriptors.
+ * @type {Record<string, readonly NpcPath[]>}
+ */
+export const NPC_PATHS_BY_ZONE = {
+  'the-downs': NPC_PATHS,
+  'the-beach': [
+    {
+      id: 'beach-shoreline-stroll',
+      type: 'walker',
+      waypoints: [
+        { x: 350, y: 1620 },
+        { x: 950, y: 1660 },
+        { x: 1650, y: 1640 },
+        { x: 2150, y: 1680 },
+        { x: 2800, y: 1620 }
+      ]
+    },
+    {
+      id: 'beach-boardwalk-jog',
+      type: 'jogger',
+      waypoints: [
+        { x: 400, y: 680 },
+        { x: 1100, y: 720 },
+        { x: 1850, y: 700 },
+        { x: 2650, y: 740 }
+      ]
+    },
+    {
+      id: 'beach-mid-sand-loop',
+      type: 'both',
+      waypoints: [
+        { x: 750, y: 980 },
+        { x: 1550, y: 960 },
+        { x: 1850, y: 1320 },
+        { x: 1200, y: 1380 },
+        { x: 700, y: 1240 }
+      ]
+    },
+    {
+      id: 'beach-east-dunes',
+      type: 'walker',
+      waypoints: [
+        { x: 2600, y: 580 },
+        { x: 2780, y: 980 },
+        { x: 2720, y: 1380 },
+        { x: 2680, y: 1680 }
+      ]
+    },
+    {
+      id: 'beach-west-cove',
+      type: 'both',
+      waypoints: [
+        { x: 420, y: 520 },
+        { x: 520, y: 940 },
+        { x: 480, y: 1360 },
+        { x: 640, y: 1660 }
+      ]
+    }
+  ],
+  'the-woodland': [
+    {
+      id: 'woodland-clearing-loop',
+      type: 'both',
+      waypoints: [
+        { x: 1300, y: 920 },
+        { x: 1800, y: 920 },
+        { x: 1820, y: 1280 },
+        { x: 1280, y: 1280 }
+      ]
+    },
+    {
+      id: 'woodland-north-trail',
+      type: 'walker',
+      waypoints: [
+        { x: 450, y: 520 },
+        { x: 1150, y: 480 },
+        { x: 1950, y: 500 },
+        { x: 2650, y: 540 }
+      ]
+    },
+    {
+      id: 'woodland-south-trail',
+      type: 'jogger',
+      waypoints: [
+        { x: 480, y: 1680 },
+        { x: 1200, y: 1720 },
+        { x: 1980, y: 1690 },
+        { x: 2680, y: 1650 }
+      ]
+    },
+    {
+      id: 'woodland-west-corridor',
+      type: 'walker',
+      waypoints: [
+        { x: 560, y: 600 },
+        { x: 620, y: 1100 },
+        { x: 580, y: 1580 }
+      ]
+    },
+    {
+      id: 'woodland-east-corridor',
+      type: 'both',
+      waypoints: [
+        { x: 2520, y: 600 },
+        { x: 2480, y: 1100 },
+        { x: 2540, y: 1580 }
+      ]
+    }
+  ]
+};
+
+/**
+ * Return NPC paths for the given zone, falling back to 'the-downs'.
+ * @param {string} zoneId
+ * @returns {readonly NpcPath[]}
+ */
+export function getNpcPathsForZone(zoneId) {
+  return NPC_PATHS_BY_ZONE[zoneId] || NPC_PATHS;
+}
+
+/**
+ * Look up an NPC path descriptor by its stable identifier across all zones.
  * @param {string} id
  * @returns {NpcPath | null}
  */
 export function getNpcPath(id) {
-  return NPC_PATHS.find(p => p.id === id) || null;
+  for (const paths of Object.values(NPC_PATHS_BY_ZONE)) {
+    const found = paths.find(p => p.id === id);
+    if (found) return found;
+  }
+  return null;
 }

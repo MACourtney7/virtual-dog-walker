@@ -6,6 +6,7 @@
 import { PacketType, Protocol } from './protocol.js';
 import { EntityInterpolator, NetStatus } from './network.js';
 import { MeshNpcCoordinator, TARGET_NPC_COUNT, MANIFEST } from './mesh_npc_coordinator.js';
+import { getNpcPathsForZone } from '../world/npc_paths.js';
 export {
   FALLBACK_MANIFEST,
   computePathLength,
@@ -429,7 +430,7 @@ export class ZeroMeshNetworkManager {
     this.activeNpcs = new Map();
     this.targetNpcCount = TARGET_NPC_COUNT;
     /** @type {Array<NpcPathEntry>} */
-    this.npcPaths = MANIFEST;
+    this.npcPaths = /** @type {any} */ (getNpcPathsForZone(this.roomId));
     // Re-entrancy guard for coordinator failover inside _removePeer.
     this._assumingNpcAuthority = false;
 
@@ -889,6 +890,8 @@ export class ZeroMeshNetworkManager {
    */
   async connect(roomId) {
     if (roomId) this.roomId = roomId;
+    this.npcPaths = /** @type {any} */ (getNpcPathsForZone(this.roomId));
+    this.npcCoordinator.setNpcPaths(this.npcPaths);
     this._isAborted = false;
     this.setStatus(NetStatus.CONNECTING);
     if (!this.peerId) {
@@ -2764,6 +2767,9 @@ export class ZeroMeshNetworkManager {
 
     // 4. Update roomId and connect to new room
     this.roomId = newRoomId;
+    this.roomId = newRoomId;
+    this.npcPaths = /** @type {any} */ (getNpcPathsForZone(newRoomId));
+    this.npcCoordinator.setNpcPaths(this.npcPaths);
     return await this.connect(newRoomId);
   }
 

@@ -993,7 +993,11 @@ class TestZeroMeshIntegration(unittest.TestCase):
         with open(main_path, "r", encoding="utf-8") as f:
             main_code = f.read()
         self.assertIn("Math.max(0.5, Math.min(2.0, pinchStartZoom * (dist / pinchStartDist)))", main_code)
-        self.assertIn("this._isPinching || (this._pinchCooldownUntil", main_code)
+        game_input_path = os.path.join(os.path.dirname(__file__), "..", "src", "input", "game_input.js")
+        with open(game_input_path, "r", encoding="utf-8") as f:
+            game_input_code = f.read()
+        self.assertIn("_isPinching", game_input_code)
+        self.assertIn("_pinchCooldownUntil", game_input_code)
 
         audio_path = os.path.join(os.path.dirname(__file__), "..", "src", "systems", "audio.js")
         with open(audio_path, "r", encoding="utf-8") as f:

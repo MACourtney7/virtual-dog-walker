@@ -35,6 +35,13 @@ class TestTicket023Refinements(unittest.TestCase):
 
         with open(cls.main_js_path, "r", encoding="utf-8") as f:
             cls.main_js = f.read()
+        # Input handling (keyboard, pointer gestures) was extracted into
+        # src/input/game_input.js. Concatenate it so static-inspection
+        # assertions that target input logic (e.g. KeyC) still match.
+        game_input_js_path = os.path.join(cls.root_dir, "src", "input", "game_input.js")
+        if os.path.exists(game_input_js_path):
+            with open(game_input_js_path, "r", encoding="utf-8") as f:
+                cls.main_js += "\n" + f.read()
         with open(cls.social_hud_js_path, "r", encoding="utf-8") as f:
             cls.social_hud_js = f.read()
         with open(cls.touch_controls_js_path, "r", encoding="utf-8") as f:
@@ -218,9 +225,11 @@ class TestTicket023Refinements(unittest.TestCase):
         key_c_block = key_c_match.group(1)
         self.assertIn("toggleVisibility", key_c_block, "KeyC must invoke toggleVisibility on proximityChat")
 
-        # Typing guard in bindInputs
+        # Typing guard in bindInputs (now in game_input.js). Accept either
+        # `document` or the resolved `doc` receiver used by the extracted
+        # GameInputController.
         active_element_check = re.search(
-            r'document\.activeElement\s*===\s*chatInput\s*\|\|\s*document\.activeElement\s*===\s*proxInput',
+            r'(?:document|doc)\.activeElement\s*===\s*chatInput\s*\|\|\s*(?:document|doc)\.activeElement\s*===\s*proxInput',
             self.main_js
         )
         self.assertIsNotNone(active_element_check, "Chat input focus guard must precede keyboard hotkeys")

@@ -5,7 +5,15 @@
 
 import { PacketType, Protocol } from './protocol.js';
 import { EntityInterpolator, NetStatus } from './network.js';
-import { NPC_PATHS } from '../world/npc_paths.js';
+import { MeshNpcCoordinator } from './mesh_npc_coordinator.js';
+export {
+  FALLBACK_MANIFEST,
+  computePathLength,
+  MANIFEST,
+  WALKER_SPEED,
+  JOGGER_SPEED,
+  TARGET_NPC_COUNT,
+} from './mesh_npc_coordinator.js';
 
 /**
  * @typedef {import('../types/network').PeerId} PeerId
@@ -280,51 +288,6 @@ import { NPC_PATHS } from '../world/npc_paths.js';
  * @property {string|null} roomSecret
  */
 
-const FALLBACK_MANIFEST = [
-  { id: 'grand-avenue-loop', type: 'both', lengthPx: 3637.4 },
-  { id: 'cliffside-promenade', type: 'both', lengthPx: 1478.2 },
-  { id: 'north-meadow-circuit', type: 'jogger', lengthPx: 1684.0 },
-  { id: 'woodland-trail-loop', type: 'walker', lengthPx: 1747.6 },
-  { id: 'central-meadow-ramble', type: 'walker', lengthPx: 3054.1 },
-  { id: 'trans-downs-express', type: 'jogger', lengthPx: 3770.3 },
-  { id: 'ridge-to-water-tower', type: 'walker', lengthPx: 2966.6 },
-  { id: 'west-woodland-traverse', type: 'walker', lengthPx: 2289.4 },
-  { id: 'north-meadow-diagonal', type: 'both', lengthPx: 2656.5 },
-  { id: 'perimeter-grand-loop', type: 'jogger', lengthPx: 7886.1 }
-];
-
-/**
- * @param {Array<Array<number>|{x: number, y: number}>} waypoints
- * @returns {number}
- */
-function computePathLength(waypoints) {
-  if (!Array.isArray(waypoints) || waypoints.length < 2) return 0;
-  let len = 0;
-  for (let i = 0; i < waypoints.length - 1; i++) {
-    const p1 = waypoints[i];
-    const p2 = waypoints[i + 1];
-    const x1 = Array.isArray(p1) ? p1[0] : p1.x;
-    const y1 = Array.isArray(p1) ? p1[1] : p1.y;
-    const x2 = Array.isArray(p2) ? p2[0] : p2.x;
-    const y2 = Array.isArray(p2) ? p2[1] : p2.y;
-    len += Math.hypot(x2 - x1, y2 - y1);
-  }
-  return Math.round(len * 10) / 10;
-}
-
-/** @type {Array<NpcPathEntry>} */
-const MANIFEST = (Array.isArray(NPC_PATHS) && NPC_PATHS.length > 0)
-  ? NPC_PATHS.map(p => ({
-      id: p.id,
-      type: p.type,
-      lengthPx: computePathLength(p.waypoints || [])
-    }))
-  : FALLBACK_MANIFEST;
-
-const WALKER_SPEED = 22; // px/s
-const JOGGER_SPEED = 48; // px/s
-const TARGET_NPC_COUNT = 5;
-
 /** @type {Promise<typeof import('../wasm/zero_mesh') | null>|null} */
 let wasmModulePromise = null;
 
@@ -462,13 +425,21 @@ export class ZeroMeshNetworkManager {
     // NPC Coordination
     /** @type {Map<string, ActiveNpc>} */
     this.activeNpcs = new Map();
-    /** @type {Map<string, ReturnType<typeof setTimeout>>} */
-    this.npcDespawnTimers = new Map();
-    /** @type {Set<ReturnType<typeof setTimeout>>} */
-    this.npcReplacementTimers = new Set();
     this.targetNpcCount = TARGET_NPC_COUNT;
     /** @type {Array<NpcPathEntry>} */
     this.npcPaths = MANIFEST;
+
+    // NPC lifecycle delegate (holds a reference to this.activeNpcs)
+    this.npcCoordinator = new MeshNpcCoordinator({
+      activeNpcs: this.activeNpcs,
+      npcPaths: this.npcPaths,
+      targetNpcCount: this.targetNpcCount,
+      isCoordinator: () => this.isNpcCoordinator(),
+      broadcast: (packet) => this.broadcast(packet),
+      onNpcSpawn: () => this.onNpcSpawn,
+      onNpcDespawn: () => this.onNpcDespawn,
+      onNpcSnapshot: () => this.onNpcSnapshot,
+    });
 
     // Proximity Cluster
     /** @type {Set<PeerId>} */
@@ -1967,90 +1938,14 @@ export class ZeroMeshNetworkManager {
    * @returns {void}
    */
   initNpcSpawner() {
-    if (!this.isNpcCoordinator()) return;
-    this.activeNpcs.clear();
-    const usedPathIds = new Set();
-    const manifest = this.npcPaths;
-
-    for (let i = 0; i < this.targetNpcCount; i++) {
-      const avail = manifest.filter(p => !usedPathIds.has(p.id));
-      if (avail.length === 0) break;
-      const chosen = avail[i % avail.length];
-      usedPathIds.add(chosen.id);
-
-      const npcId = `npc-p2p-${Math.floor(1000 + Math.random() * 9000)}`;
-      let type = chosen.type;
-      if (type === 'both') type = (i % 2 === 0) ? 'walker' : 'jogger';
-      const speed = type === 'walker' ? WALKER_SPEED : JOGGER_SPEED;
-      const duration = (chosen.lengthPx / speed);
-      const prewarmFraction = 0.15 + (i / this.targetNpcCount) * 0.70;
-      const spawnTime = (Date.now() / 1000) - (prewarmFraction * duration);
-
-      const npcData = {
-        id: npcId,
-        pathId: chosen.id,
-        type,
-        npcType: type,
-        speed,
-        duration,
-        spawnTime,
-        seed: Math.floor(Math.random() * 100000)
-      };
-
-      this.activeNpcs.set(npcId, npcData);
-      const remainingLifetimeMs = Math.max(1000, ((1 - prewarmFraction) * duration) * 1000);
-      const timer = setTimeout(() => {
-        this.despawnNpc(npcId);
-      }, remainingLifetimeMs);
-      this.npcDespawnTimers.set(npcId, timer);
-    }
-
-    if (typeof this.onNpcSnapshot === 'function') {
-      const snapshot = Array.from(this.activeNpcs.values()).map(n => ({
-        id: n.id,
-        pathId: n.pathId,
-        type: n.type,
-        npcType: n.type,
-        seed: n.seed,
-        spawnTime: n.spawnTime
-      }));
-      this.onNpcSnapshot(snapshot, Date.now());
-    }
+    return this.npcCoordinator.initSpawner();
   }
 
   /**
    * @returns {ActiveNpc|null}
    */
   spawnNpc() {
-    const usedPathIds = new Set(Array.from(this.activeNpcs.values()).map(n => n.pathId));
-    const avail = this.npcPaths.filter(p => !usedPathIds.has(p.id));
-    if (avail.length === 0) return null;
-
-    const chosen = avail[Math.floor(Math.random() * avail.length)];
-    const npcId = `npc-p2p-${Math.floor(1000 + Math.random() * 9000)}`;
-    let type = chosen.type;
-    if (type === 'both') type = (Math.random() < 0.5) ? 'walker' : 'jogger';
-    const speed = type === 'walker' ? WALKER_SPEED : JOGGER_SPEED;
-    const duration = chosen.lengthPx / speed;
-
-    const npcData = {
-      id: npcId,
-      pathId: chosen.id,
-      type,
-      npcType: type,
-      speed,
-      duration,
-      spawnTime: Date.now() / 1000,
-      seed: Math.floor(Math.random() * 100000)
-    };
-
-    this.activeNpcs.set(npcId, npcData);
-    const timer = setTimeout(() => {
-      this.despawnNpc(npcId);
-    }, duration * 1000);
-    this.npcDespawnTimers.set(npcId, timer);
-
-    return npcData;
+    return this.npcCoordinator.spawnNpc();
   }
 
   /**
@@ -2058,70 +1953,14 @@ export class ZeroMeshNetworkManager {
    * @returns {void}
    */
   despawnNpc(id) {
-    const npc = this.activeNpcs.get(id);
-    if (!npc) return;
-
-    const despawnTimer = this.npcDespawnTimers.get(id);
-    if (despawnTimer !== undefined) {
-      clearTimeout(despawnTimer);
-      this.npcDespawnTimers.delete(id);
-    }
-    this.activeNpcs.delete(id);
-
-    const despawnPacket = {
-      type: 'NPC_DESPAWN',
-      id: npc.id,
-      timestamp: Date.now()
-    };
-    this.broadcast(despawnPacket);
-    if (typeof this.onNpcDespawn === 'function') {
-      this.onNpcDespawn(npc.id);
-    }
-
-    if (this.isNpcCoordinator()) {
-      const delay = 1000 + Math.random() * 3000;
-      const replacementTimer = setTimeout(() => {
-        this.npcReplacementTimers.delete(replacementTimer);
-        if (this.isNpcCoordinator() && this.activeNpcs.size < this.targetNpcCount) {
-          const newNpc = this.spawnNpc();
-          if (newNpc) {
-            const spawnPacket = {
-              type: 'NPC_SPAWN',
-              id: newNpc.id,
-              pathId: newNpc.pathId,
-              npcType: newNpc.type,
-              seed: newNpc.seed,
-              spawnTime: newNpc.spawnTime,
-              npc: {
-                id: newNpc.id,
-                pathId: newNpc.pathId,
-                type: newNpc.type,
-                npcType: newNpc.type,
-                seed: newNpc.seed,
-                spawnTime: newNpc.spawnTime
-              },
-              timestamp: Date.now()
-            };
-            this.broadcast(spawnPacket);
-            if (typeof this.onNpcSpawn === 'function') {
-              this.onNpcSpawn(spawnPacket.npc || spawnPacket);
-            }
-          }
-        }
-      }, delay);
-      this.npcReplacementTimers.add(replacementTimer);
-    }
+    return this.npcCoordinator.despawnNpc(id);
   }
 
   /**
    * @returns {void}
    */
   stopNpcSpawner() {
-    for (const timer of this.npcDespawnTimers.values()) clearTimeout(timer);
-    this.npcDespawnTimers.clear();
-    for (const timer of this.npcReplacementTimers) clearTimeout(timer);
-    this.npcReplacementTimers.clear();
-    this.activeNpcs.clear();
+    return this.npcCoordinator.stop();
   }
 
   /**
@@ -2298,17 +2137,10 @@ export class ZeroMeshNetworkManager {
 
         // If coordinator, send NPC snapshot
         if (this.isNpcCoordinator() && this.activeNpcs.size > 0) {
-          const snapshot = Array.from(this.activeNpcs.values()).map(n => ({
-            id: n.id,
-            pathId: n.pathId,
-            type: n.type,
-            npcType: n.type,
-            seed: n.seed,
-            spawnTime: n.spawnTime
-          }));
+          const npcs = this.npcCoordinator.getSnapshot();
           this.sendTo(senderId, {
             type: 'NPC_SNAPSHOT',
-            npcs: snapshot,
+            npcs,
             serverTime: Date.now()
           });
         }

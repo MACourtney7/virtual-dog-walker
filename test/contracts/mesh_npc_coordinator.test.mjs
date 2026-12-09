@@ -144,3 +144,60 @@ test('ZeroMeshNetworkManager switches npcCoordinator.npcPaths to beach paths on 
     net.stop();
   }
 });
+
+test('ZeroMeshNetworkManager host with active NPCs sends NPC_SNAPSHOT to senderId on WELCOME', () => {
+  const net = new ZeroMeshNetworkManager();
+  try {
+    net.peerId = 'walker-host';
+    net.isHost = true;
+    net.activeNpcs.set('npc-1', { id: 'npc-1', pathId: NPC_PATHS[0].id, progress: 0 });
+
+    const sent = [];
+    net.sendTo = (targetId, packet) => {
+      sent.push({ targetId, packet });
+    };
+
+    net.handlePacket('peer-joiner', {
+      type: PacketType.WELCOME,
+      hostMeta: { name: 'Joiner' },
+      peers: [],
+    });
+
+    const snapshotMsg = sent.find((m) => m.targetId === 'peer-joiner' && m.packet?.type === 'NPC_SNAPSHOT');
+    assert.ok(snapshotMsg, 'Host should send NPC_SNAPSHOT to senderId on WELCOME');
+    assert.ok(Array.isArray(snapshotMsg.packet.npcs) && snapshotMsg.packet.npcs.length === 1);
+  } finally {
+    net.stop();
+  }
+});
+
+test('ZeroMeshNetworkManager._wireMeshCallbacks sends NPC_SNAPSHOT when on_peer_joined fires on host', () => {
+  const net = new ZeroMeshNetworkManager();
+  try {
+    net.peerId = 'walker-host';
+    net.isHost = true;
+    net.activeNpcs.set('npc-1', { id: 'npc-1', pathId: NPC_PATHS[0].id, progress: 0 });
+
+    const sent = [];
+    net.sendTo = (targetId, packet) => {
+      sent.push({ targetId, packet });
+    };
+    net.broadcast = () => {};
+
+    let onPeerJoinedCb = null;
+    const mockMesh = new Proxy(
+      { set_on_peer_joined: (cb) => { onPeerJoinedCb = cb; } },
+      { get: (target, prop) => (prop in target ? target[prop] : () => {}) }
+    );
+
+    net._wireMeshCallbacks(/** @type {any} */ (mockMesh));
+    assert.equal(typeof onPeerJoinedCb, 'function');
+    onPeerJoinedCb('peer-new');
+
+    const snapshotMsg = sent.find((m) => m.targetId === 'peer-new' && m.packet?.type === 'NPC_SNAPSHOT');
+    assert.ok(snapshotMsg, 'Host should send NPC_SNAPSHOT to peer-new when on_peer_joined fires');
+    assert.ok(Array.isArray(snapshotMsg.packet.npcs) && snapshotMsg.packet.npcs.length === 1);
+  } finally {
+    net.stop();
+  }
+});

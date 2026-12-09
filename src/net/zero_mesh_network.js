@@ -1816,6 +1816,7 @@ export class ZeroMeshNetworkManager {
 
     mesh.set_on_peer_joined((/** @type {PeerId} */ peerId) => {
       this.meshPeerIds.add(peerId);
+      this._sendNpcSnapshotTo(peerId);
       const myPeerId = this.peerId || '';
       this.broadcast(Protocol.createHello(
         myPeerId,
@@ -1953,6 +1954,21 @@ export class ZeroMeshNetworkManager {
    */
   isNpcCoordinator() {
     return Boolean(this.isHost);
+  }
+
+  /**
+   * Send the current authoritative NPC snapshot to a newly joined peer.
+   * @param {PeerId} peerId
+   * @returns {void}
+   */
+  _sendNpcSnapshotTo(peerId) {
+    if (this.isNpcCoordinator() && this.activeNpcs.size > 0) {
+      this.sendTo(peerId, {
+        type: 'NPC_SNAPSHOT',
+        npcs: this.npcCoordinator.getSnapshot(),
+        serverTime: Date.now()
+      });
+    }
   }
 
   /**
@@ -2168,14 +2184,7 @@ export class ZeroMeshNetworkManager {
         ))));
 
         // If coordinator, send NPC snapshot
-        if (this.isNpcCoordinator() && this.activeNpcs.size > 0) {
-          const npcs = this.npcCoordinator.getSnapshot();
-          this.sendTo(senderId, {
-            type: 'NPC_SNAPSHOT',
-            npcs,
-            serverTime: Date.now()
-          });
-        }
+        this._sendNpcSnapshotTo(senderId);
         break;
       }
 
@@ -2217,6 +2226,7 @@ export class ZeroMeshNetworkManager {
             }
           }
         }
+        this._sendNpcSnapshotTo(senderId);
         break;
       }
 

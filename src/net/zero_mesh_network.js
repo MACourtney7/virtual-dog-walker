@@ -436,8 +436,16 @@ export class ZeroMeshNetworkManager {
       targetNpcCount: this.targetNpcCount,
       isCoordinator: () => this.isNpcCoordinator(),
       broadcast: (packet) => this.broadcast(packet),
-      onNpcSpawn: () => this.onNpcSpawn,
-      onNpcDespawn: () => this.onNpcDespawn,
+      onNpcSpawn: (spawnPacket) => {
+        if (typeof this.onNpcSpawn === 'function') {
+          this.onNpcSpawn(spawnPacket.npc || spawnPacket);
+        }
+      },
+      onNpcDespawn: (id) => {
+        if (typeof this.onNpcDespawn === 'function') {
+          this.onNpcDespawn(id);
+        }
+      },
       onNpcSnapshot: () => this.onNpcSnapshot,
     });
 
@@ -1938,7 +1946,13 @@ export class ZeroMeshNetworkManager {
    * @returns {void}
    */
   initNpcSpawner() {
-    return this.npcCoordinator.initSpawner();
+    this.npcCoordinator.initSpawner();
+    // Seed host must populate its own game layer locally: emit the snapshot
+    // to onNpcSnapshot so the local game spawns the pre-warmed NPCs.
+    if (typeof this.onNpcSnapshot === 'function' && this.activeNpcs.size > 0) {
+      const snapshot = this.npcCoordinator.getSnapshot();
+      this.onNpcSnapshot(snapshot, Date.now());
+    }
   }
 
   /**

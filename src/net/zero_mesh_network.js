@@ -5,7 +5,7 @@
 
 import { PacketType, Protocol } from './protocol.js';
 import { EntityInterpolator, NetStatus } from './network.js';
-import { MeshNpcCoordinator } from './mesh_npc_coordinator.js';
+import { MeshNpcCoordinator, TARGET_NPC_COUNT, MANIFEST } from './mesh_npc_coordinator.js';
 export {
   FALLBACK_MANIFEST,
   computePathLength,

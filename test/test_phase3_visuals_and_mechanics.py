@@ -29,6 +29,12 @@ class TestPlayerAndNPCDirectionalModels(unittest.TestCase):
             self.owner_code = f.read()
         with open(os.path.join(self.base_dir, "src", "entities", "npc.js"), "r", encoding="utf-8") as f:
             self.npc_code = f.read()
+        human_renderer_path = os.path.join(self.base_dir, "src", "render", "human_renderer.js")
+        if os.path.exists(human_renderer_path):
+            with open(human_renderer_path, "r", encoding="utf-8") as rf:
+                hr = "\n" + rf.read()
+                self.owner_code += hr
+                self.npc_code += hr
         with open(os.path.join(self.base_dir, "src", "entities", "npc_content.js"), "r", encoding="utf-8") as f:
             self.npc_content_code = f.read()
 

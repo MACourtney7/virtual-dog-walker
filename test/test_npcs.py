@@ -608,11 +608,16 @@ class TestParkNPCs(unittest.TestCase):
         self.assertIn("rgba(250, 204, 21, 0.4)", self.npc_content_code)  # Golden border
 
         # In npc.js, check that NPC_TAG_STYLE is imported and used in draw
-        self.assertIn("NPC_TAG_STYLE", self.npc_code)
-        self.assertIn("ctx.font = NPC_TAG_STYLE.font;", self.npc_code)
-        self.assertIn("ctx.fillStyle = NPC_TAG_STYLE.background;", self.npc_code)
-        self.assertIn("ctx.strokeStyle = NPC_TAG_STYLE.border;", self.npc_code)
-        self.assertIn("ctx.fillStyle = NPC_TAG_STYLE.text;", self.npc_code)
+        renderer_path = os.path.join(ROOT_DIR, "src", "render", "human_renderer.js")
+        npc_render_code = self.npc_code
+        if os.path.exists(renderer_path):
+            with open(renderer_path, "r", encoding="utf-8") as rf:
+                npc_render_code += "\n" + rf.read()
+        self.assertIn("NPC_TAG_STYLE", npc_render_code)
+        self.assertIn("ctx.font = NPC_TAG_STYLE.font;", npc_render_code)
+        self.assertIn("ctx.fillStyle = NPC_TAG_STYLE.background;", npc_render_code)
+        self.assertIn("ctx.strokeStyle = NPC_TAG_STYLE.border;", npc_render_code)
+        self.assertIn("ctx.fillStyle = NPC_TAG_STYLE.text;", npc_render_code)
 
     def test_naming_formatting_via_seed(self):
         """Verify names are formatted as '<First> the <Walker|Jogger>'."""

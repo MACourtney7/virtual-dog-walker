@@ -66,7 +66,16 @@ run_stage() {
 }
 
 # 1. Rust tests
-run_stage STATUS_RUST "Rust tests" \
+ZERO_PROTOCOL_MANIFEST="${ROOT_DIR}/../zero_protocol/Cargo.toml"
+if [ -f "${ZERO_PROTOCOL_MANIFEST}" ]; then
+  run_stage STATUS_RUST "Rust tests" \
+    cargo test --manifest-path "${ZERO_PROTOCOL_MANIFEST}"
+else
+  echo ""
+  echo "=== Rust tests ==="
+  echo "⏭️  Skipping Rust tests (${ZERO_PROTOCOL_MANIFEST} not found)"
+  STATUS_RUST="SKIPPED"
+fi
 
 # 2. Wasm build
 run_stage STATUS_WASM "Wasm build" \

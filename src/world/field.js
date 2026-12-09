@@ -1929,22 +1929,22 @@ export class Field {
   drawSceneryItem(ctx, item) {
     if (!item) return;
     if (item.type === 'tree') {
-      this.renderTree(ctx, /** @type {Tree} */ (item.data));
+      fieldRenderer.renderTree(this, ctx, /** @type {Tree} */ (item.data));
     } else if (item.type === 'bench') {
-      this.renderBench(ctx, /** @type {Bench} */ (item.data));
+      fieldRenderer.renderBench(ctx, /** @type {Bench} */ (item.data));
     } else if (item.type === 'bin') {
-      this.renderBin(ctx, /** @type {Bin} */ (item.data));
+      fieldRenderer.renderBin(ctx, /** @type {Bin} */ (item.data));
     } else if (item.type === 'poop') {
       const poop = /** @type {PoopPile} */ (item.data);
       if (typeof poop.draw === 'function') {
         poop.draw(ctx);
       }
     } else if (item.type === 'water_tower') {
-      this.renderWaterTower(ctx, /** @type {WaterTower} */ (item.data));
+      fieldRenderer.renderWaterTower(ctx, /** @type {WaterTower} */ (item.data));
     } else if (item.type === 'rock') {
-      this.renderRock(ctx, /** @type {RockOutcrop} */ (item.data));
+      fieldRenderer.renderRock(ctx, /** @type {RockOutcrop} */ (item.data));
     } else if (item.type === 'streetlamp') {
-      this.renderStreetlamp(ctx, /** @type {Streetlamp} */ (item.data));
+      fieldRenderer.renderStreetlamp(ctx, /** @type {Streetlamp} */ (item.data));
     } else if (item.type === 'warp_gate') {
       renderWarpSignpost(/** @type {import('./zone_biomes.js').BiomeField} */ (/** @type {unknown} */ (this)), ctx, /** @type {import('./zones.js').ZoneWarpGate} */ (item.data));
     } else if (item.type === 'landmark') {
@@ -1979,9 +1979,9 @@ export class Field {
     }
 
     // 1b. Ground Layers: Scent Trails, Woodland Sticks & Autumn Leaf Clusters
-    this.renderScentTrails(ctx, viewLeft, viewTop, viewRight, viewBottom);
-    this.renderWoodlandSticks(ctx, viewLeft, viewTop, viewRight, viewBottom);
-    this.renderLeafClusters(ctx, viewLeft, viewTop, viewRight, viewBottom);
+    fieldRenderer.renderScentTrails(this, ctx, viewLeft, viewTop, viewRight, viewBottom);
+    fieldRenderer.renderWoodlandSticks(this, ctx, viewLeft, viewTop, viewRight, viewBottom);
+    fieldRenderer.renderLeafClusters(this, ctx, viewLeft, viewTop, viewRight, viewBottom);
 
     // 2. Gather Scenery and Dynamic Entities for Depth-Sorted Pass
     const renderList = this.getDepthSortedRenderList(viewLeft, viewRight, viewTop, viewBottom, dynamicEntities);
@@ -1992,13 +1992,13 @@ export class Field {
     }
 
     // 4. Overpass Tree Canopies (Subtle transparent foliage sun glints)
-    this.renderCanopyHighlights(ctx, viewLeft, viewTop, viewRight, viewBottom);
+    fieldRenderer.renderCanopyHighlights(this, ctx, viewLeft, viewTop, viewRight, viewBottom);
 
     // 5. Ambient Dandelion / Pollen Particles
-    this.renderParticles(ctx, viewLeft, viewTop, viewRight, viewBottom);
+    fieldRenderer.renderParticles(this, ctx, viewLeft, viewTop, viewRight, viewBottom);
 
     // 6. Perimeter Boundary Walls
-    this.renderPerimeterWalls(ctx);
+    fieldRenderer.renderPerimeterWalls(this, ctx);
   }
 
   /**

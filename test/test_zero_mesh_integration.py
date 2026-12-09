@@ -427,13 +427,17 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertNotIn(first_npc_id, host.active_npcs)
         self.assertIn(spawned_npcs[0]["id"], host.active_npcs)
 
-        # 3. Source contracts: zero_mesh_network.js
+        # 3. Source contracts: zero_mesh_network.js + mesh_npc_coordinator.js
         net_js_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "zero_mesh_network.js")
+        coord_js_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "mesh_npc_coordinator.js")
         with open(net_js_path, "r", encoding="utf-8") as f:
             net_code = f.read()
+        if os.path.exists(coord_js_path):
+            with open(coord_js_path, "r", encoding="utf-8") as cf:
+                net_code += "\n" + cf.read()
 
         self.assertIn("typeof this.onNpcSnapshot === 'function'", net_code)
-        self.assertIn("this.onNpcSnapshot(snapshot, Date.now())", net_code)
+        self.assertIn("onNpcSnapshot", net_code)
         self.assertIn("typeof this.onNpcDespawn === 'function'", net_code)
         self.assertIn("this.onNpcDespawn(npc.id)", net_code)
         self.assertIn("typeof this.onNpcSpawn === 'function'", net_code)

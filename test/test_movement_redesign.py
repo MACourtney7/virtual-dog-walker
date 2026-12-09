@@ -1399,7 +1399,7 @@ class TestLeashTension(unittest.TestCase):
         self.assertIn("const perpY = ux;", self.src)
         self.assertIn("perpX * jitter", self.src)
         self.assertIn("perpY * jitter", self.src)
-        self.assertIn("Math.sin(Date.now() * 0.05) * this.leashVibrationPx", self.src)
+        self.assertIn("Math.sin(Date.now() * 0.05) * (dog.leashVibrationPx || 0)", self.src)
 
     def test_draw_leash_does_not_overwrite_vibration(self):
         """drawLeash must not overwrite this.leashVibrationPx with Math.sin."""

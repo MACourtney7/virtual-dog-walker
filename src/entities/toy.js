@@ -1,5 +1,20 @@
+// @ts-check
 // Tennis Ball Toy - Ballistic 2.5D Trajectory, Bouncing & Canine Fetching Mechanics
 import { stepToyBall } from '../engine/sim_helpers.js';
+
+/**
+ * @typedef {Object} BallCarrier
+ * @property {number} x
+ * @property {number} y
+ * @property {number} angle
+ */
+
+/**
+ * @typedef {Object} ToyField
+ * @property {number} width
+ * @property {number} height
+ * @property {(x: number, y: number, radius: number) => { x: number, y: number }} resolveCircleCollision
+ */
 
 export class TennisBall {
   constructor(x = 0, y = 0) {
@@ -17,6 +32,7 @@ export class TennisBall {
 
     this.isThrown = false;
     this.isCarried = false;
+    /** @type {BallCarrier | null} */
     this.carrier = null; // Dog currently holding the ball
     this.inOwnerPossession = true;
     this.depthY = this.y;
@@ -47,7 +63,7 @@ export class TennisBall {
   }
 
   /**
-   * @param {any} dog
+   * @param {BallCarrier} dog
    */
   attachToDog(dog) {
     this.isCarried = true;
@@ -89,7 +105,7 @@ export class TennisBall {
 
   /**
    * @param {number} dt
-   * @param {any} field
+   * @param {ToyField | null | undefined} field
    */
   update(dt, field) {
     if (this.inOwnerPossession) {

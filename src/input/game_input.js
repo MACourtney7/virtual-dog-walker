@@ -190,10 +190,7 @@ export class GameInputController {
     if (doc && typeof doc.getElementById === 'function') {
       const chatInput = doc.getElementById('chat-input');
       const proxInput = doc.getElementById('proximity-chat-input');
-      if (
-        (chatInput && doc.activeElement === chatInput) ||
-        (proxInput && doc.activeElement === proxInput)
-      ) {
+      if (doc.activeElement === chatInput || doc.activeElement === proxInput) {
         return;
       }
     }

@@ -393,6 +393,14 @@ export class ZeroMeshNetworkManager {
     this.onBallSync = null;
     /** @type {((peerId: PeerId, packet: WirePacket) => void)|null} */
     this.onProfileUpdate = null;
+    /** @type {((data: any) => void)|null} */
+    this.onPoopDropped = null;
+    /** @type {((data: any) => void)|null} */
+    this.onPoopCleaned = null;
+    /** @type {((data: any) => void)|null} */
+    this.onStickPickup = null;
+    /** @type {((data: any) => void)|null} */
+    this.onStickDrop = null;
     /** @type {BarkCallback|null} */
     this.onBark = null;
     /** @type {PetCallback|null} */
@@ -2299,6 +2307,34 @@ export class ZeroMeshNetworkManager {
         this.ensureRemotePeer(senderId, metaUpdate);
         if (typeof this.onProfileUpdate === 'function') {
           this.onProfileUpdate(senderId, packet);
+        }
+        break;
+      }
+
+      case PacketType.POOP_DROPPED: {
+        if (typeof this.onPoopDropped === 'function') {
+          this.onPoopDropped(packet);
+        }
+        break;
+      }
+
+      case PacketType.POOP_CLEANED: {
+        if (typeof this.onPoopCleaned === 'function') {
+          this.onPoopCleaned(packet);
+        }
+        break;
+      }
+
+      case PacketType.STICK_PICKUP: {
+        if (typeof this.onStickPickup === 'function') {
+          this.onStickPickup(packet);
+        }
+        break;
+      }
+
+      case PacketType.STICK_DROP: {
+        if (typeof this.onStickDrop === 'function') {
+          this.onStickDrop(packet);
         }
         break;
       }

@@ -668,17 +668,24 @@ export class CompanionDog {
     this.emoteBubble = '🪵';
     this.emoteTimer = 2.5;
     this.wagSpeed = 15;
+    if (typeof /** @type {any} */ (this).onStickPickup === 'function') {
+      /** @type {any} */ (this).onStickPickup(stick);
+    }
     return true;
   }
 
   dropStick() {
     if (this.carriedStick) {
-      this.carriedStick.x = this.x;
-      this.carriedStick.y = this.y;
-      this.carriedStick.isCarried = false;
-      this.carriedStick.carrier = null;
+      const dropped = this.carriedStick;
+      dropped.x = this.x;
+      dropped.y = this.y;
+      dropped.isCarried = false;
+      dropped.carrier = null;
       /** @type {any} */
       this.carriedStick = null;
+      if (typeof /** @type {any} */ (this).onStickDrop === 'function') {
+        /** @type {any} */ (this).onStickDrop(dropped);
+      }
     }
     this.hasStick = false;
   }

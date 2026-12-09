@@ -178,7 +178,29 @@ export class DownsGame {
       if (this.field && typeof this.field.addPoopPile === 'function') {
         this.field.addPoopPile(poopPile);
       }
+      if (this.net && typeof this.net.broadcast === 'function' && poopPile) {
+        this.net.broadcast({
+          type: 'POOP_DROPPED',
+          id: poopPile.id,
+          x: poopPile.x,
+          y: poopPile.y,
+        });
+      }
       this.hud.showToast(`${this.dog.name || 'Your dog'} did a poop! Please pick it up 🟤`);
+    };
+
+    /** @param {any} stick */
+    /** @type {any} */ (this.dog).onStickPickup = (/** @type {any} */ stick) => {
+      if (this.net && typeof this.net.broadcast === 'function' && stick?.id) {
+        this.net.broadcast({ type: 'STICK_PICKUP', id: stick.id });
+      }
+    };
+
+    /** @param {any} stick */
+    /** @type {any} */ (this.dog).onStickDrop = (/** @type {any} */ stick) => {
+      if (this.net && typeof this.net.broadcast === 'function' && stick?.id) {
+        this.net.broadcast({ type: 'STICK_DROP', id: stick.id, x: stick.x, y: stick.y });
+      }
     };
 
     // Proximity Chat HUD & Dynamic Spatial Clustering
@@ -297,6 +319,7 @@ export class DownsGame {
       owner: this.owner,
       dog: this.dog,
       ball: this.ball,
+      field: this.field,
       hud: this.hud,
       proximityChat: this.proximityChat,
       remotePlayers: this.remotePlayers,
@@ -663,6 +686,9 @@ export class DownsGame {
     }
     this.hasPoopBag = true;
     this.activePoopPileNearPlayer = null;
+    if (this.net && typeof this.net.broadcast === 'function' && pile?.id) {
+      this.net.broadcast({ type: 'POOP_CLEANED', id: pile.id });
+    }
     this.hud.showToast('💩 Cleaned up waste! Dispose in a bin.');
     const hudAny = /** @type {any} */ (this.hud);
     if (hudAny && typeof hudAny.updateInventory === 'function') {
@@ -867,7 +893,8 @@ export class DownsGame {
     }
 
     // 1. Update Field & Ambient Particles with dynamic entities for leaf scattering
-    const allFieldEntities = [this.owner, ...allDogs, ...this.npcs.values()];
+    const remoteOwners = Array.from(this.remotePlayers.values()).map((p) => p.owner).filter(Boolean);
+    const allFieldEntities = [this.owner, ...remoteOwners, ...allDogs, ...this.npcs.values()];
     this.field.update(dt, allFieldEntities);
 
     const npcList = Array.from(this.npcs.values());

@@ -516,4 +516,63 @@ describe('GameNetBridge', () => {
       net.stop();
     }
   });
+
+  it('Protocol builders and validators support POOP_DROPPED, POOP_CLEANED, STICK_PICKUP, and STICK_DROP', () => {
+    const poopDrop = Protocol.createPoopDropped('peer-1', 'poop-1', 100.24, 200.76);
+    assert.equal(poopDrop.type, PacketType.POOP_DROPPED);
+    assert.equal(Protocol.validatePoopDropped(poopDrop), true);
+    assert.equal(Protocol.validatePoopDropped({ type: PacketType.POOP_DROPPED, id: '' }), false);
+
+    const poopClean = Protocol.createPoopCleaned('peer-1', 'poop-1');
+    assert.equal(poopClean.type, PacketType.POOP_CLEANED);
+    assert.equal(Protocol.validatePoopCleaned(poopClean), true);
+    assert.equal(Protocol.validatePoopCleaned({ type: PacketType.POOP_CLEANED }), false);
+
+    const stickUp = Protocol.createStickPickup('peer-1', 'stick-1');
+    assert.equal(stickUp.type, PacketType.STICK_PICKUP);
+    assert.equal(Protocol.validateStickPickup(stickUp), true);
+    assert.equal(Protocol.validateStickPickup({ type: PacketType.STICK_PICKUP, id: '' }), false);
+
+    const stickDown = Protocol.createStickDrop('peer-1', 'stick-1', 300, 400);
+    assert.equal(stickDown.type, PacketType.STICK_DROP);
+    assert.equal(Protocol.validateStickDrop(stickDown), true);
+    assert.equal(Protocol.validateStickDrop({ type: PacketType.STICK_DROP, id: 'stick-1' }), false);
+  });
+
+  it('ZeroMeshNetworkManager routes POOP_* and STICK_* packets to GameNetBridge field state', () => {
+    const net = new ZeroMeshNetworkManager();
+    try {
+      const stick = { id: 'stick-1', x: 50, y: 60, isCarried: false, carrier: null };
+      const field = {
+        poopPiles: [],
+        sticks: [stick],
+        addPoopPile(pile) { this.poopPiles.push(pile); },
+        removePoopPile(id) { this.poopPiles = this.poopPiles.filter((p) => p.id !== id); },
+      };
+      const bridge = new GameNetBridge({ net, owner: { x: 0, y: 0 }, dog: { x: 0, y: 0 }, field });
+      bridge.remotePlayers = new Map([
+        ['peer-1', { owner: { x: 0, y: 0 }, dog: { x: 10, y: 10 } }],
+      ]);
+      bridge.init();
+
+      net.handlePacket('peer-1', Protocol.createPoopDropped('peer-1', 'poop-99', 150, 250));
+      assert.equal(field.poopPiles.length, 1);
+      assert.equal(field.poopPiles[0].id, 'poop-99');
+
+      net.handlePacket('peer-1', Protocol.createPoopCleaned('peer-1', 'poop-99'));
+      assert.equal(field.poopPiles.length, 0);
+
+      net.handlePacket('peer-1', Protocol.createStickPickup('peer-1', 'stick-1'));
+      assert.equal(stick.isCarried, true);
+      assert.ok(stick.carrier !== null);
+
+      net.handlePacket('peer-1', Protocol.createStickDrop('peer-1', 'stick-1', 333, 444));
+      assert.equal(stick.isCarried, false);
+      assert.equal(stick.carrier, null);
+      assert.equal(stick.x, 333);
+      assert.equal(stick.y, 444);
+    } finally {
+      net.stop();
+    }
+  });
 });

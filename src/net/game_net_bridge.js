@@ -2,6 +2,7 @@
 
 import { Owner } from '../entities/owner.js';
 import { CompanionDog, CoatPreset, resolveCoatPresetByName } from '../entities/companion_dog.js';
+import { PoopPile } from '../entities/waste.js';
 import { sound as defaultSound } from '../systems/audio.js';
 
 /**
@@ -10,6 +11,7 @@ import { sound as defaultSound } from '../systems/audio.js';
  * @property {any} owner
  * @property {any} dog
  * @property {any} ball
+ * @property {any} [field]
  * @property {any} hud
  * @property {any} proximityChat
  * @property {Map<string, any>} remotePlayers
@@ -32,6 +34,7 @@ export class GameNetBridge {
     this.owner = options.owner;
     this.dog = options.dog;
     this.ball = options.ball;
+    this.field = options.field || null;
     this.hud = options.hud;
     this.proximityChat = options.proximityChat;
     this.remotePlayers = options.remotePlayers;
@@ -87,6 +90,50 @@ export class GameNetBridge {
         this.ball.isThrown = Boolean(data.isThrown);
         this.ball.isCarried = Boolean(data.isCarried);
         this.ball.inOwnerPossession = !(data.isThrown || data.isCarried);
+      }
+    };
+
+    /** @param {any} data */
+    this.net.onPoopDropped = (data) => {
+      if (!this.field || !data) return;
+      const pile = new PoopPile(data.id || `poop-${Date.now()}`, data.x, data.y);
+      if (data.id) pile.id = data.id;
+      if (typeof this.field.addPoopPile === 'function') {
+        this.field.addPoopPile(pile);
+      } else if (Array.isArray(this.field.poopPiles)) {
+        this.field.poopPiles.push(pile);
+      }
+    };
+
+    /** @param {any} data */
+    this.net.onPoopCleaned = (data) => {
+      if (!this.field || !data || !data.id) return;
+      if (typeof this.field.removePoopPile === 'function') {
+        this.field.removePoopPile(data.id);
+      } else if (Array.isArray(this.field.poopPiles)) {
+        this.field.poopPiles = this.field.poopPiles.filter((/** @type {any} */ p) => p.id !== data.id);
+      }
+    };
+
+    /** @param {any} data */
+    this.net.onStickPickup = (data) => {
+      if (!this.field || !Array.isArray(this.field.sticks) || !data || !data.id) return;
+      const stick = this.field.sticks.find((/** @type {any} */ s) => s.id === data.id);
+      if (stick) {
+        stick.isCarried = true;
+        stick.carrier = this.remotePlayers?.get(data.senderId)?.dog || null;
+      }
+    };
+
+    /** @param {any} data */
+    this.net.onStickDrop = (data) => {
+      if (!this.field || !Array.isArray(this.field.sticks) || !data || !data.id) return;
+      const stick = this.field.sticks.find((/** @type {any} */ s) => s.id === data.id);
+      if (stick) {
+        stick.isCarried = false;
+        stick.carrier = null;
+        if (typeof data.x === 'number') stick.x = data.x;
+        if (typeof data.y === 'number') stick.y = data.y;
       }
     };
 
@@ -416,6 +463,16 @@ export class GameNetBridge {
         p.dog.vy = dogSample.vy;
         p.dog.angle = dogSample.angle;
         if (dogSample.state) p.dog.state = dogSample.state;
+        if (this.field && typeof this.field.addScent === 'function') {
+          const dSq = (p.dog.x - prevDogX) ** 2 + (p.dog.y - prevDogY) ** 2;
+          if (dSq > 1) {
+            p._scentTimer = (p._scentTimer || 0) - dt;
+            if (p._scentTimer <= 0) {
+              p._scentTimer = 0.6;
+              this.field.addScent(p.dog.x, p.dog.y, 'dog', p.dog);
+            }
+          }
+        }
         // Guarded assignments: older peers omit these fields entirely, so a
         // missing value must never clobber local defaults with `undefined`.
         if (dogSample.wagSpeed !== undefined) p.dog.wagSpeed = dogSample.wagSpeed;

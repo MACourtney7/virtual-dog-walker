@@ -1048,26 +1048,37 @@ export class Field {
     }));
 
     // 9. Autumn Fallen Leaf Clusters around Chestnut & Oak Groves
+    const makeFieldRng = (/** @type {number} */ seed) => {
+      let state = seed >>> 0;
+      return () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let z = state;
+        z = (z ^ (z >>> 15)) * (z | 1);
+        z ^= z + (z ^ (z >>> 7)) * (z | 61);
+        return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    const leafRng = makeFieldRng(0x1eafc105);
     const leafColors = ['#b45309', '#c2410c', '#d97706', '#78350f', '#991b1b', '#ea580c', '#eab308'];
     this.leafClusters = [];
     for (const tree of this.trees) {
       if (tree.type === 'chestnut' || tree.type === 'oak') {
-        const numClusters = 2 + Math.floor(Math.random() * 2);
+        const numClusters = 2 + Math.floor(leafRng() * 2);
         for (let c = 0; c < numClusters; c++) {
-          const angle = Math.random() * Math.PI * 2;
-          const dist = tree.radius * 0.45 + Math.random() * (tree.radius * 0.55);
+          const angle = leafRng() * Math.PI * 2;
+          const dist = tree.radius * 0.45 + leafRng() * (tree.radius * 0.55);
           const cx = tree.x + Math.cos(angle) * dist;
           const cy = tree.depthY + Math.sin(angle) * (dist * 0.45);
-          const leafCount = 10 + Math.floor(Math.random() * 8);
+          const leafCount = 10 + Math.floor(leafRng() * 8);
           const leaves = [];
           for (let l = 0; l < leafCount; l++) {
             leaves.push({
-              dx: (Math.random() - 0.5) * 28,
-              dy: (Math.random() - 0.5) * 18,
-              color: leafColors[Math.floor(Math.random() * leafColors.length)],
-              w: 4.0 + Math.random() * 3.5,
-              h: 2.2 + Math.random() * 1.8,
-              angle: Math.random() * Math.PI * 2
+              dx: (leafRng() - 0.5) * 28,
+              dy: (leafRng() - 0.5) * 18,
+              color: leafColors[Math.floor(leafRng() * leafColors.length)],
+              w: 4.0 + leafRng() * 3.5,
+              h: 2.2 + leafRng() * 1.8,
+              angle: leafRng() * Math.PI * 2
             });
           }
           this.leafClusters.push({
@@ -1085,19 +1096,20 @@ export class Field {
     }
 
     // 10. Fallen Woodland Sticks around Oak & Chestnut Groves
+    const stickRng = makeFieldRng(0x571c0001);
     this.sticks = [];
     let stickIndex = 0;
     for (const tree of this.trees) {
       if (tree.type === 'oak' || tree.type === 'chestnut') {
-        if (Math.random() < 0.45) {
-          const angle = Math.random() * Math.PI * 2;
-          const dist = tree.radius * 0.4 + Math.random() * (tree.radius * 0.5);
+        if (stickRng() < 0.45) {
+          const angle = stickRng() * Math.PI * 2;
+          const dist = tree.radius * 0.4 + stickRng() * (tree.radius * 0.5);
           this.sticks.push({
             id: `stick-${stickIndex++}`,
             x: tree.x + Math.cos(angle) * dist,
             y: tree.depthY + Math.sin(angle) * (dist * 0.5),
-            length: 20 + Math.random() * 8,
-            angle: Math.random() * Math.PI,
+            length: 20 + stickRng() * 8,
+            angle: stickRng() * Math.PI,
             treeId: tree.id,
             isCarried: false,
             carrier: null
@@ -1235,6 +1247,14 @@ export class Field {
    */
   initSquirrelTrails() {
     this.scentTrails = [];
+    let rngState = 0x590177e1 >>> 0;
+    const rng = () => {
+      rngState = (rngState + 0x6d2b79f5) >>> 0;
+      let z = rngState;
+      z = (z ^ (z >>> 15)) * (z | 1);
+      z ^= z + (z ^ (z >>> 7)) * (z | 61);
+      return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+    };
     const oakTrees = (this.trees || []).filter(t => t.type === 'oak');
     if (oakTrees.length >= 2) {
       for (let s = 0; s < 3; s++) {
@@ -1243,15 +1263,15 @@ export class Field {
         const steps = 6;
         for (let i = 0; i <= steps; i++) {
           const t = i / steps;
-          const curveX = (Math.random() - 0.5) * 40;
-          const curveY = (Math.random() - 0.5) * 40;
+          const curveX = (rng() - 0.5) * 40;
+          const curveY = (rng() - 0.5) * 40;
           this.scentTrails.push({
             id: `squirrel-scent-${s}-${i}`,
             x: startTree.x + (nextTree.x - startTree.x) * t + curveX,
             y: startTree.depthY + (nextTree.depthY - startTree.depthY) * t + curveY,
             type: 'squirrel',
             sourceId: 'squirrel',
-            life: 35.0 + Math.random() * 20.0,
+            life: 35.0 + rng() * 20.0,
             maxLife: 55.0
           });
         }

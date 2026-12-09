@@ -312,7 +312,11 @@ export const PacketType = {
   PEER_LEFT: 'PEER_LEFT',
   NPC_SPAWN: 'NPC_SPAWN',
   NPC_DESPAWN: 'NPC_DESPAWN',
-  NPC_SNAPSHOT: 'NPC_SNAPSHOT'
+  NPC_SNAPSHOT: 'NPC_SNAPSHOT',
+  POOP_DROPPED: 'POOP_DROPPED',
+  POOP_CLEANED: 'POOP_CLEANED',
+  STICK_PICKUP: 'STICK_PICKUP',
+  STICK_DROP: 'STICK_DROP'
 };
 
 // oxlint-disable-next-line typescript/no-extraneous-class
@@ -702,6 +706,120 @@ export class Protocol {
     if (obj.type !== PacketType.NPC_SNAPSHOT) return false;
     if (!Array.isArray(obj.npcs)) return false;
     if (typeof obj.serverTime !== 'number') return false;
+    return true;
+  }
+
+  /**
+   * @param {PeerId} peerId
+   * @param {string} id
+   * @param {number} x
+   * @param {number} y
+   * @returns {Record<string, unknown>}
+   */
+  static createPoopDropped(peerId, id, x, y) {
+    return {
+      type: PacketType.POOP_DROPPED,
+      senderId: peerId,
+      timestamp: Date.now(),
+      id,
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10
+    };
+  }
+
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
+  static validatePoopDropped(packet) {
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.POOP_DROPPED) return false;
+    if (typeof obj.id !== 'string' || obj.id.length === 0) return false;
+    if (typeof obj.x !== 'number' || typeof obj.y !== 'number') return false;
+    return true;
+  }
+
+  /**
+   * @param {PeerId} peerId
+   * @param {string} id
+   * @returns {Record<string, unknown>}
+   */
+  static createPoopCleaned(peerId, id) {
+    return {
+      type: PacketType.POOP_CLEANED,
+      senderId: peerId,
+      timestamp: Date.now(),
+      id
+    };
+  }
+
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
+  static validatePoopCleaned(packet) {
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.POOP_CLEANED) return false;
+    if (typeof obj.id !== 'string' || obj.id.length === 0) return false;
+    return true;
+  }
+
+  /**
+   * @param {PeerId} peerId
+   * @param {string} id
+   * @returns {Record<string, unknown>}
+   */
+  static createStickPickup(peerId, id) {
+    return {
+      type: PacketType.STICK_PICKUP,
+      senderId: peerId,
+      timestamp: Date.now(),
+      id
+    };
+  }
+
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
+  static validateStickPickup(packet) {
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.STICK_PICKUP) return false;
+    if (typeof obj.id !== 'string' || obj.id.length === 0) return false;
+    return true;
+  }
+
+  /**
+   * @param {PeerId} peerId
+   * @param {string} id
+   * @param {number} x
+   * @param {number} y
+   * @returns {Record<string, unknown>}
+   */
+  static createStickDrop(peerId, id, x, y) {
+    return {
+      type: PacketType.STICK_DROP,
+      senderId: peerId,
+      timestamp: Date.now(),
+      id,
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10
+    };
+  }
+
+  /**
+   * @param {unknown} packet
+   * @returns {boolean}
+   */
+  static validateStickDrop(packet) {
+    if (!packet || typeof packet !== 'object') return false;
+    const obj = /** @type {Record<string, unknown>} */ (packet);
+    if (obj.type !== PacketType.STICK_DROP) return false;
+    if (typeof obj.id !== 'string' || obj.id.length === 0) return false;
+    if (typeof obj.x !== 'number' || typeof obj.y !== 'number') return false;
     return true;
   }
 }

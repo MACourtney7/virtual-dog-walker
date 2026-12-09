@@ -6,6 +6,7 @@ import { CompanionDog, CoatPreset, DogState, resolveCoatPresetByName } from './e
 import { TennisBall } from './entities/toy.js';
 import { NetworkManager } from './net/network.js';
 import { Protocol } from './net/protocol.js';
+import { GameNetBridge } from './net/game_net_bridge.js';
 import { SocialHUD } from './ui/social_hud.js';
 import './ui/home_sanctuary.js';
 import './ui/home_feeding.js';
@@ -237,7 +238,24 @@ export class DownsGame {
 
     this.initCanvas();
     this.bindInputs();
-    this.initNetworking();
+
+    // Multiplayer wiring is delegated to GameNetBridge. The bridge owns the
+    // net event handlers, remote-peer interpolation, and NPC spawn callbacks.
+    this.netBridge = new GameNetBridge({
+      net: this.net,
+      owner: this.owner,
+      dog: this.dog,
+      ball: this.ball,
+      hud: this.hud,
+      proximityChat: this.proximityChat,
+      remotePlayers: this.remotePlayers,
+      sound: this.sound,
+      onNpcSpawn: (data) => this.handleNpcSpawn(data),
+      onNpcDespawn: (id) => this.removeNpc(id),
+      onNpcSnapshot: (snapshotNpcs, serverTime) => this.handleNpcSnapshot(snapshotNpcs, serverTime),
+    });
+    this.netBridge.init();
+
     if (!this.isNetworkConnecting()) {
       this.updateLocalSpawner(0);
     }
@@ -381,247 +399,6 @@ export class DownsGame {
     }
   }
 
-  initNetworking() {
-    // Set initial local profile metadata for networking
-    this.net.setLocalMeta({
-      name: this.owner.name,
-      jacketColor: this.owner.jacketColor,
-      coatName: this.dog.coat ? this.dog.coat.name : 'Chocolate & Tan (Ziggy)',
-      hairStyle: this.owner.hairStyle,
-      hairColor: this.owner.hairColor,
-      pantsColor: this.owner.pantsColor,
-      accessory: this.owner.accessory || 'NONE',
-      skinTone: this.owner.skinTone,
-      collarColor: this.dog.collarColor,
-      personality: this.dog.personality || null
-    });
-
-    /**
-     * @param {any} status
-     * @param {any} msg
-     */
-    this.net.onStatusChange = (status, msg) => {
-      this.hud.updateNetworkState(status, msg);
-    };
-
-    // Auto-connect to ZeroMesh P2P room
-    const urlParams = new URLSearchParams(window.location.search);
-    const targetRoom = urlParams.get('room') || 'the-downs';
-    this.net.connect(targetRoom);
-
-    // Helper to resolve CoatPreset from coatName or coatKey. Delegates to the
-    // shared resolveCoatPresetByName so legacy labels resolve consistently.
-    /** @param {any} coatName */
-    const resolveCoat = (coatName) => {
-      if (!coatName) return CoatPreset.CHOCOLATE_TAN;
-      return resolveCoatPresetByName(coatName) || CoatPreset.CHOCOLATE_TAN;
-    };
-
-    // When a peer connects or updates appearance
-    /**
-     * @param {any} peerId
-     * @param {any} meta
-     */
-    this.net.onPeerJoin = (peerId, meta) => {
-      if (peerId === this.net.peerId) return;
-
-      const coat = resolveCoat(meta && meta.coatName);
-
-      let existing = this.remotePlayers.get(peerId);
-      if (existing) {
-        if (meta.name) existing.owner.name = meta.name;
-        if (meta.jacketColor) existing.owner.jacketColor = meta.jacketColor;
-        if (meta.hairStyle) existing.owner.hairStyle = meta.hairStyle;
-        if (meta.hairColor) existing.owner.hairColor = meta.hairColor;
-        if (meta.pantsColor) existing.owner.pantsColor = meta.pantsColor;
-        if (meta.accessory !== undefined) existing.owner.accessory = meta.accessory || 'NONE';
-        if (meta.skinTone) existing.owner.skinTone = meta.skinTone;
-        if (meta.collarColor) existing.dog.collarColor = meta.collarColor;
-        this.applyRemoteDogPresence(existing, meta);
-        if (meta.personality) {
-          if (typeof existing.dog.setPersonality === 'function') {
-            existing.dog.setPersonality(meta.personality);
-          } else {
-            existing.dog.personality = { ...meta.personality };
-          }
-        }
-        existing.dog.coat = coat;
-        return;
-      }
-
-      const remoteOwner = new Owner(this.owner.x, this.owner.y, meta?.name || 'Walker', false);
-      if (meta?.jacketColor) remoteOwner.jacketColor = meta.jacketColor;
-      if (meta?.hairStyle) remoteOwner.hairStyle = meta.hairStyle;
-      if (meta?.hairColor) remoteOwner.hairColor = meta.hairColor;
-      if (meta?.pantsColor) remoteOwner.pantsColor = meta.pantsColor;
-      remoteOwner.accessory = meta?.accessory || 'NONE';
-      if (meta?.skinTone) remoteOwner.skinTone = meta.skinTone;
-
-      const remoteDog = new CompanionDog(this.owner.x + 30, this.owner.y + 20, /** @type {any} */ (remoteOwner), coat);
-      remoteDog.isRemote = true;
-      remoteDog.name = (meta && meta.dogName) ? meta.dogName : 'Ziggy';
-      if (meta?.collarColor) remoteDog.collarColor = meta.collarColor;
-      if (meta?.personality) {
-        if (typeof remoteDog.setPersonality === 'function') {
-          remoteDog.setPersonality(meta.personality);
-        } else {
-          remoteDog.personality = { ...meta.personality };
-        }
-      }
-
-      const remoteEntry = { owner: remoteOwner, dog: remoteDog, hasDog: true };
-      this.applyRemoteDogPresence(remoteEntry, meta);
-      this.remotePlayers.set(peerId, remoteEntry);
-
-      this.hud.updatePlayerCount(this.remotePlayers.size + 1);
-      this.hud.showToast(`👋 ${remoteOwner.name} joined the field!`);
-    };
-
-    /** @param {any} peerId */
-    this.net.onPeerLeave = (peerId) => {
-      const p = this.remotePlayers.get(peerId);
-      if (p) {
-        this.hud.showToast(`🚶 ${p.owner.name} left the park.`);
-        this.remotePlayers.delete(peerId);
-        this.hud.updatePlayerCount(this.remotePlayers.size + 1);
-        if (this.proximityChat) {
-          this.proximityChat.purgePeerMessages(peerId);
-          this.proximityChat.update(0, this.owner, this.remotePlayers);
-        }
-      }
-    };
-
-    if (typeof window !== 'undefined' && !this._departureListenersBound) {
-      this._departureListenersBound = true;
-      const handleTabClose = () => {
-        try { this.net?.broadcastLeave?.(); } catch {}
-        try { this.net?.stop?.(); } catch {}
-      };
-      window.addEventListener('pagehide', handleTabClose);
-      window.addEventListener('beforeunload', handleTabClose);
-    }
-
-    this.initVersionPoller();
-
-    // Handle Network Events
-    /** @param {any} data */
-    this.net.onBallThrown = (data) => {
-      this.ball.throw(data.fromX, data.fromY, data.dirX, data.dirY, data.speed);
-      /** @type {any} */ (sound).playBallBounce();
-    };
-
-    /**
-     * @param {any} peerId
-     * @param {any} _data
-     */
-    this.net.onBark = (peerId, _data) => {
-      const p = this.remotePlayers.get(peerId);
-      if (p) {
-        p.dog.bark(sound);
-      }
-    };
-
-    /** @param {any} peerId */
-    this.net.onPet = (peerId) => {
-      const p = this.remotePlayers.get(peerId);
-      if (p) {
-        if (p.owner && typeof p.owner.triggerPet === 'function') {
-          p.owner.triggerPet(0.8);
-        }
-        p.dog.pet();
-      }
-    };
-
-    /**
-     * @param {any} peerId
-     * @param {any} _packet
-     */
-    this.net.onWhistle = (peerId, _packet) => {
-      sound.playWhistle();
-      const p = this.remotePlayers.get(peerId);
-      if (p) {
-        if (p.dog && typeof p.dog.whistleRecall === 'function') {
-          p.dog.whistleRecall();
-        }
-        if (p.owner && typeof p.owner.setEmote === 'function') {
-          p.owner.setEmote('📯', 2.0);
-        }
-      }
-    };
-
-    /**
-     * @param {any} peerId
-     * @param {any} text
-     */
-    this.net.onChatMessage = (peerId, text) => {
-      const p = this.remotePlayers.get(peerId);
-      if (this.proximityChat && this.proximityChat.getActivePeers().includes(peerId)) {
-        this.proximityChat.addMessage(peerId, (p && p.owner && p.owner.name) || 'Walker', text, false);
-      } else {
-        if (p && p.owner) {
-          p.owner.setChat(text);
-        }
-      }
-    };
-
-    /**
-     * @param {any} peerId
-     * @param {any} emote
-     */
-    this.net.onEmote = (peerId, emote) => {
-      const p = this.remotePlayers.get(peerId);
-      if (p) {
-        p.owner.setEmote(emote);
-      }
-    };
-
-    // Explicit profile_update broadcasts (e.g. dog removal) clear ghost dogs.
-    /**
-     * @param {any} peerId
-     * @param {any} data
-     */
-    this.net.onProfileUpdate = (peerId, data) => {
-      const p = this.remotePlayers.get(peerId);
-      if (p && data) {
-        this.applyRemoteDogPresence(p, data);
-      }
-    };
-
-    // Proximity Chat Handlers
-    /** @param {any} data */
-    this.net.onProximityChat = (data) => {
-      if (!data) return;
-      this.proximityChat.receiveMessage(data);
-    };
-    /** @param {any} uuid */
-    this.net.onProximityBurnMessage = (uuid) => this.proximityChat && this.proximityChat.burnMessage(uuid);
-    this.net.onProximityBurnSession = () => this.proximityChat && this.proximityChat.clearMessages();
-
-    // Network NPC Spawner Callbacks
-    this.net.onNpcSpawn = (/** @type {any} */ npcData) => {
-      this.handleNpcSpawn(npcData);
-    };
-
-    this.net.onNpcDespawn = (/** @type {any} */ npcId) => {
-      this.removeNpc(npcId);
-    };
-
-    this.net.onNpcSnapshot = (/** @type {any} */ snapshotNpcs, /** @type {any} */ serverTime) => {
-      this.handleNpcSnapshot(snapshotNpcs, serverTime);
-    };
-
-    if (this.net.activeNpcs && this.net.activeNpcs.size > 0 && this.npcs.size === 0) {
-      this.handleNpcSnapshot(Array.from(this.net.activeNpcs.values()), Date.now());
-    }
-
-    // Start 16Hz sync loop
-    this.net.startSyncLoop(() => {
-      return {
-        owner: this.owner,
-        dog: this.dog
-      };
-    });
-  }
 
   bindInputs() {
     this.inputController = new GameInputController(this, { sound });
@@ -638,21 +415,7 @@ export class DownsGame {
    * @param {any} meta
    */
   applyRemoteDogPresence(entry, meta) {
-    if (!entry || !entry.dog) return;
-    const hasDogFlag = meta ? meta.hasDog : undefined;
-    const dogName = meta ? meta.dogName : undefined;
-    const noDog = hasDogFlag === false || dogName === '';
-    if (noDog) {
-      entry.dog.name = '';
-      entry.hasDog = false;
-      return;
-    }
-    if (typeof dogName === 'string' && dogName.length > 0) {
-      entry.dog.name = dogName;
-      entry.hasDog = true;
-    } else if (hasDogFlag === true) {
-      entry.hasDog = true;
-    }
+    return this.netBridge.applyRemoteDogPresence(entry, meta);
   }
 
   /**
@@ -1232,95 +995,8 @@ export class DownsGame {
       }
     }
 
-    // 4. Update Remote Peers via Interpolators
-    for (const [peerId, interpolatorData] of this.net.remotePeers) {
-      if (peerId === this.net.peerId) continue;
-
-      let remote = this.remotePlayers.get(peerId);
-      const meta = interpolatorData.meta || {};
-      const coatName = (meta && meta.coatName) ? meta.coatName : '';
-      const coat = resolveCoatPresetByName(coatName) || CoatPreset.CHOCOLATE_TAN;
-
-      if (!remote) {
-        // Auto-create remote player if not yet instantiated
-        const remoteOwner = new Owner(this.owner.x, this.owner.y, meta.name || 'Walker', false);
-        remoteOwner.jacketColor = meta.jacketColor || '#1e3a8a';
-        const remoteDog = new CompanionDog(this.owner.x + 30, this.owner.y + 20, /** @type {any} */ (remoteOwner), coat);
-      remoteDog.isRemote = true;
-        remoteDog.name = (meta && meta.dogName) ? meta.dogName : 'Ziggy';
-        remote = { owner: remoteOwner, dog: remoteDog, hasDog: true };
-        this.applyRemoteDogPresence(remote, meta);
-        this.remotePlayers.set(peerId, remote);
-        this.hud.updatePlayerCount(this.remotePlayers.size + 1);
-      } else {
-        // Continuously reflect interpolatorData.meta changes
-        if (meta.name && remote.owner.name !== meta.name) {
-          remote.owner.name = meta.name;
-        }
-        if (meta.jacketColor && remote.owner.jacketColor !== meta.jacketColor) {
-          remote.owner.jacketColor = meta.jacketColor;
-        }
-        if (meta.coatName && remote.dog.coat !== coat) {
-          remote.dog.coat = coat;
-        }
-        this.applyRemoteDogPresence(remote, meta);
-        if (meta.personality) {
-          if (typeof remote.dog.setPersonality === 'function') {
-            remote.dog.setPersonality(meta.personality);
-          } else {
-            remote.dog.personality = { ...meta.personality };
-          }
-        }
-      }
-
-      const ownerState = interpolatorData.ownerInterpolator.update(dt);
-      if (ownerState) {
-        const prevOwnerX = remote.owner.x;
-        const prevOwnerY = remote.owner.y;
-        remote.owner.x = ownerState.x;
-        remote.owner.y = ownerState.y;
-        remote.owner.vx = ownerState.vx;
-        remote.owner.vy = ownerState.vy;
-        remote.owner.angle = ownerState.angle;
-        remote.owner.isMoving = ownerState.isMoving;
-        remote.owner.isLeashed = !!ownerState.isLeashed;
-        if (typeof remote.owner.updateRemoteAnimation === 'function') {
-          remote.owner.updateRemoteAnimation(dt, prevOwnerX, prevOwnerY);
-        } else {
-          remote.owner.depthY = remote.owner.y + 12;
-        }
-      }
-
-      const dogState = interpolatorData.dogInterpolator.update(dt);
-      if (dogState) {
-        const prevDogX = remote.dog.x;
-        const prevDogY = remote.dog.y;
-        remote.dog.x = dogState.x;
-        remote.dog.y = dogState.y;
-        remote.dog.vx = dogState.vx;
-        remote.dog.vy = dogState.vy;
-        const prevDogState = remote.dog.state;
-        remote.dog.angle = dogState.angle;
-        remote.dog.state = dogState.state;
-        if (prevDogState !== 'BARKING' && dogState.state === 'BARKING' && !remote.dog.isBarking) {
-          remote.dog.isBarking = true;
-          remote.dog.barkWaveRadius = 6;
-          remote.dog.barkWaveAlpha = 1.0;
-        }
-        if (dogState.emoteBubble) {
-          remote.dog.emoteBubble = dogState.emoteBubble;
-          remote.dog.emoteTimer = Math.max(remote.dog.emoteTimer || 0, 0.5);
-        } else {
-          remote.dog.emoteBubble = null;
-          remote.dog.emoteTimer = 0;
-        }
-        if (typeof remote.dog.updateRemoteAnimation === 'function') {
-          remote.dog.updateRemoteAnimation(dt, prevDogX, prevDogY);
-        } else {
-          remote.dog.depthY = remote.dog.y + 6;
-        }
-      }
-    }
+    // 4. Update Remote Peers via Interpolators (delegated to GameNetBridge)
+    this.netBridge.updateRemotePeers(dt);
 
     // 5. Update Proximity Chat Spatial Clustering
     if (this.proximityChat) {

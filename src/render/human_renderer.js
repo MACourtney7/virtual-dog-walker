@@ -616,16 +616,18 @@ function drawGroundHalo(owner, ctx, angle) {
  * Render the local human owner avatar.
  * @param {any} owner
  * @param {any} ctx
+ * @param {any} [axes] Optional precomputed directional axes from
+ *   `owner.computeDirectionalAxes()`. When omitted, they are derived here.
  */
-export function renderOwner(owner, ctx) {
+export function renderOwner(owner, ctx, axes) {
   ctx.save();
 
   const angle = owner.angle !== undefined ? owner.angle : Math.PI / 2;
 
   // Ground halo (drawn first, beneath everything)
   drawGroundHalo(owner, ctx, angle);
-  const cosA = Math.cos(angle);
-  const sinA = Math.sin(angle);
+  const cosA = axes && typeof axes.cosA === 'number' ? axes.cosA : Math.cos(angle);
+  const sinA = axes && typeof axes.sinA === 'number' ? axes.sinA : Math.sin(angle);
 
   // Animated kneeling/bending pose when petting or picking up waste
   const isKneeling = owner.isPetting || owner.isBending;
@@ -652,8 +654,8 @@ export function renderOwner(owner, ctx) {
 
   // 2. Directional Shoulder/Hip Axes:
   // Transverse axis perpendicular to facing direction with 2.5D vertical foreshortening
-  const perpX = -sinA;
-  const perpY = cosA * 0.36;
+  const perpX = axes && typeof axes.perpX === 'number' ? axes.perpX : -sinA;
+  const perpY = axes && typeof axes.perpY === 'number' ? axes.perpY : cosA * 0.36;
 
   const shoulderSpan = 10.5;
   const hipSpan = 6.2;

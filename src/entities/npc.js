@@ -221,8 +221,6 @@ export class ParkNPC {
    * @param {any[]} [_avoidanceEntities]
    */
   update(dt, now, _avoidanceEntities = []) {
-    // avoidanceEntities, minSep legacy references
-    // isBench, isOverlook, pauseTimer legacy references
     this.depthY = this.y + 12;
     if (typeof now === 'number') {
       const nowSec = toSeconds(now);

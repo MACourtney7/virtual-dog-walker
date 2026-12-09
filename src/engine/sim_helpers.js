@@ -1,8 +1,49 @@
+// @ts-check
 // Pure JS simulation helpers (formerly backed by dog_walker_core WASM).
 
 /**
- * @param {any} dog
- * @param {any} owner
+ * @typedef {Object} LeashBody
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ */
+
+/**
+ * @typedef {Object} FieldLike
+ * @property {number} width
+ * @property {number} height
+ * @property {(x: number, y: number, radius: number) => { x: number, y: number }} resolveCircleCollision
+ */
+
+/**
+ * @typedef {Object} CollidableEntity
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * @typedef {Object} EarSpring
+ * @property {number} angle
+ * @property {number} vel
+ */
+
+/**
+ * @typedef {Object} ToyBall
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} vz
+ * @property {number} gravity
+ * @property {number} restitution
+ * @property {number} friction
+ */
+
+/**
+ * @param {LeashBody} dog
+ * @param {LeashBody} owner
  * @param {number} maxLength
  * @param {number} stiffness
  * @param {number} damping
@@ -39,9 +80,9 @@ export function stepLeashConstraint(dog, owner, maxLength, stiffness, damping, d
 }
 
 /**
- * @param {any} entity
+ * @param {CollidableEntity} entity
  * @param {number} radius
- * @param {any} field
+ * @param {FieldLike | null | undefined} field
  */
 export function resolveFieldCollision(entity, radius, field) {
   if (field) {
@@ -52,8 +93,8 @@ export function resolveFieldCollision(entity, radius, field) {
 }
 
 /**
- * @param {any} leftEar
- * @param {any} rightEar
+ * @param {EarSpring} leftEar
+ * @param {EarSpring} rightEar
  * @param {number} targetLeft
  * @param {number} targetRight
  * @param {number} springK
@@ -71,9 +112,9 @@ export function stepEarSpringsToTargets(leftEar, rightEar, targetLeft, targetRig
 }
 
 /**
- * @param {any} ball
+ * @param {ToyBall} ball
  * @param {number} dt
- * @param {any} field
+ * @param {FieldLike | null | undefined} field
  */
 export function stepToyBall(ball, dt, field) {
   ball.x += ball.vx * dt;

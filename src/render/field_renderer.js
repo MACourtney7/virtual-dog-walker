@@ -1,9 +1,14 @@
 // @ts-check
 // Field Renderer - Item renderers and overlay passes for the Field world.
-import type { Tree, Bench, Bin, WaterTower, RockOutcrop, Streetlamp } from '../world/field.js';
 
 /**
  * @typedef {import('../world/field.js').Field} Field
+ * @typedef {import('../world/field.js').Tree} Tree
+ * @typedef {import('../world/field.js').Bench} Bench
+ * @typedef {import('../world/field.js').Bin} Bin
+ * @typedef {import('../world/field.js').WaterTower} WaterTower
+ * @typedef {import('../world/field.js').RockOutcrop} RockOutcrop
+ * @typedef {import('../world/field.js').Streetlamp} Streetlamp
  */
 
 /**

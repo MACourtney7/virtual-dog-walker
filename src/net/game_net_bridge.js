@@ -40,6 +40,7 @@ export class GameNetBridge {
     this.onNpcDespawn = options.onNpcDespawn || (() => {});
     this.onNpcSnapshot = options.onNpcSnapshot || (() => {});
     this._departureListenersBound = false;
+    this._initialized = false;
   }
 
   /**
@@ -58,7 +59,8 @@ export class GameNetBridge {
    * @returns {void}
    */
   init() {
-    if (!this.net) return;
+    if (!this.net || this._initialized) return;
+    this._initialized = true;
 
     this.net.setLocalMeta({
       name: this.owner?.name,
@@ -370,8 +372,12 @@ export class GameNetBridge {
         }
       }
 
-      const ownerSample = interpolatorData.ownerInterpolator?.sample?.();
+      const ownerSample = typeof interpolatorData.ownerInterpolator?.update === 'function'
+        ? interpolatorData.ownerInterpolator.update(dt)
+        : interpolatorData.ownerInterpolator?.sample?.();
       if (ownerSample) {
+        const prevX = p.owner.x;
+        const prevY = p.owner.y;
         p.owner.x = ownerSample.x;
         p.owner.y = ownerSample.y;
         p.owner.vx = ownerSample.vx;
@@ -380,18 +386,22 @@ export class GameNetBridge {
         if (ownerSample.gait) p.owner.gait = ownerSample.gait;
         p.owner.isLeashed = ownerSample.isLeashed;
         p.owner.isMoving = Math.hypot(ownerSample.vx, ownerSample.vy) > 5;
-        p.owner.updateRemoteAnimation?.(dt);
+        p.owner.updateRemoteAnimation?.(dt, prevX, prevY);
       }
 
-      const dogSample = interpolatorData.dogInterpolator?.sample?.();
+      const dogSample = typeof interpolatorData.dogInterpolator?.update === 'function'
+        ? interpolatorData.dogInterpolator.update(dt)
+        : interpolatorData.dogInterpolator?.sample?.();
       if (dogSample) {
+        const prevDogX = p.dog.x;
+        const prevDogY = p.dog.y;
         p.dog.x = dogSample.x;
         p.dog.y = dogSample.y;
         p.dog.vx = dogSample.vx;
         p.dog.vy = dogSample.vy;
         p.dog.angle = dogSample.angle;
         if (dogSample.state) p.dog.state = dogSample.state;
-        p.dog.updateRemoteAnimation?.(dt);
+        p.dog.updateRemoteAnimation?.(dt, prevDogX, prevDogY);
       }
     }
   }

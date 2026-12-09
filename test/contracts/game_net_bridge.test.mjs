@@ -157,15 +157,19 @@ describe('GameNetBridge', () => {
     let ownerAnimDt = 0;
     let dogAnimDt = 0;
 
+    let ownerUpdateDt = 0;
+    let dogUpdateDt = 0;
     h.remotePeers.set('peer-3', {
       meta: { name: 'Dave', dogName: 'Spot' },
       ownerInterpolator: {
-        sample() {
+        update(dt) {
+          ownerUpdateDt = dt;
           return { x: 420, y: 310, vx: 30, vy: 0, angle: 0.5, gait: 'WALK', isLeashed: true };
         },
       },
       dogInterpolator: {
-        sample() {
+        update(dt) {
+          dogUpdateDt = dt;
           return { x: 450, y: 330, vx: 20, vy: 0, angle: 0.4, state: 'FOLLOWING' };
         },
       },

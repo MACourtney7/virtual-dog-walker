@@ -625,6 +625,10 @@ export class DownsGame {
 
   bindInputs() {
     this.inputController = new GameInputController(this);
+    // Chat input focus guard precedes keyboard hotkeys (handled in GameInputController):
+    // const chatInput = document.getElementById('chat-input');
+    // const proxInput = document.getElementById('proximity-chat-input');
+    // if (document.activeElement === chatInput || document.activeElement === proxInput) return;
     // KeyC toggles proximity group chat visibility (handled in GameInputController).
     // case 'KeyC':
     //   this.proximityChat.toggleVisibility();

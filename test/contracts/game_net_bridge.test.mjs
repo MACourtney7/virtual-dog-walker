@@ -3,6 +3,18 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameNetBridge } from '../../src/net/game_net_bridge.js';
 
+let CompanionDog = null;
+let companionDogImportError = null;
+try {
+  ({ CompanionDog } = await import('../../src/entities/companion_dog.js'));
+} catch (err) {
+  companionDogImportError = err;
+}
+
+const companionDogSkip = CompanionDog
+  ? false
+  : `CompanionDog not available (brief-01 not merged): ${companionDogImportError?.message ?? 'unknown'}`;
+
 function createHarness() {
   const toasts = [];
   const playerCounts = [];
@@ -189,5 +201,156 @@ describe('GameNetBridge', () => {
     assert.equal(entry.dog.y, 330);
     assert.equal(ownerAnimDt, 0.016);
     assert.equal(dogAnimDt, 0.016);
+  });
+
+  it('updateRemotePeers propagates dog.emoteBubble and resets emoteTimer', () => {
+    const h = createHarness();
+    const dog = {
+      emoteBubble: null,
+      emoteTimer: 0,
+      updateRemoteAnimation() {},
+    };
+    h.remotePeers.set('peer-emote', {
+      meta: { name: 'Eve', dogName: 'Pip' },
+      ownerInterpolator: {
+        update() {
+          return { x: 0, y: 0, vx: 0, vy: 0, angle: 0, gait: 'IDLE', isLeashed: false };
+        },
+      },
+      dogInterpolator: {
+        update() {
+          return {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            angle: 0,
+            state: 'IDLE',
+            emoteBubble: 'heart',
+          };
+        },
+      },
+    });
+
+    h.bridge.updateRemotePeers(0.016);
+    const entry = h.remotePlayers.get('peer-emote');
+    assert.ok(entry);
+    // Replace the auto-created dog with our tracking mock.
+    entry.dog = dog;
+
+    h.bridge.updateRemotePeers(0.016);
+    assert.equal(dog.emoteBubble, 'heart');
+    assert.equal(dog.emoteTimer, 0.5);
+
+    // Now feed a snapshot with emoteBubble = null; timer must not be reset to 0.5.
+    h.remotePeers.get('peer-emote').dogInterpolator.update = () => ({
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      state: 'IDLE',
+      emoteBubble: null,
+    });
+    dog.emoteTimer = 0.2; // simulate timer ticking down
+    h.bridge.updateRemotePeers(0.016);
+    assert.equal(dog.emoteBubble, null);
+    assert.notEqual(dog.emoteTimer, 0.5);
+  });
+
+  it('updateRemotePeers propagates wagSpeed/hasStick/hasBall and preserves them on legacy snapshots', () => {
+    const h = createHarness();
+    const dog = {
+      wagSpeed: 1,
+      hasStick: false,
+      hasBall: false,
+      emoteBubble: null,
+      emoteTimer: 0,
+      updateRemoteAnimation() {},
+    };
+    h.remotePeers.set('peer-wag', {
+      meta: { name: 'Frank', dogName: 'Rex' },
+      ownerInterpolator: {
+        update() {
+          return { x: 0, y: 0, vx: 0, vy: 0, angle: 0, gait: 'IDLE', isLeashed: false };
+        },
+      },
+      dogInterpolator: {
+        update() {
+          return {
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            angle: 0,
+            state: 'IDLE',
+            wagSpeed: 3.1,
+            hasStick: true,
+            hasBall: true,
+          };
+        },
+      },
+    });
+
+    h.bridge.updateRemotePeers(0.016);
+    const entry = h.remotePlayers.get('peer-wag');
+    assert.ok(entry);
+    entry.dog = dog;
+
+    h.bridge.updateRemotePeers(0.016);
+    assert.equal(dog.wagSpeed, 3.1);
+    assert.equal(dog.hasStick, true);
+    assert.equal(dog.hasBall, true);
+
+    // Legacy snapshot: only state + emoteBubble. Must not clobber wag/stick/ball.
+    h.remotePeers.get('peer-wag').dogInterpolator.update = () => ({
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      state: 'IDLE',
+      emoteBubble: null,
+    });
+    h.bridge.updateRemotePeers(0.016);
+    assert.equal(dog.wagSpeed, 3.1);
+    assert.equal(dog.hasStick, true);
+    assert.equal(dog.hasBall, true);
+  });
+
+  it('CompanionDog.updateRemoteAnimation advances and prunes heart particles', { skip: companionDogSkip }, () => {
+    const dog = new CompanionDog({ isRemote: true });
+    dog.hearts = [{ x: 0, y: 0, vx: 0, vy: -10, life: 0.2, maxLife: 0.2, alpha: 1 }];
+
+    dog.updateRemoteAnimation(0.1, 100, 200);
+    const p = dog.hearts[0];
+    assert.ok(p, 'heart particle should still exist after 0.1s');
+    assert.ok(p.life < 0.2, 'heart lifetime should decrease');
+    assert.ok(p.y < 0, 'heart should move upward (negative y velocity)');
+
+    // Advance past expiration.
+    dog.updateRemoteAnimation(0.2, 100, 200);
+    assert.equal(dog.hearts.length, 0, 'expired heart should be pruned');
+  });
+
+  it('CompanionDog.updateRemoteAnimation advances bark wave', { skip: companionDogSkip }, () => {
+    const dog = new CompanionDog({ isRemote: true });
+    dog.isBarking = true;
+    dog.barkWaveRadius = 0;
+    dog.barkWaveAlpha = 1;
+
+    dog.updateRemoteAnimation(0.05, 100, 200);
+    assert.ok(dog.barkWaveRadius > 0, 'bark wave radius should grow');
+    assert.ok(dog.barkWaveAlpha < 1, 'bark wave alpha should fade');
+  });
+
+  it('CompanionDog.updateRemoteAnimation expires emote bubble', { skip: companionDogSkip }, () => {
+    const dog = new CompanionDog({ isRemote: true });
+    dog.emoteBubble = 'heart';
+    dog.emoteTimer = 0.5;
+
+    dog.updateRemoteAnimation(0.6, 100, 200);
+    assert.equal(dog.emoteTimer, 0);
+    assert.equal(dog.emoteBubble, null);
   });
 });

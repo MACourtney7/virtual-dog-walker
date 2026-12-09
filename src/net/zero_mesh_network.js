@@ -436,16 +436,8 @@ export class ZeroMeshNetworkManager {
       targetNpcCount: this.targetNpcCount,
       isCoordinator: () => this.isNpcCoordinator(),
       broadcast: (packet) => this.broadcast(packet),
-      onNpcSpawn: (spawnPacket) => {
-        if (typeof this.onNpcSpawn === 'function') {
-          this.onNpcSpawn(spawnPacket.npc || spawnPacket);
-        }
-      },
-      onNpcDespawn: (id) => {
-        if (typeof this.onNpcDespawn === 'function') {
-          this.onNpcDespawn(id);
-        }
-      },
+      onNpcSpawn: () => this.onNpcSpawn,
+      onNpcDespawn: () => this.onNpcDespawn,
       onNpcSnapshot: () => this.onNpcSnapshot,
     });
 

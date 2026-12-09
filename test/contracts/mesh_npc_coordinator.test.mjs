@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import '../../src/net/network.js';
 import { MeshNpcCoordinator } from '../../src/net/mesh_npc_coordinator.js';
+import { PacketType } from '../../src/net/protocol.js';
 import { ZeroMeshNetworkManager } from '../../src/net/zero_mesh_network.js';
 import { NPC_PATHS } from '../../src/world/npc_paths.js';
 
@@ -67,6 +68,33 @@ test('ZeroMeshNetworkManager._removePeer triggers initNpcSpawner failover when b
 
     net._removePeer('peer-old-coord');
     assert.equal(spawnerInitCount, 1);
+  } finally {
+    net.stop();
+  }
+});
+
+test('ZeroMeshNetworkManager host remains NPC coordinator and sends NPC_SNAPSHOT on HELLO from lexicographically smaller peerId', () => {
+  const net = new ZeroMeshNetworkManager();
+  try {
+    net.peerId = 'walker-host';
+    net.isHost = true;
+    net.activeNpcs.set('npc-1', { id: 'npc-1', pathId: NPC_PATHS[0].id, progress: 0 });
+
+    const sent = [];
+    net.sendTo = (targetId, packet) => {
+      sent.push({ targetId, packet });
+    };
+
+    net.handlePacket('peer-joiner', {
+      type: PacketType.HELLO,
+      name: 'Joiner',
+      dogName: 'Buddy',
+    });
+
+    assert.equal(net.isNpcCoordinator(), true);
+    const snapshotMsg = sent.find((m) => m.targetId === 'peer-joiner' && m.packet?.type === 'NPC_SNAPSHOT');
+    assert.ok(snapshotMsg, 'Host should send NPC_SNAPSHOT to peer-joiner on HELLO');
+    assert.ok(Array.isArray(snapshotMsg.packet.npcs) && snapshotMsg.packet.npcs.length === 1);
   } finally {
     net.stop();
   }

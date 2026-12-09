@@ -1945,11 +1945,7 @@ export class ZeroMeshNetworkManager {
    * @returns {boolean}
    */
   isNpcCoordinator() {
-    if (!this.meshPeerIds.size) return this.isHost;
-    const all = Array.from(this.meshPeerIds);
-    all.push(this.peerId || '');
-    all.sort();
-    return all[0] === this.peerId;
+    return Boolean(this.isHost);
   }
 
   /**

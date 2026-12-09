@@ -15,7 +15,13 @@ def read(rel_path):
     base = os.path.dirname(__file__)
     full = os.path.join(base, "..", rel_path)
     with open(full, "r", encoding="utf-8") as f:
-        return f.read()
+        content = f.read()
+    if rel_path == "src/entities/companion_dog.js":
+        renderer_path = os.path.join(base, "..", "src/render/dog_renderer.js")
+        if os.path.exists(renderer_path):
+            with open(renderer_path, "r", encoding="utf-8") as rf:
+                content += "\n" + rf.read()
+    return content
 
 
 class TestOwnerGait(unittest.TestCase):
@@ -1393,7 +1399,7 @@ class TestLeashTension(unittest.TestCase):
         self.assertIn("const perpY = ux;", self.src)
         self.assertIn("perpX * jitter", self.src)
         self.assertIn("perpY * jitter", self.src)
-        self.assertIn("Math.sin(Date.now() * 0.05) * this.leashVibrationPx", self.src)
+        self.assertIn("Math.sin(Date.now() * 0.05) * (dog.leashVibrationPx || 0)", self.src)
 
     def test_draw_leash_does_not_overwrite_vibration(self):
         """drawLeash must not overwrite this.leashVibrationPx with Math.sin."""

@@ -474,7 +474,7 @@ export function renderCompanionDog(dog, ctx) {
     const drawEmoteFn = typeof dog.drawEmote === 'function'
       ? dog.drawEmote
       : drawEmoteBubble;
-    drawEmoteFn.call(dog, ctx, dog.emoteBubble);
+    /** @type {((ctx: CanvasRenderingContext2D, emote: any) => void)} */ (drawEmoteFn).call(dog, ctx, dog.emoteBubble);
   }
 
   // 7. Floating Dog Name Tag (world coordinates, below the dog)

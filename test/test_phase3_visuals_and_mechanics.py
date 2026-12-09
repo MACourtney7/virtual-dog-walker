@@ -74,6 +74,8 @@ class TestCompanionDogPhase3Mechanics(unittest.TestCase):
         self.base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(self.base_dir, "src", "entities", "companion_dog.js"), "r", encoding="utf-8") as f:
             self.dog_code = f.read()
+        with open(os.path.join(self.base_dir, "src", "render", "dog_renderer.js"), "r", encoding="utf-8") as f:
+            self.renderer_code = f.read()
 
     def test_dog_state_enums(self):
         """DogState must include ZOOMIES and SNIFFING_TRAIL."""
@@ -107,8 +109,8 @@ class TestCompanionDogPhase3Mechanics(unittest.TestCase):
         self.assertIn("this.carriedStick", self.dog_code)
         self.assertIn("pickupStick(stick)", self.dog_code)
         self.assertIn("dropStick()", self.dog_code)
-        # Rendering clamped stick across jaws
-        self.assertIn("if (this.hasStick)", self.dog_code)
+        # Rendering clamped stick across jaws (moved to the renderer module)
+        self.assertIn("if (dog.hasStick)", self.renderer_code)
         # Dropping stick on recall and fetch
         self.assertIn("this.dropStick();\n    if (this.hasBall", self.dog_code)
 
@@ -119,10 +121,10 @@ class TestCompanionDogPhase3Mechanics(unittest.TestCase):
         self.assertIn("this.gaitMode = 'GALLOP'", self.dog_code)
         self.assertIn("this.gaitMode = 'TROT'", self.dog_code)
         self.assertIn("this.gaitMode = 'WALK'", self.dog_code)
-        # Spaniel trot vertical bob
-        self.assertIn("trotBob", self.dog_code)
-        # Gallop torso stretch and streamlined ear sweep
-        self.assertIn("gallopSweep", self.dog_code)
+        # Spaniel trot vertical bob (rendering moved to the renderer module)
+        self.assertIn("trotBob", self.renderer_code)
+        # Gallop torso stretch and streamlined ear sweep (rendering moved to the renderer module)
+        self.assertIn("gallopSweep", self.renderer_code)
         self.assertIn("emitGallopPuff", self.dog_code)
 
 

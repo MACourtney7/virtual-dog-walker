@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { GameNetBridge } from '../../src/net/game_net_bridge.js';
 import { Protocol, PacketType } from '../../src/net/protocol.js';
 import '../../src/net/network.js';
+import { NetStatus } from '../../src/net/network.js';
 import { ZeroMeshNetworkManager } from '../../src/net/zero_mesh_network.js';
 
 let CompanionDog = null;
@@ -474,6 +475,43 @@ describe('GameNetBridge', () => {
       assert.equal(calledWith.senderId, 'peer-1');
       assert.equal(net.remotePeers.get('peer-1')?.meta.hasDog, false);
       assert.equal(remoteEntry.dog.name, '');
+    } finally {
+      net.stop();
+    }
+  });
+
+  it('switchRoom restarts sync loop and continues broadcasting SYNC_STATE packets', async () => {
+    const net = new ZeroMeshNetworkManager();
+    try {
+      net.peerId = 'host-1';
+      net.status = NetStatus.HOSTING;
+
+      const broadcasted = [];
+      net.broadcast = (packet) => {
+        broadcasted.push(packet);
+      };
+
+      const getStateFn = () => ({
+        owner: { x: 10, y: 20, vx: 0, vy: 0, angle: 0, isMoving: false, isLeashed: false },
+        dog: { x: 12, y: 22, vx: 0, vy: 0, angle: 0, state: 'IDLE' },
+      });
+
+      net.startSyncLoop(getStateFn);
+      assert.ok(net.syncInterval !== null);
+
+      net.connect = async (roomId) => {
+        net.roomId = roomId;
+        net.status = NetStatus.HOSTING;
+      };
+
+      await net.switchRoom('the-woodland');
+      assert.ok(net.syncInterval !== null, 'syncInterval should be restarted after switchRoom');
+
+      await new Promise((resolve) => setTimeout(resolve, 90));
+      assert.ok(
+        broadcasted.some((p) => p && p.type === PacketType.SYNC_STATE),
+        'SYNC_STATE packets should continue to be broadcast after switchRoom'
+      );
     } finally {
       net.stop();
     }

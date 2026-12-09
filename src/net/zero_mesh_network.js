@@ -423,6 +423,8 @@ export class ZeroMeshNetworkManager {
     // Periodic state synchronization loop
     /** @type {ReturnType<typeof setInterval>|null} */
     this.syncInterval = null;
+    /** @type {GetLocalStateFn|null} */
+    this._getLocalStateFn = null;
     this.syncHz = 16; // 16 updates per second
 
     // NPC Coordination
@@ -2039,6 +2041,7 @@ export class ZeroMeshNetworkManager {
    */
   startSyncLoop(getLocalStateFn) {
     if (this.syncInterval) clearInterval(this.syncInterval);
+    this._getLocalStateFn = getLocalStateFn;
 
     this.syncInterval = setInterval(() => {
       if (this.status !== NetStatus.HOSTING && this.status !== NetStatus.CONNECTED_PEER) return;
@@ -2057,6 +2060,8 @@ export class ZeroMeshNetworkManager {
    */
   stop() {
     if (this.syncInterval) clearInterval(this.syncInterval);
+    this.syncInterval = null;
+    this._getLocalStateFn = null;
     this.isHost = false;
     this._abortLifecycle();
     this._stopStalenessSweep();
@@ -2705,6 +2710,7 @@ export class ZeroMeshNetworkManager {
    */
   async switchRoom(newRoomId) {
     if (!newRoomId || newRoomId === this.roomId) return;
+    const savedGetLocalStateFn = this._getLocalStateFn;
 
     // 1. Broadcast peer departure to current room peers
     try {
@@ -2715,6 +2721,8 @@ export class ZeroMeshNetworkManager {
     if (this.syncInterval) {
       clearInterval(this.syncInterval);
       this.syncInterval = null;
+    /** @type {GetLocalStateFn|null} */
+    this._getLocalStateFn = null;
     }
     this._abortLifecycle();
     this._stopStalenessSweep();
@@ -2767,10 +2775,13 @@ export class ZeroMeshNetworkManager {
 
     // 4. Update roomId and connect to new room
     this.roomId = newRoomId;
-    this.roomId = newRoomId;
     this.npcPaths = /** @type {any} */ (getNpcPathsForZone(newRoomId));
     this.npcCoordinator.setNpcPaths(this.npcPaths);
-    return await this.connect(newRoomId);
+    const result = await this.connect(newRoomId);
+    if (savedGetLocalStateFn) {
+      this.startSyncLoop(savedGetLocalStateFn);
+    }
+    return result;
   }
 
   /**

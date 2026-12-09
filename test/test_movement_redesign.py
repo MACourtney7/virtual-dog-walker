@@ -274,8 +274,8 @@ class TestDoublePressLogic(unittest.TestCase):
         # Non-double presses must flush any pending single gesture before
         # scheduling the new one.
         self.assertIn("Not a double press: flush any pending single gesture immediately", self.src)
-        self.assertIn("if (pending) resolveCapturedPress(pending, false);", self.src)
-        self.assertIn("distSinceLast <= DOUBLE_CLICK_PX", self.src)
+        self.assertIn("if (pending) this._resolveCapturedPress(pending, false);", self.src)
+        self.assertIn("distSinceLast <= this.DOUBLE_CLICK_PX", self.src)
 
     def test_double_press_gait_progression(self):
         # STAND -> STROLL, STROLL -> WALK, WALK -> JOG
@@ -448,8 +448,8 @@ class TestImmediateInteractionCancelsPendingSingle(unittest.TestCase):
         self.src = read("src/main.js")
 
     def test_cancel_pending_single_helper_exists(self):
-        self.assertIn("const cancelPendingSingle = () => {", self.src)
-        self.assertIn("clearTimeout(this._pendingGestureTimer)", self.src)
+        self.assertIn("cancelPendingGesture() {", self.src)
+        self.assertIn("this._clearTimeout(this._pendingGestureTimer)", self.src)
         self.assertIn("this._pendingGesture = null;", self.src)
 
     def test_dog_interaction_cancels_pending(self):
@@ -457,7 +457,7 @@ class TestImmediateInteractionCancelsPendingSingle(unittest.TestCase):
         idx_dog = self.src.index("// 1. Companion dog")
         idx_poop = self.src.index("// 2. Poop pile")
         dog_block = self.src[idx_dog:idx_poop]
-        self.assertIn("cancelPendingSingle();", dog_block)
+        self.assertIn("this.cancelPendingGesture();", dog_block)
         self.assertIn("this._lastClickTime = 0;", dog_block)
         self.assertIn("this.petDog();", dog_block)
         self.assertIn("this.owner.setGait('STAND');", dog_block)
@@ -466,7 +466,7 @@ class TestImmediateInteractionCancelsPendingSingle(unittest.TestCase):
         idx_poop = self.src.index("// 2. Poop pile")
         idx_bin = self.src.index("// 3. Dog bin")
         poop_block = self.src[idx_poop:idx_bin]
-        self.assertIn("cancelPendingSingle();", poop_block)
+        self.assertIn("this.cancelPendingGesture();", poop_block)
         self.assertIn("this._lastClickTime = 0;", poop_block)
         self.assertIn("this.pickUpPoop();", poop_block)
 
@@ -474,7 +474,7 @@ class TestImmediateInteractionCancelsPendingSingle(unittest.TestCase):
         idx_bin = self.src.index("// 3. Dog bin")
         idx_deferred = self.src.index("// --- Deferred gestures")
         bin_block = self.src[idx_bin:idx_deferred]
-        self.assertIn("cancelPendingSingle();", bin_block)
+        self.assertIn("this.cancelPendingGesture();", bin_block)
         self.assertIn("this._lastClickTime = 0;", bin_block)
         self.assertIn("this.disposePoopBag();", bin_block)
 
@@ -815,8 +815,8 @@ class TestDoublePressDistanceThreshold(unittest.TestCase):
         self.src = read("src/main.js")
 
     def test_inclusive_threshold(self):
-        self.assertIn("distSinceLast <= DOUBLE_CLICK_PX", self.src)
-        self.assertIn("DOUBLE_CLICK_PX = 24", self.src)
+        self.assertIn("distSinceLast <= this.DOUBLE_CLICK_PX", self.src)
+        self.assertIn("this.DOUBLE_CLICK_PX = 24", self.src)
 
     def test_behavioral_threshold(self):
         """Simulate the double-press distance check."""
@@ -1131,7 +1131,7 @@ class TestAvatarClickBraking(unittest.TestCase):
     def test_avatar_click_detection(self):
         self.assertIn("Avatar click", self.src)
         self.assertIn("isPointOnPlayer", self.src)
-        self.assertIn("cancelPendingSingle", self.src)
+        self.assertIn("cancelPendingGesture", self.src)
 
     def test_avatar_click_routes_through_brake(self):
         # Moving avatar clicks must set isBrake via onPlayer, not mutate gait directly.
@@ -1145,7 +1145,7 @@ class TestAvatarClickBraking(unittest.TestCase):
         idx = self.src.index("if (onPlayer && this.owner.gait === 'STAND')")
         end = self.src.index("// --- Immediate hits", idx)
         block = self.src[idx:end]
-        self.assertIn("cancelPendingSingle();", block)
+        self.assertIn("this.cancelPendingGesture();", block)
         self.assertIn("this._lastClickTime = 0;", block)
         self.assertIn("return;", block)
         self.assertNotIn("setGait(", block)
@@ -1687,7 +1687,7 @@ class TestBrakeLightFeedback(unittest.TestCase):
     def test_main_passes_now_to_brake_light(self):
         """triggerBrakeLight must be called with an explicit timestamp."""
         self.assertIn("this.owner.triggerBrakeLight(brakeNow)", self.main_src)
-        self.assertIn("const brakeNow = (typeof performance !== 'undefined' ? performance.now() : Date.now());", self.main_src)
+        self.assertIn("const brakeNow = this._now();", self.main_src)
 
 
 # ---------------------------------------------------------------------------
@@ -1706,9 +1706,9 @@ class TestWanderMode(unittest.TestCase):
         self.assertIn("this.wanderMode = false;", self.owner_src)
 
     def test_keyw_enable_only(self):
-        # KeyW is handled via an `if (e.code === 'KeyW')` guard (not a switch case).
-        idx = self.main_src.index("if (e.code === 'KeyW')")
-        end = self.main_src.index("switch (e.code)", idx)
+        # KeyW is handled via an `if (code === 'KeyW')` guard (not a switch case).
+        idx = self.main_src.index("if (code === 'KeyW')")
+        end = self.main_src.index("switch (code)", idx)
         block = self.main_src[idx:end]
         self.assertIn("this.owner.wanderMode = true", block)
         self.assertNotIn("wanderMode = !", block)
@@ -1735,8 +1735,8 @@ class TestWanderMode(unittest.TestCase):
 
     def test_wander_has_no_hud(self):
         # No toast/banner/HUD emission inside the KeyW wander enable path.
-        idx = self.main_src.index("if (e.code === 'KeyW')")
-        end = self.main_src.index("switch (e.code)", idx)
+        idx = self.main_src.index("if (code === 'KeyW')")
+        end = self.main_src.index("switch (code)", idx)
         block = self.main_src[idx:end]
         self.assertNotIn("showToast", block)
         self.assertNotIn("hud.", block)
@@ -2083,7 +2083,7 @@ class TestImmediateWanderCancellation(unittest.TestCase):
         idx_primary = self.src.index("// Only left-click / primary pointer")
         idx_avatar = self.src.index("// --- Avatar click", idx_primary)
         block = self.src[idx_primary:idx_avatar]
-        self.assertIn("if (this.owner && this.owner.wanderMode) {", block)
+        self.assertIn("if (owner && this.owner.wanderMode) {", block)
         self.assertIn("this.owner.wanderMode = false;", block)
 
     def test_immediate_cancel_precedes_deferred_gestures(self):

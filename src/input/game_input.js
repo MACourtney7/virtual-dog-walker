@@ -139,7 +139,7 @@ export class GameInputController {
 
     // Existing behavior: canvas-specific context menu suppression and gestures.
     this._addListener(canvas, 'contextmenu', (e) => this.handleContextMenu(e));
-    this._addListener(canvas, 'pointerdown', (e) => this.handleCanvasPointerDown(e));
+    this._addListener(canvas, 'pointerdown', (e) => this.handlePointerDown(e));
 
     this._bound = true;
     return this;
@@ -260,6 +260,14 @@ export class GameInputController {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
+  }
+
+  /**
+   * Public pointerdown entry point. Delegates to the canvas gesture handler.
+   * @param {any} e
+   */
+  handlePointerDown(e) {
+    return this.handleCanvasPointerDown(e);
   }
 
   /** @param {any} e */
@@ -543,6 +551,11 @@ export class GameInputController {
   /** @param {any} e */
   onCanvasPointerDown(e) {
     this.handleCanvasPointerDown(e);
+  }
+
+  /** @param {any} e */
+  onPointerDown(e) {
+    this.handlePointerDown(e);
   }
 
   /** @param {any} e */

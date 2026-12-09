@@ -624,7 +624,7 @@ export class DownsGame {
   }
 
   bindInputs() {
-    this.inputController = new GameInputController(this);
+    this.inputController = new GameInputController(this, { sound });
   }
 
   /**

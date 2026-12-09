@@ -209,7 +209,9 @@ test('right-click on owner falls back to facing angle', () => {
 
 test('immediate hit-test supersedes a pending single tap', () => {
   const h = makeHarness();
-  h.game.dog = { x: 100, y: 100 };
+  // Place the dog outside the owner's standing-avatar hit radius so the
+  // click resolves as a dog hit (pet) rather than an avatar hit.
+  h.game.dog = { x: 180, y: 100 };
 
   // First press: field tap (no immediate hit) -> schedules pending gesture.
   h.controller.handlePointerDown({
@@ -225,7 +227,7 @@ test('immediate hit-test supersedes a pending single tap', () => {
   // Second press within window: dog hit -> immediate pet, cancels pending.
   h.controller.handlePointerDown({
     button: 0,
-    clientX: 100,
+    clientX: 180,
     clientY: 100,
     preventDefault() {},
   });
@@ -379,4 +381,27 @@ test('standing avatar click is a no-op', () => {
 
   assert.equal(h.calls.setGait.length, 0, 'standing avatar click must not change gait');
   assert.equal(h.controller._pendingGesture, null, 'no pending gesture scheduled');
+});
+
+test('handleAudioInteraction unlocks audio and starts ambient breeze', () => {
+  const h = makeHarness();
+
+  const audioCalls = { unlockAudio: 0, startAmbientBreeze: 0 };
+  const fakeSound = {
+    unlockAudio() {
+      audioCalls.unlockAudio += 1;
+    },
+    startAmbientBreeze() {
+      audioCalls.startAmbientBreeze += 1;
+    },
+  };
+
+  h.controller._sound = fakeSound;
+  h.game.hasInteracted = false;
+
+  h.controller.handleAudioInteraction();
+
+  assert.equal(audioCalls.unlockAudio, 1, 'sound.unlockAudio() must be called');
+  assert.equal(audioCalls.startAmbientBreeze, 1, 'sound.startAmbientBreeze() must be called');
+  assert.equal(h.game.hasInteracted, true, 'game.hasInteracted must become true');
 });

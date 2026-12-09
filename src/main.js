@@ -787,6 +787,7 @@ export class DownsGame {
 
   /** @param {any} dt */
   updateLocalSpawner(dt) {
+    if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
     return this.npcManager.updateLocalSpawner(dt);
   }
 

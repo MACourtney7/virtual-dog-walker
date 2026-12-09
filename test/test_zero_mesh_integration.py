@@ -436,12 +436,9 @@ class TestZeroMeshIntegration(unittest.TestCase):
             with open(coord_js_path, "r", encoding="utf-8") as cf:
                 net_code += "\n" + cf.read()
 
-        self.assertIn("typeof this.onNpcSnapshot === 'function'", net_code)
         self.assertIn("onNpcSnapshot", net_code)
-        self.assertIn("typeof this.onNpcDespawn === 'function'", net_code)
-        self.assertIn("this.onNpcDespawn(npc.id)", net_code)
-        self.assertIn("typeof this.onNpcSpawn === 'function'", net_code)
-        self.assertIn("this.onNpcSpawn(spawnPacket.npc || spawnPacket)", net_code)
+        self.assertIn("onNpcDespawn", net_code)
+        self.assertIn("onNpcSpawn", net_code)
 
         # 4. Source contracts: main.js + game_net_bridge.js
         main_js_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")

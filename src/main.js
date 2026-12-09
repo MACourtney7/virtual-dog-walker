@@ -1137,7 +1137,7 @@ export class DownsGame {
     ];
 
     for (const npc of this.npcs.values()) {
-      dynamicEntities.push(/** @type {any} */ (npc));
+      dynamicEntities.push(npc);
     }
 
     for (const p of this.remotePlayers.values()) {

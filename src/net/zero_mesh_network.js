@@ -390,6 +390,8 @@ export class ZeroMeshNetworkManager {
     this.onBallThrown = null;
     /** @type {BallSyncCallback|null} */
     this.onBallSync = null;
+    /** @type {((peerId: PeerId, packet: WirePacket) => void)|null} */
+    this.onProfileUpdate = null;
     /** @type {BarkCallback|null} */
     this.onBark = null;
     /** @type {PetCallback|null} */
@@ -2129,6 +2131,7 @@ export class ZeroMeshNetworkManager {
           hairStyle: packet.hairStyle,
           hairColor: packet.hairColor,
           pantsColor: packet.pantsColor,
+          accessory: typeof packet.accessory === 'string' ? packet.accessory : 'NONE',
           skinTone: packet.skinTone,
           collarColor: packet.collarColor,
           personality: packet.personality || null
@@ -2146,7 +2149,8 @@ export class ZeroMeshNetworkManager {
             id,
             name: p.meta.name,
             jacketColor: p.meta.jacketColor,
-            coatName: p.meta.coatName
+            coatName: p.meta.coatName,
+            accessory: p.meta.accessory
           }));
 
         this.sendTo(senderId, /** @type {WirePacket} */ (/** @type {unknown} */ (Protocol.createWelcome(
@@ -2191,6 +2195,7 @@ export class ZeroMeshNetworkManager {
               hairStyle: typeof p.hairStyle === 'string' ? p.hairStyle : undefined,
               hairColor: typeof p.hairColor === 'string' ? p.hairColor : undefined,
               pantsColor: typeof p.pantsColor === 'string' ? p.pantsColor : undefined,
+              accessory: typeof p.accessory === 'string' ? p.accessory : undefined,
               skinTone: typeof p.skinTone === 'string' ? p.skinTone : undefined,
               collarColor: typeof p.collarColor === 'string' ? p.collarColor : undefined,
               personality: (p.personality && typeof p.personality === 'object') ? /** @type {import('./protocol.js').Personality} */ (p.personality) : null
@@ -2264,6 +2269,18 @@ export class ZeroMeshNetworkManager {
       case PacketType.BALL_SYNC: {
         if (typeof this.onBallSync === 'function') {
           this.onBallSync(packet);
+        }
+        break;
+      }
+
+      case 'profile_update': {
+        /** @type {Partial<RemotePeerMeta>} */
+        const metaUpdate = {};
+        if (typeof packet.dogName === 'string') metaUpdate.dogName = packet.dogName;
+        if (typeof packet.hasDog === 'boolean') metaUpdate.hasDog = packet.hasDog;
+        this.ensureRemotePeer(senderId, metaUpdate);
+        if (typeof this.onProfileUpdate === 'function') {
+          this.onProfileUpdate(senderId, packet);
         }
         break;
       }

@@ -22,6 +22,7 @@
  * @property {number} angle
  * @property {boolean} isMoving
  * @property {boolean} isLeashed
+ * @property {string} [gait]
  */
 
 /**
@@ -426,7 +427,8 @@ export class Protocol {
         vy: Math.round(owner.vy),
         angle: Math.round(owner.angle * 100) / 100,
         isMoving: owner.isMoving,
-        isLeashed: owner.isLeashed
+        isLeashed: owner.isLeashed,
+        ...(typeof owner.gait === 'string' ? { gait: owner.gait } : {})
       },
       dog: dogSnapshot
     };

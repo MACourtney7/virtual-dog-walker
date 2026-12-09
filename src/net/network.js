@@ -56,6 +56,7 @@
  * @property {boolean} [isLeashed]
  * @property {string} [state]
  * @property {string | null} [emoteBubble]
+ * @property {string} [gait]
  */
 
 /**

@@ -2,6 +2,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameNetBridge } from '../../src/net/game_net_bridge.js';
+import { Protocol, PacketType } from '../../src/net/protocol.js';
+import '../../src/net/network.js';
+import { ZeroMeshNetworkManager } from '../../src/net/zero_mesh_network.js';
 
 let CompanionDog = null;
 let companionDogImportError = null;
@@ -352,5 +355,127 @@ describe('GameNetBridge', () => {
     dog.updateRemoteAnimation(0.6, 100, 200);
     assert.equal(dog.emoteTimer, 0);
     assert.equal(dog.emoteBubble, null);
+  });
+
+  it('onBallSync updates ball position/velocity/flags for non-host peers', () => {
+    const net = {
+      peerId: 'joiner-1',
+      isHost: false,
+      setLocalMeta: () => {},
+      onBallSync: null,
+    };
+    const ball = {
+      x: 0, y: 0, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      isThrown: false,
+      isCarried: false,
+      inOwnerPossession: true,
+    };
+    const bridge = new GameNetBridge({ net, owner: { x: 0, y: 0 }, dog: { x: 0, y: 0 }, ball });
+    bridge.init();
+
+    assert.equal(typeof net.onBallSync, 'function');
+    net.onBallSync({
+      x: 120, y: 240, z: 15,
+      vx: 30, vy: -10, vz: 5,
+      isThrown: true, isCarried: false,
+    });
+
+    assert.equal(ball.x, 120);
+    assert.equal(ball.y, 240);
+    assert.equal(ball.z, 15);
+    assert.equal(ball.vx, 30);
+    assert.equal(ball.vy, -10);
+    assert.equal(ball.vz, 5);
+    assert.equal(ball.isThrown, true);
+    assert.equal(ball.isCarried, false);
+    assert.equal(ball.inOwnerPossession, false);
+  });
+
+  it('HELLO and WELCOME preserve accessory on remote peer metadata', () => {
+    const net = new ZeroMeshNetworkManager();
+    try {
+      net.peerId = 'host-1';
+      net.sendTo = () => {};
+
+      net.handlePacket('peer-a', {
+        type: PacketType.HELLO,
+        name: 'Alice',
+        accessory: 'SUNGLASSES',
+      });
+      assert.equal(net.remotePeers.get('peer-a')?.meta.accessory, 'SUNGLASSES');
+
+      net.handlePacket('peer-host', {
+        type: PacketType.WELCOME,
+        hostMeta: { name: 'Host', accessory: 'BERET' },
+        peers: [{ id: 'peer-b', name: 'Bob', accessory: 'SCARF' }],
+      });
+      assert.equal(net.remotePeers.get('peer-host')?.meta.accessory, 'BERET');
+      assert.equal(net.remotePeers.get('peer-b')?.meta.accessory, 'SCARF');
+    } finally {
+      net.stop();
+    }
+  });
+
+  it('Protocol.createSyncState() includes owner.gait when present and GameNetBridge.updateRemotePeers() applies it', () => {
+    const pkt = Protocol.createSyncState(
+      'peer-1',
+      { x: 10, y: 20, vx: 1, vy: 2, angle: 0.5, isMoving: true, isLeashed: false, gait: 'JOG' },
+      { x: 12, y: 22, vx: 0, vy: 0, angle: 0, state: 'IDLE' }
+    );
+    assert.equal(pkt.owner.gait, 'JOG');
+
+    const bridge = new GameNetBridge({ net: { peerId: 'local', setLocalMeta: () => {} }, owner: { x: 0, y: 0 }, dog: { x: 0, y: 0 } });
+    bridge.remotePlayers = new Map();
+    bridge.remotePlayers.set('peer-1', {
+      owner: { x: 0, y: 0, vx: 0, vy: 0, angle: 0, isMoving: false, gait: 'WALK', updateRemoteAnimation: () => {} },
+      dog: { x: 0, y: 0, vx: 0, vy: 0, angle: 0, state: 'IDLE', updateRemoteAnimation: () => {} },
+    });
+    bridge.net = {
+      peerId: 'local',
+      remotePeers: new Map([
+        ['peer-1', {
+          ownerInterpolator: { update: () => ({ x: 10, y: 20, vx: 1, vy: 2, angle: 0.5, isMoving: true, gait: 'JOG' }) },
+          dogInterpolator: { update: () => ({ x: 12, y: 22, vx: 0, vy: 0, angle: 0, state: 'IDLE', emoteBubble: null }) },
+        }],
+      ]),
+    };
+
+    bridge.updateRemotePeers(0.016);
+    assert.equal(bridge.remotePlayers.get('peer-1').owner.gait, 'JOG');
+  });
+
+  it('handlePacket(profile_update) invokes onProfileUpdate and hides the remote dog', () => {
+    const net = new ZeroMeshNetworkManager();
+    try {
+      const bridge = new GameNetBridge({ net, owner: { x: 0, y: 0 }, dog: { x: 0, y: 0 } });
+      bridge.remotePlayers = new Map();
+      const remoteEntry = {
+        owner: { x: 0, y: 0 },
+        dog: { hidden: false, isHidden: false, name: 'Ziggy' },
+      };
+      bridge.remotePlayers.set('peer-1', remoteEntry);
+
+      let calledWith = null;
+      net.onProfileUpdate = (senderId, packet) => {
+        calledWith = { senderId, packet };
+        const entry = bridge.remotePlayers.get(senderId);
+        if (entry) {
+          bridge.applyRemoteDogPresence(entry, {
+            dogName: packet.dogName,
+            hasDog: packet.hasDog,
+          });
+        }
+      };
+
+      net.handlePacket('peer-1', { type: 'profile_update', dogName: '', hasDog: false });
+
+      assert.ok(calledWith);
+      assert.equal(calledWith.senderId, 'peer-1');
+      assert.equal(net.remotePeers.get('peer-1')?.meta.hasDog, false);
+      assert.equal(remoteEntry.dog.name, '');
+    } finally {
+      net.stop();
+    }
   });
 });

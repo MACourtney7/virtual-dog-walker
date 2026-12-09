@@ -75,6 +75,21 @@ export class GameNetBridge {
       personality: this.dog?.personality || null,
     });
 
+    /** @param {any} data */
+    this.net.onBallSync = (data) => {
+      if (!this.net.isHost && this.ball && data) {
+        this.ball.x = data.x;
+        this.ball.y = data.y;
+        this.ball.z = data.z;
+        this.ball.vx = data.vx;
+        this.ball.vy = data.vy;
+        this.ball.vz = data.vz;
+        this.ball.isThrown = Boolean(data.isThrown);
+        this.ball.isCarried = Boolean(data.isCarried);
+        this.ball.inOwnerPossession = !(data.isThrown || data.isCarried);
+      }
+    };
+
     /**
      * @param {any} status
      * @param {any} msg

@@ -8,7 +8,24 @@ Verifies:
 - Field collision boundary stop and obstacle deflection result contracts.
 """
 import os
+import re
 import unittest
+
+
+def _normalize_game_input(text):
+    """Normalize extracted game_input.js references for static inspection.
+
+    The input controller was extracted out of main.js into
+    src/input/game_input.js. Static-inspection assertions in this test module
+    were written against the original in-class (``this.``) form, so rewrite
+    ``game.`` -> ``this.`` and ``owner.`` -> ``this.owner.`` on the extracted
+    text (skipping occurrences already prefixed with ``this.``).
+    """
+    # game. -> this. (but not this.game.)
+    text = re.sub(r"(?<!this\.)\bgame\.", "this.", text)
+    # owner. -> this.owner. (but not this.owner. or game.owner.)
+    text = re.sub(r"(?<!this\.)(?<!game\.)\bowner\.", "this.owner.", text)
+    return text
 
 
 def read(rel_path):
@@ -16,6 +33,11 @@ def read(rel_path):
     full = os.path.join(base, "..", rel_path)
     with open(full, "r", encoding="utf-8") as f:
         content = f.read()
+    if rel_path == "src/main.js":
+        game_input_path = os.path.join(base, "..", "src/input/game_input.js")
+        if os.path.exists(game_input_path):
+            with open(game_input_path, "r", encoding="utf-8") as gf:
+                content += "\n" + _normalize_game_input(gf.read())
     if rel_path == "src/entities/companion_dog.js":
         renderer_path = os.path.join(base, "..", "src/render/dog_renderer.js")
         if os.path.exists(renderer_path):

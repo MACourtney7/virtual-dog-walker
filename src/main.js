@@ -2,7 +2,7 @@
 
 import { Field, Camera } from './world/field.js';
 import { Owner } from './entities/owner.js';
-import { CompanionDog, CoatPreset, DogState, resolveCoatPresetByName } from './entities/companion_dog.js';
+import { CompanionDog, CoatPreset, DogState } from './entities/companion_dog.js';
 import { TennisBall } from './entities/toy.js';
 import { NetworkManager } from './net/network.js';
 import { Protocol } from './net/protocol.js';

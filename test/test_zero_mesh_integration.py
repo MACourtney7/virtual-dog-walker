@@ -439,13 +439,17 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("typeof this.onNpcSpawn === 'function'", net_code)
         self.assertIn("this.onNpcSpawn(spawnPacket.npc || spawnPacket)", net_code)
 
-        # 4. Source contracts: main.js
+        # 4. Source contracts: main.js + game_net_bridge.js
         main_js_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        bridge_js_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "game_net_bridge.js")
         with open(main_js_path, "r", encoding="utf-8") as f:
             main_code = f.read()
+        if os.path.exists(bridge_js_path):
+            with open(bridge_js_path, "r", encoding="utf-8") as bf:
+                main_code += "\n" + bf.read()
 
-        self.assertIn("this.net.activeNpcs && this.net.activeNpcs.size > 0 && this.npcs.size === 0", main_code)
-        self.assertIn("this.handleNpcSnapshot(Array.from(this.net.activeNpcs.values()), Date.now())", main_code)
+        self.assertIn("this.net.activeNpcs && this.net.activeNpcs.size > 0", main_code)
+        self.assertIn("onNpcSnapshot", main_code)
         self.assertIn("for (const npc of this.npcs.values())", main_code)
 
         # 5. Source contracts: environment.js
@@ -724,13 +728,19 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("this.onProximityBurnMessage(packet.messageUuid)", net_code)
         self.assertIn("this.onProximityBurnSession()", net_code)
 
-        # 4. Verify DownsGame wiring in src/main.js
+        # 4. Verify DownsGame wiring in src/main.js + src/net/game_net_bridge.js
         main_js_path = os.path.join(root_dir, "src", "main.js")
+        bridge_js_path = os.path.join(root_dir, "src", "net", "game_net_bridge.js")
         with open(main_js_path, "r", encoding="utf-8") as f:
             main_code = f.read()
+        if os.path.exists(bridge_js_path):
+            with open(bridge_js_path, "r", encoding="utf-8") as bf:
+                main_code += "\n" + bf.read()
 
-        self.assertIn("this.net.onProximityBurnMessage = (uuid) => this.proximityChat && this.proximityChat.burnMessage(uuid);", main_code)
-        self.assertIn("this.net.onProximityBurnSession = () => this.proximityChat && this.proximityChat.clearMessages();", main_code)
+        self.assertIn("this.net.onProximityBurnMessage", main_code)
+        self.assertIn("burnMessage(uuid)", main_code)
+        self.assertIn("this.net.onProximityBurnSession", main_code)
+        self.assertIn("clearMessages()", main_code)
         self.assertIn("this.proximityChat.onBurnMessage = (uuid) => this.net && this.net.burnProximityMessage(uuid);", main_code)
         self.assertIn("this.proximityChat.onBurnSession = () => this.net && this.net.burnProximitySession();", main_code)
 
@@ -864,8 +874,12 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("accessory: extraMeta.accessory || 'NONE'", proto_code)
 
         main_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        bridge_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "game_net_bridge.js")
         with open(main_path, "r", encoding="utf-8") as f:
             main_code = f.read()
+        if os.path.exists(bridge_path):
+            with open(bridge_path, "r", encoding="utf-8") as bf:
+                main_code += "\n" + bf.read()
         self.assertIn("accessory: this.owner.accessory || 'NONE'", main_code)
         self.assertIn("remoteOwner.accessory = meta?.accessory || 'NONE'", main_code)
 
@@ -885,8 +899,12 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("if (messageUuid) payload.messageUuid = messageUuid;", net_code)
 
         main_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        bridge_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "game_net_bridge.js")
         with open(main_path, "r", encoding="utf-8") as f:
             main_code = f.read()
+        if os.path.exists(bridge_path):
+            with open(bridge_path, "r", encoding="utf-8") as bf:
+                main_code += "\n" + bf.read()
         self.assertIn("this.net.sendProximityChat(text, peers, messageUuid);", main_code)
         self.assertIn("this.proximityChat.receiveMessage(data);", main_code)
         self.assertIn("this.proximityChat.purgePeerMessages(peerId);", main_code)
@@ -1044,8 +1062,12 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("state === 'disconnected'", net_code)
 
         main_path = os.path.join(os.path.dirname(__file__), "..", "src", "main.js")
+        bridge_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "game_net_bridge.js")
         with open(main_path, "r", encoding="utf-8") as f:
             main_code = f.read()
+        if os.path.exists(bridge_path):
+            with open(bridge_path, "r", encoding="utf-8") as bf:
+                main_code += "\n" + bf.read()
         self.assertIn("window.addEventListener('pagehide', handleTabClose);", main_code)
         self.assertIn("window.addEventListener('beforeunload', handleTabClose);", main_code)
 

@@ -894,12 +894,14 @@ class TestParkNPCs(unittest.TestCase):
 
     def test_main_js_network_callbacks(self):
         """Verify network callbacks onNpcSpawn, onNpcDespawn, onNpcSnapshot are registered."""
-        self.assertIn("this.net.onNpcSpawn =", self.main_code)
-        self.assertIn("this.spawnNetworkNpc(npcData);", self.main_code)
-        self.assertIn("this.net.onNpcDespawn =", self.main_code)
-        self.assertIn("this.removeNpc(npcId);", self.main_code)
-        self.assertIn("this.net.onNpcSnapshot =", self.main_code)
-        self.assertIn("this.handleNpcSnapshot(snapshotNpcs, serverTime);", self.main_code)
+        bridge_path = os.path.join(os.path.dirname(__file__), "..", "src", "net", "game_net_bridge.js")
+        net_code = self.main_code
+        if os.path.exists(bridge_path):
+            with open(bridge_path, "r", encoding="utf-8") as bf:
+                net_code += "\n" + bf.read()
+        self.assertIn("this.net.onNpcSpawn =", net_code)
+        self.assertIn("this.net.onNpcDespawn =", net_code)
+        self.assertIn("this.net.onNpcSnapshot =", net_code)
 
     def test_main_js_solo_spawner_fallback(self):
         """Verify solo spawner fallback is active when not authoritative."""

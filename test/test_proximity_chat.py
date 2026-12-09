@@ -1145,13 +1145,18 @@ class TestProximityChat(unittest.TestCase):
             self.assertIsNotNone(on_send_match, "Could not find onSendMessage callback in proximityChat config")
             self.assertNotIn("this.owner.setChat", on_send_match.group(1), "onSendMessage must NOT call this.owner.setChat")
 
-            # 2. this.net.onProximityChat does NOT call setChat
-            on_prox_match = re.search(r'this\.net\.onProximityChat\s*=\s*\([^)]*\)\s*=>\s*\{([\s\S]*?)\};', main_content)
-            self.assertIsNotNone(on_prox_match, "Could not find this.net.onProximityChat in main.js")
+            # 2. this.net.onProximityChat does NOT call setChat (may live in game_net_bridge.js)
+            bridge_path = os.path.join(os.path.dirname(self.main_js_path), 'net', 'game_net_bridge.js')
+            net_content = main_content
+            if os.path.exists(bridge_path):
+                with open(bridge_path, 'r') as bf:
+                    net_content += '\n' + bf.read()
+            on_prox_match = re.search(r'this\.net\.onProximityChat\s*=\s*\([^)]*\)\s*=>\s*\{([\s\S]*?)\};', net_content)
+            self.assertIsNotNone(on_prox_match, "Could not find this.net.onProximityChat in main.js or game_net_bridge.js")
             self.assertNotIn("setChat", on_prox_match.group(1), "onProximityChat must NOT call setChat")
 
             # 3. this.net.onChatMessage checks proximity status before dispatching
-            on_chat_match = re.search(r'this\.net\.onChatMessage\s*=\s*\([^)]*\)\s*=>\s*\{([\s\S]*?)\};', main_content)
+            on_chat_match = re.search(r'this\.net\.onChatMessage\s*=\s*\([^)]*\)\s*=>\s*\{([\s\S]*?)\};', net_content)
             self.assertIsNotNone(on_chat_match, "Could not find this.net.onChatMessage in main.js")
             on_chat_code = on_chat_match.group(1)
             has_prox_check = "getActivePeers" in on_chat_code or "proximity" in on_chat_code.lower()

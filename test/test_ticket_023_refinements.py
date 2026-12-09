@@ -225,9 +225,11 @@ class TestTicket023Refinements(unittest.TestCase):
         key_c_block = key_c_match.group(1)
         self.assertIn("toggleVisibility", key_c_block, "KeyC must invoke toggleVisibility on proximityChat")
 
-        # Typing guard in bindInputs
+        # Typing guard in bindInputs (now in game_input.js). Accept either
+        # `document` or the resolved `doc` receiver used by the extracted
+        # GameInputController.
         active_element_check = re.search(
-            r'document\.activeElement\s*===\s*chatInput\s*\|\|\s*document\.activeElement\s*===\s*proxInput',
+            r'(?:document|doc)\.activeElement\s*===\s*chatInput\s*\|\|\s*(?:document|doc)\.activeElement\s*===\s*proxInput',
             self.main_js
         )
         self.assertIsNotNone(active_element_check, "Chat input focus guard must precede keyboard hotkeys")

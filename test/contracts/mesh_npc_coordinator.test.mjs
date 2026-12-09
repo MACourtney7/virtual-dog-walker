@@ -14,27 +14,24 @@ test('MeshNpcCoordinator spawns NPCs whose pathIds all exist in NPC_PATHS', () =
     activeNpcs: new Map(),
     getServerTime: () => 1000,
     isCoordinator: () => true,
+    broadcast: () => {},
   };
   const coordinator = new MeshNpcCoordinator(net);
-  const origSetInterval = globalThis.setInterval;
-  globalThis.setInterval = () => /** @type {any} */ (0);
   try {
     coordinator.initSpawner();
+
+    const npcs = Array.from(net.activeNpcs.values());
+    assert.ok(npcs.length > 0, 'MeshNpcCoordinator should spawn at least one NPC');
+
+    for (const npc of npcs) {
+      assert.ok(
+        validPathIds.has(npc.pathId),
+        `Spawned NPC ${npc.id} has pathId "${npc.pathId}" not found in NPC_PATHS`
+      );
+    }
   } finally {
-    globalThis.setInterval = origSetInterval;
+    coordinator.stop();
   }
-
-  const npcs = Array.from(net.activeNpcs.values());
-  assert.ok(npcs.length > 0, 'MeshNpcCoordinator should spawn at least one NPC');
-
-  for (const npc of npcs) {
-    assert.ok(
-      validPathIds.has(npc.pathId),
-      `Spawned NPC ${npc.id} has pathId "${npc.pathId}" not found in NPC_PATHS`
-    );
-  }
-  coordinator.stopSpawner?.();
-  if (coordinator._npcSpawnTimer) clearInterval(coordinator._npcSpawnTimer);
 });
 
 test('ZeroMeshNetworkManager.handlePacket(NPC_SNAPSHOT) updates serverClock before invoking onNpcSnapshot', () => {
@@ -58,15 +55,19 @@ test('ZeroMeshNetworkManager.handlePacket(NPC_SNAPSHOT) updates serverClock befo
 
 test('ZeroMeshNetworkManager._removePeer triggers initNpcSpawner failover when becoming coordinator with 0 active NPCs', () => {
   const net = new ZeroMeshNetworkManager();
-  net.remotePeers.set('peer-old-coord', { id: 'peer-old-coord' });
-  net.isNpcCoordinator = () => true;
-  net.activeNpcs.clear();
+  try {
+    net.remotePeers.set('peer-old-coord', { id: 'peer-old-coord' });
+    net.isNpcCoordinator = () => true;
+    net.activeNpcs.clear();
 
-  let spawnerInitCount = 0;
-  net.initNpcSpawner = () => {
-    spawnerInitCount += 1;
-  };
+    let spawnerInitCount = 0;
+    net.initNpcSpawner = () => {
+      spawnerInitCount += 1;
+    };
 
-  net._removePeer('peer-old-coord');
-  assert.equal(spawnerInitCount, 1);
+    net._removePeer('peer-old-coord');
+    assert.equal(spawnerInitCount, 1);
+  } finally {
+    net.stop();
+  }
 });

@@ -21,6 +21,11 @@ def read(rel_path):
         if os.path.exists(renderer_path):
             with open(renderer_path, "r", encoding="utf-8") as rf:
                 content += "\n" + rf.read()
+    elif rel_path in ("src/entities/owner.js", "src/entities/npc.js"):
+        renderer_path = os.path.join(base, "..", "src/render/human_renderer.js")
+        if os.path.exists(renderer_path):
+            with open(renderer_path, "r", encoding="utf-8") as rf:
+                content += "\n" + rf.read()
     return content
 
 

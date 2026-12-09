@@ -401,7 +401,23 @@ export class GameNetBridge {
         p.dog.vy = dogSample.vy;
         p.dog.angle = dogSample.angle;
         if (dogSample.state) p.dog.state = dogSample.state;
+        // Guarded assignments: older peers omit these fields entirely, so a
+        // missing value must never clobber local defaults with `undefined`.
+        if (dogSample.wagSpeed !== undefined) p.dog.wagSpeed = dogSample.wagSpeed;
+        if (dogSample.hasStick !== undefined) p.dog.hasStick = dogSample.hasStick;
+        if (dogSample.hasBall !== undefined) p.dog.hasBall = dogSample.hasBall;
         p.dog.updateRemoteAnimation?.(dt, prevDogX, prevDogY);
+        // Emote state is applied *after* the animation tick so the sender's
+        // authoritative 0.5s emote timer is preserved for this frame. A null
+        // sample explicitly clears any active remote emote.
+        if (dogSample.emoteBubble !== undefined) {
+          if (dogSample.emoteBubble !== null) {
+            p.dog.emoteBubble = dogSample.emoteBubble;
+            p.dog.emoteTimer = 0.5;
+          } else {
+            p.dog.emoteBubble = null;
+          }
+        }
       }
     }
   }

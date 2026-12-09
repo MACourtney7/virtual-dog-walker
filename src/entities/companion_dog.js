@@ -1127,6 +1127,43 @@ export class CompanionDog {
       dt
     );
 
+    // Remote-only visual effect ticking. These effects are normally advanced
+    // by the full local update() loop, which is skipped for remote dogs, so
+    // they must be stepped here instead.
+
+    // Bark wave expansion & fade (mirrors the local update() path).
+    if (this.isBarking) {
+      const radius = typeof this.barkWaveRadius === 'number' ? this.barkWaveRadius : 0;
+      this.barkWaveRadius = radius + 160 * dt;
+      this.barkWaveAlpha = Math.max(0, 1.0 - this.barkWaveRadius / 60);
+      if (this.barkWaveAlpha <= 0) this.isBarking = false;
+    }
+
+    // Floating heart particles: advance and prune expired ones.
+    if (Array.isArray(this.hearts) && this.hearts.length > 0) {
+      for (let i = this.hearts.length - 1; i >= 0; i--) {
+        const h = this.hearts[i];
+        if (!h) {
+          this.hearts.splice(i, 1);
+          continue;
+        }
+        h.y += (typeof h.vy === 'number' ? h.vy : 0) * dt;
+        h.alpha = (typeof h.alpha === 'number' ? h.alpha : 1) - dt * 0.7;
+        if (typeof h.life === 'number') h.life -= dt;
+        const lifeExpired = typeof h.life === 'number' && h.life <= 0;
+        if (lifeExpired || h.alpha <= 0) this.hearts.splice(i, 1);
+      }
+    }
+
+    // Emote bubble timer: decay by dt and clear once elapsed.
+    if (this.emoteTimer > 0) {
+      this.emoteTimer -= dt;
+      if (this.emoteTimer <= 0) {
+        this.emoteTimer = 0;
+        this.emoteBubble = null;
+      }
+    }
+
     this.depthY = this.y + 6;
   }
 

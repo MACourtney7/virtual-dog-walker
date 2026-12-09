@@ -297,6 +297,7 @@ export class ParkNPC {
     }
     // Nametag styling is owned by the renderer; NPC_TAG_STYLE is the shared source of truth.
     ctx.font = NPC_TAG_STYLE.font;
+    ctx.fillStyle = NPC_TAG_STYLE.background;
     return renderParkNpc(this, ctx);
   }
 }

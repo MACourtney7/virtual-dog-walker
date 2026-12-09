@@ -1938,7 +1938,13 @@ export class ZeroMeshNetworkManager {
    * @returns {void}
    */
   initNpcSpawner() {
-    return this.npcCoordinator.initSpawner();
+    this.npcCoordinator.initSpawner();
+    // Seed host must populate its own game layer locally: emit the snapshot
+    // to onNpcSnapshot so the local game spawns the pre-warmed NPCs.
+    if (typeof this.onNpcSnapshot === 'function' && this.activeNpcs.size > 0) {
+      const snapshot = this.npcCoordinator.getSnapshot();
+      this.onNpcSnapshot(snapshot, Date.now());
+    }
   }
 
   /**

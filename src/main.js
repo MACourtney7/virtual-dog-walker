@@ -16,10 +16,8 @@ import './ui/home_hunger_animator.js';
 import { sound } from './systems/audio.js';
 import { TouchControls } from './ui/touch_controls.js';
 import { ProximityChat } from './ui/proximity_chat.js';
-// Legacy import for static inspection: import { WalkerNPC, JoggerNPC } from './entities/npc.js';
-import { ParkNPC } from './entities/npc.js';
-import { NPC_PATHS } from './world/npc_paths.js';
 import { NavigationArrow } from './ui/navigation_arrow.js';
+import { NpcManager } from './world/npc_manager.js';
 import { weatherClient } from './systems/weather.js';
 import { environmentSystem } from './world/environment.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
@@ -40,6 +38,7 @@ import { GameInputController } from './input/game_input.js';
  * @typedef {import('./input/game_input.js').GameInputController} GameInputControllerType
  * @typedef {import('./state/dog_state_store.js').DogStateStore} DogStateStoreType
  * @typedef {import('./entities/npc.js').ParkNPC} ParkNPCType
+ * @typedef {import('./world/npc_manager.js').NpcManager} NpcManagerType
  * @typedef {import('./world/environment.js').EnvironmentSystem} EnvironmentSystemType
  * @typedef {import('./systems/weather.js').WeatherClient} WeatherClientType
  */
@@ -125,6 +124,10 @@ export class DownsGame {
     // Networking
     /** @type {NetworkManagerType} */
     this.net = new NetworkManager();
+
+    // Ambient NPC lifecycle manager (owns spawn/prune/local-spawner logic).
+    // Shares the same `this.npcs` Map instance so external references stay valid.
+    this.npcManager = new NpcManager({ net: this.net, npcs: this.npcs });
 
     // Shared dog state store (hunger timer) + periodic hungry animator.
     // Published globally so the home view modules can resolve the same
@@ -517,7 +520,7 @@ export class DownsGame {
     }
 
     this.remotePlayers.clear();
-    this.npcs.clear();
+    this.npcManager.clear();
 
     if (this.hud) {
       const title = (this.field && this.field.zoneConfig && this.field.zoneConfig.title) || targetZoneId;
@@ -742,53 +745,24 @@ export class DownsGame {
     }
   }
 
-  // Ambient Park NPC Management (Networked & Solo Pool)
+  // Ambient Park NPC Management (delegated to NpcManager)
   getCurrentServerTime() {
-    if (this.net && typeof this.net.getServerTime === 'function') {
-      const t = this.net.getServerTime();
-      return (typeof t === 'number' && t > 1e10) ? t / 1000 : t;
-    }
-    const now = Date.now();
-    return now > 1e10 ? now / 1000 : now;
+    return this.npcManager.getCurrentServerTime();
   }
 
   /** @param {any} data */
   handleNpcSpawn(data) {
-    return this.spawnNetworkNpc(data);
+    return this.npcManager.handleNpcSpawn(data);
   }
 
   /** @param {any} data */
   spawnNetworkNpc(data) {
-    const raw = (data && data.npc) ? data.npc : data;
-    if (!data || (!data.id && (!raw || !raw.id))) return null;
-    const id = (raw && raw.id) || (data && data.id);
-    const rawSpawnTime = (raw && raw.spawnTime !== undefined) ? raw.spawnTime : (data && data.spawnTime);
-    let spawnTimeSec;
-    if (rawSpawnTime !== undefined && rawSpawnTime !== null && rawSpawnTime !== '') {
-      const n = Number(rawSpawnTime);
-      spawnTimeSec = n > 1e10 ? n / 1000 : n;
-    } else {
-      spawnTimeSec = this.getCurrentServerTime();
-    }
-    const npcType = (raw && (raw.type || raw.npcType)) || (data && (data.type || data.npcType)) || 'walker';
-    const npc = new ParkNPC({
-      id: id,
-      pathId: (raw && raw.pathId) || (data && data.pathId),
-      type: npcType,
-      seed: typeof (raw && raw.seed) === 'number' ? raw.seed : (typeof (data && data.seed) === 'number' ? data.seed : 0),
-      spawnTime: spawnTimeSec
-    });
-    const nowSec = this.getCurrentServerTime();
-    npc.setClock(nowSec);
-    this.npcs.set(id, npc);
-    return npc;
+    return this.npcManager.spawnNetworkNpc(data);
   }
 
   /** @param {any} id */
   removeNpc(id) {
-    if (this.npcs.has(id)) {
-      this.npcs.delete(id);
-    }
+    return this.npcManager.removeNpc(id);
   }
 
   /**
@@ -796,85 +770,25 @@ export class DownsGame {
    * @param {any} serverTime
    */
   handleNpcSnapshot(snapshotNpcs, serverTime) {
-    this.npcs.clear();
-    const effectiveNow = (serverTime !== undefined && serverTime !== null)
-      ? (Number(serverTime) > 1e10 ? Number(serverTime) / 1000 : Number(serverTime))
-      : this.getCurrentServerTime();
-    if (Array.isArray(snapshotNpcs)) {
-      for (const npcData of snapshotNpcs) {
-        const npc = this.spawnNetworkNpc(npcData);
-        if (npc && typeof effectiveNow === 'number' && !isNaN(effectiveNow)) {
-          npc.setClock(effectiveNow);
-        }
-      }
-    }
+    return this.npcManager.handleNpcSnapshot(snapshotNpcs, serverTime);
   }
 
   isNetworkConnecting() {
-    if (!this.net) return false;
-    return this.net.status === 'CONNECTING' || this.net.status === 'RECONNECTING';
+    return this.npcManager.isNetworkConnecting();
   }
 
   isNetworkAuthoritative() {
-    if (!this.net) return false;
-    const isConnected = this.net.status === 'CONNECTED' || this.net.status === 'CONNECTED_SERVER' || this.net.status === 'HOSTING' || this.net.status === 'CONNECTED_PEER';
-    return Boolean(this.net.isHost && isConnected);
+    return this.npcManager.isNetworkAuthoritative();
   }
 
   spawnLocalNpc(prewarmFraction = 0.0) {
-    const usedPathIds = new Set();
-    for (const npc of this.npcs.values()) {
-      if (npc.pathId) usedPathIds.add(npc.pathId);
-    }
-    const available = NPC_PATHS.filter(p => !usedPathIds.has(p.id));
-    const pool = available.length > 0 ? available : NPC_PATHS;
-    if (!pool || pool.length === 0) return null;
-    const path = pool[Math.floor(Math.random() * pool.length)];
-
-    let type;
-    if (path.type === 'walker') type = 'walker';
-    else if (path.type === 'jogger') type = 'jogger';
-    else type = Math.random() < 0.5 ? 'walker' : 'jogger';
-
-    const speed = type === 'jogger' ? 48 : 22;
-    let pathLength = /** @type {any} */ (path).lengthPx;
-    if (!pathLength && Array.isArray(path.waypoints) && path.waypoints.length > 1) {
-      pathLength = 0;
-      for (let i = 0; i < path.waypoints.length - 1; i++) {
-        pathLength += Math.hypot(path.waypoints[i+1].x - path.waypoints[i].x, path.waypoints[i+1].y - path.waypoints[i].y);
-      }
-    }
-    pathLength = pathLength || 1000;
-    const lifetimeSec = pathLength / speed;
-    const offsetSec = lifetimeSec * Math.max(0, Math.min(0.9, prewarmFraction));
-
-    const nowSec = this.getCurrentServerTime();
-    const spawnTimeSec = nowSec - offsetSec;
-    const seed = Math.floor(Math.random() * 0xFFFFFFFF);
-    const id = `npc-solo-${Math.random().toString(36).slice(2, 8)}-${Math.floor(nowSec)}`;
-
-    const npc = new ParkNPC({
-      id,
-      pathId: path.id,
-      type,
-      seed,
-      spawnTime: spawnTimeSec
-    });
-    npc.setClock(nowSec);
-    this.npcs.set(id, npc);
-    return npc;
+    return this.npcManager.spawnLocalNpc(prewarmFraction);
   }
 
-  /** @param {any} _dt */
-  updateLocalSpawner(_dt) {
+  /** @param {any} dt */
+  updateLocalSpawner(dt) {
     if (this.isNetworkAuthoritative() || this.isNetworkConnecting()) return;
-    const targetCount = 8;
-    while (this.npcs.size < targetCount) {
-      const i = this.npcs.size;
-      const prewarmFraction = (i + 0.2) / targetCount;
-      const spawned = this.spawnLocalNpc(prewarmFraction);
-      if (!spawned) break;
-    }
+    return this.npcManager.updateLocalSpawner(dt);
   }
 
   /** @param {any} timestamp */
@@ -955,7 +869,6 @@ export class DownsGame {
     const allFieldEntities = [this.owner, ...allDogs, ...this.npcs.values()];
     this.field.update(dt, allFieldEntities);
 
-    const nowSec = this.getCurrentServerTime();
     const npcList = Array.from(this.npcs.values());
 
     // Collect all avoidance entities for NPCs
@@ -967,16 +880,8 @@ export class DownsGame {
       }
     }
 
-    // Update ambient NPCs
-    for (const [id, npc] of this.npcs) {
-      npc.update(dt, nowSec, avoidanceEntities);
-      if (npc.isDone(nowSec)) {
-        this.npcs.delete(id);
-      }
-    }
-
-    // Update solo spawner if in solo/offline mode
-    this.updateLocalSpawner(dt);
+    // Update ambient NPCs (update/prune + solo spawner) via NpcManager
+    this.npcManager.update(dt, avoidanceEntities);
 
     // 3. Update Local Entities
     this.owner.update(dt, this.field);

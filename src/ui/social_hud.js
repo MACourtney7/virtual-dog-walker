@@ -655,16 +655,27 @@ export class SocialHUD {
     }
 
     // Highlight the active icon button.
-    const iconBtns = drawer.querySelectorAll('.drawer-icon-btn');
-    iconBtns.forEach((btn) => {
-      const name = btn.getAttribute('data-pane');
-      const isActive = name === activeLeft || (name === 'chat' && chatActive);
-      if (isActive) {
-        btn.classList.add('active');
-      } else {
-        btn.classList.remove('active');
-      }
-    });
+    // Chat button: active when the chat pane is visible.
+    const chatBtn = document.getElementById('drawer-chat-btn');
+    if (chatBtn) {
+      const chatBtnActive = isMobile
+        ? Boolean(this.isDrawerOpen && activeMobile === 'chat')
+        : Boolean(this.isDrawerOpen && this.isChatOpen);
+      chatBtn.classList.toggle('active', chatBtnActive);
+    }
+
+    // Left-pane buttons: active when that pane is currently visible.
+    const leftPaneButtons = [
+      ['drawer-kennel-btn', 'kennel'],
+      ['drawer-owner-btn', 'owner'],
+      ['drawer-settings-btn', 'settings']
+    ];
+    for (const [id, pane] of leftPaneButtons) {
+      const btn = document.getElementById(id);
+      if (!btn) continue;
+      const isActive = Boolean(this.isDrawerOpen && activeLeft === pane);
+      btn.classList.toggle('active', isActive);
+    }
   }
 
   /**

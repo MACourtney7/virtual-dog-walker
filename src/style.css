@@ -459,7 +459,7 @@ body {
 
 /* Glassmorphic Tab Bar */
 .customizer-tabs {
-  display: flex;
+  display: none;
   gap: 6px;
   background: rgba(30, 41, 59, 0.7);
   padding: 4px;
@@ -1509,6 +1509,18 @@ body {
     border-right: none;
     border-radius: 12px 0 0 12px;
     box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4);
+  }
+
+  #unified-drawer.open #drawer-edge-tab {
+    position: relative;
+    top: 0;
+    left: 0;
+    width: 100%;
+    flex-direction: row;
+    justify-content: space-around;
+    border-radius: 0;
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
   }
 
   #drawer-caret {

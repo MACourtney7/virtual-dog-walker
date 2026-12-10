@@ -185,13 +185,23 @@ export class GameInputController {
     const game = this.game;
     if (!game) return;
 
-    // Ignore game inputs when typing in chat
+    // Ignore game inputs when typing in chat / inputs / textareas / contentEditable
     const doc = this._getDocument();
-    if (doc && typeof doc.getElementById === 'function') {
-      const chatInput = doc.getElementById('chat-input');
-      const proxInput = doc.getElementById('proximity-chat-input');
-      if (doc.activeElement === chatInput || doc.activeElement === proxInput) {
-        return;
+    if (doc) {
+      const active = doc.activeElement;
+      if (active) {
+        const tag = active.tagName ? String(active.tagName).toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || active.isContentEditable) {
+          return;
+        }
+      }
+      if (typeof doc.getElementById === 'function') {
+        const chatInput = doc.getElementById('chat-input');
+        const proxInput = doc.getElementById('proximity-chat-input');
+        const custName = doc.getElementById('cust-name');
+        if (doc.activeElement === chatInput || doc.activeElement === proxInput || doc.activeElement === custName) {
+          return;
+        }
       }
     }
 
@@ -224,10 +234,19 @@ export class GameInputController {
         break;
 
       case 'KeyC':
-        // Toggle Proximity Group Chat
+        // Open the drawer to the Chat pane (no auto-open; explicit user action).
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
-        if (game.proximityChat && typeof game.proximityChat.toggleVisibility === 'function') {
+        if (game.hud && typeof game.hud.openToChat === 'function') {
+          game.hud.openToChat();
+        } else if (game.proximityChat && typeof game.proximityChat.toggleVisibility === 'function') {
           game.proximityChat.toggleVisibility();
+        }
+        break;
+
+      case 'Escape':
+        // Collapse the drawer. Respects isHomeLocked (HUD no-ops when locked).
+        if (game.hud && typeof game.hud.collapse === 'function') {
+          game.hud.collapse();
         }
         break;
 

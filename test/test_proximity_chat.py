@@ -638,10 +638,11 @@ class TestProximityChat(unittest.TestCase):
     # =========================================================================
     def test_ac019_1_top_left_button_grouping(self):
         """
-        AC-019.1 & Ticket-023: Inspect src/ui/social_hud.js:
+        AC-019.1 & Ticket-023 (updated for unified drawer): Inspect src/ui/social_hud.js:
         - Exactly 1 .hud-panel inside this.hudOverlay.innerHTML.
         - #btn-room-action is removed from the DOM template.
-        - #btn-customize is relocated to top-right cog button with icon ⚙️.
+        - Legacy #btn-customize is removed; the unified drawer's edge tab owns
+          the Home affordance (🏠 kennel button).
         - Park name pill 'The Downs' is preserved in top-left panel.
         """
         overlay_match = re.search(r'this\.hudOverlay\.innerHTML\s*=\s*`([^`]+)`', self.hud_js)
@@ -652,17 +653,21 @@ class TestProximityChat(unittest.TestCase):
         self.assertEqual(len(panel_occurrences), 1, "Expected exactly 1 .hud-panel in hudOverlay template")
 
         self.assertNotIn('id="btn-room-action"', overlay_html, "#btn-room-action must be removed from top-left panel")
-        self.assertIn('id="btn-customize"', overlay_html, "Missing #btn-customize in hudOverlay template")
-        self.assertIn('🏠', overlay_html, "Expected Home icon '🏠' in customize button")
+        self.assertNotIn('id="btn-customize"', overlay_html, "Legacy #btn-customize must be removed from HUD overlay")
         self.assertNotIn('⚙️', overlay_html, "Settings gear icon '⚙️' must no longer be present")
         self.assertIn('The Downs', overlay_html, "Missing park name pill in top-left panel")
 
+        # The unified drawer's edge tab owns the Home affordance (🏠 kennel button).
+        self.assertIn('id="drawer-kennel-btn"', self.hud_js, "Missing #drawer-kennel-btn in unified drawer shell")
+        self.assertIn('🏠', self.hud_js, "Expected Home icon '🏠' in unified drawer kennel button")
+
     def test_ac019_2_top_right_corner_vacant(self):
         """
-        AC-019.2: Inspect src/style.css and src/ui/social_hud.js to assert that the top-right corner
-        has zero conflicting HUD buttons, remaining clear for the chat toggle button and sidebar.
+        AC-019.2 (updated for unified drawer): Inspect src/style.css and
+        src/ui/social_hud.js to assert that the top-right corner has zero
+        conflicting HUD buttons, remaining clear for the unified drawer.
         - #hud-overlay has justify-content: flex-start (not space-between).
-        - #chat-toggle-btn is positioned at top: 16px, right: 16px.
+        - Legacy #chat-toggle-btn rules are removed (drawer owns visibility).
         - #proximity-chat-panel is positioned at top: 64px, right: 16px.
         """
         # Desktop #hud-overlay block
@@ -673,11 +678,9 @@ class TestProximityChat(unittest.TestCase):
         self.assertIn("justify-content: flex-start", hud_overlay_css, "#hud-overlay must use justify-content: flex-start")
         self.assertNotIn("justify-content: space-between", hud_overlay_css, "#hud-overlay must not use space-between")
 
-        # Chat toggle button at top-right
-        toggle_btn_match = re.search(r'#chat-toggle-btn\s*\{([^}]+)\}', self.css)
-        self.assertIsNotNone(toggle_btn_match, "Could not find #chat-toggle-btn in style.css")
-        toggle_css = toggle_btn_match.group(1)
-        self.assertIn("right: 16px", toggle_css)
+        # Legacy floating chat toggle button rules must be removed; the unified
+        # drawer owns chat visibility.
+        self.assertNotIn("#chat-toggle-btn", self.css, "Legacy #chat-toggle-btn rules must be removed from style.css")
 
         # Proximity chat sidebar panel at top-right
         panel_match = re.search(r'#proximity-chat-panel\s*\{([^}]+)\}', self.css)
@@ -733,10 +736,11 @@ class TestProximityChat(unittest.TestCase):
             "toggleBtn property missing in proximity_chat.js"
         )
 
-        self.assertIn("#chat-toggle-btn", self.css)
-        self.assertTrue("top: 16px;" in self.css or "top: 16px" in self.css)
-        self.assertTrue("right: 16px;" in self.css or "right: 16px" in self.css)
-        self.assertTrue("z-index: 60;" in self.css or "z-index: 60" in self.css)
+        # Unified drawer owns chat visibility via #drawer-chat-btn; the legacy
+        # #chat-toggle-btn CSS rule was intentionally removed (see AC-019.2).
+        self.assertIn("#drawer-chat-btn", self.css)
+        self.assertIn("#unified-drawer", self.css)
+        self.assertTrue("z-index: 55;" in self.css or "z-index: 55" in self.css)
 
         # Functional simulation of toggle behavior
         sim = SpatialClusteringSimulator(radius=200)

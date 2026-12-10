@@ -178,6 +178,13 @@ export class ProximityChat {
     /** @type {(() => void) | null} */
     this.updateViewport = null;
 
+    /** @type {boolean} */
+    this.clusterActive = false;
+    /** @type {Set<(state: { clusterActive: boolean, unreadCount: number }) => void>} */
+    this._stateListeners = new Set();
+    /** @type {(() => boolean) | null} */
+    this._chatViewedFn = null;
+
     this.initHUD();
   }
 
@@ -188,16 +195,17 @@ export class ProximityChat {
   initHUD() {
     if (typeof document === 'undefined') return;
 
-    // Check if element already exists
-    const existingPanel = document.getElementById('proximity-chat-panel');
-    if (existingPanel && existingPanel.parentNode) {
-      existingPanel.parentNode.removeChild(existingPanel);
+    // Resolve the mount target. When a container is provided (e.g. the unified
+    // drawer's chat pane), mount ZeroChatWidget directly into it. Otherwise fall
+    // back to the game container / body (the unified drawer owns visibility).
+    /** @type {HTMLElement | null} */
+    let mountTarget = this.container || null;
+
+    if (!mountTarget) {
+      mountTarget = document.getElementById('game-container') || document.body;
     }
 
-    // Build #proximity-chat-panel
-    const panel = document.createElement('div');
-    panel.id = 'proximity-chat-panel';
-    panel.className = 'hidden';
+    this.panel = mountTarget;
 
     /*
       Canonical HUD DOM structure (rendered by ZeroChatWidget):
@@ -218,19 +226,12 @@ export class ProximityChat {
       </div>
 
       Retired quick emoji buttons (kept for reference only): 👋 🐾 ❤️ ☕
+      Legacy floating toggle icon (retired, drawer owns visibility): 💬
     */
 
-    if (this.container) {
-      this.container.appendChild(panel);
-    } else if (document.body) {
-      document.body.appendChild(panel);
-    }
-
-    this.panel = panel;
-
-    // Instantiate canonical ZeroChatWidget
+    // Instantiate canonical ZeroChatWidget directly into the mount target.
     this.widget = new ZeroChatWidget({
-      container: this.panel,
+      container: mountTarget,
       mode: 'embedded',
       /** @type {(text: string) => any} */
       onSendMessage: (text) => this.sendMessage(text),
@@ -266,38 +267,9 @@ export class ProximityChat {
     this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
     this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
 
-    // Check and clean up existing #chat-toggle-btn
-    const existingToggle = document.getElementById('chat-toggle-btn');
-    if (existingToggle && existingToggle.parentNode) {
-      existingToggle.parentNode.removeChild(existingToggle);
-    }
-
-    // Build #chat-toggle-btn
-    const toggleBtn = document.createElement('button');
-    toggleBtn.id = 'chat-toggle-btn';
-    toggleBtn.className = 'chat-toggle-btn collapsed';
-    toggleBtn.setAttribute('type', 'button');
-    toggleBtn.setAttribute('aria-label', 'Toggle Chat');
-    toggleBtn.setAttribute('title', 'Toggle Chat');
-    toggleBtn.innerHTML = `
-      <span class="chat-toggle-icon">💬</span>
-      <span class="chat-toggle-badge" id="chat-toggle-badge" style="display: none;">0</span>
-    `;
-
-    const parentElem = this.container || document.body;
-    if (parentElem) {
-      parentElem.appendChild(toggleBtn);
-    }
-    this.toggleBtn = toggleBtn;
-    this.unreadBadgeEl = toggleBtn.querySelector('#chat-toggle-badge');
-
-    // Toggle button click handler
-    this._boundOnToggleClick = (/** @type {MouseEvent} */ e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.toggleVisibility();
-    };
-    this.toggleBtn.addEventListener('click', this._boundOnToggleClick);
+    // No floating #chat-toggle-btn: the unified drawer owns visibility.
+    this.toggleBtn = null;
+    this.unreadBadgeEl = null;
 
     this.initViewportHandling();
   }
@@ -384,15 +356,6 @@ export class ProximityChat {
     this.messages.push(msg);
     this.lastMessage = msg;
 
-    // Auto-unhide logic: If in an active cluster, automatically unhide panel when message is added
-    if (this.isClusterActive() || this.activeCluster) {
-      const isPanelActive = this.panel && this.panel.classList.contains('active');
-      if (this.isManuallyHidden || !isPanelActive) {
-        this.showHUD();
-        this.isManuallyHidden = false;
-      }
-    }
-
     if (typeof this.onSendMessage === 'function') {
       this.onSendMessage(trimmed, this.getActivePeers(), messageUuid);
     }
@@ -431,22 +394,15 @@ export class ProximityChat {
     this.messages.push(msgObj);
     this.lastMessage = msgObj;
 
-    // Increment unread count if panel is collapsed/hidden
-    if (!this.isVisible()) {
+    // Increment unread count only when the Chat pane is not currently viewed.
+    // Always keep `this.unreadCount` in sync and emit state so the HUD badge
+    // reflects the change even when the widget owns its own counter.
+    if (!this._isChatViewed()) {
+      this.unreadCount = Math.max(0, this.unreadCount) + 1;
       if (this.widget && typeof this.widget.incrementUnread === 'function') {
         this.widget.incrementUnread();
-      } else {
-        this.setUnreadBadge(this.unreadCount + 1);
       }
-    }
-
-    // Auto-unhide logic: If in an active cluster, automatically unhide panel when message is added
-    if (this.isClusterActive() || this.activeCluster) {
-      const isPanelActive = this.panel && this.panel.classList.contains('active');
-      if (this.isManuallyHidden || !isPanelActive) {
-        this.showHUD();
-        this.isManuallyHidden = false;
-      }
+      this._emitState();
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
@@ -582,6 +538,69 @@ export class ProximityChat {
   }
 
   /**
+   * Sets the predicate used to determine whether the Chat pane is currently
+   * being viewed. Provided by main.js so this module stays HUD-agnostic.
+   * @param {(() => boolean) | null} fn
+   * @returns {void}
+   */
+  setChatViewedFn(fn) {
+    this._chatViewedFn = typeof fn === 'function' ? fn : null;
+  }
+
+  /**
+   * @returns {boolean}
+   */
+  _isChatViewed() {
+    if (typeof this._chatViewedFn === 'function') {
+      try {
+        return Boolean(this._chatViewedFn());
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Subscribe to clusterActive / unreadCount state changes.
+   * @param {(state: { clusterActive: boolean, unreadCount: number }) => void} cb
+   * @returns {() => void} unsubscribe
+   */
+  onStateChange(cb) {
+    if (typeof cb !== 'function') return () => {};
+    this._stateListeners.add(cb);
+    return () => {
+      this._stateListeners.delete(cb);
+    };
+  }
+
+  /**
+   * Emits the current state to all subscribers.
+   * @returns {void}
+   */
+  _emitState() {
+    const state = { clusterActive: Boolean(this.clusterActive), unreadCount: this.unreadCount };
+    for (const cb of this._stateListeners) {
+      try {
+        cb(state);
+      } catch {
+        // Ignore listener errors
+      }
+    }
+  }
+
+  /**
+   * Clears the unread counter and emits state.
+   * @returns {void}
+   */
+  clearUnread() {
+    if (this.unreadCount === 0) return;
+    this.unreadCount = 0;
+    this.setUnreadBadge(0);
+    this._emitState();
+  }
+
+  /**
    * Public API: Returns array of connected remote peer IDs.
    * @returns {string[]}
    */
@@ -601,11 +620,18 @@ export class ProximityChat {
    * @returns {boolean}
    */
   isVisible() {
-    return Boolean(this.panel && this.panel.classList.contains('active'));
+    // When mounted into the unified drawer, visibility is owned by the drawer.
+    // Fall back to the legacy panel class check for the floating-panel path.
+    if (!this.panel) return false;
+    if (this.panel.id === 'proximity-chat-panel') {
+      return this.panel.classList.contains('active');
+    }
+    return true;
   }
 
   /**
    * Public API: Toggles visibility between shown and hidden.
+   * Bound to KeyC in main.js via toggleVisibility().
    * @param {boolean} [force] - Optional force state
    * @returns {void}
    */
@@ -629,14 +655,19 @@ export class ProximityChat {
    * @returns {void}
    */
   setUnreadBadge(count) {
+    const prev = this.unreadCount;
     this.unreadCount = Math.max(0, count || 0);
-    if (!this.unreadBadgeEl) return;
-    if (this.unreadCount > 0) {
-      this.unreadBadgeEl.textContent = this.unreadCount > 99 ? '99+' : String(this.unreadCount);
-      this.unreadBadgeEl.style.display = 'inline-flex';
-    } else {
-      this.unreadBadgeEl.textContent = '0';
-      this.unreadBadgeEl.style.display = 'none';
+    if (this.unreadBadgeEl) {
+      if (this.unreadCount > 0) {
+        this.unreadBadgeEl.textContent = this.unreadCount > 99 ? '99+' : String(this.unreadCount);
+        this.unreadBadgeEl.style.display = 'inline-flex';
+      } else {
+        this.unreadBadgeEl.textContent = '0';
+        this.unreadBadgeEl.style.display = 'none';
+      }
+    }
+    if (prev !== this.unreadCount) {
+      this._emitState();
     }
   }
 
@@ -645,14 +676,7 @@ export class ProximityChat {
    * @returns {void}
    */
   showHUD() {
-    if (this.panel) {
-      this.panel.classList.remove('hidden');
-      this.panel.classList.add('active');
-    }
-    if (this.toggleBtn) {
-      this.toggleBtn.classList.add('active');
-      this.toggleBtn.classList.remove('collapsed');
-    }
+    // The unified drawer owns panel visibility; only clear unread state here.
     if (typeof this.updateViewport === 'function') {
       this.updateViewport();
     }
@@ -682,14 +706,7 @@ export class ProximityChat {
    * @returns {void}
    */
   hideHUD() {
-    if (this.panel) {
-      this.panel.classList.remove('active');
-      this.panel.classList.add('hidden');
-    }
-    if (this.toggleBtn) {
-      this.toggleBtn.classList.remove('active');
-      this.toggleBtn.classList.add('collapsed');
-    }
+    // The unified drawer owns panel visibility; nothing to hide here.
   }
 
   /**
@@ -869,7 +886,9 @@ export class ProximityChat {
         }
         this.activeCluster = null;
         this.participants = [];
+        this.clusterActive = false;
         this.updateParticipantsBadge();
+        this._emitState();
         if (this.widget && typeof this.widget.setPeers === 'function') {
           this.widget.setPeers([], 0);
         }
@@ -952,13 +971,12 @@ export class ProximityChat {
       }
 
       if (!wasActive) {
-        // Cluster FORMS: open/slide-in the prominent on-screen HUD if not manually hidden
+        // Cluster FORMS: do NOT auto-open the drawer. Just update state.
         this.activeCluster = currentPeerIds;
         this.participants = newParticipants;
+        this.clusterActive = true;
         this.updateParticipantsBadge();
-        if (!this.isManuallyHidden) {
-          this.showHUD();
-        }
+        this._emitState();
         if (typeof this.onClusterFormed === 'function') {
           this.onClusterFormed(this.participants);
         }
@@ -1027,7 +1045,9 @@ export class ProximityChat {
         }
         this.activeCluster = null;
         this.participants = [];
+        this.clusterActive = false;
         this.updateParticipantsBadge();
+        this._emitState();
         if (this.widget && typeof this.widget.setPeers === 'function') {
           this.widget.setPeers([], 0);
         }
@@ -1085,17 +1105,12 @@ export class ProximityChat {
     this._boundViewportHandler = null;
     this.updateViewport = null;
 
-    if (this.toggleBtn && this._boundOnToggleClick) {
-      this.toggleBtn.removeEventListener('click', this._boundOnToggleClick);
-    }
     this._boundOnToggleClick = null;
-
-    if (this.toggleBtn && this.toggleBtn.parentNode) {
-      this.toggleBtn.parentNode.removeChild(this.toggleBtn);
-    }
     this.toggleBtn = null;
 
-    if (this.panel && this.panel.parentNode) {
+    // Only remove the panel if it is the legacy floating wrapper we created.
+    // When mounted into the unified drawer, the drawer owns the container.
+    if (this.panel && this.panel.id === 'proximity-chat-panel' && this.panel.parentNode) {
       this.panel.parentNode.removeChild(this.panel);
     }
 
@@ -1111,6 +1126,9 @@ export class ProximityChat {
     this.participants = [];
     this.messages = [];
     this.lastMessage = null;
+    this.clusterActive = false;
+    this._stateListeners.clear();
+    this._chatViewedFn = null;
 
     if (this.departureTimers) {
       this.departureTimers.clear();

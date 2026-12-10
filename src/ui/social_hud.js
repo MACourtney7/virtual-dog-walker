@@ -156,6 +156,14 @@ export class SocialHUD {
     /** @type {number} */
     this._kennelMountToken = 0;
 
+    // Chat glow / unread state (driven by ProximityChat via main.js).
+    /** @type {boolean} */
+    this._chatGlowActive = false;
+    /** @type {number} */
+    this._chatUnreadCount = 0;
+    /** @type {Array<() => void>} */
+    this._chatViewedCallbacks = [];
+
     this.initHUD();
     this.exposeTestHooks();
   }
@@ -698,6 +706,11 @@ export class SocialHUD {
       this.mountKennel();
     } else {
       this.unmountKennel();
+    }
+
+    // Notify listeners when the Chat pane becomes visible.
+    if (this.isDrawerOpen && active === 'chat') {
+      this._notifyChatViewed();
     }
   }
 
@@ -1641,6 +1654,85 @@ export class SocialHUD {
       if (slider) slider.value = String(val);
       if (badge) badge.textContent = String(val);
     });
+  }
+
+  /**
+   * Toggle the pulsing chat glow and update the unread badge.
+   * Accepts either a boolean or an object `{ clusterActive, unreadCount }`.
+   * @param {boolean | { clusterActive?: boolean, unreadCount?: number }} active
+   * @param {number} [unreadCount]
+   * @returns {void}
+   */
+  setChatGlow(active, unreadCount = 0) {
+    let glow = false;
+    let unread = unreadCount;
+    if (active && typeof active === 'object') {
+      glow = Boolean(active.clusterActive);
+      unread = typeof active.unreadCount === 'number' ? active.unreadCount : 0;
+    } else {
+      glow = Boolean(active);
+    }
+    this._chatGlowActive = glow;
+    this._chatUnreadCount = Math.max(0, Number(unread) || 0);
+
+    if (typeof document === 'undefined') return;
+
+    // Toggle glow class on the chat icon / edge tab.
+    const glowTargets = document.querySelectorAll('[data-chat-glow], #btn-chat, .chat-icon, .edge-tab-chat');
+    glowTargets.forEach((el) => {
+      if (this._chatGlowActive) {
+        el.classList.add('has-chat-glow');
+      } else {
+        el.classList.remove('has-chat-glow');
+      }
+    });
+
+    // Update the unread count badge on the Chat icon.
+    const badge = document.getElementById('chat-unread-badge');
+    if (badge) {
+      if (this._chatUnreadCount > 0) {
+        badge.textContent = String(this._chatUnreadCount);
+        /** @type {HTMLElement} */ (badge).style.display = '';
+      } else {
+        badge.textContent = '';
+        /** @type {HTMLElement} */ (badge).style.display = 'none';
+      }
+    }
+  }
+
+  /**
+   * Whether the Chat pane is currently visible/open.
+   * @returns {boolean}
+   */
+  isChatViewed() {
+    if (!this.isDrawerOpen) return false;
+    const active = this.activeLeftPane || this.activeMobileTab;
+    return active === 'chat';
+  }
+
+  /**
+   * Register a callback invoked when the Chat pane becomes visible/viewed.
+   * @param {() => void} cb
+   * @returns {void}
+   */
+  onChatViewed(cb) {
+    if (typeof cb === 'function') {
+      this._chatViewedCallbacks.push(cb);
+    }
+  }
+
+  /**
+   * Fire all registered chat-viewed callbacks.
+   * @returns {void}
+   */
+  _notifyChatViewed() {
+    for (const cb of this._chatViewedCallbacks) {
+      try {
+        cb();
+      } catch (e) {
+        console.warn('Chat viewed callback failed:', e);
+      }
+    }
   }
 
   /**

@@ -177,6 +177,10 @@ export class ProximityChat {
     this._isClearing = false;
     /** @type {(() => void) | null} */
     this.updateViewport = null;
+    /** @type {(() => void) | null} */
+    this._boundScrollAvoidance = null;
+    /** @type {number | null} */
+    this._avoidanceRaf = null;
 
     /** @type {boolean} */
     this.clusterActive = false;
@@ -272,6 +276,83 @@ export class ProximityChat {
     this.unreadBadgeEl = null;
 
     this.initViewportHandling();
+    this.initBubbleAvoidance();
+  }
+
+  /**
+   * Initializes dynamic chat bubble avoidance against the drawer edge tab.
+   * Bubbles that vertically overlap #drawer-edge-tab get indented via
+   * the `.under-edge-tab` class.
+   * @returns {void}
+   */
+  initBubbleAvoidance() {
+    if (typeof document === 'undefined') return;
+    if (!this.messagesContainer) return;
+
+    this._boundScrollAvoidance = () => {
+      this.scheduleBubbleAvoidance();
+    };
+    this.messagesContainer.addEventListener('scroll', this._boundScrollAvoidance, { passive: true });
+
+    // Run once on init in case messages are already present.
+    this.scheduleBubbleAvoidance();
+  }
+
+  /**
+   * Schedules a bubble avoidance pass on the next animation frame (coalesced).
+   * @returns {void}
+   */
+  scheduleBubbleAvoidance() {
+    if (typeof window === 'undefined') return;
+    if (this._avoidanceRaf !== null) return;
+    this._avoidanceRaf = window.requestAnimationFrame(() => {
+      this._avoidanceRaf = null;
+      this.applyBubbleAvoidance();
+    });
+  }
+
+  /**
+   * Compares each message bubble's vertical span against the drawer edge tab
+   * and toggles the `.under-edge-tab` class accordingly.
+   * @returns {void}
+   */
+  applyBubbleAvoidance() {
+    if (typeof document === 'undefined') return;
+    if (!this.messagesContainer) return;
+
+    const edgeTab = document.getElementById('drawer-edge-tab');
+    if (!edgeTab) {
+      // No edge tab: clear any stale indentation.
+      const stale = this.messagesContainer.querySelectorAll('.under-edge-tab');
+      stale.forEach(el => el.classList.remove('under-edge-tab'));
+      return;
+    }
+
+    const tabRect = edgeTab.getBoundingClientRect();
+    const tabVisible = tabRect.width > 0 && tabRect.height > 0 &&
+      (typeof window === 'undefined' || (
+        tabRect.bottom > 0 &&
+        tabRect.top < (window.innerHeight || document.documentElement.clientHeight)
+      ));
+
+    const bubbles = this.messagesContainer.querySelectorAll(
+      '.zero-chat-message, .proximity-message, .chat-message, [data-sender-id]'
+    );
+
+    bubbles.forEach((el) => {
+      const bubble = /** @type {HTMLElement} */ (el);
+      if (!tabVisible) {
+        bubble.classList.remove('under-edge-tab');
+        return;
+      }
+      const r = bubble.getBoundingClientRect();
+      const overlaps = r.bottom > tabRect.top && r.top < tabRect.bottom;
+      if (overlaps) {
+        bubble.classList.add('under-edge-tab');
+      } else {
+        bubble.classList.remove('under-edge-tab');
+      }
+    });
   }
 
   /**
@@ -361,9 +442,12 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      return /** @type {any} */ (this.widget.appendMessage(msg));
+      const result = /** @type {any} */ (this.widget.appendMessage(msg));
+      this.scheduleBubbleAvoidance();
+      return result;
     }
 
+    this.scheduleBubbleAvoidance();
     return msg;
   }
 
@@ -406,8 +490,11 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      return /** @type {any} */ (this.widget.appendMessage(msgObj));
+      const result = /** @type {any} */ (this.widget.appendMessage(msgObj));
+      this.scheduleBubbleAvoidance();
+      return result;
     }
+    this.scheduleBubbleAvoidance();
     return msgObj;
   }
 
@@ -456,6 +543,7 @@ export class ProximityChat {
         text,
         isSelf: false
       });
+      this.scheduleBubbleAvoidance();
     }
   }
 
@@ -685,6 +773,8 @@ export class ProximityChat {
     } else {
       this.setUnreadBadge(0);
     }
+    // Recompute bubble avoidance now that the drawer is visible.
+    this.scheduleBubbleAvoidance();
   }
 
   /**
@@ -759,6 +849,7 @@ export class ProximityChat {
   scrollToBottom() {
     if (!this.messagesContainer) return;
     this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
+    this.scheduleBubbleAvoidance();
   }
 
   /**
@@ -1097,6 +1188,16 @@ export class ProximityChat {
       this.input.removeEventListener('focus', /** @type {EventListener} */ (this._boundInputFocus));
     }
     this._boundInputFocus = null;
+
+    if (this.messagesContainer && this._boundScrollAvoidance) {
+      this.messagesContainer.removeEventListener('scroll', this._boundScrollAvoidance);
+    }
+    this._boundScrollAvoidance = null;
+
+    if (typeof window !== 'undefined' && this._avoidanceRaf !== null) {
+      window.cancelAnimationFrame(this._avoidanceRaf);
+    }
+    this._avoidanceRaf = null;
 
     if (typeof window !== 'undefined' && window.visualViewport && this._boundViewportHandler) {
       window.visualViewport.removeEventListener('resize', this._boundViewportHandler);

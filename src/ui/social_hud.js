@@ -155,6 +155,8 @@ export class SocialHUD {
     this.activeMobileTab = 'kennel';
     /** @type {boolean} */
     this._kennelMounted = false;
+    /** @type {boolean} */
+    this._dogStatsExpanded = false;
     /** @type {number} */
     this._kennelMountToken = 0;
     /** @type {'kennel' | 'owner' | 'settings' | 'chat' | null} */
@@ -415,8 +417,28 @@ export class SocialHUD {
     this._populateSettingsPane();
     this._populateChatPane();
 
+    // Move the edge tab out of the drawer so `position: fixed` is relative to
+    // the viewport, not the drawer's transformed coordinate space.
+    this._relocateEdgeTab();
+
     this._bindDrawerControls();
     this._syncDrawerPaneVisibility();
+  }
+
+  /**
+   * Ensure `#drawer-edge-tab` lives outside `#unified-drawer` (which applies a
+   * `transform: translateX(...)`), so its `position: fixed` anchors to the
+   * viewport instead of the transformed drawer.
+   * @returns {void}
+   */
+  _relocateEdgeTab() {
+    if (typeof document === 'undefined') return;
+    const edgeTab = document.getElementById('drawer-edge-tab');
+    if (!edgeTab) return;
+    const drawer = document.getElementById('unified-drawer');
+    if (drawer && drawer.contains(edgeTab)) {
+      document.body.appendChild(edgeTab);
+    }
   }
 
   /**
@@ -734,6 +756,16 @@ export class SocialHUD {
       this.unmountKennel();
     }
 
+    // Owner pane: drive the walker stage preview animation.
+    const ownerVisible = this.isDrawerOpen && active === 'owner';
+    if (ownerVisible) {
+      this._ensureStageCanvasSized();
+      this.renderHomeStage();
+      this.startStageAnimation();
+    } else {
+      this.stopStageAnimation();
+    }
+
     // Notify listeners when the Chat pane becomes visible.
     if (this.isChatViewed()) {
       this._notifyChatViewed();
@@ -793,6 +825,33 @@ export class SocialHUD {
       this.mountKennel();
     } else {
       this.unmountKennel();
+    }
+
+    // Owner pane: drive the walker stage preview animation.
+    if (this.isDrawerOpen && this.activeLeftPane === 'owner') {
+      this._ensureStageCanvasSized();
+      this.renderHomeStage();
+      this.startStageAnimation();
+    } else {
+      this.stopStageAnimation();
+    }
+  }
+
+  /**
+   * Ensure `#home-stage-canvas` has a non-zero backing size so the walker
+   * preview renders instead of a black box on desktop.
+   * @returns {void}
+   */
+  _ensureStageCanvasSized() {
+    if (typeof document === 'undefined') return;
+    const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('home-stage-canvas'));
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.round(rect.width) || 340;
+    const cssH = Math.round(rect.height) || 140;
+    if (canvas.width !== cssW || canvas.height !== cssH) {
+      canvas.width = cssW;
+      canvas.height = cssH;
     }
   }
 
@@ -855,6 +914,15 @@ export class SocialHUD {
       this.unmountKennel();
     }
 
+    // Owner pane: drive the walker stage preview animation.
+    if (this.isDrawerOpen && this.activeLeftPane === 'owner') {
+      this._ensureStageCanvasSized();
+      this.renderHomeStage();
+      this.startStageAnimation();
+    } else {
+      this.stopStageAnimation();
+    }
+
     if (this.isChatViewed()) {
       this._notifyChatViewed();
       const input = /** @type {HTMLInputElement | null} */ (document.getElementById('proximity-chat-input'));
@@ -873,6 +941,7 @@ export class SocialHUD {
     const drawer = document.getElementById('unified-drawer');
     if (drawer) drawer.classList.remove('open');
     this.unmountKennel();
+    this.stopStageAnimation();
   }
 
   // Transition the Home modal between 'sanctuary' and 'settings'.
@@ -1032,6 +1101,12 @@ export class SocialHUD {
       breedEl.textContent = this.getBreedLabel(this.dogSlot.coatKey);
       card.appendChild(breedEl);
 
+      // Collapsible details: stats + Remove Dog button.
+      const details = document.createElement('div');
+      details.className = 'dog-slot-details';
+      details.id = 'dog-slot-details';
+      details.style.display = this._dogStatsExpanded ? 'block' : 'none';
+
       const traitsEl = document.createElement('div');
       traitsEl.className = 'dog-slot-traits';
       /** @type {Array<[string, string | number]>} */
@@ -1052,14 +1127,31 @@ export class SocialHUD {
         row.appendChild(valueStrong);
         traitsEl.appendChild(row);
       }
-      card.appendChild(traitsEl);
+      details.appendChild(traitsEl);
 
       const removeBtn = document.createElement('button');
       removeBtn.id = 'btn-remove-dog';
       removeBtn.className = 'btn-remove-dog';
       removeBtn.textContent = 'Remove Dog';
       removeBtn.addEventListener('click', () => this.removeDog());
-      card.appendChild(removeBtn);
+      details.appendChild(removeBtn);
+
+      card.appendChild(details);
+
+      // Toggle header: click to expand/collapse the stats + Remove Dog.
+      const toggleBtn = document.createElement('button');
+      toggleBtn.id = 'btn-toggle-dog-stats';
+      toggleBtn.className = 'btn-toggle-dog-stats';
+      toggleBtn.type = 'button';
+      toggleBtn.setAttribute('aria-expanded', this._dogStatsExpanded ? 'true' : 'false');
+      toggleBtn.textContent = this._dogStatsExpanded ? '▾ Hide Stats' : '▸ Show Stats';
+      toggleBtn.addEventListener('click', () => {
+        this._dogStatsExpanded = !this._dogStatsExpanded;
+        details.style.display = this._dogStatsExpanded ? 'block' : 'none';
+        toggleBtn.setAttribute('aria-expanded', this._dogStatsExpanded ? 'true' : 'false');
+        toggleBtn.textContent = this._dogStatsExpanded ? '▾ Hide Stats' : '▸ Show Stats';
+      });
+      card.appendChild(toggleBtn);
 
       container.appendChild(card);
     } else {

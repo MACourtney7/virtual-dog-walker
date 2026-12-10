@@ -27,8 +27,9 @@ class TestSocialHUDLayout(unittest.TestCase):
     def test_hud_overlay_consolidated_dom(self):
         """
         Verify that this.hudOverlay.innerHTML contains only a single <div class="hud-panel"> block
-        containing The Downs title pill and #hud-player-count, #btn-room-action is removed,
-        and #btn-customize is positioned as a top-right cog button with ⚙️ icon.
+        containing The Downs title pill and #hud-mode-badge. The legacy #btn-customize
+        button was removed by the unified drawer refactor; customization now lives in
+        the drawer's Owner pane.
         """
         overlay_match = re.search(r'this\.hudOverlay\.innerHTML\s*=\s*`([^`]+)`', self.hud_js)
         self.assertIsNotNone(overlay_match, "Could not find this.hudOverlay.innerHTML template in social_hud.js")
@@ -42,11 +43,8 @@ class TestSocialHUDLayout(unittest.TestCase):
         self.assertNotIn('id="btn-room-action"', overlay_html, "#btn-room-action must be removed from hudOverlay template")
         self.assertNotIn('id="btn-room-label"', overlay_html, "#btn-room-label must be removed from hudOverlay template")
 
-        # Verify #btn-customize is positioned as an icon button with no "Style" text (AC-023.5)
-        self.assertIn('id="btn-customize"', overlay_html, "Missing #btn-customize in hudOverlay template")
-        self.assertIn('🏠', overlay_html, "Expected Home icon '🏠' in customize button")
-        self.assertNotIn('⚙️', overlay_html, "Settings gear icon '⚙️' must no longer be present")
-        self.assertNotIn('>Style<', overlay_html, "#btn-customize must not contain 'Style' text")
+        # Verify the legacy #btn-customize button is gone (unified drawer owns customization).
+        self.assertNotIn('id="btn-customize"', overlay_html, "#btn-customize must be removed from hudOverlay template")
 
         # Top-left panel content
         self.assertIn('The Downs', overlay_html, "Missing 'The Downs' park title pill in hudOverlay template")
@@ -93,13 +91,16 @@ class TestSocialHUDLayout(unittest.TestCase):
 
     def test_button_attributes_and_listeners_preserved(self):
         """
-        Verify presence of element IDs and that bindEvents attaches listener for #btn-customize,
-        null-safe guarding for #btn-room-action, and reactive methods are intact.
+        Verify presence of element IDs and that bindEvents wires the unified drawer
+        controls (pane buttons + chat button), and reactive methods are intact.
         """
         # Element IDs present in social_hud.js
         required_ids = [
-            'btn-customize',
-            'hud-mode-badge'
+            'hud-mode-badge',
+            'drawer-kennel-btn',
+            'drawer-owner-btn',
+            'drawer-settings-btn',
+            'drawer-chat-btn',
         ]
         for el_id in required_ids:
             self.assertIn(f"'{el_id}'", self.hud_js, f"ID '{el_id}' not referenced in social_hud.js")
@@ -109,7 +110,10 @@ class TestSocialHUDLayout(unittest.TestCase):
         self.assertIsNotNone(bind_events_match, "Could not locate bindEvents() in social_hud.js")
         bind_events_body = bind_events_match.group(1)
 
-        self.assertIn("btnCustomize.addEventListener('click'", bind_events_body, "Click listener for btnCustomize missing in bindEvents()")
+        # Drawer controls are wired in _bindDrawerControls (called from _buildUnifiedDrawer).
+        self.assertIn("_bindDrawerControls", self.hud_js, "_bindDrawerControls method missing")
+        self.assertIn("drawer-chat-btn", self.hud_js, "Chat button wiring missing")
+        self.assertIn("openToChat", self.hud_js, "openToChat handler missing")
 
         # Reactive methods intact
         self.assertIn("updatePlayerCount(count)", self.hud_js, "updatePlayerCount method missing")
@@ -135,17 +139,20 @@ class TestSocialHUDLayout(unittest.TestCase):
         self.assertIsNotNone(controls_hint_css, "Missing #controls-hint block in style.css")
         self.assertIn("display: none !important", controls_hint_css.group(1), "#controls-hint must have display: none !important")
 
-    def test_customize_cog_button_styling(self):
+    def test_unified_drawer_edge_tab_styling(self):
         """
-        AC-023.5: Verify #btn-customize styling as a circular top-right icon button.
+        Verify the unified drawer edge tab exists in CSS and the legacy
+        #btn-customize rule has been removed.
         """
-        btn_cust_css = re.search(r'#btn-customize\s*\{([^}]+)\}', self.style_css)
-        self.assertIsNotNone(btn_cust_css, "Missing #btn-customize CSS rule")
-        cust_rules = btn_cust_css.group(1)
-        self.assertIn("position: fixed", cust_rules)
-        self.assertIn("top: 16px", cust_rules)
-        self.assertIn("right: 66px", cust_rules)
-        self.assertIn("border-radius: 50%", cust_rules)
+        # Legacy #btn-customize rule must be gone.
+        self.assertIsNone(
+            re.search(r'#btn-customize\s*\{', self.style_css),
+            "#btn-customize CSS rule must be removed after unified drawer refactor",
+        )
+
+        # Unified drawer edge tab styling must be present.
+        edge_tab_css = re.search(r'\.drawer-edge-tab\s*\{([^}]+)\}', self.style_css)
+        self.assertIsNotNone(edge_tab_css, "Missing .drawer-edge-tab CSS rule")
 
 
 if __name__ == '__main__':

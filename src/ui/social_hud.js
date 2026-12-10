@@ -292,9 +292,6 @@ export class SocialHUD {
             <span id="hud-title" class="hud-title" style="font-weight: 700; color: #f8fafc;">The Downs</span>
             <span class="hud-pill-badge" id="hud-mode-badge">Solo</span>
           </div>
-          <button id="btn-customize" class="btn-customize" aria-label="Customize" title="Customize">
-            <span class="style-toggle-icon">🎨</span>
-          </button>
         </div>
       `;
     }
@@ -1972,7 +1969,9 @@ export class SocialHUD {
     // 1. Drawer controls
     const btnSaveCust = document.getElementById('btn-save-cust');
 
-    // Customize button: open the drawer to the Owner pane.
+    // Legacy customize button (removed from the overlay in the unified drawer
+    // refactor). Kept as a defensive lookup so any externally-injected
+    // #btn-customize still opens the Owner pane.
     const btnCustomize = document.getElementById('btn-customize');
     if (btnCustomize) {
       btnCustomize.addEventListener('click', () => this.openToPane('owner'));

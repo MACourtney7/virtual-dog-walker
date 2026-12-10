@@ -364,6 +364,12 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
   /** @type {number} */
   var noiseSeed = 1337;
 
+  // Right-side exclusion rectangle (in canvas CSS pixels) where the floating
+  // drawer button bar (#drawer-edge-tab) overlaps the canvas. The dog must
+  // never wander underneath it.
+  /** @type {{ x: number, y: number, w: number, h: number } | null} */
+  var exclusionRect = null;
+
   /** @type {Particle[]} */
   var particles = [];
   /** @type {number} */
@@ -742,6 +748,103 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     };
   }
 
+  // Recompute the right-side exclusion rectangle from the drawer edge tab's
+  // bounding box, expressed in canvas CSS-pixel coordinates. Returns null when
+  // the tab is absent or does not overlap the canvas.
+  function computeExclusionRect() {
+    if (!canvas || !global.document) {
+      exclusionRect = null;
+      return;
+    }
+    var tab = global.document.getElementById('drawer-edge-tab');
+    if (!tab || typeof tab.getBoundingClientRect !== 'function') {
+      exclusionRect = null;
+      return;
+    }
+    var tabRect = tab.getBoundingClientRect();
+    var canvasRect = canvas.getBoundingClientRect();
+    if (!tabRect || !canvasRect || canvasRect.width <= 0 || canvasRect.height <= 0) {
+      exclusionRect = null;
+      return;
+    }
+
+    // Translate the tab rect into canvas-local coordinates.
+    var left = tabRect.left - canvasRect.left;
+    var top = tabRect.top - canvasRect.top;
+    var right = tabRect.right - canvasRect.left;
+    var bottom = tabRect.bottom - canvasRect.top;
+
+    // Intersect with the canvas bounds.
+    var x0 = Math.max(0, left);
+    var y0 = Math.max(0, top);
+    var x1 = Math.min(fieldWidth, right);
+    var y1 = Math.min(fieldHeight, bottom);
+
+    if (x1 <= x0 || y1 <= y0) {
+      exclusionRect = null;
+      return;
+    }
+
+    exclusionRect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  // Whether a point (with an optional radius margin) falls inside the
+  // exclusion rectangle.
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [margin]
+   * @returns {boolean}
+   */
+  function isInExclusion(x, y, margin) {
+    if (!exclusionRect) return false;
+    var m = margin || 0;
+    return (
+      x >= exclusionRect.x - m &&
+      x <= exclusionRect.x + exclusionRect.w + m &&
+      y >= exclusionRect.y - m &&
+      y <= exclusionRect.y + exclusionRect.h + m
+    );
+  }
+
+  // Push a point out of the exclusion rectangle to the nearest edge (with a
+  // small margin), clamped to the field bounds.
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [margin]
+   * @returns {{ x: number, y: number }}
+   */
+  function pushOutOfExclusion(x, y, margin) {
+    if (!exclusionRect || !isInExclusion(x, y, margin)) {
+      return { x: x, y: y };
+    }
+    var m = margin || 0;
+    var rect = exclusionRect;
+    // Distances to each edge of the (margin-expanded) rectangle.
+    var distLeft = x - (rect.x - m);
+    var distRight = (rect.x + rect.w + m) - x;
+    var distTop = y - (rect.y - m);
+    var distBottom = (rect.y + rect.h + m) - y;
+    var minDist = Math.min(distLeft, distRight, distTop, distBottom);
+
+    var nx = x;
+    var ny = y;
+    if (minDist === distLeft) {
+      nx = rect.x - m;
+    } else if (minDist === distRight) {
+      nx = rect.x + rect.w + m;
+    } else if (minDist === distTop) {
+      ny = rect.y - m;
+    } else {
+      ny = rect.y + rect.h + m;
+    }
+
+    nx = clamp(nx, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
+    ny = clamp(ny, FIELD_PADDING, Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING));
+    return { x: nx, y: ny };
+  }
+
   function pickWanderTarget() {
     if (!dog) return;
     var minX = FIELD_PADDING;
@@ -749,8 +852,18 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     var minY = FIELD_PADDING;
     var maxY = Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING);
 
-    dog.targetX = rand(minX, maxX);
-    dog.targetY = rand(minY, maxY);
+    var tx = rand(minX, maxX);
+    var ty = rand(minY, maxY);
+
+    // Steer the target out of the drawer button bar exclusion zone.
+    if (exclusionRect) {
+      var pushed = pushOutOfExclusion(tx, ty, DOG_RADIUS);
+      tx = pushed.x;
+      ty = pushed.y;
+    }
+
+    dog.targetX = tx;
+    dog.targetY = ty;
   }
 
   /**
@@ -889,6 +1002,17 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     // Soft clamp within field boundaries.
     dog.x = clamp(dog.x, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
     dog.y = clamp(dog.y, FIELD_PADDING, Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING));
+
+    // Keep the dog out from underneath the drawer button bar.
+    if (exclusionRect && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
+      var pushed = pushOutOfExclusion(dog.x, dog.y, DOG_RADIUS);
+      dog.x = pushed.x;
+      dog.y = pushed.y;
+      // Re-pick a wander target so the dog doesn't immediately walk back in.
+      if (dog.state === 'wander') {
+        pickWanderTarget();
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1627,6 +1751,9 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     var dt = Math.min(timestamp - lastTimestamp, 100); // clamp to avoid huge jumps
     lastTimestamp = timestamp;
 
+    // Keep the exclusion zone in sync with the drawer tab's live position.
+    computeExclusionRect();
+
     updateRejection();
     updateDog(dt);
     render();
@@ -1691,9 +1818,17 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
     buildGrass();
 
+    // Refresh the drawer button bar exclusion zone for the new layout.
+    computeExclusionRect();
+
     if (dog) {
       dog.x = clamp(dog.x, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
       dog.y = clamp(dog.y, FIELD_PADDING, Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING));
+      if (exclusionRect && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
+        var pushed = pushOutOfExclusion(dog.x, dog.y, DOG_RADIUS);
+        dog.x = pushed.x;
+        dog.y = pushed.y;
+      }
       pickWanderTarget();
     }
   }
@@ -1830,6 +1965,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     particles = [];
     particleFrame = 0;
     drawErrorLogged = false;
+    exclusionRect = null;
   }
 
   /**

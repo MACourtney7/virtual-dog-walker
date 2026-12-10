@@ -142,6 +142,20 @@ export class SocialHUD {
 
     /** @type {ReturnType<typeof setTimeout> | null} */
     this.toastTimer = null;
+
+    // Unified drawer state (Brief 01 shell). These fields are owned by the
+    // drawer shell but tracked here so pane mounting can react to changes.
+    /** @type {boolean} */
+    this.isDrawerOpen = false;
+    /** @type {'kennel' | 'owner' | 'settings' | 'chat'} */
+    this.activeLeftPane = 'kennel';
+    /** @type {'kennel' | 'owner' | 'settings' | 'chat'} */
+    this.activeMobileTab = 'kennel';
+    /** @type {boolean} */
+    this._kennelMounted = false;
+    /** @type {number} */
+    this._kennelMountToken = 0;
+
     this.initHUD();
     this.exposeTestHooks();
   }
@@ -216,8 +230,38 @@ export class SocialHUD {
     if (typeof window === 'undefined') return;
     vdwWindow.__vdwHomeTestHooks = {
       resolveHomeView: (/** @type {any} */ req, /** @type {any} */ opts) => this.resolveHomeView(req, opts),
-      canWalkInPark: () => this.canWalkInPark()
+      canWalkInPark: () => this.canWalkInPark(),
+      setHomeLocked: (/** @type {boolean} */ locked) => this.setHomeLocked(locked),
+      mountKennel: () => this.mountKennel(),
+      unmountKennel: () => this.unmountKennel(),
+      isKennelMounted: () => this._kennelMounted
     };
+  }
+
+  // Public lock setter. Re-engages the Home lock when the kennel is empty and
+  // releases it once a dog is adopted. Keeps the drawer pinned to the Kennel
+  // pane while locked.
+  /**
+   * @param {boolean} locked
+   * @returns {void}
+   */
+  setHomeLocked(locked) {
+    const next = Boolean(locked);
+    const changed = this.isHomeLocked !== next;
+    this.isHomeLocked = next;
+
+    if (next) {
+      // Locked: force the Kennel pane so the adopt form is visible.
+      this.activeLeftPane = 'kennel';
+      this.activeMobileTab = 'kennel';
+      this._syncDrawerPaneVisibility();
+    }
+
+    this.updateCloseButtonState();
+
+    if (changed && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('hud:home-lock-change', { detail: { locked: next } }));
+    }
   }
 
   /**
@@ -374,6 +418,11 @@ export class SocialHUD {
     `;
     containerEl.appendChild(modal);
 
+    // 5. Build Unified Drawer shell + panes (Brief 01 shell + Brief 02 contents).
+    // The shell is created defensively: if Brief 01 already injected it, we
+    // reuse the existing element and only ensure the pane containers exist.
+    this._buildUnifiedDrawer(containerEl);
+
     // Toast Container
     const toast = document.createElement('div');
     toast.id = 'hud-toast';
@@ -416,6 +465,240 @@ export class SocialHUD {
     } else {
       this.setHomeView(this.resolveHomeView(), { force: true });
     }
+
+    // Reactively sync the Home lock with the current dog-slot state.
+    this.setHomeLocked(this.dogSlot === null);
+  }
+
+  /**
+   * Build (or reuse) the unified drawer shell and populate its panes.
+   * @param {HTMLElement} containerEl
+   * @returns {void}
+   */
+  _buildUnifiedDrawer(containerEl) {
+    let drawer = document.getElementById('unified-drawer');
+    if (!drawer) {
+      drawer = document.createElement('div');
+      drawer.id = 'unified-drawer';
+      drawer.className = 'unified-drawer';
+      drawer.innerHTML = `
+        <div class="drawer-header">
+          <span class="drawer-title">Home</span>
+          <button class="drawer-close" id="btn-drawer-close" aria-label="Close">&times;</button>
+        </div>
+        <div class="drawer-body">
+          <div id="drawer-kennel-pane" class="drawer-pane" data-pane="kennel"></div>
+          <div id="drawer-owner-pane" class="drawer-pane" data-pane="owner"></div>
+          <div id="drawer-settings-pane" class="drawer-pane" data-pane="settings"></div>
+          <div id="drawer-chat-pane" class="drawer-pane" data-pane="chat"></div>
+        </div>
+      `;
+      containerEl.appendChild(drawer);
+    }
+
+    // Ensure all four pane containers exist (idempotent).
+    const paneIds = ['drawer-kennel-pane', 'drawer-owner-pane', 'drawer-settings-pane', 'drawer-chat-pane'];
+    const body = drawer.querySelector('.drawer-body') || drawer;
+    for (const id of paneIds) {
+      if (!document.getElementById(id)) {
+        const pane = document.createElement('div');
+        pane.id = id;
+        pane.className = 'drawer-pane';
+        pane.setAttribute('data-pane', id.replace('drawer-', '').replace('-pane', ''));
+        body.appendChild(pane);
+      }
+    }
+
+    this._populateKennelPane();
+    this._populateOwnerPane();
+    this._populateSettingsPane();
+    this._populateChatPane();
+
+    this._syncDrawerPaneVisibility();
+  }
+
+  /**
+   * Kennel pane: sanctuary canvas host + feeding action bar host + dog slot.
+   * @returns {void}
+   */
+  _populateKennelPane() {
+    const pane = document.getElementById('drawer-kennel-pane');
+    if (!pane) return;
+    if (pane.querySelector('#home-field-canvas-host')) return; // already populated
+    pane.innerHTML = `
+      <div class="home-field-preview" id="home-field-canvas-host">
+        <canvas id="home-field-canvas"></canvas>
+      </div>
+      <div id="home-action-bar-host">
+        <div id="home-action-bar" class="home-action-bar"></div>
+      </div>
+      <div id="dog-slot-container"></div>
+    `;
+  }
+
+  /**
+   * Owner pane: relocate the existing Walker customization DOM. We move the
+   * existing `#cust-tab-walker` node (with all its ids intact) into the owner
+   * pane so existing event bindings keep resolving.
+   * @returns {void}
+   */
+  _populateOwnerPane() {
+    const pane = document.getElementById('drawer-owner-pane');
+    if (!pane) return;
+    if (pane.querySelector('#cust-name')) return; // already populated
+
+    // Stage preview canvas (moved from settings view).
+    const stageHost = document.createElement('div');
+    stageHost.className = 'home-stage-preview';
+    stageHost.innerHTML = '<canvas id="home-stage-canvas" width="340" height="140"></canvas>';
+    pane.appendChild(stageHost);
+
+    // Move the walker tab pane (contains #cust-name, palettes, etc.).
+    const walkerPane = document.getElementById('cust-tab-walker');
+    if (walkerPane) {
+      pane.appendChild(walkerPane);
+    }
+
+    // Move the existing Save button (preserves its id + binding).
+    const existingSave = document.getElementById('btn-save-cust');
+    if (existingSave) {
+      pane.appendChild(existingSave);
+    } else {
+      const saveBtn = document.createElement('button');
+      saveBtn.id = 'btn-save-cust';
+      saveBtn.className = 'btn-primary-cust';
+      saveBtn.textContent = 'Save & Walk';
+      pane.appendChild(saveBtn);
+    }
+  }
+
+  /**
+   * Settings pane: placeholder only (no new controls).
+   * @returns {void}
+   */
+  _populateSettingsPane() {
+    const pane = document.getElementById('drawer-settings-pane');
+    if (!pane) return;
+    if (pane.querySelector('p')) return;
+    pane.innerHTML = '<p>Settings coming soon</p>';
+  }
+
+  /**
+   * Chat pane: mount ProximityChat / ZeroChatWidget, preserving the
+   * `#proximity-chat-messages` and `#proximity-chat-input` ids exactly once.
+   * @returns {void}
+   */
+  _populateChatPane() {
+    const pane = document.getElementById('drawer-chat-pane');
+    if (!pane) return;
+    if (pane.querySelector('#proximity-chat-input')) return; // already populated
+
+    // If ProximityChat already rendered its DOM elsewhere, move it in.
+    const existingMessages = document.getElementById('proximity-chat-messages');
+    const existingInput = document.getElementById('proximity-chat-input');
+    if (existingMessages && existingInput) {
+      const wrapper = existingMessages.parentElement || existingMessages;
+      pane.appendChild(wrapper);
+      return;
+    }
+
+    // Otherwise create the minimal chat DOM so ids exist exactly once.
+    pane.innerHTML = `
+      <div id="proximity-chat-messages" class="proximity-chat-messages"></div>
+      <input type="text" id="proximity-chat-input" class="proximity-chat-input" placeholder="Say something nearby..." maxlength="120" autocomplete="off" />
+    `;
+  }
+
+  /**
+   * Show only the active pane based on drawer state.
+   * @returns {void}
+   */
+  _syncDrawerPaneVisibility() {
+    const drawer = document.getElementById('unified-drawer');
+    if (!drawer) return;
+    const active = this.activeLeftPane || this.activeMobileTab || 'kennel';
+    const panes = drawer.querySelectorAll('.drawer-pane');
+    panes.forEach((p) => {
+      const name = p.getAttribute('data-pane');
+      /** @type {HTMLElement} */ (p).style.display = name === active ? '' : 'none';
+    });
+  }
+
+  /**
+   * Mount HomeSanctuary + HomeFeeding into the Kennel pane. Only call while
+   * the Kennel pane is visible so canvas measurement is never 0x0.
+   * @returns {void}
+   */
+  mountKennel() {
+    if (this._kennelMounted) return;
+    if (typeof window === 'undefined') return;
+
+    this._populateKennelPane();
+    this.renderDogSlot();
+
+    const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('home-field-canvas'));
+    // Token guards against a deferred mount firing after an unmount.
+    const token = (this._kennelMountToken || 0) + 1;
+    this._kennelMountToken = token;
+
+    // Defer mount until layout has flushed so the canvas has a real size.
+    const doMount = () => {
+      if (this._kennelMounted) return;
+      if (this._kennelMountToken !== token) return; // superseded by unmount
+      vdwWindow.__vdwActiveDogSlot = this.dogSlot;
+      HomeSanctuary.mount(canvas, this.dogSlot);
+      HomeFeeding.mount();
+      this._kennelMounted = true;
+    };
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(doMount);
+    } else {
+      doMount();
+    }
+  }
+
+  /**
+   * Unmount HomeSanctuary + HomeFeeding and clear canvas-dependent state.
+   * @returns {void}
+   */
+  unmountKennel() {
+    // Invalidate any pending deferred mount.
+    this._kennelMountToken = (this._kennelMountToken || 0) + 1;
+    if (!this._kennelMounted) return;
+    if (typeof window !== 'undefined') {
+      HomeFeeding.unmount();
+      HomeSanctuary.unmount();
+    }
+    this._kennelMounted = false;
+  }
+
+  /**
+   * Public drawer state setter (called by the Brief 01 shell). Drives pane
+   * visibility and Kennel mount/unmount lifecycle.
+   * @param {{ isOpen?: boolean, activeLeftPane?: string, activeMobileTab?: string }} state
+   * @returns {void}
+   */
+  setDrawerState(state = {}) {
+    if (typeof state.isOpen === 'boolean') this.isDrawerOpen = state.isOpen;
+    if (state.activeLeftPane) this.activeLeftPane = /** @type {any} */ (state.activeLeftPane);
+    if (state.activeMobileTab) this.activeMobileTab = /** @type {any} */ (state.activeMobileTab);
+
+    // Locked: pin to Kennel pane.
+    if (this.isHomeLocked) {
+      this.activeLeftPane = 'kennel';
+      this.activeMobileTab = 'kennel';
+    }
+
+    this._syncDrawerPaneVisibility();
+
+    const active = this.activeLeftPane || this.activeMobileTab;
+    const kennelVisible = this.isDrawerOpen && active === 'kennel';
+    if (kennelVisible) {
+      this.mountKennel();
+    } else {
+      this.unmountKennel();
+    }
   }
 
   // Transition the Home modal between 'sanctuary' and 'settings'.
@@ -438,22 +721,18 @@ export class SocialHUD {
     this.currentHomeView = target;
 
     if (prev === 'sanctuary' && target !== 'sanctuary') {
-      if (typeof window !== 'undefined') {
-        HomeFeeding.unmount();
-        HomeSanctuary.unmount();
-      }
+      this.unmountKennel();
     }
 
     this._applyHomeViewDom();
 
     if (target === 'sanctuary') {
-      if (typeof window !== 'undefined') {
-        vdwWindow.__vdwActiveDogSlot = this.dogSlot;
-        const canvas = document.getElementById('home-field-canvas');
-        // The sanctuary dog is a self-contained, always off-leash entity
-        // initialized from the dog slot; never pass the world dog entity.
-        HomeSanctuary.mount(/** @type {HTMLCanvasElement | null} */ (canvas), this.dogSlot);
-        HomeFeeding.mount();
+      // Sanctuary maps to the Kennel pane in the unified drawer.
+      this.activeLeftPane = 'kennel';
+      this.activeMobileTab = 'kennel';
+      this._syncDrawerPaneVisibility();
+      if (this.isDrawerOpen) {
+        this.mountKennel();
       }
       this.stopStageAnimation();
     } else {
@@ -754,7 +1033,6 @@ export class SocialHUD {
    */
   removeDog() {
     this.dogSlot = null;
-    this.isHomeLocked = true;
 
     // Reset the live dog entity so no stale name tag renders in the world
     // while the kennel slot is empty.
@@ -764,10 +1042,10 @@ export class SocialHUD {
 
     this.renderDogSlot();
     this.renderHomeStage();
-    this.updateCloseButtonState();
     this.persistProfile();
 
-    // Empty kennel: force the settings view on the dog tab.
+    // Re-engage the Home lock and pin the drawer to the Kennel pane.
+    this.setHomeLocked(true);
     this._forceDogTab();
     this.setHomeView('settings', { force: true });
 
@@ -819,7 +1097,7 @@ export class SocialHUD {
     this.dogSlot = { name, coatKey, collarColor, personality };
     // Adopting a dog always releases the Home lock so the player is never
     // trapped in the modal after creating a dog.
-    this.isHomeLocked = false;
+    this.setHomeLocked(false);
 
     if (this.dog) {
       this.dog.name = name;
@@ -1143,14 +1421,13 @@ export class SocialHUD {
           this.dog.name = '';
         }
         this.dogSlot = null;
-        this.isHomeLocked = true;
+        this.setHomeLocked(true);
         if (this.net && typeof this.net.setLocalMeta === 'function') {
           this.net.setLocalMeta({ dogName: '', hasDog: false });
         }
         this.updateModalActiveSelections();
         this._forceDogTab();
         this.openModal();
-        this.updateCloseButtonState();
         this.renderHomeStage();
         return;
       }
@@ -1168,14 +1445,13 @@ export class SocialHUD {
           this.dog.name = '';
         }
         this.dogSlot = null;
-        this.isHomeLocked = true;
+        this.setHomeLocked(true);
         if (this.net && typeof this.net.setLocalMeta === 'function') {
           this.net.setLocalMeta({ dogName: '', hasDog: false });
         }
         this.updateModalActiveSelections();
         this._forceDogTab();
         this.openModal();
-        this.updateCloseButtonState();
         this.renderHomeStage();
         return;
       }
@@ -1212,14 +1488,13 @@ export class SocialHUD {
       // Honor an explicitly saved empty slot: never auto-create a dog.
       if (saved.dogSlot === null) {
         this.dogSlot = null;
-        this.isHomeLocked = true;
         if (this.dog) {
           this.dog.name = '';
         }
         if (this.net && typeof this.net.setLocalMeta === 'function') {
           this.net.setLocalMeta({ dogName: '', hasDog: false });
         }
-        this.updateCloseButtonState();
+        this.setHomeLocked(true);
         this.updateModalActiveSelections();
         this._forceDogTab();
         this.openModal();
@@ -1265,9 +1540,8 @@ export class SocialHUD {
         collarColor: savedCollar,
         personality: loadedPersonality
       };
-      this.isHomeLocked = false;
+      this.setHomeLocked(false);
       this.renderDogSlot();
-      this.updateCloseButtonState();
 
       this.updateModalActiveSelections();
 
@@ -1398,7 +1672,7 @@ export class SocialHUD {
     // When Home is locked, the modal must stay open (never toggle closed)
     // and must force the settings view on the dog tab.
     if (this.isHomeLocked || this.dogSlot === null) {
-      this.isHomeLocked = true;
+      this.setHomeLocked(true);
       this.currentHomeView = 'settings';
       modal.style.display = 'block';
       this._forceDogTab();
@@ -1425,10 +1699,7 @@ export class SocialHUD {
       }
     } else {
       this.stopStageAnimation();
-      if (typeof window !== 'undefined') {
-        HomeFeeding.unmount();
-        HomeSanctuary.unmount();
-      }
+      this.unmountKennel();
     }
   }
 
@@ -1460,10 +1731,7 @@ export class SocialHUD {
     }
     modal.style.display = 'none';
     this.stopStageAnimation();
-    if (typeof window !== 'undefined') {
-      vdwWindow.HomeFeeding?.unmount?.();
-      vdwWindow.HomeSanctuary?.unmount?.();
-    }
+    this.unmountKennel();
   }
 
   /**
@@ -1481,6 +1749,14 @@ export class SocialHUD {
     if (btnCustomize) {
       btnCustomize.addEventListener('click', () => {
         this.openModal();
+      });
+    }
+
+    // Unified drawer close button (Brief 01 shell).
+    const drawerClose = document.getElementById('btn-drawer-close');
+    if (drawerClose) {
+      drawerClose.addEventListener('click', () => {
+        this.closeModal();
       });
     }
 
@@ -1628,10 +1904,7 @@ export class SocialHUD {
         if (!this.isHomeLocked) {
           modal.style.display = 'none';
           this.stopStageAnimation();
-          if (typeof window !== 'undefined') {
-            vdwWindow.HomeFeeding?.unmount?.();
-            vdwWindow.HomeSanctuary?.unmount?.();
-          }
+          this.unmountKennel();
         }
         this.showToast('✨ Appearance updated!');
       });

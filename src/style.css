@@ -794,6 +794,7 @@ body {
 }
 
 /* Edge Tab (docked on the left edge of the drawer) */
+.drawer-edge-tab,
 #drawer-edge-tab {
   position: absolute;
   top: 96px;
@@ -815,6 +816,7 @@ body {
   transition: box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
+.drawer-edge-tab.has-glow,
 #drawer-edge-tab.has-glow {
   border-color: rgba(56, 189, 248, 0.6);
   box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4), 0 0 18px rgba(56, 189, 248, 0.45);
@@ -1412,6 +1414,7 @@ body {
     transform: translateX(0);
   }
 
+  .drawer-edge-tab,
   #drawer-edge-tab {
     position: absolute;
     top: 96px;
@@ -1427,6 +1430,7 @@ body {
     box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4);
   }
 
+  #unified-drawer.open .drawer-edge-tab,
   #unified-drawer.open #drawer-edge-tab {
     position: relative;
     top: 0;

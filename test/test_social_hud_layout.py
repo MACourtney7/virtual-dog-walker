@@ -151,7 +151,8 @@ class TestSocialHUDLayout(unittest.TestCase):
         )
 
         # Unified drawer edge tab styling must be present.
-        edge_tab_css = re.search(r'\.drawer-edge-tab\s*\{([^}]+)\}', self.style_css)
+        # Match grouped selectors such as `.drawer-edge-tab,\n#drawer-edge-tab {`.
+        edge_tab_css = re.search(r'\.drawer-edge-tab[^{]*\{([^}]+)\}', self.style_css)
         self.assertIsNotNone(edge_tab_css, "Missing .drawer-edge-tab CSS rule")
 
 

@@ -380,12 +380,12 @@ export class SocialHUD {
       drawer.className = 'unified-drawer';
       drawer.innerHTML = `
         <div id="drawer-edge-tab" class="drawer-edge-tab">
-          <button id="drawer-chat-btn" class="drawer-icon-btn" data-pane="chat" aria-label="Chat" title="Chat">
+          <button id="drawer-chat-btn" class="drawer-icon-btn" data-pane="chat" aria-label="Chat">
             💬<span id="drawer-chat-badge" class="drawer-chat-badge" style="display: none;"></span>
           </button>
-          <button id="drawer-kennel-btn" class="drawer-icon-btn" data-pane="kennel" aria-label="Kennel" title="Kennel">🏠</button>
-          <button id="drawer-owner-btn" class="drawer-icon-btn" data-pane="owner" aria-label="You" title="You">👤</button>
-          <button id="drawer-settings-btn" class="drawer-icon-btn" data-pane="settings" aria-label="Settings" title="Settings">⚙️</button>
+          <button id="drawer-kennel-btn" class="drawer-icon-btn" data-pane="kennel" aria-label="Kennel">🏠</button>
+          <button id="drawer-owner-btn" class="drawer-icon-btn" data-pane="owner" aria-label="You">👤</button>
+          <button id="drawer-settings-btn" class="drawer-icon-btn" data-pane="settings" aria-label="Settings" disabled>⚙️</button>
         </div>
         <div class="drawer-body">
           <div id="drawer-left-pane" class="drawer-left-pane">
@@ -448,8 +448,7 @@ export class SocialHUD {
   _bindDrawerControls() {
     const paneButtons = [
       ['drawer-kennel-btn', 'kennel'],
-      ['drawer-owner-btn', 'owner'],
-      ['drawer-settings-btn', 'settings']
+      ['drawer-owner-btn', 'owner']
     ];
     for (const [id, pane] of paneButtons) {
       const btn = document.getElementById(id);
@@ -457,6 +456,13 @@ export class SocialHUD {
         btn.dataset.bound = '1';
         btn.addEventListener('click', () => this.openToPane(/** @type {any} */ (pane)));
       }
+    }
+    // Settings is temporarily disabled: make the button unclickable.
+    const settingsBtn = document.getElementById('drawer-settings-btn');
+    if (settingsBtn) {
+      /** @type {HTMLButtonElement} */ (settingsBtn).disabled = true;
+      settingsBtn.style.pointerEvents = 'none';
+      settingsBtn.style.opacity = '0.4';
     }
     const chatBtn = document.getElementById('drawer-chat-btn');
     if (chatBtn && !chatBtn.dataset.bound) {
@@ -799,6 +805,8 @@ export class SocialHUD {
    * @returns {void}
    */
   openToPane(pane) {
+    // Settings is temporarily disabled.
+    if (pane === 'settings') return;
     if (this.isHomeLocked) {
       // Locked: only the Kennel pane is reachable, and the drawer stays open.
       this.isDrawerOpen = true;
@@ -1092,7 +1100,7 @@ export class SocialHUD {
 
       const nameEl = document.createElement('span');
       nameEl.className = 'dog-slot-name';
-      nameEl.textContent = `🐕 ${this.dogSlot.name}`;
+      nameEl.textContent = this.dogSlot.name;
       header.appendChild(nameEl);
 
       const collarEl = document.createElement('span');
@@ -1122,10 +1130,10 @@ export class SocialHUD {
       traitsEl.className = 'dog-slot-traits';
       /** @type {Array<[string, string | number]>} */
       const traitRows = [
-        ['🎾 Playfulness', p.playfulness],
-        ['🙈 Shyness', p.shyness],
-        ['🔊 Barkyness', p.barkyness],
-        ['🎓 Obedience', p.obedience]
+        ['Playfulness', p.playfulness],
+        ['Shyness', p.shyness],
+        ['Barkyness', p.barkyness],
+        ['Obedience', p.obedience]
       ];
       for (const [label, value] of traitRows) {
         const row = document.createElement('div');
@@ -1144,25 +1152,33 @@ export class SocialHUD {
       removeBtn.id = 'btn-remove-dog';
       removeBtn.className = 'btn-remove-dog';
       removeBtn.textContent = 'Remove Dog';
-      removeBtn.addEventListener('click', () => this.removeDog());
+      removeBtn.addEventListener('click', (e) => {
+        // Prevent the card-level toggle from firing.
+        e.stopPropagation();
+        this.removeDog();
+      });
       details.appendChild(removeBtn);
 
       card.appendChild(details);
 
-      // Toggle header: click to expand/collapse the stats + Remove Dog.
-      const toggleBtn = document.createElement('button');
-      toggleBtn.id = 'btn-toggle-dog-stats';
-      toggleBtn.className = 'btn-toggle-dog-stats';
-      toggleBtn.type = 'button';
-      toggleBtn.setAttribute('aria-expanded', this._dogStatsExpanded ? 'true' : 'false');
-      toggleBtn.textContent = this._dogStatsExpanded ? '▾ Hide Stats' : '▸ Show Stats';
-      toggleBtn.addEventListener('click', () => {
+      // Whole-card click-to-toggle: clicking anywhere on the card toggles the
+      // stats rows + Remove Dog button. Default state is hidden.
+      card.style.cursor = 'pointer';
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-expanded', this._dogStatsExpanded ? 'true' : 'false');
+      const toggleDetails = () => {
         this._dogStatsExpanded = !this._dogStatsExpanded;
         details.style.display = this._dogStatsExpanded ? 'block' : 'none';
-        toggleBtn.setAttribute('aria-expanded', this._dogStatsExpanded ? 'true' : 'false');
-        toggleBtn.textContent = this._dogStatsExpanded ? '▾ Hide Stats' : '▸ Show Stats';
+        card.setAttribute('aria-expanded', this._dogStatsExpanded ? 'true' : 'false');
+      };
+      card.addEventListener('click', toggleDetails);
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleDetails();
+        }
       });
-      card.appendChild(toggleBtn);
 
       container.appendChild(card);
     } else {

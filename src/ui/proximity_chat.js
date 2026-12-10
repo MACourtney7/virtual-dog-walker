@@ -178,6 +178,13 @@ export class ProximityChat {
     /** @type {(() => void) | null} */
     this.updateViewport = null;
 
+    /** @type {boolean} */
+    this.clusterActive = false;
+    /** @type {Set<(state: { clusterActive: boolean, unreadCount: number }) => void>} */
+    this._stateListeners = new Set();
+    /** @type {(() => boolean) | null} */
+    this._chatViewedFn = null;
+
     this.initHUD();
   }
 
@@ -384,15 +391,6 @@ export class ProximityChat {
     this.messages.push(msg);
     this.lastMessage = msg;
 
-    // Auto-unhide logic: If in an active cluster, automatically unhide panel when message is added
-    if (this.isClusterActive() || this.activeCluster) {
-      const isPanelActive = this.panel && this.panel.classList.contains('active');
-      if (this.isManuallyHidden || !isPanelActive) {
-        this.showHUD();
-        this.isManuallyHidden = false;
-      }
-    }
-
     if (typeof this.onSendMessage === 'function') {
       this.onSendMessage(trimmed, this.getActivePeers(), messageUuid);
     }
@@ -431,21 +429,12 @@ export class ProximityChat {
     this.messages.push(msgObj);
     this.lastMessage = msgObj;
 
-    // Increment unread count if panel is collapsed/hidden
-    if (!this.isVisible()) {
+    // Increment unread count only when the Chat pane is not currently viewed.
+    if (!this._isChatViewed()) {
       if (this.widget && typeof this.widget.incrementUnread === 'function') {
         this.widget.incrementUnread();
       } else {
         this.setUnreadBadge(this.unreadCount + 1);
-      }
-    }
-
-    // Auto-unhide logic: If in an active cluster, automatically unhide panel when message is added
-    if (this.isClusterActive() || this.activeCluster) {
-      const isPanelActive = this.panel && this.panel.classList.contains('active');
-      if (this.isManuallyHidden || !isPanelActive) {
-        this.showHUD();
-        this.isManuallyHidden = false;
       }
     }
 
@@ -582,6 +571,69 @@ export class ProximityChat {
   }
 
   /**
+   * Sets the predicate used to determine whether the Chat pane is currently
+   * being viewed. Provided by main.js so this module stays HUD-agnostic.
+   * @param {(() => boolean) | null} fn
+   * @returns {void}
+   */
+  setChatViewedFn(fn) {
+    this._chatViewedFn = typeof fn === 'function' ? fn : null;
+  }
+
+  /**
+   * @returns {boolean}
+   */
+  _isChatViewed() {
+    if (typeof this._chatViewedFn === 'function') {
+      try {
+        return Boolean(this._chatViewedFn());
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Subscribe to clusterActive / unreadCount state changes.
+   * @param {(state: { clusterActive: boolean, unreadCount: number }) => void} cb
+   * @returns {() => void} unsubscribe
+   */
+  onStateChange(cb) {
+    if (typeof cb !== 'function') return () => {};
+    this._stateListeners.add(cb);
+    return () => {
+      this._stateListeners.delete(cb);
+    };
+  }
+
+  /**
+   * Emits the current state to all subscribers.
+   * @returns {void}
+   */
+  _emitState() {
+    const state = { clusterActive: Boolean(this.clusterActive), unreadCount: this.unreadCount };
+    for (const cb of this._stateListeners) {
+      try {
+        cb(state);
+      } catch {
+        // Ignore listener errors
+      }
+    }
+  }
+
+  /**
+   * Clears the unread counter and emits state.
+   * @returns {void}
+   */
+  clearUnread() {
+    if (this.unreadCount === 0) return;
+    this.unreadCount = 0;
+    this.setUnreadBadge(0);
+    this._emitState();
+  }
+
+  /**
    * Public API: Returns array of connected remote peer IDs.
    * @returns {string[]}
    */
@@ -629,14 +681,19 @@ export class ProximityChat {
    * @returns {void}
    */
   setUnreadBadge(count) {
+    const prev = this.unreadCount;
     this.unreadCount = Math.max(0, count || 0);
-    if (!this.unreadBadgeEl) return;
-    if (this.unreadCount > 0) {
-      this.unreadBadgeEl.textContent = this.unreadCount > 99 ? '99+' : String(this.unreadCount);
-      this.unreadBadgeEl.style.display = 'inline-flex';
-    } else {
-      this.unreadBadgeEl.textContent = '0';
-      this.unreadBadgeEl.style.display = 'none';
+    if (this.unreadBadgeEl) {
+      if (this.unreadCount > 0) {
+        this.unreadBadgeEl.textContent = this.unreadCount > 99 ? '99+' : String(this.unreadCount);
+        this.unreadBadgeEl.style.display = 'inline-flex';
+      } else {
+        this.unreadBadgeEl.textContent = '0';
+        this.unreadBadgeEl.style.display = 'none';
+      }
+    }
+    if (prev !== this.unreadCount) {
+      this._emitState();
     }
   }
 
@@ -869,7 +926,9 @@ export class ProximityChat {
         }
         this.activeCluster = null;
         this.participants = [];
+        this.clusterActive = false;
         this.updateParticipantsBadge();
+        this._emitState();
         if (this.widget && typeof this.widget.setPeers === 'function') {
           this.widget.setPeers([], 0);
         }
@@ -952,13 +1011,12 @@ export class ProximityChat {
       }
 
       if (!wasActive) {
-        // Cluster FORMS: open/slide-in the prominent on-screen HUD if not manually hidden
+        // Cluster FORMS: do NOT auto-open the drawer. Just update state.
         this.activeCluster = currentPeerIds;
         this.participants = newParticipants;
+        this.clusterActive = true;
         this.updateParticipantsBadge();
-        if (!this.isManuallyHidden) {
-          this.showHUD();
-        }
+        this._emitState();
         if (typeof this.onClusterFormed === 'function') {
           this.onClusterFormed(this.participants);
         }
@@ -1027,7 +1085,9 @@ export class ProximityChat {
         }
         this.activeCluster = null;
         this.participants = [];
+        this.clusterActive = false;
         this.updateParticipantsBadge();
+        this._emitState();
         if (this.widget && typeof this.widget.setPeers === 'function') {
           this.widget.setPeers([], 0);
         }
@@ -1111,6 +1171,9 @@ export class ProximityChat {
     this.participants = [];
     this.messages = [];
     this.lastMessage = null;
+    this.clusterActive = false;
+    this._stateListeners.clear();
+    this._chatViewedFn = null;
 
     if (this.departureTimers) {
       this.departureTimers.clear();

@@ -251,6 +251,32 @@ export class DownsGame {
 
     this.hud.proximityChat = this.proximityChat;
 
+    // Wire ProximityChat state -> HUD glow, and HUD chat-viewed -> clearUnread.
+    // HUD stays agnostic of ProximityChat; we bridge via callbacks here.
+    if (this.proximityChat && this.hud) {
+      this.proximityChat.onStateChange(({ clusterActive, unreadCount }) => {
+        if (this.hud && typeof this.hud.setChatGlow === 'function') {
+          this.hud.setChatGlow({ clusterActive, unreadCount });
+        }
+      });
+      if (typeof this.proximityChat.setChatViewedFn === 'function' && typeof this.hud.isChatViewed === 'function') {
+        this.proximityChat.setChatViewedFn(() => this.hud.isChatViewed());
+      }
+      if (typeof this.hud.onChatViewed === 'function') {
+        this.hud.onChatViewed(() => {
+          if (this.proximityChat && typeof this.proximityChat.clearUnread === 'function') {
+            this.proximityChat.clearUnread();
+          }
+          if (this.hud && typeof this.hud.setChatGlow === 'function') {
+            this.hud.setChatGlow({
+              clusterActive: Boolean(this.proximityChat && this.proximityChat.clusterActive),
+              unreadCount: 0
+            });
+          }
+        });
+      }
+    }
+
     // Touch Controls
     this.touchControls = new TouchControls({
       onPaceDown: () => this.owner.stepGait(-1),

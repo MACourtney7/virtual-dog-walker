@@ -642,6 +642,7 @@ export class ProximityChat {
 
   /**
    * Public API: Toggles visibility between shown and hidden.
+   * Bound to KeyC in main.js via toggleVisibility().
    * @param {boolean} [force] - Optional force state
    * @returns {void}
    */

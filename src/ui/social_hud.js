@@ -705,7 +705,7 @@ export class SocialHUD {
     if (typeof (/** @type {any} */ (state).isChatOpen) === 'boolean') {
       this.isChatOpen = /** @type {any} */ (state).isChatOpen;
     }
-    if (state.activeLeftPane) this.activeLeftPane = /** @type {any} */ (state.activeLeftPane);
+    if ('activeLeftPane' in state) this.activeLeftPane = /** @type {any} */ (state.activeLeftPane);
     if (state.activeMobileTab) this.activeMobileTab = /** @type {any} */ (state.activeMobileTab);
 
     // Locked: pin to Kennel pane and force the drawer open.
@@ -786,11 +786,7 @@ export class SocialHUD {
     this._lastLayout = /** @type {any} */ (this.activeLeftPane || this.activeMobileTab || 'kennel');
     const drawer = document.getElementById('unified-drawer');
     if (drawer) {
-      if (this.isDrawerOpen) {
-        drawer.classList.add('open');
-      } else {
-        drawer.classList.remove('open');
-      }
+      drawer.classList.toggle('open', this.isDrawerOpen);
     }
     this._syncDrawerPaneVisibility();
     if (this.isDrawerOpen && this.activeLeftPane === 'kennel') {
@@ -1841,12 +1837,11 @@ export class SocialHUD {
    * @returns {boolean}
    */
   isChatViewed() {
-    if (!this.isDrawerOpen) return false;
     if (this._isMobileLayout()) {
-      return this.activeMobileTab === 'chat';
+      return Boolean(this.isDrawerOpen && this.activeMobileTab === 'chat');
     }
     // Desktop: chat pane is visible only when independently open.
-    return Boolean(this.isChatOpen);
+    return Boolean(this.isDrawerOpen && this.isChatOpen);
   }
 
   /**

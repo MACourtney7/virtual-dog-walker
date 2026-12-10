@@ -156,44 +156,28 @@ class TestTicket023Refinements(unittest.TestCase):
     # =========================================================================
     def test_ac023_5_style_button_relocated_as_cog_icon(self):
         """
-        Verify that #btn-customize is positioned top-right adjacent to the chat toggle icon,
-        displays a cog icon ⚙️, contains no 'Style' text, and opens the modal.
+        Verify that the legacy #btn-customize button has been retired from the HUD
+        overlay (customization now lives in the unified drawer's Owner pane), and
+        that the drawer's Owner pane button is present and wired.
         """
         # Template assertion
         overlay_match = re.search(r'this\.hudOverlay\.innerHTML\s*=\s*`([^`]+)`', self.social_hud_js)
         self.assertIsNotNone(overlay_match)
         overlay_html = overlay_match.group(1)
 
-        # Ensure #btn-customize is outside .hud-panel
-        panel_match = re.search(r'<div class="hud-panel">([\s\S]*?)</div>', overlay_html)
-        self.assertIsNotNone(panel_match, "hud-panel missing in hudOverlay")
-        panel_html = panel_match.group(1)
-        self.assertNotIn('id="btn-customize"', panel_html, "#btn-customize must not be inside .hud-panel")
+        # Legacy #btn-customize must be gone from the HUD overlay entirely.
+        self.assertNotIn('id="btn-customize"', overlay_html, "#btn-customize must be removed from hudOverlay (unified drawer owns customization)")
+        self.assertNotIn('>Style<', overlay_html, "Word 'Style' text must not be rendered in hudOverlay")
 
-        # In overlay template as home icon
-        self.assertIn('id="btn-customize"', overlay_html, "#btn-customize must exist in hudOverlay")
-        self.assertIn('🏠', overlay_html, "Expected Home icon '🏠' in customize button")
-        self.assertNotIn('⚙️', overlay_html, "Settings gear icon '⚙️' must no longer be present")
-        self.assertNotIn('>Style<', overlay_html, "Word 'Style' text must not be rendered on the button")
+        # Customization is now reached via the unified drawer's Owner pane button.
+        self.assertIn('drawer-owner-btn', self.social_hud_js, "drawer-owner-btn must exist in social_hud.js")
+        self.assertIn('_bindDrawerControls', self.social_hud_js, "_bindDrawerControls must wire drawer pane buttons")
 
-        # CSS layout assertions
-        cust_css_match = re.search(r'#btn-customize\s*\{([^}]+)\}', self.style_css)
-        self.assertIsNotNone(cust_css_match, "#btn-customize block missing in style.css")
-        cust_css = cust_css_match.group(1)
-        self.assertIn("position: fixed", cust_css)
-        self.assertIn("top: 16px", cust_css)
-        self.assertIn("right: 66px", cust_css)
-        self.assertIn("border-radius: 50%", cust_css)
-
-        # Mobile responsiveness
-        mq_match = re.search(r'@media[^{]*max-width:\s*768px[^{]*\{([\s\S]*?)\n\}', self.style_css)
-        self.assertIsNotNone(mq_match, "Mobile media query missing in style.css")
-        mq_css = mq_match.group(1)
-        mobile_cust_match = re.search(r'#btn-customize\s*\{([^}]+)\}', mq_css)
-        self.assertIsNotNone(mobile_cust_match, "#btn-customize mobile block missing")
-        mobile_cust_css = mobile_cust_match.group(1)
-        self.assertIn("right: 58px", mobile_cust_css)
-        self.assertIn("top: 12px", mobile_cust_css)
+        # Legacy #btn-customize CSS rule must be removed.
+        self.assertIsNone(
+            re.search(r'#btn-customize\s*\{', self.style_css),
+            "#btn-customize CSS rule must be removed after unified drawer refactor",
+        )
 
     # =========================================================================
     # AC-023.6: Header Badge Online & Title "The Downs"

@@ -127,8 +127,10 @@ function makeDocumentWithActive(activeId) {
     'chat-input': { id: 'chat-input' },
     'proximity-chat-input': { id: 'proximity-chat-input' },
   };
+  const body = { id: 'body' };
   return {
-    activeElement: elements[activeId] || null,
+    body,
+    activeElement: activeId ? elements[activeId] || null : body,
     getElementById(id) {
       return elements[id] || null;
     },

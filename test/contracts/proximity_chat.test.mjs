@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 // Contract tests for ProximityChat: no auto-open, glow state, key bindings,
 // and home-lock behavior. These assert on observable behavior only.
 
-function makeFakeElement(id) {
+function makeFakeElement(id, ownerDoc) {
   const classes = new Set();
   const listeners = new Map();
-  return {
+  const el = {
     id,
     dataset: {},
     style: {},
@@ -37,36 +37,38 @@ function makeFakeElement(id) {
       for (const fn of listeners.get(type) || []) fn(evt);
     },
     focus: () => {
-      globalThis.document.activeElement = this;
+      if (ownerDoc) ownerDoc.activeElement = el;
     },
     getBoundingClientRect: () => ({ width: 320, height: 480, top: 0, left: 0 }),
     appendChild: () => {},
     querySelector: () => null,
     querySelectorAll: () => [],
   };
+  return el;
 }
 
 function makeFakeDocument() {
   const registry = new Map();
   const doc = {
     activeElement: null,
-    body: makeFakeElement("body"),
+    body: null,
     getElementById: (id) => registry.get(id) || null,
     querySelector: (sel) => {
       if (sel.startsWith("#")) return registry.get(sel.slice(1)) || null;
       return null;
     },
     querySelectorAll: () => [],
-    createElement: (tag) => makeFakeElement(tag),
+    createElement: (tag) => makeFakeElement(tag, doc),
     addEventListener: () => {},
     removeEventListener: () => {},
     _register: (id) => {
-      const el = makeFakeElement(id);
+      const el = makeFakeElement(id, doc);
       registry.set(id, el);
       return el;
     },
     _registry: registry,
   };
+  doc.body = makeFakeElement("body", doc);
   return doc;
 }
 

@@ -112,7 +112,8 @@ function makeDrawer(doc) {
       state.isOpen = true;
       state.activeLeftPane = "chat";
     } else if (state.activeLeftPane === "chat") {
-      if (chatInput) chatInput.focus();
+      // Chat can be collapsed while other panes are open.
+      state.activeLeftPane = null;
     } else {
       state.activeLeftPane = "chat";
     }
@@ -167,7 +168,6 @@ function mount() {
   for (const id of [
     "unified-drawer",
     "drawer-edge-tab",
-    "drawer-caret",
     "drawer-kennel-btn",
     "drawer-owner-btn",
     "drawer-settings-btn",
@@ -248,17 +248,36 @@ test("desktop pane buttons: open, toggle-same, switch-different", () => {
   assert.equal(drawer.state.activeLeftPane, "settings");
 });
 
-test("chat button opens chat-only then focuses input", () => {
-  const { doc, drawer } = mount();
-  const input = doc.getElementById("proximity-chat-input");
+test("chat button opens chat-only then collapses on second click", () => {
+  const { drawer } = mount();
 
   drawer.openToChat();
   assert.equal(drawer.state.isOpen, true);
   assert.equal(drawer.state.activeLeftPane, "chat");
 
-  doc.activeElement = null;
   drawer.openToChat();
-  assert.equal(doc.activeElement, input, "second chat click focuses input");
+  assert.equal(drawer.state.isOpen, true, "drawer stays open");
+  assert.equal(drawer.state.activeLeftPane, null, "second chat click collapses chat");
+});
+
+test("chat can be collapsed while kennel/owner/settings is open", () => {
+  const { drawer } = mount();
+
+  for (const pane of ["kennel", "owner", "settings"]) {
+    drawer.openToPane(pane);
+    assert.equal(drawer.state.activeLeftPane, pane);
+
+    drawer.openToChat();
+    assert.equal(drawer.state.activeLeftPane, "chat", `chat opens over ${pane}`);
+
+    drawer.openToChat();
+    assert.equal(drawer.state.isOpen, true, "drawer stays open");
+    assert.equal(
+      drawer.state.activeLeftPane,
+      null,
+      `chat collapses while ${pane} was open`,
+    );
+  }
 });
 
 test("setHomeLocked(true) forces kennel and blocks collapse", () => {

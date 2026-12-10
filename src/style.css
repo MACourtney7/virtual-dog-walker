@@ -869,6 +869,29 @@ body {
   pointer-events: none;
 }
 
+/* Chat toggle button in the edge tab (no blue glow) */
+#drawer-chat-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #cbd5e1;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  font-family: inherit;
+}
+
+#drawer-chat-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
 /* Drawer Body: [ Left Pane | Chat ] */
 .drawer-body {
   display: flex;

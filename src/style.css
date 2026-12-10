@@ -817,26 +817,6 @@ body {
   transition: box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
-.drawer-edge-tab.has-glow,
-#drawer-edge-tab.has-glow {
-  border-color: rgba(56, 189, 248, 0.6);
-  box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4), 0 0 18px rgba(56, 189, 248, 0.45);
-  animation: drawerGlowPulse 1.8s infinite ease-in-out;
-}
-
-@keyframes drawerGlowPulse {
-  0% {
-    box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4), 0 0 12px rgba(56, 189, 248, 0.35);
-  }
-
-  50% {
-    box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4), 0 0 22px rgba(56, 189, 248, 0.6);
-  }
-
-  100% {
-    box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4), 0 0 12px rgba(56, 189, 248, 0.35);
-  }
-}
 
 .drawer-icon-btn {
   position: relative;
@@ -868,10 +848,6 @@ body {
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.55), inset 0 0 6px rgba(56, 189, 248, 0.25);
 }
 
-#drawer-chat-btn.has-glow {
-  border-color: rgba(56, 189, 248, 0.6);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
-}
 
 .drawer-chat-badge {
   position: absolute;
@@ -961,6 +937,12 @@ body {
 .drawer-chat-pane .chat-input-container {
   flex: 0 0 auto;
   margin-top: auto;
+}
+
+/* Dynamic chat bubble avoidance: indent bubbles that vertically overlap the edge tab */
+.under-edge-tab {
+  margin-right: 52px;
+  transition: margin-right 150ms ease;
 }
 
 .chat-toggle-badge {

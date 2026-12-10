@@ -197,25 +197,12 @@ export class ProximityChat {
 
     // Resolve the mount target. When a container is provided (e.g. the unified
     // drawer's chat pane), mount ZeroChatWidget directly into it. Otherwise fall
-    // back to a floating panel appended to the game container / body.
+    // back to the game container / body (the unified drawer owns visibility).
     /** @type {HTMLElement | null} */
     let mountTarget = this.container || null;
 
     if (!mountTarget) {
-      // Check if a floating panel already exists
-      const existingPanel = document.getElementById('proximity-chat-panel');
-      if (existingPanel && existingPanel.parentNode) {
-        existingPanel.parentNode.removeChild(existingPanel);
-      }
-
-      // Build #proximity-chat-panel as a fallback floating wrapper
-      const panel = document.createElement('div');
-      panel.id = 'proximity-chat-panel';
-      panel.className = 'hidden';
-      if (document.body) {
-        document.body.appendChild(panel);
-      }
-      mountTarget = panel;
+      mountTarget = document.getElementById('game-container') || document.body;
     }
 
     this.panel = mountTarget;
@@ -408,12 +395,14 @@ export class ProximityChat {
     this.lastMessage = msgObj;
 
     // Increment unread count only when the Chat pane is not currently viewed.
+    // Always keep `this.unreadCount` in sync and emit state so the HUD badge
+    // reflects the change even when the widget owns its own counter.
     if (!this._isChatViewed()) {
+      this.unreadCount = Math.max(0, this.unreadCount) + 1;
       if (this.widget && typeof this.widget.incrementUnread === 'function') {
         this.widget.incrementUnread();
-      } else {
-        this.setUnreadBadge(this.unreadCount + 1);
       }
+      this._emitState();
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {

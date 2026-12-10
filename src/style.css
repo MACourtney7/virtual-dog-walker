@@ -996,51 +996,6 @@ body {
   overflow: hidden;
 }
 
-#chat-toggle-btn {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 16px rgba(56, 189, 248, 0.15);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: #f8fafc;
-  font-size: 1.2rem;
-  z-index: 60;
-  transition: transform 0.18s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-#chat-toggle-btn:hover {
-  transform: scale(1.05);
-  background: rgba(30, 41, 59, 0.9);
-  border-color: rgba(56, 189, 248, 0.6);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 20px rgba(56, 189, 248, 0.3);
-}
-
-#chat-toggle-btn:active {
-  transform: scale(0.95);
-}
-
-#chat-toggle-btn.active {
-  border-color: rgba(56, 189, 248, 0.7);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 20px rgba(56, 189, 248, 0.35);
-  background: rgba(15, 23, 42, 0.95);
-}
-
-#chat-toggle-btn.collapsed {
-  opacity: 0.85;
-}
-
 .chat-toggle-badge {
   position: absolute;
   top: -4px;
@@ -1522,7 +1477,8 @@ body {
     margin-bottom: 14px;
   }
 
-  /* Unified Drawer: full-screen on mobile with top icon bar */
+  /* Unified Drawer: full-screen on mobile, slides in from the right so the
+     edge tab stays visible on-screen while closed (mirrors desktop). */
   #unified-drawer {
     top: 0;
     left: 0;
@@ -1531,35 +1487,35 @@ body {
     height: 100vh;
     height: 100dvh;
     border-left: none;
-    transform: translateY(100%);
+    transform: translateX(100%);
     flex-direction: column;
   }
 
   #unified-drawer.open {
-    transform: translateY(0);
+    transform: translateX(0);
   }
 
   #drawer-edge-tab {
-    position: relative;
-    top: auto;
-    left: auto;
-    width: 100%;
-    flex-direction: row;
-    justify-content: center;
-    gap: 10px;
-    padding: 10px 12px;
-    border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 0;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    position: absolute;
+    top: 96px;
+    left: -44px;
+    width: 44px;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 8px 4px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-right: none;
+    border-radius: 12px 0 0 12px;
+    box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4);
   }
 
   #drawer-caret {
-    transform: rotate(90deg);
+    transform: rotate(0deg);
   }
 
   #unified-drawer.open #drawer-caret {
-    transform: rotate(-90deg);
+    transform: rotate(180deg);
   }
 
   .drawer-body {

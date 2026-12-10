@@ -291,9 +291,6 @@ export class SocialHUD {
             <span class="hud-pill-badge" id="hud-mode-badge">Solo</span>
           </div>
         </div>
-        <button id="btn-customize" class="style-toggle-btn" aria-label="Home" title="Home">
-          <span class="style-toggle-icon">🏠</span>
-        </button>
       `;
     }
 
@@ -465,6 +462,7 @@ export class SocialHUD {
       <div id="home-action-bar-host">
         <div id="home-action-bar" class="home-action-bar"></div>
       </div>
+      <div id="dog-slot-container"></div>
     `;
   }
 
@@ -560,9 +558,7 @@ export class SocialHUD {
         </div>
       </div>
 
-      <div class="customizer-tab-pane" id="cust-tab-dog">
-        <div id="dog-slot-container"></div>
-      </div>
+      <div class="customizer-tab-pane" id="cust-tab-dog"></div>
 
       <button id="btn-save-cust" class="btn-primary-cust">Save & Walk</button>
     `;
@@ -611,24 +607,33 @@ export class SocialHUD {
     const activeLeft = this.activeLeftPane;
     const activeMobile = this.activeMobileTab;
 
+    const isMobile = this._isMobileLayout();
+
     // Left pane hosts kennel/owner/settings; show only the active one.
+    // NOTE: `.drawer-pane { display: none; }` in style.css means we must set
+    // an explicit `flex` (not `''`) to reveal an active pane.
     const leftPanes = drawer.querySelectorAll('#drawer-left-pane .drawer-pane');
     leftPanes.forEach((p) => {
       const name = p.getAttribute('data-pane');
-      /** @type {HTMLElement} */ (p).style.display = name === activeLeft ? '' : 'none';
+      /** @type {HTMLElement} */ (p).style.display = name === activeLeft ? 'flex' : 'none';
     });
 
     // Left pane container visible only when a left pane is active.
     if (leftPane) {
-      leftPane.style.display = activeLeft ? '' : 'none';
+      leftPane.style.display = activeLeft ? 'flex' : 'none';
     }
 
-    // Chat pane visible when chat is the active left pane, the mobile tab,
-    // or when the drawer is open in chat-only mode (activeLeftPane === null).
-    const chatOnly = this.isDrawerOpen && activeLeft === null;
-    const chatActive = activeLeft === 'chat' || activeMobile === 'chat' || chatOnly;
+    // Chat pane visibility:
+    //  - Desktop: always visible whenever the drawer is open (side-by-side).
+    //  - Mobile: visible only when the chat tab is active.
+    let chatActive;
+    if (isMobile) {
+      chatActive = this.isDrawerOpen && (activeMobile === 'chat' || activeLeft === 'chat');
+    } else {
+      chatActive = this.isDrawerOpen;
+    }
     if (chatPane) {
-      chatPane.style.display = chatActive ? '' : 'none';
+      chatPane.style.display = chatActive ? 'flex' : 'none';
     }
 
     // Highlight the active icon button.
@@ -704,8 +709,9 @@ export class SocialHUD {
     if (state.activeLeftPane) this.activeLeftPane = /** @type {any} */ (state.activeLeftPane);
     if (state.activeMobileTab) this.activeMobileTab = /** @type {any} */ (state.activeMobileTab);
 
-    // Locked: pin to Kennel pane.
+    // Locked: pin to Kennel pane and force the drawer open.
     if (this.isHomeLocked) {
+      this.isDrawerOpen = true;
       this.activeLeftPane = 'kennel';
       this.activeMobileTab = 'kennel';
     }
@@ -783,7 +789,17 @@ export class SocialHUD {
    * @returns {void}
    */
   openToPane(pane) {
-    if (this.isHomeLocked && pane !== 'kennel') return;
+    if (this.isHomeLocked) {
+      // Locked: only the Kennel pane is reachable, and the drawer stays open.
+      this.isDrawerOpen = true;
+      this.activeLeftPane = 'kennel';
+      this.activeMobileTab = 'kennel';
+      const lockedDrawer = document.getElementById('unified-drawer');
+      if (lockedDrawer) lockedDrawer.classList.add('open');
+      this._syncDrawerPaneVisibility();
+      this.mountKennel();
+      return;
+    }
     if (this._isMobileLayout()) {
       this.isDrawerOpen = true;
       this.activeMobileTab = /** @type {any} */ (pane);
@@ -818,6 +834,17 @@ export class SocialHUD {
    * @returns {void}
    */
   openToChat() {
+    if (this.isHomeLocked) {
+      // Locked: chat is unreachable; stay pinned to the Kennel pane.
+      this.isDrawerOpen = true;
+      this.activeLeftPane = 'kennel';
+      this.activeMobileTab = 'kennel';
+      const lockedDrawer = document.getElementById('unified-drawer');
+      if (lockedDrawer) lockedDrawer.classList.add('open');
+      this._syncDrawerPaneVisibility();
+      this.mountKennel();
+      return;
+    }
     if (this._isMobileLayout()) {
       this.isDrawerOpen = true;
       this.activeMobileTab = 'chat';
@@ -1175,7 +1202,9 @@ export class SocialHUD {
     // Re-engage the Home lock and pin the drawer to the Kennel pane.
     this.setHomeLocked(true);
     this._forceDogTab();
-    this.setHomeView('settings', { force: true });
+    this.activeLeftPane = 'kennel';
+    this.activeMobileTab = 'kennel';
+    this._syncDrawerPaneVisibility();
 
     if (this.net && typeof this.net.setLocalMeta === 'function') {
       this.net.setLocalMeta({
@@ -1820,8 +1849,11 @@ export class SocialHUD {
    */
   isChatViewed() {
     if (!this.isDrawerOpen) return false;
-    const active = this.activeLeftPane || this.activeMobileTab;
-    return active === 'chat';
+    if (this._isMobileLayout()) {
+      return this.activeMobileTab === 'chat';
+    }
+    // Desktop: chat pane is always visible while the drawer is open.
+    return true;
   }
 
   /**
@@ -1942,14 +1974,6 @@ export class SocialHUD {
   bindEvents() {
     // 1. Drawer controls
     const btnSaveCust = document.getElementById('btn-save-cust');
-
-    // Legacy Home button: opens the unified drawer (kept for AC-019.1).
-    const btnCustomize = document.getElementById('btn-customize');
-    if (btnCustomize) {
-      btnCustomize.addEventListener('click', () => {
-        this.openModal();
-      });
-    }
 
     // Escape key: block closing while Home is locked.
     if (typeof document !== 'undefined') {

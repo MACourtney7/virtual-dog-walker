@@ -147,7 +147,9 @@ export class SocialHUD {
     // drawer shell but tracked here so pane mounting can react to changes.
     /** @type {boolean} */
     this.isDrawerOpen = false;
-    /** @type {'kennel' | 'owner' | 'settings' | 'chat'} */
+    /** @type {boolean} */
+    this.isChatOpen = false;
+    /** @type {'kennel' | 'owner' | 'settings' | 'chat' | null} */
     this.activeLeftPane = 'kennel';
     /** @type {'kennel' | 'owner' | 'settings' | 'chat'} */
     this.activeMobileTab = 'kennel';
@@ -376,13 +378,12 @@ export class SocialHUD {
       drawer.className = 'unified-drawer';
       drawer.innerHTML = `
         <div id="drawer-edge-tab" class="drawer-edge-tab">
-          <button id="drawer-caret" class="drawer-caret" aria-label="Toggle drawer" title="Toggle drawer">‹</button>
-          <button id="drawer-kennel-btn" class="drawer-icon-btn" data-pane="kennel" aria-label="Kennel" title="Kennel">🏠</button>
-          <button id="drawer-owner-btn" class="drawer-icon-btn" data-pane="owner" aria-label="You" title="You">👤</button>
-          <button id="drawer-settings-btn" class="drawer-icon-btn" data-pane="settings" aria-label="Settings" title="Settings">⚙️</button>
           <button id="drawer-chat-btn" class="drawer-icon-btn" data-pane="chat" aria-label="Chat" title="Chat">
             💬<span id="drawer-chat-badge" class="drawer-chat-badge" style="display: none;"></span>
           </button>
+          <button id="drawer-kennel-btn" class="drawer-icon-btn" data-pane="kennel" aria-label="Kennel" title="Kennel">🏠</button>
+          <button id="drawer-owner-btn" class="drawer-icon-btn" data-pane="owner" aria-label="You" title="You">👤</button>
+          <button id="drawer-settings-btn" class="drawer-icon-btn" data-pane="settings" aria-label="Settings" title="Settings">⚙️</button>
         </div>
         <div class="drawer-body">
           <div id="drawer-left-pane" class="drawer-left-pane">
@@ -423,11 +424,6 @@ export class SocialHUD {
    * @returns {void}
    */
   _bindDrawerControls() {
-    const caret = document.getElementById('drawer-caret');
-    if (caret && !caret.dataset.bound) {
-      caret.dataset.bound = '1';
-      caret.addEventListener('click', () => this.toggleCaret());
-    }
     const paneButtons = [
       ['drawer-kennel-btn', 'kennel'],
       ['drawer-owner-btn', 'owner'],
@@ -624,13 +620,13 @@ export class SocialHUD {
     }
 
     // Chat pane visibility:
-    //  - Desktop: always visible whenever the drawer is open (side-by-side).
+    //  - Desktop: visible when the drawer is open AND chat is independently open.
     //  - Mobile: visible only when the chat tab is active.
     let chatActive;
     if (isMobile) {
       chatActive = this.isDrawerOpen && (activeMobile === 'chat' || activeLeft === 'chat');
     } else {
-      chatActive = this.isDrawerOpen;
+      chatActive = this.isDrawerOpen && this.isChatOpen;
     }
     if (chatPane) {
       chatPane.style.display = chatActive ? 'flex' : 'none';
@@ -706,6 +702,9 @@ export class SocialHUD {
    */
   setDrawerState(state = {}) {
     if (typeof state.isOpen === 'boolean') this.isDrawerOpen = state.isOpen;
+    if (typeof (/** @type {any} */ (state).isChatOpen) === 'boolean') {
+      this.isChatOpen = /** @type {any} */ (state).isChatOpen;
+    }
     if (state.activeLeftPane) this.activeLeftPane = /** @type {any} */ (state.activeLeftPane);
     if (state.activeMobileTab) this.activeMobileTab = /** @type {any} */ (state.activeMobileTab);
 
@@ -736,7 +735,7 @@ export class SocialHUD {
     }
 
     // Notify listeners when the Chat pane becomes visible.
-    if (this.isDrawerOpen && active === 'chat') {
+    if (this.isChatViewed()) {
       this._notifyChatViewed();
     }
   }
@@ -751,40 +750,8 @@ export class SocialHUD {
   }
 
   /**
-   * Toggle the drawer open/closed via the edge-tab caret.
-   * No-op while Home is locked.
-   * @returns {void}
-   */
-  toggleCaret() {
-    if (this.isHomeLocked) return;
-    if (this.isDrawerOpen) {
-      this.collapse();
-      return;
-    }
-    // Restore last remembered layout (default to kennel).
-    const remembered = this._lastLayout || 'kennel';
-    this.isDrawerOpen = true;
-    if (this._isMobileLayout()) {
-      this.activeMobileTab = /** @type {any} */ (remembered === 'chat' ? 'chat' : remembered);
-      this.activeLeftPane = /** @type {any} */ (remembered === 'chat' ? null : remembered);
-    } else {
-      this.activeLeftPane = /** @type {any} */ (remembered === 'chat' ? null : remembered);
-    }
-    const drawer = document.getElementById('unified-drawer');
-    if (drawer) drawer.classList.add('open');
-    this._syncDrawerPaneVisibility();
-    if (remembered === 'kennel') {
-      this.mountKennel();
-    } else {
-      this.unmountKennel();
-    }
-    if (remembered === 'chat') {
-      this._notifyChatViewed();
-    }
-  }
-
-  /**
    * Open the drawer to a specific left pane (or collapse if already there).
+   * Chat can remain independently open alongside the left pane.
    * @param {'kennel' | 'owner' | 'settings'} pane
    * @returns {void}
    */
@@ -806,7 +773,11 @@ export class SocialHUD {
       this.activeLeftPane = /** @type {any} */ (pane);
     } else {
       if (this.isDrawerOpen && this.activeLeftPane === pane) {
+        // Same pane: collapse it. Close the drawer only if chat is also closed.
         this.activeLeftPane = /** @type {any} */ (null);
+        if (!this.isChatOpen) {
+          this.isDrawerOpen = false;
+        }
       } else {
         this.isDrawerOpen = true;
         this.activeLeftPane = /** @type {any} */ (pane);
@@ -830,7 +801,8 @@ export class SocialHUD {
   }
 
   /**
-   * Open the drawer to Chat-only (or focus the input if already open).
+   * Toggle the Chat pane. On desktop, chat can be independently collapsed
+   * while a left pane (kennel/owner/settings) remains open.
    * @returns {void}
    */
   openToChat() {
@@ -845,29 +817,53 @@ export class SocialHUD {
       this.mountKennel();
       return;
     }
+
     if (this._isMobileLayout()) {
       this.isDrawerOpen = true;
       this.activeMobileTab = 'chat';
       this.activeLeftPane = /** @type {any} */ (null);
+      this.isChatOpen = true;
     } else {
-      if (this.isDrawerOpen && this.activeLeftPane === null) {
-        // Already chat-only: focus the input.
-        const input = /** @type {HTMLInputElement | null} */ (document.getElementById('proximity-chat-input'));
-        if (input) input.focus();
-        this._notifyChatViewed();
-        return;
+      if (!this.isDrawerOpen) {
+        // Drawer closed: open with chat only.
+        this.isDrawerOpen = true;
+        this.isChatOpen = true;
+        this.activeLeftPane = /** @type {any} */ (null);
+      } else if (this.isChatOpen && this.activeLeftPane !== null) {
+        // Chat open alongside a left pane: collapse chat, keep left pane.
+        this.isChatOpen = false;
+      } else if (this.isChatOpen && this.activeLeftPane === null) {
+        // Chat-only: collapse the whole drawer.
+        this.isDrawerOpen = false;
+        this.isChatOpen = false;
+      } else {
+        // Chat closed: open it alongside the current left pane.
+        this.isChatOpen = true;
       }
-      this.isDrawerOpen = true;
-      this.activeLeftPane = /** @type {any} */ (null);
     }
+
     this._lastLayout = 'chat';
     const drawer = document.getElementById('unified-drawer');
-    if (drawer) drawer.classList.add('open');
+    if (drawer) {
+      if (this.isDrawerOpen) {
+        drawer.classList.add('open');
+      } else {
+        drawer.classList.remove('open');
+      }
+    }
     this._syncDrawerPaneVisibility();
-    this.unmountKennel();
-    this._notifyChatViewed();
-    const input = /** @type {HTMLInputElement | null} */ (document.getElementById('proximity-chat-input'));
-    if (input) input.focus();
+
+    if (this.isDrawerOpen && this.activeLeftPane === 'kennel') {
+      this.mountKennel();
+    } else {
+      this.unmountKennel();
+    }
+
+    if (this.isChatViewed()) {
+      this._notifyChatViewed();
+      const input = /** @type {HTMLInputElement | null} */ (document.getElementById('proximity-chat-input'));
+      if (input) input.focus();
+    }
   }
 
   /**
@@ -877,6 +873,7 @@ export class SocialHUD {
   collapse() {
     if (this.isHomeLocked) return;
     this.isDrawerOpen = false;
+    this.isChatOpen = false;
     const drawer = document.getElementById('unified-drawer');
     if (drawer) drawer.classList.remove('open');
     this.unmountKennel();
@@ -1304,11 +1301,7 @@ export class SocialHUD {
    * @returns {void}
    */
   updateCloseButtonState() {
-    // The drawer caret is the close affordance; disable it while locked.
-    const caret = document.getElementById('drawer-caret');
-    if (caret) {
-      /** @type {HTMLButtonElement} */ (caret).disabled = this.isHomeLocked;
-    }
+    // The drawer caret has been removed; nothing to disable here.
     this._applyHomeViewDom();
   }
 
@@ -1852,8 +1845,8 @@ export class SocialHUD {
     if (this._isMobileLayout()) {
       return this.activeMobileTab === 'chat';
     }
-    // Desktop: chat pane is always visible while the drawer is open.
-    return true;
+    // Desktop: chat pane is visible only when independently open.
+    return Boolean(this.isChatOpen);
   }
 
   /**
@@ -1921,6 +1914,7 @@ export class SocialHUD {
     }
 
     this.isDrawerOpen = true;
+    this.isChatOpen = false;
     const drawer = document.getElementById('unified-drawer');
     if (drawer) drawer.classList.add('open');
     this.activeLeftPane = 'kennel';
@@ -1974,6 +1968,14 @@ export class SocialHUD {
   bindEvents() {
     // 1. Drawer controls
     const btnSaveCust = document.getElementById('btn-save-cust');
+
+    // Legacy customize button (removed from the overlay in the unified drawer
+    // refactor). Kept as a defensive lookup so any externally-injected
+    // #btn-customize still opens the Owner pane.
+    const btnCustomize = document.getElementById('btn-customize');
+    if (btnCustomize) {
+      btnCustomize.addEventListener('click', () => this.openToPane('owner'));
+    }
 
     // Escape key: block closing while Home is locked.
     if (typeof document !== 'undefined') {

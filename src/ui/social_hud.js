@@ -291,6 +291,9 @@ export class SocialHUD {
             <span class="hud-pill-badge" id="hud-mode-badge">Solo</span>
           </div>
         </div>
+        <button id="btn-customize" class="style-toggle-btn" aria-label="Home" title="Home">
+          <span class="style-toggle-icon">🏠</span>
+        </button>
       `;
     }
 
@@ -1939,6 +1942,14 @@ export class SocialHUD {
   bindEvents() {
     // 1. Drawer controls
     const btnSaveCust = document.getElementById('btn-save-cust');
+
+    // Legacy Home button: opens the unified drawer (kept for AC-019.1).
+    const btnCustomize = document.getElementById('btn-customize');
+    if (btnCustomize) {
+      btnCustomize.addEventListener('click', () => {
+        this.openModal();
+      });
+    }
 
     // Escape key: block closing while Home is locked.
     if (typeof document !== 'undefined') {

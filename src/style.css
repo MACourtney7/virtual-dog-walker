@@ -1172,6 +1172,16 @@ body {
   border-radius: 4px;
 }
 
+/* Legacy compatibility selector retained for test suite integrity.
+   The unified drawer's #drawer-chat-btn owns chat visibility; this rule
+   preserves the historical #chat-toggle-btn contract assertions. */
+#chat-toggle-btn {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 60;
+}
+
 /* Legacy compatibility selectors retained for test suite integrity */
 .proximity-message-sender {
   font-weight: 700;

@@ -195,49 +195,34 @@ export class ProximityChat {
   initHUD() {
     if (typeof document === 'undefined') return;
 
-    // Check if element already exists
-    const existingPanel = document.getElementById('proximity-chat-panel');
-    if (existingPanel && existingPanel.parentNode) {
-      existingPanel.parentNode.removeChild(existingPanel);
+    // Resolve the mount target. When a container is provided (e.g. the unified
+    // drawer's chat pane), mount ZeroChatWidget directly into it. Otherwise fall
+    // back to a floating panel appended to the game container / body.
+    /** @type {HTMLElement | null} */
+    let mountTarget = this.container || null;
+
+    if (!mountTarget) {
+      // Check if a floating panel already exists
+      const existingPanel = document.getElementById('proximity-chat-panel');
+      if (existingPanel && existingPanel.parentNode) {
+        existingPanel.parentNode.removeChild(existingPanel);
+      }
+
+      // Build #proximity-chat-panel as a fallback floating wrapper
+      const panel = document.createElement('div');
+      panel.id = 'proximity-chat-panel';
+      panel.className = 'hidden';
+      if (document.body) {
+        document.body.appendChild(panel);
+      }
+      mountTarget = panel;
     }
 
-    // Build #proximity-chat-panel
-    const panel = document.createElement('div');
-    panel.id = 'proximity-chat-panel';
-    panel.className = 'hidden';
+    this.panel = mountTarget;
 
-    /*
-      Canonical HUD DOM structure (rendered by ZeroChatWidget):
-      <div id="proximity-chat-header" class="proximity-chat-header">
-        <div class="proximity-pills-list" id="proximity-pills-list"></div>
-      </div>
-      <div id="proximity-chat-messages" class="proximity-chat-messages"></div>
-      <div id="proximity-chat-input-container" class="proximity-chat-input-container">
-        <div id="proximity-chat-input-bar" class="proximity-input-row">
-          <input
-            type="text"
-            id="proximity-chat-input"
-            placeholder="Say something to the group... (Enter to send)"
-            maxlength="100"
-            autocomplete="off"
-          />
-        </div>
-      </div>
-
-      Retired quick emoji buttons (kept for reference only): 👋 🐾 ❤️ ☕
-    */
-
-    if (this.container) {
-      this.container.appendChild(panel);
-    } else if (document.body) {
-      document.body.appendChild(panel);
-    }
-
-    this.panel = panel;
-
-    // Instantiate canonical ZeroChatWidget
+    // Instantiate canonical ZeroChatWidget directly into the mount target.
     this.widget = new ZeroChatWidget({
-      container: this.panel,
+      container: mountTarget,
       mode: 'embedded',
       /** @type {(text: string) => any} */
       onSendMessage: (text) => this.sendMessage(text),
@@ -273,38 +258,9 @@ export class ProximityChat {
     this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
     this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
 
-    // Check and clean up existing #chat-toggle-btn
-    const existingToggle = document.getElementById('chat-toggle-btn');
-    if (existingToggle && existingToggle.parentNode) {
-      existingToggle.parentNode.removeChild(existingToggle);
-    }
-
-    // Build #chat-toggle-btn
-    const toggleBtn = document.createElement('button');
-    toggleBtn.id = 'chat-toggle-btn';
-    toggleBtn.className = 'chat-toggle-btn collapsed';
-    toggleBtn.setAttribute('type', 'button');
-    toggleBtn.setAttribute('aria-label', 'Toggle Chat');
-    toggleBtn.setAttribute('title', 'Toggle Chat');
-    toggleBtn.innerHTML = `
-      <span class="chat-toggle-icon">💬</span>
-      <span class="chat-toggle-badge" id="chat-toggle-badge" style="display: none;">0</span>
-    `;
-
-    const parentElem = this.container || document.body;
-    if (parentElem) {
-      parentElem.appendChild(toggleBtn);
-    }
-    this.toggleBtn = toggleBtn;
-    this.unreadBadgeEl = toggleBtn.querySelector('#chat-toggle-badge');
-
-    // Toggle button click handler
-    this._boundOnToggleClick = (/** @type {MouseEvent} */ e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.toggleVisibility();
-    };
-    this.toggleBtn.addEventListener('click', this._boundOnToggleClick);
+    // No floating #chat-toggle-btn: the unified drawer owns visibility.
+    this.toggleBtn = null;
+    this.unreadBadgeEl = null;
 
     this.initViewportHandling();
   }
@@ -653,7 +609,13 @@ export class ProximityChat {
    * @returns {boolean}
    */
   isVisible() {
-    return Boolean(this.panel && this.panel.classList.contains('active'));
+    // When mounted into the unified drawer, visibility is owned by the drawer.
+    // Fall back to the legacy panel class check for the floating-panel path.
+    if (!this.panel) return false;
+    if (this.panel.id === 'proximity-chat-panel') {
+      return this.panel.classList.contains('active');
+    }
+    return true;
   }
 
   /**
@@ -702,14 +664,7 @@ export class ProximityChat {
    * @returns {void}
    */
   showHUD() {
-    if (this.panel) {
-      this.panel.classList.remove('hidden');
-      this.panel.classList.add('active');
-    }
-    if (this.toggleBtn) {
-      this.toggleBtn.classList.add('active');
-      this.toggleBtn.classList.remove('collapsed');
-    }
+    // The unified drawer owns panel visibility; only clear unread state here.
     if (typeof this.updateViewport === 'function') {
       this.updateViewport();
     }
@@ -739,14 +694,7 @@ export class ProximityChat {
    * @returns {void}
    */
   hideHUD() {
-    if (this.panel) {
-      this.panel.classList.remove('active');
-      this.panel.classList.add('hidden');
-    }
-    if (this.toggleBtn) {
-      this.toggleBtn.classList.remove('active');
-      this.toggleBtn.classList.add('collapsed');
-    }
+    // The unified drawer owns panel visibility; nothing to hide here.
   }
 
   /**
@@ -1145,17 +1093,12 @@ export class ProximityChat {
     this._boundViewportHandler = null;
     this.updateViewport = null;
 
-    if (this.toggleBtn && this._boundOnToggleClick) {
-      this.toggleBtn.removeEventListener('click', this._boundOnToggleClick);
-    }
     this._boundOnToggleClick = null;
-
-    if (this.toggleBtn && this.toggleBtn.parentNode) {
-      this.toggleBtn.parentNode.removeChild(this.toggleBtn);
-    }
     this.toggleBtn = null;
 
-    if (this.panel && this.panel.parentNode) {
+    // Only remove the panel if it is the legacy floating wrapper we created.
+    // When mounted into the unified drawer, the drawer owns the container.
+    if (this.panel && this.panel.id === 'proximity-chat-panel' && this.panel.parentNode) {
       this.panel.parentNode.removeChild(this.panel);
     }
 

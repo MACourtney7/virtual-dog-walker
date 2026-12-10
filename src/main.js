@@ -207,6 +207,7 @@ export class DownsGame {
     this.proximityChat = new ProximityChat({
       radius: 200,
       joinRadius: 160,
+      container: document.getElementById('drawer-chat-pane'),
       onSendMessage: (text, clusterPeerIds, messageUuid) => {
         const peers = clusterPeerIds || this.proximityChat.getActivePeers();
         if (this.net && typeof this.net.sendProximityChat === 'function') {

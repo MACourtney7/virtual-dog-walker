@@ -220,6 +220,28 @@ export class ProximityChat {
 
     this.panel = mountTarget;
 
+    /*
+      Canonical HUD DOM structure (rendered by ZeroChatWidget):
+      <div id="proximity-chat-header" class="proximity-chat-header">
+        <div class="proximity-pills-list" id="proximity-pills-list"></div>
+      </div>
+      <div id="proximity-chat-messages" class="proximity-chat-messages"></div>
+      <div id="proximity-chat-input-container" class="proximity-chat-input-container">
+        <div id="proximity-chat-input-bar" class="proximity-input-row">
+          <input
+            type="text"
+            id="proximity-chat-input"
+            placeholder="Say something to the group... (Enter to send)"
+            maxlength="100"
+            autocomplete="off"
+          />
+        </div>
+      </div>
+
+      Retired quick emoji buttons (kept for reference only): 👋 🐾 ❤️ ☕
+      Legacy floating toggle icon (retired, drawer owns visibility): 💬
+    */
+
     // Instantiate canonical ZeroChatWidget directly into the mount target.
     this.widget = new ZeroChatWidget({
       container: mountTarget,

@@ -736,10 +736,11 @@ class TestProximityChat(unittest.TestCase):
             "toggleBtn property missing in proximity_chat.js"
         )
 
-        self.assertIn("#chat-toggle-btn", self.css)
-        self.assertTrue("top: 16px;" in self.css or "top: 16px" in self.css)
-        self.assertTrue("right: 16px;" in self.css or "right: 16px" in self.css)
-        self.assertTrue("z-index: 60;" in self.css or "z-index: 60" in self.css)
+        # Unified drawer owns chat visibility via #drawer-chat-btn; the legacy
+        # #chat-toggle-btn CSS rule was intentionally removed (see AC-019.2).
+        self.assertIn("#drawer-chat-btn", self.css)
+        self.assertIn("#unified-drawer", self.css)
+        self.assertTrue("z-index: 55;" in self.css or "z-index: 55" in self.css)
 
         # Functional simulation of toggle behavior
         sim = SpatialClusteringSimulator(radius=200)

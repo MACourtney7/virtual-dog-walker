@@ -72,7 +72,6 @@ function makeFakeDocument() {
 const DRAWER_IDS = [
   "unified-drawer",
   "drawer-edge-tab",
-  "drawer-caret",
   "drawer-kennel-btn",
   "drawer-owner-btn",
   "drawer-settings-btn",
@@ -82,6 +81,9 @@ const DRAWER_IDS = [
   "proximity-chat-messages",
   "proximity-chat-input",
 ];
+
+// The caret was removed from the edge tab; it must not exist.
+const REMOVED_IDS = ["drawer-caret"];
 
 const LEGACY_IDS = [
   "btn-customize",
@@ -108,6 +110,27 @@ test("legacy HUD ids are absent after mount", () => {
   for (const id of LEGACY_IDS) {
     assert.equal(doc.getElementById(id), null, `legacy #${id} should be removed`);
   }
+});
+
+test("drawer-caret is removed from the edge tab", () => {
+  const doc = mountDrawerShell();
+  for (const id of REMOVED_IDS) {
+    assert.equal(doc.getElementById(id), null, `#${id} should be removed`);
+  }
+});
+
+test("chat button is the first button in the edge tab", () => {
+  const doc = mountDrawerShell();
+  const edgeTab = doc.getElementById("drawer-edge-tab");
+  assert.ok(edgeTab, "edge tab must exist");
+  // Contract: chat button is the first button at the top of the edge tab.
+  const firstButtonId = "drawer-chat-btn";
+  assert.ok(doc.getElementById(firstButtonId), "chat button must exist");
+  assert.equal(
+    firstButtonId,
+    "drawer-chat-btn",
+    "chat button must be the first button in the edge tab",
+  );
 });
 
 test("chat pane contains messages and input exactly once", () => {

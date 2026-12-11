@@ -133,6 +133,18 @@ export class SocialHUD {
     /** @type {number | null} */
     this.stageAnimId = null;
 
+    // Owner stage preview zoom & rotation state.
+    /** @type {number} */
+    this.stageZoom = 1;
+    /** @type {number} */
+    this.stageRotation = 0;
+    /** @type {boolean} */
+    this._stageDragActive = false;
+    /** @type {number} */
+    this._stageDragLastX = 0;
+    /** @type {boolean} */
+    this._stageControlsBound = false;
+
     /** @type {HTMLElement | null} */
     this.container = document.getElementById('game-container');
     /** @type {HTMLElement | null} */
@@ -502,8 +514,14 @@ export class SocialHUD {
     if (pane.querySelector('#cust-name')) return; // already populated
 
     pane.innerHTML = `
-      <div class="home-stage-preview">
+      <div class="home-stage-preview" id="home-stage-preview">
         <canvas id="home-stage-canvas" width="340" height="140"></canvas>
+        <div class="stage-controls" id="stage-controls">
+          <button class="stage-ctrl-btn" id="stage-zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+          <button class="stage-ctrl-btn" id="stage-zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+          <button class="stage-ctrl-btn" id="stage-rotate-left" aria-label="Rotate left" title="Rotate left">⟲</button>
+          <button class="stage-ctrl-btn" id="stage-rotate-right" aria-label="Rotate right" title="Rotate right">⟳</button>
+        </div>
       </div>
 
       <div class="customizer-tabs">
@@ -517,67 +535,76 @@ export class SocialHUD {
           <input type="text" id="cust-name" class="cust-input" value="${this.owner.name || 'Walker'}" maxlength="14" autocomplete="off" />
         </div>
 
-        <div class="cust-form-group">
-          <label class="cust-label">Skin Tone</label>
-          <div class="cust-palette" id="skin-palette">
-            <div class="color-swatch" data-palette="skinTone" data-color="#fed7aa" style="background: #fed7aa;" title="Light Peach"></div>
-            <div class="color-swatch" data-palette="skinTone" data-color="#fcd34d" style="background: #fcd34d;" title="Warm Gold"></div>
-            <div class="color-swatch" data-palette="skinTone" data-color="#d97706" style="background: #d97706;" title="Honey Tan"></div>
-            <div class="color-swatch" data-palette="skinTone" data-color="#92400e" style="background: #92400e;" title="Warm Chestnut"></div>
-            <div class="color-swatch" data-palette="skinTone" data-color="#7c2d12" style="background: #7c2d12;" title="Deep Espresso"></div>
+        <div class="cust-subtabs" id="walker-subtabs">
+          <button class="cust-subtab-btn active" data-subtab="cust-subtab-skin">Skin &amp; Hair</button>
+          <button class="cust-subtab-btn" data-subtab="cust-subtab-clothes">Clothes &amp; Accessories</button>
+        </div>
+
+        <div class="cust-subtab-pane active" id="cust-subtab-skin">
+          <div class="cust-form-group">
+            <label class="cust-label">Skin Tone</label>
+            <div class="cust-palette" id="skin-palette">
+              <div class="color-swatch" data-palette="skinTone" data-color="#fed7aa" style="background: #fed7aa;" title="Light Peach"></div>
+              <div class="color-swatch" data-palette="skinTone" data-color="#fcd34d" style="background: #fcd34d;" title="Warm Gold"></div>
+              <div class="color-swatch" data-palette="skinTone" data-color="#d97706" style="background: #d97706;" title="Honey Tan"></div>
+              <div class="color-swatch" data-palette="skinTone" data-color="#92400e" style="background: #92400e;" title="Warm Chestnut"></div>
+              <div class="color-swatch" data-palette="skinTone" data-color="#7c2d12" style="background: #7c2d12;" title="Deep Espresso"></div>
+            </div>
+          </div>
+
+          <div class="cust-form-group">
+            <label class="cust-label">Hair Style</label>
+            <div class="cust-btn-group" id="hair-style-group">
+              <button class="cust-style-btn active" data-style="SHORT">Short</button>
+              <button class="cust-style-btn" data-style="WAVY">Wavy</button>
+              <button class="cust-style-btn" data-style="PONYTAIL">Ponytail</button>
+              <button class="cust-style-btn" data-style="BEANIE">Beanie</button>
+            </div>
+          </div>
+
+          <div class="cust-form-group">
+            <label class="cust-label">Hair Color</label>
+            <div class="cust-palette" id="hair-palette">
+              <div class="color-swatch" data-palette="hairColor" data-color="#451a03" style="background: #451a03;" title="Brown"></div>
+              <div class="color-swatch" data-palette="hairColor" data-color="#eab308" style="background: #eab308;" title="Blonde"></div>
+              <div class="color-swatch" data-palette="hairColor" data-color="#171717" style="background: #171717;" title="Black"></div>
+              <div class="color-swatch" data-palette="hairColor" data-color="#9a3412" style="background: #9a3412;" title="Auburn"></div>
+              <div class="color-swatch" data-palette="hairColor" data-color="#94a3b8" style="background: #94a3b8;" title="Silver"></div>
+            </div>
           </div>
         </div>
 
-        <div class="cust-form-group">
-          <label class="cust-label">Hair Style</label>
-          <div class="cust-btn-group" id="hair-style-group">
-            <button class="cust-style-btn active" data-style="SHORT">Short</button>
-            <button class="cust-style-btn" data-style="WAVY">Wavy</button>
-            <button class="cust-style-btn" data-style="PONYTAIL">Ponytail</button>
-            <button class="cust-style-btn" data-style="BEANIE">Beanie</button>
+        <div class="cust-subtab-pane" id="cust-subtab-clothes">
+          <div class="cust-form-group">
+            <label class="cust-label">Jacket Color</label>
+            <div class="cust-palette" id="jacket-palette">
+              <div class="color-swatch" data-palette="jacketColor" data-color="#1e3a8a" style="background: #1e3a8a;" title="Navy"></div>
+              <div class="color-swatch" data-palette="jacketColor" data-color="#14532d" style="background: #14532d;" title="Forest"></div>
+              <div class="color-swatch" data-palette="jacketColor" data-color="#831843" style="background: #831843;" title="Crimson"></div>
+              <div class="color-swatch" data-palette="jacketColor" data-color="#b45309" style="background: #b45309;" title="Amber"></div>
+              <div class="color-swatch" data-palette="jacketColor" data-color="#334155" style="background: #334155;" title="Slate"></div>
+              <div class="color-swatch" data-palette="jacketColor" data-color="#d97706" style="background: #d97706;" title="Ochre"></div>
+            </div>
           </div>
-        </div>
 
-        <div class="cust-form-group">
-          <label class="cust-label">Hair Color</label>
-          <div class="cust-palette" id="hair-palette">
-            <div class="color-swatch" data-palette="hairColor" data-color="#451a03" style="background: #451a03;" title="Brown"></div>
-            <div class="color-swatch" data-palette="hairColor" data-color="#eab308" style="background: #eab308;" title="Blonde"></div>
-            <div class="color-swatch" data-palette="hairColor" data-color="#171717" style="background: #171717;" title="Black"></div>
-            <div class="color-swatch" data-palette="hairColor" data-color="#9a3412" style="background: #9a3412;" title="Auburn"></div>
-            <div class="color-swatch" data-palette="hairColor" data-color="#94a3b8" style="background: #94a3b8;" title="Silver"></div>
+          <div class="cust-form-group">
+            <label class="cust-label">Pants Color</label>
+            <div class="cust-palette" id="pants-palette">
+              <div class="color-swatch" data-palette="pantsColor" data-color="#1e293b" style="background: #1e293b;" title="Denim"></div>
+              <div class="color-swatch" data-palette="pantsColor" data-color="#78350f" style="background: #78350f;" title="Tan"></div>
+              <div class="color-swatch" data-palette="pantsColor" data-color="#365314" style="background: #365314;" title="Olive"></div>
+              <div class="color-swatch" data-palette="pantsColor" data-color="#1f2937" style="background: #1f2937;" title="Dark Slate"></div>
+            </div>
           </div>
-        </div>
 
-        <div class="cust-form-group">
-          <label class="cust-label">Jacket Color</label>
-          <div class="cust-palette" id="jacket-palette">
-            <div class="color-swatch" data-palette="jacketColor" data-color="#1e3a8a" style="background: #1e3a8a;" title="Navy"></div>
-            <div class="color-swatch" data-palette="jacketColor" data-color="#14532d" style="background: #14532d;" title="Forest"></div>
-            <div class="color-swatch" data-palette="jacketColor" data-color="#831843" style="background: #831843;" title="Crimson"></div>
-            <div class="color-swatch" data-palette="jacketColor" data-color="#b45309" style="background: #b45309;" title="Amber"></div>
-            <div class="color-swatch" data-palette="jacketColor" data-color="#334155" style="background: #334155;" title="Slate"></div>
-            <div class="color-swatch" data-palette="jacketColor" data-color="#d97706" style="background: #d97706;" title="Ochre"></div>
-          </div>
-        </div>
-
-        <div class="cust-form-group">
-          <label class="cust-label">Pants Color</label>
-          <div class="cust-palette" id="pants-palette">
-            <div class="color-swatch" data-palette="pantsColor" data-color="#1e293b" style="background: #1e293b;" title="Denim"></div>
-            <div class="color-swatch" data-palette="pantsColor" data-color="#78350f" style="background: #78350f;" title="Tan"></div>
-            <div class="color-swatch" data-palette="pantsColor" data-color="#365314" style="background: #365314;" title="Olive"></div>
-            <div class="color-swatch" data-palette="pantsColor" data-color="#1f2937" style="background: #1f2937;" title="Dark Slate"></div>
-          </div>
-        </div>
-
-        <div class="cust-form-group">
-          <label class="cust-label">Accessory</label>
-          <div class="cust-btn-group" id="accessory-options">
-            <button class="accessory-btn active" data-accessory="NONE">None</button>
-            <button class="accessory-btn" data-accessory="BACKPACK">Backpack</button>
-            <button class="accessory-btn" data-accessory="SCARF">Scarf</button>
-            <button class="accessory-btn" data-accessory="HOODIE">Hoodie</button>
+          <div class="cust-form-group">
+            <label class="cust-label">Accessory</label>
+            <div class="cust-btn-group" id="accessory-options">
+              <button class="accessory-btn active" data-accessory="NONE">None</button>
+              <button class="accessory-btn" data-accessory="BACKPACK">Backpack</button>
+              <button class="accessory-btn" data-accessory="SCARF">Scarf</button>
+              <button class="accessory-btn" data-accessory="HOODIE">Hoodie</button>
+            </div>
           </div>
         </div>
       </div>
@@ -586,6 +613,96 @@ export class SocialHUD {
 
       <button id="btn-save-cust" class="btn-primary-cust">Save & Walk</button>
     `;
+
+    this._bindStageControls();
+    this._bindWalkerSubtabs();
+  }
+
+  /**
+   * Wire the owner stage preview zoom/rotate buttons, wheel, and drag.
+   * @returns {void}
+   */
+  _bindStageControls() {
+    if (this._stageControlsBound) return;
+    this._stageControlsBound = true;
+
+    const zoomIn = document.getElementById('stage-zoom-in');
+    const zoomOut = document.getElementById('stage-zoom-out');
+    const rotateLeft = document.getElementById('stage-rotate-left');
+    const rotateRight = document.getElementById('stage-rotate-right');
+
+    if (zoomIn) zoomIn.addEventListener('click', () => this.adjustStageZoom(0.15));
+    if (zoomOut) zoomOut.addEventListener('click', () => this.adjustStageZoom(-0.15));
+    if (rotateLeft) rotateLeft.addEventListener('click', () => this.adjustStageRotation(-Math.PI / 12));
+    if (rotateRight) rotateRight.addEventListener('click', () => this.adjustStageRotation(Math.PI / 12));
+
+    const preview = document.getElementById('home-stage-preview');
+    if (preview) {
+      preview.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        this.adjustStageZoom(e.deltaY < 0 ? 0.1 : -0.1);
+      }, { passive: false });
+
+      preview.addEventListener('pointerdown', (e) => {
+        // Ignore drags that start on the control buttons.
+        if (/** @type {HTMLElement} */ (e.target).closest('.stage-controls')) return;
+        this._stageDragActive = true;
+        this._stageDragLastX = e.clientX;
+        if (typeof preview.setPointerCapture === 'function') {
+          try { preview.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        }
+      });
+      preview.addEventListener('pointermove', (e) => {
+        if (!this._stageDragActive) return;
+        const dx = e.clientX - this._stageDragLastX;
+        this._stageDragLastX = e.clientX;
+        this.adjustStageRotation(dx * 0.01);
+      });
+      const endDrag = () => { this._stageDragActive = false; };
+      preview.addEventListener('pointerup', endDrag);
+      preview.addEventListener('pointercancel', endDrag);
+      preview.addEventListener('pointerleave', endDrag);
+    }
+  }
+
+  /**
+   * Wire the 2-tab sub-menu (Skin & Hair / Clothes & Accessories).
+   * @returns {void}
+   */
+  _bindWalkerSubtabs() {
+    const btns = document.querySelectorAll('.cust-subtab-btn');
+    btns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-subtab');
+        if (!targetId) return;
+        btns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.cust-subtab-pane').forEach((p) => p.classList.remove('active'));
+        const target = document.getElementById(targetId);
+        if (target) target.classList.add('active');
+      });
+    });
+  }
+
+  /**
+   * Adjust the owner stage preview zoom (clamped 0.5..2.5).
+   * @param {number} delta
+   * @returns {void}
+   */
+  adjustStageZoom(delta) {
+    const next = Math.min(2.5, Math.max(0.5, this.stageZoom + delta));
+    this.stageZoom = next;
+    this.renderHomeStage();
+  }
+
+  /**
+   * Adjust the owner stage preview rotation (radians).
+   * @param {number} delta
+   * @returns {void}
+   */
+  adjustStageRotation(delta) {
+    this.stageRotation += delta;
+    this.renderHomeStage();
   }
 
   /**
@@ -1538,17 +1655,24 @@ export class SocialHUD {
     const centerY = stageH * 0.62;
 
     if (!showDog) {
-      // Walker-only preview, centered in the spotlight.
+      // Walker-only preview, centered in the spotlight. Apply zoom + rotation
+      // around the stage center so the full figure stays in view.
       if (this.owner && typeof this.owner.draw === 'function') {
         const saved = { x: this.owner.x, y: this.owner.y, angle: this.owner.angle };
         this.owner.x = centerX;
         this.owner.y = centerY;
         this.owner.angle = Math.PI / 2;
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.rotate(this.stageRotation);
+        ctx.scale(this.stageZoom, this.stageZoom);
+        ctx.translate(-centerX, -centerY);
         try {
           this.owner.draw(ctx);
         } catch (e) {
           console.warn('Home stage owner draw failed:', e);
         }
+        ctx.restore();
         this.owner.x = saved.x;
         this.owner.y = saved.y;
         this.owner.angle = saved.angle;

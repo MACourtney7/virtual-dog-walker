@@ -892,6 +892,13 @@ body {
   color: #fff;
 }
 
+#drawer-chat-btn.active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #e0f2fe;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55), inset 0 0 6px rgba(56, 189, 248, 0.25);
+}
+
 /* Drawer Body: [ Left Pane | Chat ] */
 .drawer-body {
   display: flex;

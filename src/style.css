@@ -940,16 +940,37 @@ body {
   cursor: text;
 }
 
+/* Ensure all chat message content is selectable with an I-beam cursor,
+   while keeping buttons clickable with a pointer cursor. */
+#proximity-chat-messages,
+#proximity-chat-messages * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+#proximity-chat-messages :not(button):not(button *) {
+  cursor: text !important;
+}
+
+#proximity-chat-messages button,
+#proximity-chat-messages button * {
+  cursor: pointer !important;
+}
+
 /* Desktop: push Kennel and Owner panes left of the edge tab to avoid overlap
    without shrinking their 360px content width. */
 @media (min-width: 769px) {
   #drawer-kennel-pane,
   #drawer-owner-pane {
-    margin-right: 52px;
+    width: 360px;
+    min-width: 360px;
+    flex-shrink: 0;
+    padding-right: 0;
+    margin-right: 40px;
   }
 
   #drawer-left-pane {
-    padding-right: 52px;
+    padding-right: 40px;
   }
 }
 

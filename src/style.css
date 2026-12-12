@@ -967,6 +967,22 @@ body {
   cursor: pointer;
 }
 
+/* Message text is selectable with an I-beam cursor. */
+#proximity-chat-messages .message-text {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+/* Burn button is clickable. */
+#proximity-chat-messages .btn-message-burn {
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
 /* Desktop: push Kennel and Owner panes left of the edge tab to avoid overlap
    without shrinking their 360px content width. */
 @media (min-width: 769px) {
@@ -975,6 +991,7 @@ body {
     width: 360px;
     min-width: 360px;
     flex-shrink: 0;
+    box-sizing: border-box;
     padding-right: 0;
     margin-right: 0;
   }
@@ -983,7 +1000,8 @@ body {
     width: 360px;
     min-width: 360px;
     flex-shrink: 0;
-    margin-right: 44px;
+    overflow: visible;
+    margin-right: 52px;
   }
 
   /* When Chat is open, the left pane sits flush against the chat pane. */
@@ -997,7 +1015,7 @@ body {
   width: 360px;
   min-width: 360px;
   max-width: 360px;
-  overflow-y: auto;
+  overflow: visible;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1128,7 +1146,7 @@ body {
   width: 360px;
   min-width: 360px;
   max-width: 360px;
-  overflow-y: auto;
+  overflow: visible;
   padding: 16px;
   display: flex;
   flex-direction: column;

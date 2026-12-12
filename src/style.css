@@ -1003,9 +1003,9 @@ body {
     overflow: visible;
   }
 
-  /* Closed: 44px edge tab + 12px gap. */
+  /* Closed: ~52px edge tab + 12px gap. */
   #unified-drawer:not(.chat-open) #drawer-left-pane {
-    margin-right: 56px;
+    margin-right: 64px;
   }
 
   /* Chat open: 12px gap between left pane and chat pane. */

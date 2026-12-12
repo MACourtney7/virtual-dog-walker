@@ -1001,12 +1001,16 @@ body {
     min-width: 360px;
     flex-shrink: 0;
     overflow: visible;
-    margin-right: 64px;
   }
 
-  /* When Chat is open, the left pane sits flush against the chat pane. */
+  /* Closed: 44px edge tab + 12px gap. */
+  #unified-drawer:not(.chat-open) #drawer-left-pane {
+    margin-right: 56px;
+  }
+
+  /* Chat open: 12px gap between left pane and chat pane. */
   #unified-drawer.chat-open #drawer-left-pane {
-    margin-right: 0;
+    margin-right: 12px;
   }
 }
 

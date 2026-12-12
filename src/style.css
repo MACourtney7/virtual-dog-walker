@@ -940,21 +940,31 @@ body {
   cursor: text;
 }
 
-/* Ensure all chat message content is selectable with an I-beam cursor,
-   while keeping buttons clickable with a pointer cursor. */
+/* Message bubbles are click-through to the game canvas underneath.
+   Only the message text is selectable (I-beam) and only buttons are clickable. */
 #proximity-chat-messages,
 #proximity-chat-messages * {
-  user-select: text !important;
-  -webkit-user-select: text !important;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-#proximity-chat-messages :not(button):not(button *) {
-  cursor: text !important;
+#proximity-chat-messages .zero-chat-text,
+#proximity-chat-messages .chat-msg-text,
+#proximity-chat-messages .msg-text,
+#proximity-chat-messages .chat-text {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
 }
 
 #proximity-chat-messages button,
 #proximity-chat-messages button * {
-  cursor: pointer !important;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
 }
 
 /* Desktop: push Kennel and Owner panes left of the edge tab to avoid overlap
@@ -966,11 +976,19 @@ body {
     min-width: 360px;
     flex-shrink: 0;
     padding-right: 0;
-    margin-right: 40px;
+    margin-right: 0;
   }
 
   #drawer-left-pane {
-    padding-right: 40px;
+    width: 360px;
+    min-width: 360px;
+    flex-shrink: 0;
+    margin-right: 44px;
+  }
+
+  /* When Chat is open, the left pane sits flush against the chat pane. */
+  #unified-drawer.chat-open #drawer-left-pane {
+    margin-right: 0;
   }
 }
 

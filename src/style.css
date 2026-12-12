@@ -912,8 +912,7 @@ body {
 .zero-chat-message,
 .zero-chat-message *,
 .zero-chat-input-bar,
-.zero-chat-input-bar *,
-#proximity-chat-input {
+.zero-chat-input-bar * {
   pointer-events: auto;
 }
 

@@ -1001,7 +1001,7 @@ body {
     min-width: 360px;
     flex-shrink: 0;
     overflow: visible;
-    margin-right: 52px;
+    margin-right: 64px;
   }
 
   /* When Chat is open, the left pane sits flush against the chat pane. */

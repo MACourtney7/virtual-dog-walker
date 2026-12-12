@@ -181,6 +181,8 @@ export class ProximityChat {
     this._boundScrollAvoidance = null;
     /** @type {number | null} */
     this._avoidanceRaf = null;
+    /** @type {MutationObserver | null} */
+    this._messagesObserver = null;
 
     /** @type {boolean} */
     this.clusterActive = false;
@@ -294,8 +296,26 @@ export class ProximityChat {
     };
     this.messagesContainer.addEventListener('scroll', this._boundScrollAvoidance, { passive: true });
 
+    // Re-run bubble avoidance whenever messages are added or removed (e.g.
+    // burned), so remaining bubbles never slide underneath #drawer-edge-tab.
+    if (typeof MutationObserver !== 'undefined') {
+      this._messagesObserver = new MutationObserver(() => {
+        this._updateBubbleAvoidance();
+      });
+      this._messagesObserver.observe(this.messagesContainer, { childList: true });
+    }
+
     // Run once on init in case messages are already present.
     this.scheduleBubbleAvoidance();
+  }
+
+  /**
+   * Immediately re-runs bubble avoidance (used by the MutationObserver when
+   * messages are added or removed).
+   * @returns {void}
+   */
+  _updateBubbleAvoidance() {
+    this.applyBubbleAvoidance();
   }
 
   /**
@@ -1193,6 +1213,11 @@ export class ProximityChat {
       this.messagesContainer.removeEventListener('scroll', this._boundScrollAvoidance);
     }
     this._boundScrollAvoidance = null;
+
+    if (this._messagesObserver) {
+      this._messagesObserver.disconnect();
+    }
+    this._messagesObserver = null;
 
     if (typeof window !== 'undefined' && this._avoidanceRaf !== null) {
       window.cancelAnimationFrame(this._avoidanceRaf);

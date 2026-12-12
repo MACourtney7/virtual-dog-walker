@@ -916,10 +916,38 @@ body {
   pointer-events: auto;
 }
 
-/* Desktop: push Kennel and Owner panes left of the edge tab to avoid overlap */
+/* Owner & Kennel clickability: all direct children remain interactive
+   while empty gaps stay click-through. */
+#drawer-owner-pane > *,
+#drawer-kennel-pane > * {
+  pointer-events: auto;
+}
+
+/* Chat burn button clickability: message children and chat controls are
+   interactive while gaps in the message list remain click-through. */
+#proximity-chat-messages > *,
+#proximity-chat-messages > * *,
+#drawer-chat-pane button,
+#drawer-chat-pane input {
+  pointer-events: auto;
+}
+
+/* Chat message text is highlightable with an I-beam cursor. */
+#proximity-chat-messages .proximity-message-text,
+#proximity-chat-messages .proximity-message-sender {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+/* Desktop: push Kennel and Owner panes left of the edge tab to avoid overlap
+   without shrinking their 360px content width. */
 @media (min-width: 769px) {
   #drawer-kennel-pane,
-  #drawer-owner-pane,
+  #drawer-owner-pane {
+    margin-right: 52px;
+  }
+
   #drawer-left-pane {
     padding-right: 52px;
   }

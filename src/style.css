@@ -886,6 +886,45 @@ body {
   transform: translateX(0);
   pointer-events: none;
 }
+
+/* Ensure all interactive drawer content (and descendants) is clickable
+   while the surrounding gaps remain click-through. */
+#drawer-edge-tab,
+#drawer-edge-tab *,
+#home-field-canvas,
+#home-action-bar,
+#home-action-bar *,
+#dog-slot-container,
+#dog-slot-container *,
+#home-stage-canvas,
+.owner-preview-wrap,
+.owner-preview-wrap *,
+.owner-subtabs,
+.owner-subtabs *,
+.customizer-section,
+.customizer-section *,
+.customizer-actions,
+.customizer-actions *,
+.zero-chat-header,
+.zero-chat-header *,
+.zero-chat-bubble,
+.zero-chat-bubble *,
+.zero-chat-message,
+.zero-chat-message *,
+.zero-chat-input-bar,
+.zero-chat-input-bar *,
+#proximity-chat-input {
+  pointer-events: auto;
+}
+
+/* Desktop: push Kennel and Owner panes left of the edge tab to avoid overlap */
+@media (min-width: 769px) {
+  #drawer-kennel-pane,
+  #drawer-owner-pane,
+  #drawer-left-pane {
+    padding-right: 52px;
+  }
+}
 ```
 
 src/style.css

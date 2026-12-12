@@ -890,12 +890,21 @@ export class SocialHUD {
       this.unmountKennel();
     }
 
-    // Owner pane: drive the walker stage preview animation.
+    // Owner pane: drive the walker stage preview animation. Defer to the next
+    // frame so the pane has a real laid-out size (never a 0x0 canvas).
     const ownerVisible = this.isDrawerOpen && active === 'owner';
     if (ownerVisible) {
       this._ensureStageCanvasSized();
       this.renderHomeStage();
-      this.startStageAnimation();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          this._ensureStageCanvasSized();
+          this.renderHomeStage();
+          this.startStageAnimation();
+        });
+      } else {
+        this.startStageAnimation();
+      }
     } else {
       this.stopStageAnimation();
     }
@@ -963,11 +972,20 @@ export class SocialHUD {
       this.unmountKennel();
     }
 
-    // Owner pane: drive the walker stage preview animation.
+    // Owner pane: drive the walker stage preview animation. Defer to the next
+    // frame so the pane has a real laid-out size (never a 0x0 canvas).
     if (this.isDrawerOpen && this.activeLeftPane === 'owner') {
       this._ensureStageCanvasSized();
       this.renderHomeStage();
-      this.startStageAnimation();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          this._ensureStageCanvasSized();
+          this.renderHomeStage();
+          this.startStageAnimation();
+        });
+      } else {
+        this.startStageAnimation();
+      }
     } else {
       this.stopStageAnimation();
     }
@@ -1050,11 +1068,20 @@ export class SocialHUD {
       this.unmountKennel();
     }
 
-    // Owner pane: drive the walker stage preview animation.
+    // Owner pane: drive the walker stage preview animation. Defer to the next
+    // frame so the pane has a real laid-out size (never a 0x0 canvas).
     if (this.isDrawerOpen && this.activeLeftPane === 'owner') {
       this._ensureStageCanvasSized();
       this.renderHomeStage();
-      this.startStageAnimation();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          this._ensureStageCanvasSized();
+          this.renderHomeStage();
+          this.startStageAnimation();
+        });
+      } else {
+        this.startStageAnimation();
+      }
     } else {
       this.stopStageAnimation();
     }
@@ -1116,7 +1143,15 @@ export class SocialHUD {
       this.stopStageAnimation();
     } else {
       this.renderHomeStage();
-      this.startStageAnimation();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          this._ensureStageCanvasSized();
+          this.renderHomeStage();
+          this.startStageAnimation();
+        });
+      } else {
+        this.startStageAnimation();
+      }
     }
   }
 

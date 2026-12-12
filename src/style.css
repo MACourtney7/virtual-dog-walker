@@ -925,11 +925,7 @@ body {
     padding-right: 52px;
   }
 }
-```
 
-src/style.css
-```css
-<<<<<<< SEARCH
 .drawer-left-pane {
   flex: 0 0 360px;
   width: 360px;
@@ -1099,11 +1095,7 @@ src/style.css
   box-shadow: none;
   pointer-events: none;
 }
-```
 
-src/style.css
-```css
-<<<<<<< SEARCH
 /* Dynamic chat bubble avoidance: indent bubbles that vertically overlap the edge tab */
 .under-edge-tab {
 

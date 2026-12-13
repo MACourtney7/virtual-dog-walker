@@ -1372,20 +1372,14 @@ export class SocialHUD {
       // Empty: creation form pre-filled with Ziggy defaults.
       // Layout: Dog Name above 2 tabbed subsections (Breed & Colors / Personality).
       container.innerHTML = `
-        <div class="dog-slot-card" id="dog-slot-empty">
-          <div class="customizer-tabs dog-setup-tabs" id="dog-setup-tabs">
-            <button class="customizer-tab-btn active" id="tab-btn-dog-name" data-dog-tab="dog-tab-name">Name</button>
-            <button class="customizer-tab-btn" id="tab-btn-dog-breed" data-dog-tab="dog-tab-appearance">Breed &amp; Colors</button>
-            <button class="customizer-tab-btn" id="tab-btn-dog-personality" data-dog-tab="dog-tab-personality">Personality</button>
-          </div>
-
+        <div class="dog-setup-carousel">
+          <button type="button" class="dog-carousel-arrow" id="btn-dog-prev" aria-label="Previous">&#8249;</button>
+          <div class="dog-slot-card" id="dog-slot-empty">
           <div class="customizer-tab-pane active" id="dog-tab-name">
             <div class="cust-form-group">
               <label class="cust-label" for="cust-dog-name">Dog Name</label>
               <input type="text" id="cust-dog-name" class="cust-input" value="Ziggy" maxlength="14" autocomplete="off" />
             </div>
-
-            <button id="btn-dog-setup-next-name" class="btn-primary-cust">Next</button>
           </div>
 
           <div class="customizer-tab-pane" id="dog-tab-appearance">
@@ -1410,8 +1404,6 @@ export class SocialHUD {
                 <div class="color-swatch" data-palette="collarColor" data-color="#7c3aed" style="background: #7c3aed;" title="Purple"></div>
               </div>
             </div>
-
-            <button id="btn-dog-setup-next-breed" class="btn-primary-cust">Next</button>
           </div>
 
           <div class="customizer-tab-pane" id="dog-tab-personality">
@@ -1450,39 +1442,34 @@ export class SocialHUD {
               </div>
               </div>
             </div>
-
-            <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
           </div>
+          </div>
+          <button type="button" class="dog-carousel-arrow" id="btn-dog-next" aria-label="Next">&#8250;</button>
         </div>
+        <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
       `;
 
-      // Wire the 2-tab sub-menu (Breed & Colors / Personality).
-      const dogTabBtns = container.querySelectorAll('#dog-setup-tabs .customizer-tab-btn');
-      const activateDogTab = (/** @type {string} */ targetId) => {
-        dogTabBtns.forEach((b) => {
-          b.classList.toggle('active', b.getAttribute('data-dog-tab') === targetId);
-        });
+      // Wire the carousel: step through Name -> Breed & Colors -> Personality.
+      const dogSteps = ['dog-tab-name', 'dog-tab-appearance', 'dog-tab-personality'];
+      let dogStepIndex = 0;
+      const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-prev'));
+      const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-next'));
+      const activateDogStep = (/** @type {number} */ index) => {
+        dogStepIndex = Math.min(dogSteps.length - 1, Math.max(0, index));
+        const targetId = dogSteps[dogStepIndex];
         container.querySelectorAll('.customizer-tab-pane').forEach((p) => p.classList.remove('active'));
         const target = document.getElementById(targetId);
         if (target) target.classList.add('active');
+        if (prevBtn) prevBtn.disabled = dogStepIndex === 0;
+        if (nextBtn) nextBtn.disabled = dogStepIndex === dogSteps.length - 1;
       };
-      dogTabBtns.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const targetId = btn.getAttribute('data-dog-tab');
-          if (!targetId) return;
-          activateDogTab(targetId);
-        });
-      });
-
-      // "Next" advances Name -> Breed & Colors -> Personality.
-      const nextNameBtn = document.getElementById('btn-dog-setup-next-name');
-      if (nextNameBtn) {
-        nextNameBtn.addEventListener('click', () => activateDogTab('dog-tab-appearance'));
+      if (prevBtn) {
+        prevBtn.addEventListener('click', () => activateDogStep(dogStepIndex - 1));
       }
-      const nextBreedBtn = document.getElementById('btn-dog-setup-next-breed');
-      if (nextBreedBtn) {
-        nextBreedBtn.addEventListener('click', () => activateDogTab('dog-tab-personality'));
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => activateDogStep(dogStepIndex + 1));
       }
+      activateDogStep(0);
 
       // Wire collar swatches
       const swatches = container.querySelectorAll('.color-swatch');

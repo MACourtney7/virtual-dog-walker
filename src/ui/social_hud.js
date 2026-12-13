@@ -1379,11 +1379,11 @@ export class SocialHUD {
           </div>
 
           <div class="customizer-tabs dog-setup-tabs" id="dog-setup-tabs">
-            <button class="customizer-tab-btn active" id="tab-btn-dog-breed" data-dog-tab="dog-tab-breed">Breed &amp; Colors</button>
+            <button class="customizer-tab-btn active" id="tab-btn-dog-breed" data-dog-tab="dog-tab-appearance">Breed &amp; Colors</button>
             <button class="customizer-tab-btn" id="tab-btn-dog-personality" data-dog-tab="dog-tab-personality">Personality</button>
           </div>
 
-          <div class="customizer-tab-pane active" id="dog-tab-breed">
+          <div class="customizer-tab-pane active" id="dog-tab-appearance">
             <div class="cust-form-group">
               <label class="cust-label" for="cust-dog-coat">Dog Breed / Coat</label>
               <select id="cust-dog-coat" class="cust-select">
@@ -1407,10 +1407,12 @@ export class SocialHUD {
             </div>
           </div>
 
+          <button id="btn-dog-setup-next" class="btn-primary-cust">Next</button>
+        </div>
+
           <div class="customizer-tab-pane" id="dog-tab-personality">
             <div class="cust-form-group cust-personality-group">
-              <label class="cust-label" style="margin-bottom: 8px;">Canine Personality Traits</label>
-
+              <div class="personality-grid">
               <div class="cust-trait-row">
                 <div class="cust-trait-header">
                   <label class="cust-trait-label" for="cust-personality-playfulness">Playfulness</label>
@@ -1442,26 +1444,37 @@ export class SocialHUD {
                 </div>
                 <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />
               </div>
+              </div>
             </div>
           </div>
 
-          <button id="btn-add-dog" class="btn-primary-cust">Add Dog</button>
+          <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
         </div>
       `;
 
       // Wire the 2-tab sub-menu (Breed & Colors / Personality).
       const dogTabBtns = container.querySelectorAll('#dog-setup-tabs .customizer-tab-btn');
+      const activateDogTab = (/** @type {string} */ targetId) => {
+        dogTabBtns.forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-dog-tab') === targetId);
+        });
+        container.querySelectorAll('.customizer-tab-pane').forEach((p) => p.classList.remove('active'));
+        const target = document.getElementById(targetId);
+        if (target) target.classList.add('active');
+      };
       dogTabBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
           const targetId = btn.getAttribute('data-dog-tab');
           if (!targetId) return;
-          dogTabBtns.forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
-          container.querySelectorAll('.customizer-tab-pane').forEach((p) => p.classList.remove('active'));
-          const target = document.getElementById(targetId);
-          if (target) target.classList.add('active');
+          activateDogTab(targetId);
         });
       });
+
+      // "Next" advances from Breed & Colors to the Personality tab.
+      const nextBtn = document.getElementById('btn-dog-setup-next');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => activateDogTab('dog-tab-personality'));
+      }
 
       // Wire collar swatches
       const swatches = container.querySelectorAll('.color-swatch');
@@ -1505,7 +1518,7 @@ export class SocialHUD {
       });
 
       // Wire add button
-      const addBtn = document.getElementById('btn-add-dog');
+      const addBtn = document.getElementById('btn-adopt-dog');
       if (addBtn) {
         addBtn.addEventListener('click', () => this.adoptDogFromForm());
       }

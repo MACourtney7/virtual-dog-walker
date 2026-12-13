@@ -828,10 +828,54 @@ body {
 /* Fixed-height empty dog slot so switching between the 3 tabs never causes
    vertical bounce. */
 #dog-slot-empty {
-  height: 310px;
+  height: 248px;
+  flex: 1;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
+}
+
+/* Dog Setup Carousel: 360px card flanked by two 32px arrows. */
+.dog-setup-carousel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.dog-carousel-arrow {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 48px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dog-carousel-arrow:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.7);
+  color: #e0f2fe;
+}
+
+.dog-carousel-arrow:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.dog-carousel-arrow:disabled {
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 /* Pin the active tab pane's action button (Next / Add Dog) to the bottom of
@@ -1878,7 +1922,7 @@ body {
   /* Home-locked initial dog setup: keep the centered layout on mobile. */
   #unified-drawer.home-locked #drawer-left-pane,
   #unified-drawer.home-locked .drawer-left-pane {
-    width: min(360px, calc(100vw - 24px));
+    width: min(440px, calc(100vw - 24px));
     max-width: calc(100vw - 24px);
     max-height: calc(100dvh - 32px);
     padding: 12px 0;
@@ -1886,7 +1930,7 @@ body {
 
   #unified-drawer.home-locked #drawer-kennel-pane,
   #unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
-    max-width: min(360px, calc(100vw - 24px));
+    max-width: min(440px, calc(100vw - 24px));
   }
 }
 
@@ -1929,7 +1973,7 @@ body {
   top: 0;
   bottom: 0;
   margin: auto !important;
-  width: 360px;
+  width: 440px;
   max-width: calc(100vw - 32px);
   min-width: 0;
   height: auto;
@@ -1947,7 +1991,7 @@ body {
 #unified-drawer.home-locked #drawer-kennel-pane,
 #unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
   width: 100%;
-  max-width: 360px;
+  max-width: 440px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;

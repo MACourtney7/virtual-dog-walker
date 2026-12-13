@@ -729,75 +729,6 @@ body {
   transform: scale(0.92);
 }
 
-/* Home-locked initial dog setup: center the drawer's left pane on screen
-   and hide the edge tab until a dog is adopted. */
-#unified-drawer.home-locked {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  transform: none;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#unified-drawer.home-locked .drawer-body {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-#unified-drawer.home-locked #drawer-left-pane,
-#unified-drawer.home-locked .drawer-left-pane {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  margin: 0 auto;
-  margin-right: 0;
-  width: 360px;
-  max-width: calc(100vw - 32px);
-  min-width: 0;
-  height: auto;
-  max-height: calc(100vh - 48px);
-  max-height: calc(100dvh - 48px);
-  padding: 16px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  overflow-y: auto;
-  pointer-events: none;
-}
-
-#unified-drawer.home-locked #drawer-kennel-pane,
-#unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
-  width: 100%;
-  max-width: 360px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  pointer-events: none;
-}
-
-#unified-drawer.home-locked #drawer-kennel-pane > *,
-#unified-drawer.home-locked .drawer-pane[data-pane="kennel"] > * {
-  pointer-events: auto;
-}
-
-#unified-drawer.home-locked #drawer-edge-tab,
-#unified-drawer.home-locked .drawer-edge-tab {
-  display: none;
-}
-
 /* Dog Setup 2-tab sub-menu (Breed & Colors / Personality) */
 .dog-setup-subtabs {
   display: flex;
@@ -807,6 +738,12 @@ body {
   border-radius: 10px;
   margin-bottom: 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Ensure the Dog Setup 2-tab bar is always visible. */
+#dog-slot-container .customizer-tabs,
+.dog-setup-tabs {
+  display: flex !important;
 }
 
 .dog-setup-subtab-btn {
@@ -1912,4 +1849,81 @@ body {
   #unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
     max-width: min(360px, calc(100vw - 24px));
   }
+}
+
+/* ==========================================================================
+   Home-locked initial dog setup (placed last to win the cascade)
+   ========================================================================== */
+
+/* Center the drawer's left pane on screen and hide the edge tab until a dog
+   is adopted. Declared after the base drawer and desktop media rules so these
+   overrides take precedence. */
+#unified-drawer.home-locked {
+  position: fixed;
+  inset: 0;
+  left: 0;
+  right: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  transform: none;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#unified-drawer.home-locked .drawer-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#unified-drawer.home-locked #drawer-left-pane,
+#unified-drawer.home-locked .drawer-left-pane {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  margin: 0 auto;
+  margin-right: 0 !important;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  min-width: 0;
+  height: auto;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+#unified-drawer.home-locked #drawer-kennel-pane,
+#unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+#unified-drawer.home-locked #drawer-kennel-pane > *,
+#unified-drawer.home-locked .drawer-pane[data-pane="kennel"] > * {
+  pointer-events: auto;
+}
+
+#unified-drawer.home-locked #drawer-edge-tab,
+#unified-drawer.home-locked .drawer-edge-tab,
+body.home-locked #drawer-edge-tab {
+  display: none !important;
 }

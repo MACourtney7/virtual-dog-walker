@@ -2016,6 +2016,39 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     };
   }
 
+  // Update the preview dog's appearance (name, breed/coat, collar) without
+  // requiring an adopted dog in DogManager. Used by the Dog Setup form for
+  // live preview sync.
+  /**
+   * @param {{ name?: string, breedKey?: string, collarColor?: string }} [preview]
+   * @returns {boolean}
+   */
+  function setPreviewDog(preview) {
+    if (!dog) return false;
+    var data = preview || {};
+    if (typeof data.name === 'string') {
+      dog.name = data.name;
+    }
+    if (typeof data.breedKey === 'string' && data.breedKey) {
+      var mapped = /** @type {CoatPalette | undefined} */ (
+        /** @type {Record<string, CoatPalette>} */ (COAT_KEY_COLORS)[data.breedKey]
+      );
+      if (mapped) {
+        dog.coatKey = data.breedKey;
+        dog.palette = mapped;
+        dog.coat = mapped.primary;
+        dog.coatDark = mapped.dark;
+        dog.coatColor = mapped.primary;
+        dog.coatColorDark = mapped.dark;
+        dog.coatSecondary = mapped.secondary;
+      }
+    }
+    if (typeof data.collarColor === 'string' && data.collarColor) {
+      dog.collar = data.collarColor;
+    }
+    return true;
+  }
+
   /**
    * @param {'auto'|'camera'} nextPose
    */
@@ -2571,6 +2604,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
    * @property {() => ProfileSlot | null} getDogSlot
    * @property {() => SanctuaryDog | null} getDog
    * @property {() => CompanionDogFacade} getCompanionDog
+   * @property {(preview?: { name?: string, breedKey?: string, collarColor?: string }) => boolean} setPreviewDog
    * @property {(nextPose: 'auto'|'camera') => void} setDogPose
    * @property {(nextState: DogState | null) => void} setDogState
    * @property {() => void} resumeRoaming
@@ -2599,6 +2633,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     getDogSlot: getDogSlot,
     getDog: function () { return dog; },
     getCompanionDog: getCompanionDog,
+    setPreviewDog: setPreviewDog,
     setDogPose: setDogPose,
     setDogState: setDogState,
     resumeRoaming: resumeRoaming,

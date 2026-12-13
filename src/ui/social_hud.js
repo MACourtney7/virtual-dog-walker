@@ -1438,11 +1438,11 @@ export class SocialHUD {
                 <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />
               </div>
             </div>
+            <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
           </div>
           </div>
           <button type="button" class="dog-carousel-arrow" id="btn-dog-next" aria-label="Next">&#8250;</button>
         </div>
-        <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
       `;
 
       // Wire the carousel: step through Appearance (name/breed/collar) -> Personality.

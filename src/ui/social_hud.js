@@ -1373,17 +1373,22 @@ export class SocialHUD {
       // Layout: Dog Name above 2 tabbed subsections (Breed & Colors / Personality).
       container.innerHTML = `
         <div class="dog-slot-card" id="dog-slot-empty">
-          <div class="cust-form-group">
-            <label class="cust-label" for="cust-dog-name">Dog Name</label>
-            <input type="text" id="cust-dog-name" class="cust-input" value="Ziggy" maxlength="14" autocomplete="off" />
-          </div>
-
           <div class="customizer-tabs dog-setup-tabs" id="dog-setup-tabs">
-            <button class="customizer-tab-btn active" id="tab-btn-dog-breed" data-dog-tab="dog-tab-appearance">Breed &amp; Colors</button>
+            <button class="customizer-tab-btn active" id="tab-btn-dog-name" data-dog-tab="dog-tab-name">Name</button>
+            <button class="customizer-tab-btn" id="tab-btn-dog-breed" data-dog-tab="dog-tab-appearance">Breed &amp; Colors</button>
             <button class="customizer-tab-btn" id="tab-btn-dog-personality" data-dog-tab="dog-tab-personality">Personality</button>
           </div>
 
-          <div class="customizer-tab-pane active" id="dog-tab-appearance">
+          <div class="customizer-tab-pane active" id="dog-tab-name">
+            <div class="cust-form-group">
+              <label class="cust-label" for="cust-dog-name">Dog Name</label>
+              <input type="text" id="cust-dog-name" class="cust-input" value="Ziggy" maxlength="14" autocomplete="off" />
+            </div>
+
+            <button id="btn-dog-setup-next-name" class="btn-primary-cust">Next</button>
+          </div>
+
+          <div class="customizer-tab-pane" id="dog-tab-appearance">
             <div class="cust-form-group">
               <label class="cust-label" for="cust-dog-coat">Dog Breed / Coat</label>
               <select id="cust-dog-coat" class="cust-select">
@@ -1406,12 +1411,12 @@ export class SocialHUD {
               </div>
             </div>
 
-            <button id="btn-dog-setup-next" class="btn-primary-cust">Next</button>
+            <button id="btn-dog-setup-next-breed" class="btn-primary-cust">Next</button>
           </div>
 
           <div class="customizer-tab-pane" id="dog-tab-personality">
             <div class="cust-form-group cust-personality-group">
-              <div class="personality-grid">
+              <div class="personality-stack">
               <div class="cust-trait-row">
                 <div class="cust-trait-header">
                   <label class="cust-trait-label" for="cust-personality-playfulness">Playfulness</label>
@@ -1469,10 +1474,14 @@ export class SocialHUD {
         });
       });
 
-      // "Next" advances from Breed & Colors to the Personality tab.
-      const nextBtn = document.getElementById('btn-dog-setup-next');
-      if (nextBtn) {
-        nextBtn.addEventListener('click', () => activateDogTab('dog-tab-personality'));
+      // "Next" advances Name -> Breed & Colors -> Personality.
+      const nextNameBtn = document.getElementById('btn-dog-setup-next-name');
+      if (nextNameBtn) {
+        nextNameBtn.addEventListener('click', () => activateDogTab('dog-tab-appearance'));
+      }
+      const nextBreedBtn = document.getElementById('btn-dog-setup-next-breed');
+      if (nextBreedBtn) {
+        nextBreedBtn.addEventListener('click', () => activateDogTab('dog-tab-personality'));
       }
 
       // Wire collar swatches

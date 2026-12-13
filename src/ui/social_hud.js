@@ -1375,14 +1375,12 @@ export class SocialHUD {
         <div class="dog-setup-carousel">
           <button type="button" class="dog-carousel-arrow" id="btn-dog-prev" aria-label="Previous">&#8249;</button>
           <div class="dog-slot-card" id="dog-slot-empty">
-          <div class="customizer-tab-pane active" id="dog-tab-name">
+          <div class="customizer-tab-pane active" id="dog-tab-appearance">
             <div class="cust-form-group">
               <label class="cust-label" for="cust-dog-name">Dog Name</label>
               <input type="text" id="cust-dog-name" class="cust-input" value="Ziggy" maxlength="14" autocomplete="off" />
             </div>
-          </div>
 
-          <div class="customizer-tab-pane" id="dog-tab-appearance">
             <div class="cust-form-group">
               <label class="cust-label" for="cust-dog-coat">Dog Breed / Coat</label>
               <select id="cust-dog-coat" class="cust-select">
@@ -1407,8 +1405,7 @@ export class SocialHUD {
           </div>
 
           <div class="customizer-tab-pane" id="dog-tab-personality">
-            <div class="cust-form-group cust-personality-group">
-              <div class="personality-stack">
+            <div class="personality-grid">
               <div class="cust-trait-row">
                 <div class="cust-trait-header">
                   <label class="cust-trait-label" for="cust-personality-playfulness">Playfulness</label>
@@ -1440,7 +1437,6 @@ export class SocialHUD {
                 </div>
                 <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />
               </div>
-              </div>
             </div>
           </div>
           </div>
@@ -1449,8 +1445,8 @@ export class SocialHUD {
         <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
       `;
 
-      // Wire the carousel: step through Name -> Breed & Colors -> Personality.
-      const dogSteps = ['dog-tab-name', 'dog-tab-appearance', 'dog-tab-personality'];
+      // Wire the carousel: step through Appearance (name/breed/collar) -> Personality.
+      const dogSteps = ['dog-tab-appearance', 'dog-tab-personality'];
       let dogStepIndex = 0;
       const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-prev'));
       const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-next'));

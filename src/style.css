@@ -1008,9 +1008,9 @@ body {
     margin-right: 64px;
   }
 
-  /* Chat open: 12px gap between left pane and chat pane. */
+  /* Chat open: inner padding provides the visual gap, so no extra margin. */
   #unified-drawer.chat-open #drawer-left-pane {
-    margin-right: 12px;
+    margin-right: 0;
   }
 }
 

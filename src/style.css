@@ -825,6 +825,25 @@ body {
   display: block;
 }
 
+/* Fixed-height empty dog slot so switching between the 3 tabs never causes
+   vertical bounce. */
+#dog-slot-empty {
+  height: 310px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+/* Pin the active tab pane's action button (Next / Add Dog) to the bottom of
+   the fixed-height card. */
+#dog-slot-empty .customizer-tab-pane.active {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+}
+
 /* Single-Slot Kennel Card */
 .dog-slot-card {
   background: rgba(15, 23, 42, 0.55);
@@ -1560,11 +1579,12 @@ body {
   margin-bottom: 2px;
 }
 
-/* Personality editor: 2x2 grid of trait sliders with compact spacing */
+/* Personality editor: compact 1x4 vertical stack so all 4 sliders + Add Dog
+   fit inside the fixed-height #dog-slot-empty card without scrolling. */
 .personality-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .personality-grid .cust-trait-row {

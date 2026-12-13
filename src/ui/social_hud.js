@@ -287,6 +287,7 @@ export class SocialHUD {
       this.mountKennel();
     }
 
+    this._applySetupModeClasses();
     this.updateCloseButtonState();
 
     if (changed && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
@@ -435,6 +436,7 @@ export class SocialHUD {
 
     this._bindDrawerControls();
     this._syncDrawerPaneVisibility();
+    this._applySetupModeClasses();
   }
 
   /**
@@ -803,6 +805,8 @@ export class SocialHUD {
       const isActive = Boolean(this.isDrawerOpen && activeLeft === pane);
       btn.classList.toggle('active', isActive);
     }
+
+    this._applySetupModeClasses();
   }
 
   /**
@@ -830,6 +834,10 @@ export class SocialHUD {
       HomeSanctuary.mount(canvas, this.dogSlot);
       HomeFeeding.mount();
       this._kennelMounted = true;
+      // In setup mode (no adopted dog), sync the live preview from the form.
+      if (this.isHomeLocked || this.dogSlot === null) {
+        this._syncPreviewDog();
+      }
     };
 
     if (typeof requestAnimationFrame === 'function') {
@@ -916,6 +924,25 @@ export class SocialHUD {
     // Notify listeners when the Chat pane becomes visible.
     if (this.isChatViewed()) {
       this._notifyChatViewed();
+    }
+  }
+
+  /**
+   * Toggle the `home-locked` class on the drawer and `setup-mode` on the
+   * Kennel pane, and hide/show the action bar based on lock state.
+   * @returns {void}
+   */
+  _applySetupModeClasses() {
+    if (typeof document === 'undefined') return;
+    const drawer = document.getElementById('unified-drawer');
+    if (drawer) drawer.classList.toggle('home-locked', Boolean(this.isHomeLocked));
+
+    const kennelPane = document.getElementById('drawer-kennel-pane');
+    if (kennelPane) kennelPane.classList.toggle('setup-mode', Boolean(this.isHomeLocked));
+
+    const actionBar = document.getElementById('home-action-bar');
+    if (actionBar) {
+      /** @type {HTMLElement} */ (actionBar).style.display = this.isHomeLocked ? 'none' : '';
     }
   }
 
@@ -1338,7 +1365,8 @@ export class SocialHUD {
 
       container.appendChild(card);
     } else {
-      // Empty: creation form pre-filled with Ziggy defaults
+      // Empty: creation form pre-filled with Ziggy defaults.
+      // Layout: Dog Name above 2 tabbed subsections (Breed & Colors / Personality).
       container.innerHTML = `
         <div class="dog-slot-card" id="dog-slot-empty">
           <div class="cust-form-group">
@@ -1346,67 +1374,90 @@ export class SocialHUD {
             <input type="text" id="cust-dog-name" class="cust-input" value="Ziggy" maxlength="14" autocomplete="off" />
           </div>
 
-          <div class="cust-form-group">
-            <label class="cust-label" for="cust-dog-coat">Dog Breed / Coat</label>
-            <select id="cust-dog-coat" class="cust-select">
-              <option value="CHOCOLATE_TAN" selected>Chocolate & Tan Cocker Spaniel</option>
-              <option value="GOLDEN">Golden Retriever</option>
-              <option value="BLACK_LAB">Black Labrador</option>
-              <option value="JACK_RUSSELL">Jack Russell Terrier</option>
-              <option value="RED_SETTER">Irish Red Setter</option>
-            </select>
+          <div class="customizer-tabs" id="dog-setup-tabs">
+            <button class="customizer-tab-btn active" id="tab-btn-dog-breed" data-dog-tab="dog-tab-breed">🎨 Breed &amp; Colors</button>
+            <button class="customizer-tab-btn" id="tab-btn-dog-personality" data-dog-tab="dog-tab-personality">🧠 Personality</button>
           </div>
 
-          <div class="cust-form-group">
-            <label class="cust-label">Collar Color</label>
-            <div class="cust-palette" id="collar-palette">
-              <div class="color-swatch active" data-palette="collarColor" data-color="#0d9488" style="background: #0d9488; border: 2px solid #fff;" title="Teal"></div>
-              <div class="color-swatch" data-palette="collarColor" data-color="#dc2626" style="background: #dc2626;" title="Red"></div>
-              <div class="color-swatch" data-palette="collarColor" data-color="#2563eb" style="background: #2563eb;" title="Blue"></div>
-              <div class="color-swatch" data-palette="collarColor" data-color="#eab308" style="background: #eab308;" title="Gold"></div>
-              <div class="color-swatch" data-palette="collarColor" data-color="#7c3aed" style="background: #7c3aed;" title="Purple"></div>
+          <div class="customizer-tab-pane active" id="dog-tab-breed">
+            <div class="cust-form-group">
+              <label class="cust-label" for="cust-dog-coat">Dog Breed / Coat</label>
+              <select id="cust-dog-coat" class="cust-select">
+                <option value="CHOCOLATE_TAN" selected>Chocolate & Tan Cocker Spaniel</option>
+                <option value="GOLDEN">Golden Retriever</option>
+                <option value="BLACK_LAB">Black Labrador</option>
+                <option value="JACK_RUSSELL">Jack Russell Terrier</option>
+                <option value="RED_SETTER">Irish Red Setter</option>
+              </select>
+            </div>
+
+            <div class="cust-form-group">
+              <label class="cust-label">Collar Color</label>
+              <div class="cust-palette" id="collar-palette">
+                <div class="color-swatch active" data-palette="collarColor" data-color="#0d9488" style="background: #0d9488; border: 2px solid #fff;" title="Teal"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#dc2626" style="background: #dc2626;" title="Red"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#2563eb" style="background: #2563eb;" title="Blue"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#eab308" style="background: #eab308;" title="Gold"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#7c3aed" style="background: #7c3aed;" title="Purple"></div>
+              </div>
             </div>
           </div>
 
-          <div class="cust-form-group cust-personality-group">
-            <label class="cust-label" style="margin-bottom: 8px;">Canine Personality Traits</label>
+          <div class="customizer-tab-pane" id="dog-tab-personality">
+            <div class="cust-form-group cust-personality-group">
+              <label class="cust-label" style="margin-bottom: 8px;">Canine Personality Traits</label>
 
-            <div class="cust-trait-row">
-              <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-playfulness">🎾 Playfulness</label>
-                <span class="cust-trait-badge" id="val-personality-playfulness">3</span>
+              <div class="cust-trait-row">
+                <div class="cust-trait-header">
+                  <label class="cust-trait-label" for="cust-personality-playfulness">🎾 Playfulness</label>
+                  <span class="cust-trait-badge" id="val-personality-playfulness">3</span>
+                </div>
+                <input type="range" min="1" max="5" step="1" value="3" class="cust-range" id="cust-personality-playfulness" />
               </div>
-              <input type="range" min="1" max="5" step="1" value="3" class="cust-range" id="cust-personality-playfulness" />
-            </div>
 
-            <div class="cust-trait-row">
-              <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-shyness">🙈 Shyness</label>
-                <span class="cust-trait-badge" id="val-personality-shyness">2</span>
+              <div class="cust-trait-row">
+                <div class="cust-trait-header">
+                  <label class="cust-trait-label" for="cust-personality-shyness">🙈 Shyness</label>
+                  <span class="cust-trait-badge" id="val-personality-shyness">2</span>
+                </div>
+                <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-shyness" />
               </div>
-              <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-shyness" />
-            </div>
 
-            <div class="cust-trait-row">
-              <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-barkyness">🔊 Barkyness</label>
-                <span class="cust-trait-badge" id="val-personality-barkyness">2</span>
+              <div class="cust-trait-row">
+                <div class="cust-trait-header">
+                  <label class="cust-trait-label" for="cust-personality-barkyness">🔊 Barkyness</label>
+                  <span class="cust-trait-badge" id="val-personality-barkyness">2</span>
+                </div>
+                <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-barkyness" />
               </div>
-              <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-barkyness" />
-            </div>
 
-            <div class="cust-trait-row">
-              <div class="cust-trait-header">
-                <label class="cust-trait-label" for="cust-personality-obedience">🎓 Obedience</label>
-                <span class="cust-trait-badge" id="val-personality-obedience">4</span>
+              <div class="cust-trait-row">
+                <div class="cust-trait-header">
+                  <label class="cust-trait-label" for="cust-personality-obedience">🎓 Obedience</label>
+                  <span class="cust-trait-badge" id="val-personality-obedience">4</span>
+                </div>
+                <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />
               </div>
-              <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />
             </div>
           </div>
 
           <button id="btn-add-dog" class="btn-primary-cust">Add Dog</button>
         </div>
       `;
+
+      // Wire the 2-tab sub-menu (Breed & Colors / Personality).
+      const dogTabBtns = container.querySelectorAll('#dog-setup-tabs .customizer-tab-btn');
+      dogTabBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.getAttribute('data-dog-tab');
+          if (!targetId) return;
+          dogTabBtns.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          container.querySelectorAll('.customizer-tab-pane').forEach((p) => p.classList.remove('active'));
+          const target = document.getElementById(targetId);
+          if (target) target.classList.add('active');
+        });
+      });
 
       // Wire collar swatches
       const swatches = container.querySelectorAll('.color-swatch');
@@ -1418,6 +1469,7 @@ export class SocialHUD {
           });
           swatch.classList.add('active');
           /** @type {HTMLElement} */ (swatch).style.border = '2px solid #fff';
+          this._syncPreviewDog();
           this.renderHomeStage();
         });
       });
@@ -1436,11 +1488,17 @@ export class SocialHUD {
         }
       });
 
-      // Wire breed select + name input to refresh preview
+      // Wire breed select + name input to refresh preview (live sync).
       const coatSelect = document.getElementById('cust-dog-coat');
-      if (coatSelect) coatSelect.addEventListener('change', () => this.renderHomeStage());
+      if (coatSelect) coatSelect.addEventListener('change', () => {
+        this._syncPreviewDog();
+        this.renderHomeStage();
+      });
       const nameInput = document.getElementById('cust-dog-name');
-      if (nameInput) nameInput.addEventListener('input', () => this.renderHomeStage());
+      if (nameInput) nameInput.addEventListener('input', () => {
+        this._syncPreviewDog();
+        this.renderHomeStage();
+      });
 
       // Wire add button
       const addBtn = document.getElementById('btn-add-dog');
@@ -1574,6 +1632,28 @@ export class SocialHUD {
   updateCloseButtonState() {
     // The drawer caret has been removed; nothing to disable here.
     this._applyHomeViewDom();
+  }
+
+  // Push the current Dog Setup form values into the HomeSanctuary preview dog
+  // so `#home-field-canvas` renders the configured dog live (coat, collar,
+  // name) without requiring an adopted dog.
+  /**
+   * @returns {void}
+   */
+  _syncPreviewDog() {
+    if (typeof window === 'undefined') return;
+    const sanctuary = vdwWindow.HomeSanctuary;
+    if (!sanctuary || typeof sanctuary.setPreviewDog !== 'function') return;
+    const preview = this._readEmptySlotPreview();
+    try {
+      sanctuary.setPreviewDog({
+        name: preview.name,
+        breedKey: preview.coatKey,
+        collarColor: preview.collarColor
+      });
+    } catch (e) {
+      console.warn('HomeSanctuary.setPreviewDog failed:', e);
+    }
   }
 
   // Build a preview dog descriptor from the empty-slot creation form.

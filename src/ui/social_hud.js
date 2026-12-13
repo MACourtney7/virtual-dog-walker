@@ -937,6 +937,10 @@ export class SocialHUD {
     const drawer = document.getElementById('unified-drawer');
     if (drawer) drawer.classList.toggle('home-locked', Boolean(this.isHomeLocked));
 
+    // Mirror the lock onto <body> so global CSS can react (e.g. hide the
+    // world HUD / prevent scrolling while the kennel is locked).
+    if (document.body) document.body.classList.toggle('home-locked', Boolean(this.isHomeLocked));
+
     const kennelPane = document.getElementById('drawer-kennel-pane');
     if (kennelPane) kennelPane.classList.toggle('setup-mode', Boolean(this.isHomeLocked));
 
@@ -1374,7 +1378,7 @@ export class SocialHUD {
             <input type="text" id="cust-dog-name" class="cust-input" value="Ziggy" maxlength="14" autocomplete="off" />
           </div>
 
-          <div class="customizer-tabs" id="dog-setup-tabs">
+          <div class="customizer-tabs dog-setup-tabs" id="dog-setup-tabs">
             <button class="customizer-tab-btn active" id="tab-btn-dog-breed" data-dog-tab="dog-tab-breed">🎨 Breed &amp; Colors</button>
             <button class="customizer-tab-btn" id="tab-btn-dog-personality" data-dog-tab="dog-tab-personality">🧠 Personality</button>
           </div>

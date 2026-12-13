@@ -1405,12 +1405,11 @@ export class SocialHUD {
                 <div class="color-swatch" data-palette="collarColor" data-color="#7c3aed" style="background: #7c3aed;" title="Purple"></div>
               </div>
             </div>
+
+            <button id="btn-dog-setup-next" class="btn-primary-cust">Next</button>
           </div>
 
-          <button id="btn-dog-setup-next" class="btn-primary-cust">Next</button>
-        </div>
-
-        <div class="customizer-tab-pane" id="dog-tab-personality">
+          <div class="customizer-tab-pane" id="dog-tab-personality">
             <div class="cust-form-group cust-personality-group">
               <div class="personality-grid">
               <div class="cust-trait-row">
@@ -1446,9 +1445,9 @@ export class SocialHUD {
               </div>
               </div>
             </div>
-          </div>
 
-          <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
+            <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
+          </div>
         </div>
       `;
 

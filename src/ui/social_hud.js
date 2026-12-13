@@ -1379,8 +1379,8 @@ export class SocialHUD {
           </div>
 
           <div class="customizer-tabs dog-setup-tabs" id="dog-setup-tabs">
-            <button class="customizer-tab-btn active" id="tab-btn-dog-breed" data-dog-tab="dog-tab-breed">🎨 Breed &amp; Colors</button>
-            <button class="customizer-tab-btn" id="tab-btn-dog-personality" data-dog-tab="dog-tab-personality">🧠 Personality</button>
+            <button class="customizer-tab-btn active" id="tab-btn-dog-breed" data-dog-tab="dog-tab-breed">Breed &amp; Colors</button>
+            <button class="customizer-tab-btn" id="tab-btn-dog-personality" data-dog-tab="dog-tab-personality">Personality</button>
           </div>
 
           <div class="customizer-tab-pane active" id="dog-tab-breed">
@@ -1413,7 +1413,7 @@ export class SocialHUD {
 
               <div class="cust-trait-row">
                 <div class="cust-trait-header">
-                  <label class="cust-trait-label" for="cust-personality-playfulness">🎾 Playfulness</label>
+                  <label class="cust-trait-label" for="cust-personality-playfulness">Playfulness</label>
                   <span class="cust-trait-badge" id="val-personality-playfulness">3</span>
                 </div>
                 <input type="range" min="1" max="5" step="1" value="3" class="cust-range" id="cust-personality-playfulness" />
@@ -1421,7 +1421,7 @@ export class SocialHUD {
 
               <div class="cust-trait-row">
                 <div class="cust-trait-header">
-                  <label class="cust-trait-label" for="cust-personality-shyness">🙈 Shyness</label>
+                  <label class="cust-trait-label" for="cust-personality-shyness">Shyness</label>
                   <span class="cust-trait-badge" id="val-personality-shyness">2</span>
                 </div>
                 <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-shyness" />
@@ -1429,7 +1429,7 @@ export class SocialHUD {
 
               <div class="cust-trait-row">
                 <div class="cust-trait-header">
-                  <label class="cust-trait-label" for="cust-personality-barkyness">🔊 Barkyness</label>
+                  <label class="cust-trait-label" for="cust-personality-barkyness">Barkyness</label>
                   <span class="cust-trait-badge" id="val-personality-barkyness">2</span>
                 </div>
                 <input type="range" min="1" max="5" step="1" value="2" class="cust-range" id="cust-personality-barkyness" />
@@ -1437,7 +1437,7 @@ export class SocialHUD {
 
               <div class="cust-trait-row">
                 <div class="cust-trait-header">
-                  <label class="cust-trait-label" for="cust-personality-obedience">🎓 Obedience</label>
+                  <label class="cust-trait-label" for="cust-personality-obedience">Obedience</label>
                   <span class="cust-trait-badge" id="val-personality-obedience">4</span>
                 </div>
                 <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />

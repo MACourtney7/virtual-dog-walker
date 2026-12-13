@@ -2045,12 +2045,19 @@ body {
 }
 
 #unified-drawer.home-locked #home-field-canvas,
-#unified-drawer.home-locked #dog-slot-container,
-#unified-drawer.home-locked #btn-adopt-dog {
+#unified-drawer.home-locked #dog-slot-container {
   width: 360px;
   max-width: 360px;
   margin-left: auto;
   margin-right: auto;
+}
+
+/* Adopt button lives inside the fixed-width card, so it must fill the card's
+   inner width (328px) rather than the old 360px outer width. */
+#dog-slot-empty #btn-adopt-dog {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 #unified-drawer.home-locked #drawer-kennel-pane > *,

@@ -1560,6 +1560,25 @@ body {
   margin-bottom: 2px;
 }
 
+/* Personality editor: 2x2 grid of trait sliders with compact spacing */
+.personality-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.personality-grid .cust-trait-row {
+  margin-bottom: 0;
+}
+
+.personality-grid .cust-trait-header {
+  margin-bottom: 2px;
+}
+
+.personality-grid .cust-range {
+  margin: 2px 0 0 0;
+}
+
 .cust-trait-header {
   display: flex;
   justify-content: space-between;

@@ -777,6 +777,10 @@ export class SocialHUD {
       chatPane.style.display = chatActive ? 'flex' : 'none';
     }
 
+    // Toggle `.chat-open` so CSS can adjust the left pane's margin when the
+    // Chat pane is visible (`#unified-drawer.chat-open #drawer-left-pane`).
+    drawer.classList.toggle('chat-open', Boolean(this.isDrawerOpen && this.isChatOpen));
+
     // Highlight the active icon button.
     // Chat button: active when the chat pane is visible.
     const chatBtn = document.getElementById('drawer-chat-btn');

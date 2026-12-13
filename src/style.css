@@ -729,6 +729,120 @@ body {
   transform: scale(0.92);
 }
 
+/* Home-locked initial dog setup: center the drawer's left pane on screen
+   and hide the edge tab until a dog is adopted. */
+#unified-drawer.home-locked {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  transform: none;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#unified-drawer.home-locked .drawer-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#unified-drawer.home-locked #drawer-left-pane,
+#unified-drawer.home-locked .drawer-left-pane {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  margin: 0 auto;
+  margin-right: 0;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  min-width: 0;
+  height: auto;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+#unified-drawer.home-locked #drawer-kennel-pane,
+#unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+#unified-drawer.home-locked #drawer-kennel-pane > *,
+#unified-drawer.home-locked .drawer-pane[data-pane="kennel"] > * {
+  pointer-events: auto;
+}
+
+#unified-drawer.home-locked #drawer-edge-tab,
+#unified-drawer.home-locked .drawer-edge-tab {
+  display: none;
+}
+
+/* Dog Setup 2-tab sub-menu (Breed & Colors / Personality) */
+.dog-setup-subtabs {
+  display: flex;
+  gap: 6px;
+  background: rgba(30, 41, 59, 0.7);
+  padding: 4px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dog-setup-subtab-btn {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  text-align: center;
+}
+
+.dog-setup-subtab-btn.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.dog-setup-subtab-btn:hover:not(.active) {
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dog-setup-subtab-pane {
+  display: none;
+}
+
+.dog-setup-subtab-pane.active {
+  display: block;
+}
+
 /* Owner pane 2-tab sub-menu */
 .cust-subtabs {
   display: flex;
@@ -1783,5 +1897,19 @@ body {
     flex: 1 1 auto;
     border-left: none;
     border-top: none;
+  }
+
+  /* Home-locked initial dog setup: keep the centered layout on mobile. */
+  #unified-drawer.home-locked #drawer-left-pane,
+  #unified-drawer.home-locked .drawer-left-pane {
+    width: min(360px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 32px);
+    padding: 12px 0;
+  }
+
+  #unified-drawer.home-locked #drawer-kennel-pane,
+  #unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
+    max-width: min(360px, calc(100vw - 24px));
   }
 }

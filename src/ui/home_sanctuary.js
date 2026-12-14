@@ -2025,6 +2025,11 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
    */
   function setPreviewDog(preview) {
     if (!dog) return false;
+    // Setup preview must never show need-driven emotes.
+    if (isSetupLocked()) {
+      dog.emoteBubble = null;
+      dog.emoteTimer = 0;
+    }
     var data = preview || {};
     if (typeof data.name === 'string') {
       dog.name = data.name;
@@ -2093,6 +2098,21 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
   // ---------------------------------------------------------------------------
   // Care actions & rejection animation
   // ---------------------------------------------------------------------------
+
+  // Whether the Dog Setup overlay is currently locking the home screen.
+  // While locked, need-driven emotes must be suppressed so the setup preview
+  // stays clean.
+  /**
+   * @returns {boolean}
+   */
+  function isSetupLocked() {
+    return Boolean(
+      typeof document !== 'undefined' &&
+      document.body &&
+      document.body.classList &&
+      document.body.classList.contains('home-locked')
+    );
+  }
 
   /**
    * @returns {number}
@@ -2337,6 +2357,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
   function dogPlayHungryAnimation() {
     if (!dog) return false;
+    if (isSetupLocked()) return false;
     // Brief wag/whine flourish; does not permanently override roaming.
     if (!forcedState) {
       dog.state = 'wag';
@@ -2372,6 +2393,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
   function playNeedGroomingAnimation() {
     if (!dog) return false;
+    if (isSetupLocked()) return false;
     dog.emoteBubble = '🫧';
     dog.emoteTimer = 2.0;
     return true;
@@ -2447,6 +2469,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
   function playNeedRestAnimation() {
     if (!dog) return false;
+    if (isSetupLocked()) return false;
     dog.emoteBubble = '💤';
     dog.emoteTimer = 2.0;
     return true;

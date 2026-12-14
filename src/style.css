@@ -2270,3 +2270,9 @@ body.home-locked #drawer-edge-tab {
 body.setup-centered #drawer-edge-tab {
   display: none !important;
 }
+
+/* In-game: hide the Save button (live edits auto-persist). Keep it visible
+   as "Play" during the initial centered Owner setup. */
+#unified-drawer:not(.setup-centered) #btn-save-cust {
+  display: none !important;
+}

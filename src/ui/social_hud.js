@@ -996,10 +996,10 @@ export class SocialHUD {
     }
 
     // Owner setup CTA label: 'Play' during the chained initial setup,
-    // 'Save & Walk' once in-game.
+    // 'Save' once in-game.
     const saveCustBtn = document.getElementById('btn-save-cust');
     if (saveCustBtn) {
-      saveCustBtn.textContent = this.isOwnerSetupPending ? 'Play' : 'Save & Walk';
+      saveCustBtn.textContent = this.isOwnerSetupPending ? 'Play' : 'Save';
     }
   }
 

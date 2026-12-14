@@ -121,6 +121,8 @@ export class SocialHUD {
     this.dogSlot = null;
     /** @type {boolean} */
     this.isHomeLocked = false;
+    /** @type {boolean} */
+    this.isOwnerSetupPending = false;
 
     // Home modal view state machine: 'sanctuary' | 'settings'
     /** @type {HomeView} */
@@ -944,10 +946,26 @@ export class SocialHUD {
     const kennelPane = document.getElementById('drawer-kennel-pane');
     if (kennelPane) kennelPane.classList.toggle('setup-mode', Boolean(this.isHomeLocked));
 
+    this._applySetupCenteredClasses();
+
     const actionBar = document.getElementById('home-action-bar');
     if (actionBar) {
       /** @type {HTMLElement} */ (actionBar).style.display = this.isHomeLocked ? 'none' : '';
     }
+  }
+
+  /**
+   * Toggle the `.setup-centered` class on the drawer and body while the
+   * initial Dog Setup lock or the chained Owner setup is active. This mirrors
+   * the `.home-locked` centering visuals without blocking pane navigation.
+   * @returns {void}
+   */
+  _applySetupCenteredClasses() {
+    if (typeof document === 'undefined') return;
+    const active = Boolean(this.isHomeLocked || this.isOwnerSetupPending);
+    const drawer = document.getElementById('unified-drawer');
+    if (drawer) drawer.classList.toggle('setup-centered', active);
+    if (document.body) document.body.classList.toggle('setup-centered', active);
   }
 
   /**
@@ -1133,7 +1151,7 @@ export class SocialHUD {
    * @returns {void}
    */
   collapse() {
-    if (this.isHomeLocked) return;
+    if (this.isHomeLocked || this.isOwnerSetupPending) return;
     this.isDrawerOpen = false;
     this.isChatOpen = false;
     const drawer = document.getElementById('unified-drawer');
@@ -1588,6 +1606,7 @@ export class SocialHUD {
     this.dogSlot = { name, coatKey, collarColor, personality };
     // Adopting a dog always releases the Home lock so the player is never
     // trapped in the modal after creating a dog.
+    const wasSetupLocked = Boolean(this.isHomeLocked);
     this.setHomeLocked(false);
 
     if (this.dog) {
@@ -1612,6 +1631,14 @@ export class SocialHUD {
     // Unlock: reset to the walker tab and transition to the sanctuary view.
     this.switchTab('walker');
     this.setHomeView('sanctuary');
+
+    // If the player just completed the initial locked Dog Setup, chain into
+    // the centered Owner setup so they can finish customizing before walking.
+    if (wasSetupLocked) {
+      this.isOwnerSetupPending = true;
+      this._applySetupCenteredClasses();
+      this.openToPane('owner');
+    }
   }
 
   // Switch the active settings tab ('walker' | 'dog') and sync the DOM.
@@ -2462,6 +2489,11 @@ export class SocialHUD {
 
         this.persistProfile();
         this.broadcastProfile();
+
+        // Completing Owner setup clears the pending flag and the centered
+        // setup visuals, then collapses the drawer.
+        this.isOwnerSetupPending = false;
+        this._applySetupCenteredClasses();
 
         if (!this.isHomeLocked) {
           this.stopStageAnimation();

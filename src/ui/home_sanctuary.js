@@ -1843,8 +1843,14 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     fieldHeight = Math.max(1, Math.round(cssHeight));
 
     // Backing store in device pixels; drawing coordinates stay in CSS pixels.
-    canvas.width = Math.round(fieldWidth * dpr);
-    canvas.height = Math.round(fieldHeight * dpr);
+    // Only reassign when the size actually changes so an already-sized canvas
+    // isn't needlessly wiped (which would flash a blank frame).
+    var targetW = Math.round(fieldWidth * dpr);
+    var targetH = Math.round(fieldHeight * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
 
     // Fill the container seamlessly; never pin fixed pixel dimensions.
     canvas.style.width = '100%';
@@ -1950,6 +1956,10 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
     // Resize after the visible container is available.
     resizeCanvas();
+
+    // Paint one frame synchronously so the canvas never shows a blank/unpainted
+    // frame when switching from Owner to Kennel (before the rAF loop ticks).
+    render();
 
     // If we were previously mounted at a degenerate (0x0) size and the field
     // is now usable, recenter the dog so it isn't stuck in a corner.

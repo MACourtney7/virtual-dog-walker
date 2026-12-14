@@ -810,6 +810,12 @@ export class SocialHUD {
       leftPane.style.display = activeLeft ? 'flex' : 'none';
     }
 
+    // Synchronously mount the Kennel pane the moment it becomes visible so
+    // `#home-field-canvas` never paints a blank frame.
+    if (this.isDrawerOpen && activeLeft === 'kennel') {
+      this.mountKennel();
+    }
+
     // Chat pane visibility:
     //  - Desktop: visible when the drawer is open AND chat is independently open.
     //  - Mobile: visible only when the chat tab is active.
@@ -1105,10 +1111,15 @@ export class SocialHUD {
     const rect = canvas.getBoundingClientRect();
     const cssW = Math.round(rect.width) || 340;
     const cssH = Math.round(rect.height) || 140;
-    if (canvas.width !== cssW || canvas.height !== cssH) {
-      canvas.width = cssW;
-      canvas.height = cssH;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
+    this._stageCssW = cssW;
+    this._stageCssH = cssH;
   }
 
   /**
@@ -1809,9 +1820,11 @@ export class SocialHUD {
     if (!ctx) return;
 
     const canvas = ctx.canvas || document.getElementById('home-stage-canvas') || { width: 300, height: 200 };
-    const stageW = canvas.width || 300;
-    const stageH = canvas.height || 200;
+    const stageW = this._stageCssW || canvas.clientWidth || canvas.width || 340;
+    const stageH = this._stageCssH || canvas.clientHeight || canvas.height || 272;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
 
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, stageW, stageH);
 
     // Kennel grass backdrop (matches the Home sanctuary field). Fall back to

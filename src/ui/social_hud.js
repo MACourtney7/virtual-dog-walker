@@ -538,7 +538,7 @@ export class SocialHUD {
           <button type="button" class="dog-carousel-arrow" id="btn-owner-prev" aria-label="Previous" disabled>&#8249;</button>
           <div class="dog-slot-card owner-slot-card" id="owner-setup-card">
             <div class="cust-subtabs" id="walker-subtabs">
-              <button type="button" class="cust-subtab-btn active" data-owner-step="0">Skin &amp; Hair</button>
+              <button type="button" class="cust-subtab-btn active" data-owner-step="0">Owner</button>
               <button type="button" class="cust-subtab-btn" data-owner-step="1">Clothes &amp; Accessories</button>
             </div>
             <div class="cust-subtab-pane active" id="cust-subtab-skin">

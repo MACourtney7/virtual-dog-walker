@@ -537,6 +537,10 @@ export class SocialHUD {
         <div class="dog-setup-carousel owner-setup-carousel">
           <button type="button" class="dog-carousel-arrow" id="btn-owner-prev" aria-label="Previous" disabled>&#8249;</button>
           <div class="dog-slot-card owner-slot-card" id="owner-setup-card">
+            <div class="cust-subtabs" id="walker-subtabs">
+              <button type="button" class="cust-subtab-btn active" data-owner-step="0">Skin &amp; Hair</button>
+              <button type="button" class="cust-subtab-btn" data-owner-step="1">Clothes &amp; Accessories</button>
+            </div>
             <div class="cust-subtab-pane active" id="cust-subtab-skin">
               <div class="cust-form-group">
                 <label class="cust-label" for="cust-name">Walker Name</label>
@@ -671,32 +675,59 @@ export class SocialHUD {
   }
 
   /**
-   * Wire the 2-step Owner carousel arrows (Skin & Hair / Clothes & Accessories).
+   * Activate an Owner setup step (0 = Skin & Hair, 1 = Clothes & Accessories).
+   * Shared by the carousel arrows (initial setup) and the tabbed submenu
+   * (in-game) so both controls always stay in sync.
+   * @param {number} index
+   * @returns {void}
+   */
+  _activateOwnerStep(index) {
+    const steps = ['cust-subtab-skin', 'cust-subtab-clothes'];
+    const stepIndex = Math.min(steps.length - 1, Math.max(0, index));
+    this._ownerStepIndex = stepIndex;
+
+    const targetId = steps[stepIndex];
+    document.querySelectorAll('#cust-tab-walker .cust-subtab-pane').forEach((p) => p.classList.remove('active'));
+    const target = document.getElementById(targetId);
+    if (target) target.classList.add('active');
+
+    // Sync the tabbed submenu buttons.
+    document.querySelectorAll('#walker-subtabs .cust-subtab-btn').forEach((btn) => {
+      const step = Number(btn.getAttribute('data-owner-step'));
+      btn.classList.toggle('active', step === stepIndex);
+    });
+
+    // Sync the carousel arrows.
+    const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-prev'));
+    const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next'));
+    if (prevBtn) prevBtn.disabled = stepIndex === 0;
+    if (nextBtn) nextBtn.disabled = stepIndex === steps.length - 1;
+  }
+
+  /**
+   * Wire the 2-step Owner carousel arrows AND the in-game tabbed submenu
+   * (Skin & Hair / Clothes & Accessories) through the shared step helper.
    * @returns {void}
    */
   _bindWalkerSubtabs() {
-    const steps = ['cust-subtab-skin', 'cust-subtab-clothes'];
-    let stepIndex = 0;
     const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-prev'));
     const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next'));
 
-    const activateStep = (/** @type {number} */ index) => {
-      stepIndex = Math.min(steps.length - 1, Math.max(0, index));
-      const targetId = steps[stepIndex];
-      document.querySelectorAll('#cust-tab-walker .cust-subtab-pane').forEach((p) => p.classList.remove('active'));
-      const target = document.getElementById(targetId);
-      if (target) target.classList.add('active');
-      if (prevBtn) prevBtn.disabled = stepIndex === 0;
-      if (nextBtn) nextBtn.disabled = stepIndex === steps.length - 1;
-    };
-
     if (prevBtn) {
-      prevBtn.addEventListener('click', () => activateStep(stepIndex - 1));
+      prevBtn.addEventListener('click', () => this._activateOwnerStep((this._ownerStepIndex || 0) - 1));
     }
     if (nextBtn) {
-      nextBtn.addEventListener('click', () => activateStep(stepIndex + 1));
+      nextBtn.addEventListener('click', () => this._activateOwnerStep((this._ownerStepIndex || 0) + 1));
     }
-    activateStep(0);
+
+    document.querySelectorAll('#walker-subtabs .cust-subtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const step = Number(btn.getAttribute('data-owner-step'));
+        this._activateOwnerStep(Number.isFinite(step) ? step : 0);
+      });
+    });
+
+    this._activateOwnerStep(0);
   }
 
   /**
@@ -962,6 +993,13 @@ export class SocialHUD {
     const actionBar = document.getElementById('home-action-bar');
     if (actionBar) {
       /** @type {HTMLElement} */ (actionBar).style.display = this.isHomeLocked ? 'none' : '';
+    }
+
+    // Owner setup CTA label: 'Play' during the chained initial setup,
+    // 'Save & Walk' once in-game.
+    const saveCustBtn = document.getElementById('btn-save-cust');
+    if (saveCustBtn) {
+      saveCustBtn.textContent = this.isOwnerSetupPending ? 'Play' : 'Save & Walk';
     }
   }
 

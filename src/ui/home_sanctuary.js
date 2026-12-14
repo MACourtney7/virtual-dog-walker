@@ -1045,110 +1045,148 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     return v - Math.floor(v);
   }
 
-  function drawField() {
-    if (!ctx) return;
+  // Reusable grass backdrop renderer. Draws the full "The Downs" turf
+  // (base fill, mown stripes, deterministic turf ellipses, blade ticks,
+  // grass flecks, and vignette) into any 2D context at the given size.
+  // Exposed on the public API so SocialHUD.renderHomeStage() can render the
+  // exact same green grass backdrop.
+  /**
+   * @param {CanvasRenderingContext2D | null | undefined} targetCtx
+   * @param {number} width
+   * @param {number} height
+   * @returns {void}
+   */
+  function drawGrassBackdrop(targetCtx, width, height) {
+    if (!targetCtx) return;
+    var w = Math.max(1, Math.round(width || 0));
+    var h = Math.max(1, Math.round(height || 0));
 
     // 1. Base turf fill.
-    ctx.fillStyle = GRASS_BASE;
-    ctx.fillRect(0, 0, fieldWidth, fieldHeight);
+    targetCtx.fillStyle = GRASS_BASE;
+    targetCtx.fillRect(0, 0, w, h);
 
     // 2. Subtle diagonal mown stripes.
-    ctx.save();
+    targetCtx.save();
     var stripeWidth = 46;
-    var span = fieldWidth + fieldHeight;
-    for (var s = -fieldHeight; s < span; s += stripeWidth * 2) {
-      ctx.fillStyle = GRASS_MOWN;
-      ctx.globalAlpha = 0.35;
-      ctx.beginPath();
-      ctx.moveTo(s, 0);
-      ctx.lineTo(s + stripeWidth, 0);
-      ctx.lineTo(s + stripeWidth - fieldHeight, fieldHeight);
-      ctx.lineTo(s - fieldHeight, fieldHeight);
-      ctx.closePath();
-      ctx.fill();
+    var span = w + h;
+    for (var s = -h; s < span; s += stripeWidth * 2) {
+      targetCtx.fillStyle = GRASS_MOWN;
+      targetCtx.globalAlpha = 0.35;
+      targetCtx.beginPath();
+      targetCtx.moveTo(s, 0);
+      targetCtx.lineTo(s + stripeWidth, 0);
+      targetCtx.lineTo(s + stripeWidth - h, h);
+      targetCtx.lineTo(s - h, h);
+      targetCtx.closePath();
+      targetCtx.fill();
 
-      ctx.fillStyle = MOWN_STRIPE;
-      ctx.globalAlpha = 1;
-      ctx.beginPath();
-      ctx.moveTo(s + stripeWidth, 0);
-      ctx.lineTo(s + stripeWidth * 2, 0);
-      ctx.lineTo(s + stripeWidth * 2 - fieldHeight, fieldHeight);
-      ctx.lineTo(s + stripeWidth - fieldHeight, fieldHeight);
-      ctx.closePath();
-      ctx.fill();
+      targetCtx.fillStyle = MOWN_STRIPE;
+      targetCtx.globalAlpha = 1;
+      targetCtx.beginPath();
+      targetCtx.moveTo(s + stripeWidth, 0);
+      targetCtx.lineTo(s + stripeWidth * 2, 0);
+      targetCtx.lineTo(s + stripeWidth * 2 - h, h);
+      targetCtx.lineTo(s + stripeWidth - h, h);
+      targetCtx.closePath();
+      targetCtx.fill();
     }
-    ctx.restore();
+    targetCtx.restore();
 
     // 3. Deterministic grid-based turf ellipses (light / dark / variation).
     var cell = 34;
-    var cols = Math.ceil(fieldWidth / cell) + 1;
-    var rows = Math.ceil(fieldHeight / cell) + 1;
-    ctx.save();
+    var cols = Math.ceil(w / cell) + 1;
+    var rows = Math.ceil(h / cell) + 1;
+    targetCtx.save();
     for (var gy = 0; gy < rows; gy++) {
       for (var gx = 0; gx < cols; gx++) {
-        var h = turfHash(gx, gy);
-        var px = gx * cell + (h - 0.5) * cell * 0.6;
+        var hash = turfHash(gx, gy);
+        var px = gx * cell + (hash - 0.5) * cell * 0.6;
         var py = gy * cell + (turfHash(gy, gx) - 0.5) * cell * 0.6;
-        var rx = 6 + h * 10;
-        var ry = 4 + h * 7;
+        var rx = 6 + hash * 10;
+        var ry = 4 + hash * 7;
 
         // Base patch tone.
-        ctx.globalAlpha = 0.18;
-        ctx.fillStyle = h > 0.5 ? GRASS_LIGHT : GRASS_DARK;
-        ctx.beginPath();
-        ctx.ellipse(px, py, rx, ry, h * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
+        targetCtx.globalAlpha = 0.18;
+        targetCtx.fillStyle = hash > 0.5 ? GRASS_LIGHT : GRASS_DARK;
+        targetCtx.beginPath();
+        targetCtx.ellipse(px, py, rx, ry, hash * Math.PI, 0, Math.PI * 2);
+        targetCtx.fill();
 
         // Subtle variation overlay.
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = TURF_VARIATION;
-        ctx.beginPath();
-        ctx.ellipse(px, py, rx * 1.4, ry * 1.4, h * Math.PI, 0, Math.PI * 2);
-        ctx.fill();
+        targetCtx.globalAlpha = 1;
+        targetCtx.fillStyle = TURF_VARIATION;
+        targetCtx.beginPath();
+        targetCtx.ellipse(px, py, rx * 1.4, ry * 1.4, hash * Math.PI, 0, Math.PI * 2);
+        targetCtx.fill();
 
         // 5. Paired short blade ticks on a subset of patches.
-        if (h > 0.62) {
-          ctx.globalAlpha = 0.85;
-          ctx.strokeStyle = BLADE_COLOR;
-          ctx.lineWidth = 1.1;
-          ctx.lineCap = 'round';
+        if (hash > 0.62) {
+          targetCtx.globalAlpha = 0.85;
+          targetCtx.strokeStyle = BLADE_COLOR;
+          targetCtx.lineWidth = 1.1;
+          targetCtx.lineCap = 'round';
           var bx = px + (turfHash(gx + 7, gy + 3) - 0.5) * 8;
           var by = py + (turfHash(gx + 3, gy + 7) - 0.5) * 8;
-          ctx.beginPath();
-          ctx.moveTo(bx, by);
-          ctx.lineTo(bx - 1.5, by - 4);
-          ctx.moveTo(bx + 2, by);
-          ctx.lineTo(bx + 3.5, by - 3.5);
-          ctx.stroke();
+          targetCtx.beginPath();
+          targetCtx.moveTo(bx, by);
+          targetCtx.lineTo(bx - 1.5, by - 4);
+          targetCtx.moveTo(bx + 2, by);
+          targetCtx.lineTo(bx + 3.5, by - 3.5);
+          targetCtx.stroke();
         }
       }
     }
-    ctx.restore();
+    targetCtx.restore();
 
-    // 6. Existing grass blade flecks (deterministic, built once per resize).
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.lineWidth = 1.2;
-    ctx.lineCap = 'round';
-    for (var b = 0; b < grassBlades.length; b++) {
-      var blade = grassBlades[b];
-      ctx.strokeStyle = blade.tone;
-      ctx.beginPath();
-      ctx.moveTo(blade.x, blade.y);
-      ctx.lineTo(blade.x + blade.lean, blade.y - blade.h);
-      ctx.stroke();
+    // 6. Grass blade flecks. When rendering the live field we reuse the
+    // pre-built deterministic blades; for arbitrary sizes we generate a
+    // matching deterministic set on the fly so the backdrop is self-contained.
+    var blades = grassBlades;
+    if (w !== fieldWidth || h !== fieldHeight || !blades || blades.length === 0) {
+      blades = [];
+      var savedSeed = noiseSeed;
+      noiseSeed = 1337;
+      var count = Math.max(40, Math.floor((w * h) / 2600));
+      for (var i = 0; i < count; i++) {
+        blades.push({
+          x: seededRandom() * w,
+          y: seededRandom() * h,
+          h: 3 + seededRandom() * 5,
+          lean: (seededRandom() - 0.5) * 3,
+          tone: seededRandom() > 0.5 ? BLADE_COLOR : GRASS_LIGHT
+        });
+      }
+      noiseSeed = savedSeed;
     }
-    ctx.restore();
+
+    targetCtx.save();
+    targetCtx.globalAlpha = 0.9;
+    targetCtx.lineWidth = 1.2;
+    targetCtx.lineCap = 'round';
+    for (var b = 0; b < blades.length; b++) {
+      var blade = blades[b];
+      targetCtx.strokeStyle = blade.tone;
+      targetCtx.beginPath();
+      targetCtx.moveTo(blade.x, blade.y);
+      targetCtx.lineTo(blade.x + blade.lean, blade.y - blade.h);
+      targetCtx.stroke();
+    }
+    targetCtx.restore();
 
     // Soft inner vignette darkening the perimeter.
-    var vignette = ctx.createRadialGradient(
-      fieldWidth / 2, fieldHeight / 2, Math.min(fieldWidth, fieldHeight) * 0.35,
-      fieldWidth / 2, fieldHeight / 2, Math.max(fieldWidth, fieldHeight) * 0.75
+    var vignette = targetCtx.createRadialGradient(
+      w / 2, h / 2, Math.min(w, h) * 0.35,
+      w / 2, h / 2, Math.max(w, h) * 0.75
     );
     vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
     vignette.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, fieldWidth, fieldHeight);
+    targetCtx.fillStyle = vignette;
+    targetCtx.fillRect(0, 0, w, h);
+  }
+
+  function drawField() {
+    if (!ctx) return;
+    drawGrassBackdrop(ctx, fieldWidth, fieldHeight);
   }
 
   // Resolve a CompanionDog constructor from the global/module scope, if present.
@@ -2632,6 +2670,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
    * @property {(nextState: DogState | null) => void} setDogState
    * @property {() => void} resumeRoaming
    * @property {() => { width: number, height: number }} getFieldSize
+   * @property {(targetCtx: CanvasRenderingContext2D | null | undefined, width: number, height: number) => void} drawGrassBackdrop
    * @property {() => void} clearBowl
    * @property {(kind: CareKind, opts?: CareActionOptions) => boolean} onCareAction
    * @property {() => boolean} playRejection
@@ -2661,6 +2700,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     setDogState: setDogState,
     resumeRoaming: resumeRoaming,
     getFieldSize: getFieldSize,
+    drawGrassBackdrop: drawGrassBackdrop,
     clearBowl: clearBowl,
     onCareAction: onCareAction,
     playRejection: playRejection,

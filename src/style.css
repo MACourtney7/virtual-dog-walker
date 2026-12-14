@@ -803,6 +803,35 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+/* Owner submenu: tabbed in-game, arrow carousel during initial setup. */
+#walker-subtabs {
+  display: none;
+}
+
+#unified-drawer:not(.setup-centered) #walker-subtabs {
+  display: flex;
+}
+
+#unified-drawer:not(.setup-centered) #btn-owner-prev,
+#unified-drawer:not(.setup-centered) #btn-owner-next {
+  display: none !important;
+}
+
+#unified-drawer.setup-centered #btn-owner-prev,
+#unified-drawer.setup-centered #btn-owner-next {
+  display: flex;
+}
+
+#unified-drawer.setup-centered #walker-subtabs {
+  display: none;
+}
+
+/* In-game: let the owner card grow naturally so the submenu tabs + options +
+   Save & Walk fit without clipping. */
+#unified-drawer:not(.setup-centered) .owner-slot-card {
+  height: auto;
+}
+
 .cust-subtab-btn {
   flex: 1;
   background: transparent;

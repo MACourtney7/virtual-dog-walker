@@ -534,88 +534,89 @@ export class SocialHUD {
       </div>
 
       <div class="customizer-tab-pane active" id="cust-tab-walker">
-        <div class="cust-form-group">
-          <label class="cust-label" for="cust-name">Walker Name</label>
-          <input type="text" id="cust-name" class="cust-input" value="${this.owner.name || 'Walker'}" maxlength="14" autocomplete="off" />
-        </div>
+        <div class="dog-setup-carousel owner-setup-carousel">
+          <button type="button" class="dog-carousel-arrow" id="btn-owner-prev" aria-label="Previous" disabled>&#8249;</button>
+          <div class="dog-slot-card owner-slot-card" id="owner-setup-card">
+            <div class="cust-subtab-pane active" id="cust-subtab-skin">
+              <div class="cust-form-group">
+                <label class="cust-label" for="cust-name">Walker Name</label>
+                <input type="text" id="cust-name" class="cust-input" value="${this.owner.name || 'Walker'}" maxlength="14" autocomplete="off" />
+              </div>
 
-        <div class="cust-subtabs" id="walker-subtabs">
-          <button class="cust-subtab-btn active" data-subtab="cust-subtab-skin">Skin &amp; Hair</button>
-          <button class="cust-subtab-btn" data-subtab="cust-subtab-clothes">Clothes &amp; Accessories</button>
-        </div>
+              <div class="cust-form-group">
+                <label class="cust-label">Skin Tone</label>
+              <div class="cust-palette" id="skin-palette">
+                <div class="color-swatch" data-palette="skinTone" data-color="#fed7aa" style="background: #fed7aa;" title="Light Peach"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#fcd34d" style="background: #fcd34d;" title="Warm Gold"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#d97706" style="background: #d97706;" title="Honey Tan"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#92400e" style="background: #92400e;" title="Warm Chestnut"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#7c2d12" style="background: #7c2d12;" title="Deep Espresso"></div>
+              </div>
+            </div>
 
-        <div class="cust-subtab-pane active" id="cust-subtab-skin">
-          <div class="cust-form-group">
-            <label class="cust-label">Skin Tone</label>
-            <div class="cust-palette" id="skin-palette">
-              <div class="color-swatch" data-palette="skinTone" data-color="#fed7aa" style="background: #fed7aa;" title="Light Peach"></div>
-              <div class="color-swatch" data-palette="skinTone" data-color="#fcd34d" style="background: #fcd34d;" title="Warm Gold"></div>
-              <div class="color-swatch" data-palette="skinTone" data-color="#d97706" style="background: #d97706;" title="Honey Tan"></div>
-              <div class="color-swatch" data-palette="skinTone" data-color="#92400e" style="background: #92400e;" title="Warm Chestnut"></div>
-              <div class="color-swatch" data-palette="skinTone" data-color="#7c2d12" style="background: #7c2d12;" title="Deep Espresso"></div>
+            <div class="cust-form-group">
+              <label class="cust-label">Hair Style</label>
+              <div class="cust-btn-group" id="hair-style-group">
+                <button class="cust-style-btn active" data-style="SHORT">Short</button>
+                <button class="cust-style-btn" data-style="WAVY">Wavy</button>
+                <button class="cust-style-btn" data-style="PONYTAIL">Ponytail</button>
+                <button class="cust-style-btn" data-style="BEANIE">Beanie</button>
+              </div>
+            </div>
+
+            <div class="cust-form-group">
+              <label class="cust-label">Hair Color</label>
+              <div class="cust-palette" id="hair-palette">
+                <div class="color-swatch" data-palette="hairColor" data-color="#451a03" style="background: #451a03;" title="Brown"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#eab308" style="background: #eab308;" title="Blonde"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#171717" style="background: #171717;" title="Black"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#9a3412" style="background: #9a3412;" title="Auburn"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#94a3b8" style="background: #94a3b8;" title="Silver"></div>
+              </div>
             </div>
           </div>
 
-          <div class="cust-form-group">
-            <label class="cust-label">Hair Style</label>
-            <div class="cust-btn-group" id="hair-style-group">
-              <button class="cust-style-btn active" data-style="SHORT">Short</button>
-              <button class="cust-style-btn" data-style="WAVY">Wavy</button>
-              <button class="cust-style-btn" data-style="PONYTAIL">Ponytail</button>
-              <button class="cust-style-btn" data-style="BEANIE">Beanie</button>
+          <div class="cust-subtab-pane" id="cust-subtab-clothes">
+            <div class="cust-form-group">
+              <label class="cust-label">Jacket Color</label>
+              <div class="cust-palette" id="jacket-palette">
+                <div class="color-swatch" data-palette="jacketColor" data-color="#1e3a8a" style="background: #1e3a8a;" title="Navy"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#14532d" style="background: #14532d;" title="Forest"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#831843" style="background: #831843;" title="Crimson"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#b45309" style="background: #b45309;" title="Amber"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#334155" style="background: #334155;" title="Slate"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#d97706" style="background: #d97706;" title="Ochre"></div>
+              </div>
             </div>
-          </div>
 
-          <div class="cust-form-group">
-            <label class="cust-label">Hair Color</label>
-            <div class="cust-palette" id="hair-palette">
-              <div class="color-swatch" data-palette="hairColor" data-color="#451a03" style="background: #451a03;" title="Brown"></div>
-              <div class="color-swatch" data-palette="hairColor" data-color="#eab308" style="background: #eab308;" title="Blonde"></div>
-              <div class="color-swatch" data-palette="hairColor" data-color="#171717" style="background: #171717;" title="Black"></div>
-              <div class="color-swatch" data-palette="hairColor" data-color="#9a3412" style="background: #9a3412;" title="Auburn"></div>
-              <div class="color-swatch" data-palette="hairColor" data-color="#94a3b8" style="background: #94a3b8;" title="Silver"></div>
+            <div class="cust-form-group">
+              <label class="cust-label">Pants Color</label>
+              <div class="cust-palette" id="pants-palette">
+                <div class="color-swatch" data-palette="pantsColor" data-color="#1e293b" style="background: #1e293b;" title="Denim"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#78350f" style="background: #78350f;" title="Tan"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#365314" style="background: #365314;" title="Olive"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#1f2937" style="background: #1f2937;" title="Dark Slate"></div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <div class="cust-subtab-pane" id="cust-subtab-clothes">
-          <div class="cust-form-group">
-            <label class="cust-label">Jacket Color</label>
-            <div class="cust-palette" id="jacket-palette">
-              <div class="color-swatch" data-palette="jacketColor" data-color="#1e3a8a" style="background: #1e3a8a;" title="Navy"></div>
-              <div class="color-swatch" data-palette="jacketColor" data-color="#14532d" style="background: #14532d;" title="Forest"></div>
-              <div class="color-swatch" data-palette="jacketColor" data-color="#831843" style="background: #831843;" title="Crimson"></div>
-              <div class="color-swatch" data-palette="jacketColor" data-color="#b45309" style="background: #b45309;" title="Amber"></div>
-              <div class="color-swatch" data-palette="jacketColor" data-color="#334155" style="background: #334155;" title="Slate"></div>
-              <div class="color-swatch" data-palette="jacketColor" data-color="#d97706" style="background: #d97706;" title="Ochre"></div>
+            <div class="cust-form-group">
+              <label class="cust-label">Accessory</label>
+              <div class="cust-btn-group" id="accessory-options">
+                <button class="accessory-btn active" data-accessory="NONE">None</button>
+                <button class="accessory-btn" data-accessory="BACKPACK">Backpack</button>
+                <button class="accessory-btn" data-accessory="SCARF">Scarf</button>
+                <button class="accessory-btn" data-accessory="HOODIE">Hoodie</button>
+              </div>
             </div>
-          </div>
 
-          <div class="cust-form-group">
-            <label class="cust-label">Pants Color</label>
-            <div class="cust-palette" id="pants-palette">
-              <div class="color-swatch" data-palette="pantsColor" data-color="#1e293b" style="background: #1e293b;" title="Denim"></div>
-              <div class="color-swatch" data-palette="pantsColor" data-color="#78350f" style="background: #78350f;" title="Tan"></div>
-              <div class="color-swatch" data-palette="pantsColor" data-color="#365314" style="background: #365314;" title="Olive"></div>
-              <div class="color-swatch" data-palette="pantsColor" data-color="#1f2937" style="background: #1f2937;" title="Dark Slate"></div>
-            </div>
+            <button id="btn-save-cust" class="btn-primary-cust">Play</button>
           </div>
-
-          <div class="cust-form-group">
-            <label class="cust-label">Accessory</label>
-            <div class="cust-btn-group" id="accessory-options">
-              <button class="accessory-btn active" data-accessory="NONE">None</button>
-              <button class="accessory-btn" data-accessory="BACKPACK">Backpack</button>
-              <button class="accessory-btn" data-accessory="SCARF">Scarf</button>
-              <button class="accessory-btn" data-accessory="HOODIE">Hoodie</button>
-            </div>
           </div>
+          <button type="button" class="dog-carousel-arrow" id="btn-owner-next" aria-label="Next">&#8250;</button>
         </div>
       </div>
 
       <div class="customizer-tab-pane" id="cust-tab-dog"></div>
-
-      <button id="btn-save-cust" class="btn-primary-cust">Save & Walk</button>
     `;
 
     this._bindStageControls();
@@ -670,22 +671,32 @@ export class SocialHUD {
   }
 
   /**
-   * Wire the 2-tab sub-menu (Skin & Hair / Clothes & Accessories).
+   * Wire the 2-step Owner carousel arrows (Skin & Hair / Clothes & Accessories).
    * @returns {void}
    */
   _bindWalkerSubtabs() {
-    const btns = document.querySelectorAll('.cust-subtab-btn');
-    btns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const targetId = btn.getAttribute('data-subtab');
-        if (!targetId) return;
-        btns.forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        document.querySelectorAll('.cust-subtab-pane').forEach((p) => p.classList.remove('active'));
-        const target = document.getElementById(targetId);
-        if (target) target.classList.add('active');
-      });
-    });
+    const steps = ['cust-subtab-skin', 'cust-subtab-clothes'];
+    let stepIndex = 0;
+    const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-prev'));
+    const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next'));
+
+    const activateStep = (/** @type {number} */ index) => {
+      stepIndex = Math.min(steps.length - 1, Math.max(0, index));
+      const targetId = steps[stepIndex];
+      document.querySelectorAll('#cust-tab-walker .cust-subtab-pane').forEach((p) => p.classList.remove('active'));
+      const target = document.getElementById(targetId);
+      if (target) target.classList.add('active');
+      if (prevBtn) prevBtn.disabled = stepIndex === 0;
+      if (nextBtn) nextBtn.disabled = stepIndex === steps.length - 1;
+    };
+
+    if (prevBtn) {
+      prevBtn.addEventListener('click', () => activateStep(stepIndex - 1));
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => activateStep(stepIndex + 1));
+    }
+    activateStep(0);
   }
 
   /**

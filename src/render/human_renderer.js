@@ -624,8 +624,10 @@ export function renderOwner(owner, ctx, axes) {
 
   const angle = owner.angle !== undefined ? owner.angle : Math.PI / 2;
 
-  // Ground halo (drawn first, beneath everything)
-  drawGroundHalo(owner, ctx, angle);
+  // Ground halo (drawn first, beneath everything) — skipped in preview mode
+  if (!owner.isPreview) {
+    drawGroundHalo(owner, ctx, angle);
+  }
   const cosA = axes && typeof axes.cosA === 'number' ? axes.cosA : Math.cos(angle);
   const sinA = axes && typeof axes.sinA === 'number' ? axes.sinA : Math.sin(angle);
 
@@ -959,23 +961,25 @@ export function renderOwner(owner, ctx, axes) {
   // --- DEPTH LAYER 6: Head, Face, Ears & Hairstyle ---
   drawHeadAndFace(owner, ctx, torsoX, torsoY, angle, cosA, sinA, kneelDrop);
 
-  // --- DEPTH LAYER 7: Nametag Badge ---
-  ctx.font = '600 11px Outfit, sans-serif';
-  ctx.textAlign = 'center';
-  const displayNametag = owner.isLocal ? `${owner.name} (You)` : owner.name;
-  const textWidth = ctx.measureText(displayNametag).width;
+  // --- DEPTH LAYER 7: Nametag Badge (skipped in preview mode) ---
+  if (!owner.isPreview) {
+    ctx.font = '600 11px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    const displayNametag = owner.isLocal ? `${owner.name} (You)` : owner.name;
+    const textWidth = ctx.measureText(displayNametag).width;
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-  ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(owner.x - textWidth / 2 - 6, owner.y - 42 + kneelDrop, textWidth + 12, 16, 8);
-  } else {
-    ctx.rect(owner.x - textWidth / 2 - 6, owner.y - 42 + kneelDrop, textWidth + 12, 16);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(owner.x - textWidth / 2 - 6, owner.y - 42 + kneelDrop, textWidth + 12, 16, 8);
+    } else {
+      ctx.rect(owner.x - textWidth / 2 - 6, owner.y - 42 + kneelDrop, textWidth + 12, 16);
+    }
+    ctx.fill();
+
+    ctx.fillStyle = owner.isLocal ? '#fde047' : '#f8fafc';
+    ctx.fillText(displayNametag, owner.x, owner.y - 30 + kneelDrop);
   }
-  ctx.fill();
-
-  ctx.fillStyle = owner.isLocal ? '#fde047' : '#f8fafc';
-  ctx.fillText(displayNametag, owner.x, owner.y - 30 + kneelDrop);
 
   // --- DEPTH LAYER 8: Speech Bubble or Emote ---
   if (owner.chatText) {

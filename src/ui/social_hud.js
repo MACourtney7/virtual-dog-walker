@@ -137,7 +137,7 @@ export class SocialHUD {
 
     // Owner stage preview zoom & rotation state.
     /** @type {number} */
-    this.stageZoom = 1;
+    this.stageZoom = 2.8;
     /** @type {number} */
     this.stageRotation = 0;
     /** @type {boolean} */
@@ -694,7 +694,7 @@ export class SocialHUD {
    * @returns {void}
    */
   adjustStageZoom(delta) {
-    const next = Math.min(2.5, Math.max(0.5, this.stageZoom + delta));
+    const next = Math.min(4.5, Math.max(1.5, this.stageZoom + delta));
     this.stageZoom = next;
     this.renderHomeStage();
   }
@@ -1765,28 +1765,21 @@ export class SocialHUD {
 
     ctx.clearRect(0, 0, stageW, stageH);
 
-    // Stylized dark stage background
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, stageH);
-    bgGrad.addColorStop(0, '#0d1522');
-    bgGrad.addColorStop(1, '#090e17');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, stageW, stageH);
-
-    // Soft radial spotlight
-    const spot = ctx.createRadialGradient(stageW / 2, stageH * 0.35, 10, stageW / 2, stageH * 0.35, stageW * 0.6);
-    spot.addColorStop(0, 'rgba(56, 189, 248, 0.18)');
-    spot.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = spot;
-    ctx.fillRect(0, 0, stageW, stageH);
-
-    // Ellipse pedestal floor
-    ctx.beginPath();
-    ctx.ellipse(stageW / 2, stageH - 24, stageW * 0.42, 16, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    // Kennel grass backdrop (matches the Home sanctuary field). Fall back to
+    // a flat grass fill when HomeSanctuary is unavailable (e.g. unit tests).
+    const sanctuary = typeof window !== 'undefined' ? vdwWindow.HomeSanctuary : null;
+    if (sanctuary && typeof sanctuary.drawGrassBackdrop === 'function') {
+      try {
+        sanctuary.drawGrassBackdrop(ctx, stageW, stageH);
+      } catch (e) {
+        console.warn('HomeSanctuary.drawGrassBackdrop failed:', e);
+        ctx.fillStyle = '#3b6e28';
+        ctx.fillRect(0, 0, stageW, stageH);
+      }
+    } else {
+      ctx.fillStyle = '#3b6e28';
+      ctx.fillRect(0, 0, stageW, stageH);
+    }
 
     // Determine which tab is active so we render only one subject.
     // Prefer the explicit `activeTab` field when set (test hook / external
@@ -1809,16 +1802,36 @@ export class SocialHUD {
     const centerY = stageH * 0.62;
 
     if (!showDog) {
-      // Walker-only preview, centered in the spotlight. Apply zoom + rotation
-      // around the stage center so the full figure stays in view.
+      // Walker-only preview, centered in the stage. Render a detached preview
+      // pose so both arms rest naturally by their sides and no leash, halo,
+      // or nametag appears. Rotation turns the 2.5D owner around their
+      // standing axis (front -> side -> back -> side -> front) instead of
+      // spinning the 2D canvas sideways.
       if (this.owner && typeof this.owner.draw === 'function') {
-        const saved = { x: this.owner.x, y: this.owner.y, angle: this.owner.angle };
+        const saved = {
+          x: this.owner.x,
+          y: this.owner.y,
+          angle: this.owner.angle,
+          isLeashed: this.owner.isLeashed,
+          isMoving: this.owner.isMoving,
+          isPetting: this.owner.isPetting,
+          isBending: this.owner.isBending,
+          chatText: this.owner.chatText,
+          isPreview: this.owner.isPreview,
+          dog: this.owner.dog
+        };
         this.owner.x = centerX;
         this.owner.y = centerY;
-        this.owner.angle = Math.PI / 2;
+        this.owner.angle = Math.PI / 2 + this.stageRotation;
+        this.owner.isLeashed = false;
+        this.owner.dog = null;
+        this.owner.isMoving = false;
+        this.owner.isPetting = false;
+        this.owner.isBending = false;
+        this.owner.chatText = '';
+        this.owner.isPreview = true;
         ctx.save();
         ctx.translate(centerX, centerY);
-        ctx.rotate(this.stageRotation);
         ctx.scale(this.stageZoom, this.stageZoom);
         ctx.translate(-centerX, -centerY);
         try {
@@ -1830,6 +1843,13 @@ export class SocialHUD {
         this.owner.x = saved.x;
         this.owner.y = saved.y;
         this.owner.angle = saved.angle;
+        this.owner.isLeashed = saved.isLeashed;
+        this.owner.isMoving = saved.isMoving;
+        this.owner.isPetting = saved.isPetting;
+        this.owner.isBending = saved.isBending;
+        this.owner.chatText = saved.chatText;
+        this.owner.isPreview = saved.isPreview;
+        this.owner.dog = saved.dog;
       }
       return;
     }
@@ -2411,6 +2431,7 @@ export class SocialHUD {
         hairStyleBtns.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         this.owner.hairStyle = btn.getAttribute('data-style');
+        this.renderHomeStage();
       });
     });
 
@@ -2421,6 +2442,7 @@ export class SocialHUD {
         accessoryBtns.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         this.owner.accessory = btn.getAttribute('data-accessory');
+        this.renderHomeStage();
       });
     });
 
@@ -2449,6 +2471,7 @@ export class SocialHUD {
         else if (palette === 'jacketColor') this.owner.jacketColor = color;
         else if (palette === 'pantsColor') this.owner.pantsColor = color;
         else if (palette === 'collarColor') this.dog.collarColor = color;
+        this.renderHomeStage();
       });
     });
 

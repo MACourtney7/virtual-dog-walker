@@ -2082,3 +2082,92 @@ body {
 body.home-locked #drawer-edge-tab {
   display: none !important;
 }
+
+/* ==========================================================================
+   Chained Owner Setup (after initial Dog Setup) — mirrors .home-locked
+   centering visuals without blocking pane navigation.
+   ========================================================================== */
+
+#unified-drawer.setup-centered {
+  position: fixed;
+  inset: 0;
+  left: 0;
+  right: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  transform: none;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#unified-drawer.setup-centered .drawer-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#unified-drawer.setup-centered #drawer-left-pane,
+#unified-drawer.setup-centered .drawer-left-pane {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  margin: auto !important;
+  width: 360px;
+  max-width: 360px;
+  min-width: 0;
+  height: auto;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#unified-drawer.setup-centered #drawer-kennel-pane,
+#unified-drawer.setup-centered .drawer-pane[data-pane="kennel"],
+#unified-drawer.setup-centered #drawer-owner-pane,
+#unified-drawer.setup-centered .drawer-pane[data-pane="owner"] {
+  width: 360px;
+  max-width: 360px;
+  margin-left: auto;
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#unified-drawer.setup-centered #home-field-canvas,
+#unified-drawer.setup-centered #dog-slot-container,
+#unified-drawer.setup-centered #home-stage-preview {
+  width: 360px;
+  max-width: 360px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+#unified-drawer.setup-centered #drawer-kennel-pane > *,
+#unified-drawer.setup-centered .drawer-pane[data-pane="kennel"] > *,
+#unified-drawer.setup-centered #drawer-owner-pane > *,
+#unified-drawer.setup-centered .drawer-pane[data-pane="owner"] > * {
+  pointer-events: auto;
+}
+
+#unified-drawer.setup-centered #drawer-edge-tab,
+#unified-drawer.setup-centered .drawer-edge-tab,
+body.setup-centered #drawer-edge-tab {
+  display: none !important;
+}

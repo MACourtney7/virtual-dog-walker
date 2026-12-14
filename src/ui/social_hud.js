@@ -2481,6 +2481,10 @@ export class SocialHUD {
         btn.classList.add('active');
         this.owner.hairStyle = btn.getAttribute('data-style');
         this.renderHomeStage();
+        if (!this.isOwnerSetupPending) {
+          this.persistProfile();
+          this.broadcastProfile();
+        }
       });
     });
 
@@ -2492,6 +2496,10 @@ export class SocialHUD {
         btn.classList.add('active');
         this.owner.accessory = btn.getAttribute('data-accessory');
         this.renderHomeStage();
+        if (!this.isOwnerSetupPending) {
+          this.persistProfile();
+          this.broadcastProfile();
+        }
       });
     });
 
@@ -2521,8 +2529,29 @@ export class SocialHUD {
         else if (palette === 'pantsColor') this.owner.pantsColor = color;
         else if (palette === 'collarColor') this.dog.collarColor = color;
         this.renderHomeStage();
+
+        // Auto-persist live owner edits in-game (no Save button).
+        const isOwnerPalette = palette === 'skinTone' || palette === 'hairColor' ||
+          palette === 'jacketColor' || palette === 'pantsColor';
+        if (isOwnerPalette && !this.isOwnerSetupPending) {
+          this.persistProfile();
+          this.broadcastProfile();
+        }
       });
     });
+
+    // Owner name: auto-persist live edits in-game (no Save button).
+    const ownerNameInput = /** @type {HTMLInputElement | null} */ (document.getElementById('cust-name'));
+    if (ownerNameInput) {
+      ownerNameInput.addEventListener('input', () => {
+        const trimmed = ownerNameInput.value.trim();
+        if (trimmed) this.owner.name = trimmed;
+        if (!this.isOwnerSetupPending) {
+          this.persistProfile();
+          this.broadcastProfile();
+        }
+      });
+    }
 
     // Personality sliders: persist only the 4 canonical keys and emit the
     // existing HUD change event on every change.

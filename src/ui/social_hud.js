@@ -1760,6 +1760,18 @@ export class SocialHUD {
     } catch (e) {
       console.warn('HomeSanctuary.setPreviewDog failed:', e);
     }
+
+    // Also sync the live in-game companion dog so it updates in real time as
+    // the player configures Dog Name, Breed/Coat, and Collar Color.
+    if (this.dog) {
+      this.dog.name = preview.name || 'Ziggy';
+      if (this.coatPresets && preview.coatKey && this.coatPresets[preview.coatKey]) {
+        this.dog.coat = this.coatPresets[preview.coatKey];
+      }
+      if (preview.collarColor) {
+        this.dog.collarColor = preview.collarColor;
+      }
+    }
   }
 
   // Build a preview dog descriptor from the empty-slot creation form.

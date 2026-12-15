@@ -2974,7 +2974,6 @@ export class SocialHUD {
           this.stopStageAnimation();
           this.collapse();
         }
-        this.showToast('✨ Appearance updated!');
       });
     }
 

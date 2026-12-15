@@ -2109,7 +2109,7 @@ body {
   height: 100vh;
   height: 100dvh;
   transform: none;
-  pointer-events: none;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2223,7 +2223,7 @@ body.home-locked #drawer-edge-tab {
   height: 100vh;
   height: 100dvh;
   transform: none;
-  pointer-events: none;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: center;

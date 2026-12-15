@@ -106,7 +106,7 @@ export class Owner {
     this.hairColor = '#451a03'; // Chestnut brown
     this.skinTone = '#fed7aa'; // Warm light peach
     this.jacketColor = '#1e3a8a'; // Deep blue
-    this.pantsColor = '#334155'; // Slate dark trousers
+    this.pantsColor = '#1e293b'; // Denim trousers
     this.shoeColor = '#0f172a';
     this.accessory = 'BACKPACK'; // Supported: 'BACKPACK', 'SCARF', 'HOODIE', 'NONE'
 

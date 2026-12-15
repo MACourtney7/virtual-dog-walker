@@ -599,7 +599,7 @@ export class SocialHUD {
                 <div class="color-swatch" data-palette="pantsColor" data-color="#1e293b" style="background: #1e293b;" title="Denim"></div>
                 <div class="color-swatch" data-palette="pantsColor" data-color="#78350f" style="background: #78350f;" title="Tan"></div>
                 <div class="color-swatch" data-palette="pantsColor" data-color="#365314" style="background: #365314;" title="Olive"></div>
-                <div class="color-swatch" data-palette="pantsColor" data-color="#1f2937" style="background: #1f2937;" title="Dark Slate"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#334155" style="background: #334155;" title="Slate"></div>
               </div>
             </div>
 
@@ -2212,6 +2212,8 @@ export class SocialHUD {
   updateModalActiveSelections() {
     // Update swatch active classes
     const swatches = document.querySelectorAll('.color-swatch');
+    /** @type {Record<string, boolean>} */
+    const paletteMatched = {};
     swatches.forEach(swatch => {
       const palette = swatch.getAttribute('data-palette');
       const color = swatch.getAttribute('data-color');
@@ -2226,10 +2228,25 @@ export class SocialHUD {
       if (matches) {
         swatch.classList.add('active');
         /** @type {HTMLElement} */ (swatch).style.border = '2px solid #fff';
+        if (palette) paletteMatched[palette] = true;
       } else {
         swatch.classList.remove('active');
         /** @type {HTMLElement} */ (swatch).style.border = '2px solid transparent';
       }
+    });
+
+    // Fallback: if a palette has no swatch matching the current value, select
+    // its first swatch so a palette never initializes with nothing selected.
+    /** @type {Record<string, boolean>} */
+    const paletteFallbackDone = {};
+    swatches.forEach(swatch => {
+      const palette = swatch.getAttribute('data-palette');
+      if (!palette) return;
+      if (paletteMatched[palette]) return;
+      if (paletteFallbackDone[palette]) return;
+      paletteFallbackDone[palette] = true;
+      swatch.classList.add('active');
+      /** @type {HTMLElement} */ (swatch).style.border = '2px solid #fff';
     });
 
     // Update hair style buttons

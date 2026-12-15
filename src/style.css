@@ -2213,11 +2213,6 @@ body {
   pointer-events: auto;
 }
 
-#unified-drawer.home-locked #drawer-edge-tab,
-#unified-drawer.home-locked .drawer-edge-tab,
-body.home-locked #drawer-edge-tab {
-  display: none !important;
-}
 
 /* ==========================================================================
    Chained Owner Setup (after initial Dog Setup) — mirrors .home-locked
@@ -2301,11 +2296,6 @@ body.home-locked #drawer-edge-tab {
   pointer-events: auto;
 }
 
-#unified-drawer.setup-centered #drawer-edge-tab,
-#unified-drawer.setup-centered .drawer-edge-tab,
-body.setup-centered #drawer-edge-tab {
-  display: none !important;
-}
 
 /* In-game: hide the Save button (live edits auto-persist). Keep it visible
    as "Play" during the initial centered Owner setup. */

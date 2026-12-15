@@ -505,6 +505,54 @@ export class SocialHUD {
       chatBtn.dataset.bound = '1';
       chatBtn.addEventListener('click', () => this.openToChat());
     }
+
+    this._syncEdgeTabButtonsForSetup();
+  }
+
+  /**
+   * Sync edge-tab button disabled/pointer-events states for initial setup
+   * (Dog Setup lock vs chained Owner Setup vs regular gameplay).
+   * @returns {void}
+   */
+  _syncEdgeTabButtonsForSetup() {
+    if (typeof document === 'undefined') return;
+    const inDogSetup = Boolean(this.isHomeLocked);
+    const inOwnerSetup = Boolean(!inDogSetup && this.isOwnerSetupPending);
+
+    const chatBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('drawer-chat-btn'));
+    const kennelBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('drawer-kennel-btn'));
+    const ownerBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('drawer-owner-btn'));
+
+    if (chatBtn) {
+      const blockChat = inDogSetup || inOwnerSetup;
+      chatBtn.disabled = blockChat;
+      chatBtn.style.pointerEvents = blockChat ? 'none' : '';
+      chatBtn.style.opacity = blockChat ? '0.4' : '';
+    }
+
+    if (kennelBtn) {
+      // Active glow stays bright during Dog Setup (but unclickable); clickable during Owner Setup to reset.
+      kennelBtn.disabled = false;
+      kennelBtn.style.pointerEvents = inDogSetup ? 'none' : '';
+      kennelBtn.style.opacity = '';
+    }
+
+    if (ownerBtn) {
+      if (inDogSetup) {
+        ownerBtn.disabled = true;
+        ownerBtn.style.pointerEvents = 'none';
+        ownerBtn.style.opacity = '0.4';
+      } else if (inOwnerSetup) {
+        // Active glow stays bright during Owner Setup, but unclickable so it cannot be toggled/dismissed.
+        ownerBtn.disabled = false;
+        ownerBtn.style.pointerEvents = 'none';
+        ownerBtn.style.opacity = '';
+      } else {
+        ownerBtn.disabled = false;
+        ownerBtn.style.pointerEvents = '';
+        ownerBtn.style.opacity = '';
+      }
+    }
   }
 
   /**
@@ -1336,6 +1384,7 @@ export class SocialHUD {
     const drawer = document.getElementById('unified-drawer');
     if (drawer) drawer.classList.toggle('setup-centered', active);
     if (document.body) document.body.classList.toggle('setup-centered', active);
+    this._syncEdgeTabButtonsForSetup();
   }
 
   /**
@@ -1365,6 +1414,16 @@ export class SocialHUD {
       if (lockedDrawer) lockedDrawer.classList.add('open');
       this._syncDrawerPaneVisibility();
       this.mountKennel();
+      return;
+    }
+    if (this.isOwnerSetupPending) {
+      if (pane === 'kennel') {
+        // Clicking Kennel during Owner initial setup removes the initialized dog
+        // and returns to Dog initial setup so the player can start again.
+        this.isOwnerSetupPending = false;
+        this.stopStageAnimation();
+        this.removeDog();
+      }
       return;
     }
     if (this._isMobileLayout()) {
@@ -1452,6 +1511,10 @@ export class SocialHUD {
       if (lockedDrawer) lockedDrawer.classList.add('open');
       this._syncDrawerPaneVisibility();
       this.mountKennel();
+      return;
+    }
+
+    if (this.isOwnerSetupPending) {
       return;
     }
 

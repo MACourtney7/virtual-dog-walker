@@ -157,6 +157,14 @@ export class GameInputController {
     this._bound = false;
   }
 
+  _isSetupBlocked() {
+    const hud = this.game && this.game.hud;
+    if (!hud) return false;
+    if (hud.isHomeLocked || hud.isOwnerSetupPending) return true;
+    if (typeof hud.canWalkInPark === 'function' && !hud.canWalkInPark()) return true;
+    return false;
+  }
+
   cancelPendingGesture() {
     if (this._pendingGestureTimer != null) {
       this._clearTimeout(this._pendingGestureTimer);
@@ -184,6 +192,8 @@ export class GameInputController {
 
     const game = this.game;
     if (!game) return;
+
+    if (this._isSetupBlocked()) return;
 
     // Ignore game inputs when typing in chat / inputs / textareas / contentEditable
     const doc = this._getDocument();
@@ -298,6 +308,11 @@ export class GameInputController {
     const owner = game && game.owner;
     const camera = game && game.camera;
     if (!game || !owner || !camera) return;
+
+    if (this._isSetupBlocked()) {
+      this.cancelPendingGesture();
+      return;
+    }
 
     // Right-click: throw ball toward world coordinate without changing gait
     if (e.button === 2) {

@@ -401,6 +401,16 @@ body {
   justify-content: center;
 }
 
+/* Dog Setup stage preview: grab/rotate affordance only while active. */
+.home-field-preview.setup-stage {
+  touch-action: none;
+  cursor: grab;
+}
+
+.home-field-preview.setup-stage:active {
+  cursor: grabbing;
+}
+
 #home-field-canvas {
   width: 100%;
   height: 100%;

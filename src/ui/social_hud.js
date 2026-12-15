@@ -550,11 +550,11 @@ export class SocialHUD {
               <div class="cust-form-group">
                 <label class="cust-label">Skin Tone</label>
               <div class="cust-palette" id="skin-palette">
-                <div class="color-swatch" data-palette="skinTone" data-color="#fed7aa" style="background: #fed7aa;" title="Light Peach"></div>
-                <div class="color-swatch" data-palette="skinTone" data-color="#fcd34d" style="background: #fcd34d;" title="Warm Gold"></div>
-                <div class="color-swatch" data-palette="skinTone" data-color="#d97706" style="background: #d97706;" title="Honey Tan"></div>
-                <div class="color-swatch" data-palette="skinTone" data-color="#92400e" style="background: #92400e;" title="Warm Chestnut"></div>
-                <div class="color-swatch" data-palette="skinTone" data-color="#7c2d12" style="background: #7c2d12;" title="Deep Espresso"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#fed7aa" style="background: #fed7aa;"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#fcd34d" style="background: #fcd34d;"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#d97706" style="background: #d97706;"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#92400e" style="background: #92400e;"></div>
+                <div class="color-swatch" data-palette="skinTone" data-color="#7c2d12" style="background: #7c2d12;"></div>
               </div>
             </div>
 
@@ -571,11 +571,11 @@ export class SocialHUD {
             <div class="cust-form-group">
               <label class="cust-label">Hair Color</label>
               <div class="cust-palette" id="hair-palette">
-                <div class="color-swatch" data-palette="hairColor" data-color="#451a03" style="background: #451a03;" title="Brown"></div>
-                <div class="color-swatch" data-palette="hairColor" data-color="#eab308" style="background: #eab308;" title="Blonde"></div>
-                <div class="color-swatch" data-palette="hairColor" data-color="#171717" style="background: #171717;" title="Black"></div>
-                <div class="color-swatch" data-palette="hairColor" data-color="#9a3412" style="background: #9a3412;" title="Auburn"></div>
-                <div class="color-swatch" data-palette="hairColor" data-color="#94a3b8" style="background: #94a3b8;" title="Silver"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#451a03" style="background: #451a03;"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#eab308" style="background: #eab308;"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#171717" style="background: #171717;"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#9a3412" style="background: #9a3412;"></div>
+                <div class="color-swatch" data-palette="hairColor" data-color="#94a3b8" style="background: #94a3b8;"></div>
               </div>
             </div>
           </div>
@@ -584,22 +584,22 @@ export class SocialHUD {
             <div class="cust-form-group">
               <label class="cust-label">Jacket Color</label>
               <div class="cust-palette" id="jacket-palette">
-                <div class="color-swatch" data-palette="jacketColor" data-color="#1e3a8a" style="background: #1e3a8a;" title="Navy"></div>
-                <div class="color-swatch" data-palette="jacketColor" data-color="#14532d" style="background: #14532d;" title="Forest"></div>
-                <div class="color-swatch" data-palette="jacketColor" data-color="#831843" style="background: #831843;" title="Crimson"></div>
-                <div class="color-swatch" data-palette="jacketColor" data-color="#b45309" style="background: #b45309;" title="Amber"></div>
-                <div class="color-swatch" data-palette="jacketColor" data-color="#334155" style="background: #334155;" title="Slate"></div>
-                <div class="color-swatch" data-palette="jacketColor" data-color="#d97706" style="background: #d97706;" title="Ochre"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#1e3a8a" style="background: #1e3a8a;"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#14532d" style="background: #14532d;"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#831843" style="background: #831843;"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#b45309" style="background: #b45309;"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#334155" style="background: #334155;"></div>
+                <div class="color-swatch" data-palette="jacketColor" data-color="#d97706" style="background: #d97706;"></div>
               </div>
             </div>
 
             <div class="cust-form-group">
               <label class="cust-label">Pants Color</label>
               <div class="cust-palette" id="pants-palette">
-                <div class="color-swatch" data-palette="pantsColor" data-color="#1e293b" style="background: #1e293b;" title="Denim"></div>
-                <div class="color-swatch" data-palette="pantsColor" data-color="#78350f" style="background: #78350f;" title="Tan"></div>
-                <div class="color-swatch" data-palette="pantsColor" data-color="#365314" style="background: #365314;" title="Olive"></div>
-                <div class="color-swatch" data-palette="pantsColor" data-color="#334155" style="background: #334155;" title="Slate"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#1e293b" style="background: #1e293b;"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#78350f" style="background: #78350f;"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#365314" style="background: #365314;"></div>
+                <div class="color-swatch" data-palette="pantsColor" data-color="#334155" style="background: #334155;"></div>
               </div>
             </div>
 
@@ -1481,11 +1481,11 @@ export class SocialHUD {
             <div class="cust-form-group">
               <label class="cust-label">Collar Color</label>
               <div class="cust-palette" id="collar-palette">
-                <div class="color-swatch active" data-palette="collarColor" data-color="#0d9488" style="background: #0d9488; border: 2px solid #fff;" title="Teal"></div>
-                <div class="color-swatch" data-palette="collarColor" data-color="#dc2626" style="background: #dc2626;" title="Red"></div>
-                <div class="color-swatch" data-palette="collarColor" data-color="#2563eb" style="background: #2563eb;" title="Blue"></div>
-                <div class="color-swatch" data-palette="collarColor" data-color="#eab308" style="background: #eab308;" title="Gold"></div>
-                <div class="color-swatch" data-palette="collarColor" data-color="#7c3aed" style="background: #7c3aed;" title="Purple"></div>
+                <div class="color-swatch active" data-palette="collarColor" data-color="#0d9488" style="background: #0d9488; border: 2px solid #fff;"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#dc2626" style="background: #dc2626;"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#2563eb" style="background: #2563eb;"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#eab308" style="background: #eab308;"></div>
+                <div class="color-swatch" data-palette="collarColor" data-color="#7c3aed" style="background: #7c3aed;"></div>
               </div>
             </div>
           </div>

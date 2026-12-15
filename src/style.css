@@ -871,8 +871,8 @@ body {
 #dog-slot-empty {
   width: 360px;
   max-width: 360px;
-  height: 315px;
-  flex: 1;
+  height: auto;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -992,7 +992,8 @@ body {
 .owner-slot-card {
   width: 360px;
   max-width: 360px;
-  height: 315px;
+  height: auto;
+  flex: 0 0 auto;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -1793,8 +1794,11 @@ body {
 }
 
 #dog-slot-empty #btn-adopt-dog,
-.owner-slot-card #btn-save-cust {
-  margin-top: auto;
+#unified-drawer.setup-centered #btn-save-cust {
+  width: 360px;
+  max-width: 360px;
+  margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .cust-trait-header {
@@ -2127,7 +2131,7 @@ body {
   right: 0;
   top: 0;
   bottom: 0;
-  margin: auto !important;
+  margin: 10vh auto auto !important;
   width: 360px;
   max-width: 360px;
   min-width: 0;
@@ -2219,7 +2223,7 @@ body.home-locked #drawer-edge-tab {
   right: 0;
   top: 0;
   bottom: 0;
-  margin: auto !important;
+  margin: 10vh auto auto !important;
   width: 360px;
   max-width: 360px;
   min-width: 0;

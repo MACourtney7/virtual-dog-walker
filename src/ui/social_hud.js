@@ -151,7 +151,7 @@ export class SocialHUD {
     /** @type {number | null} */
     this.dogStageAnimId = null;
     /** @type {number} */
-    this.dogStageZoom = 2.8;
+    this.dogStageZoom = 1.8;
     /** @type {number} */
     this.dogStageRotation = 0;
     /** @type {boolean} */
@@ -833,12 +833,12 @@ export class SocialHUD {
   }
 
   /**
-   * Adjust the Dog Setup stage preview zoom (clamped 1.5..5.0).
+   * Adjust the Dog Setup stage preview zoom (clamped 1.0..5.0).
    * @param {number} delta
    * @returns {void}
    */
   adjustDogStageZoom(delta) {
-    const next = Math.min(5.0, Math.max(1.5, this.dogStageZoom + delta));
+    const next = Math.min(5.0, Math.max(1.0, this.dogStageZoom + delta));
     this.dogStageZoom = next;
     this.renderDogSetupStage();
   }

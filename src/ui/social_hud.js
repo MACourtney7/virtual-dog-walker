@@ -1423,8 +1423,13 @@ export class SocialHUD {
         this.isOwnerSetupPending = false;
         this.stopStageAnimation();
         this.removeDog();
+        return;
       }
-      return;
+      // Block toggling Owner off once it is already active, while still allowing
+      // the initial transition from Dog Setup ('kennel') -> 'owner'.
+      if (pane !== 'owner' || (this.isDrawerOpen && this.activeLeftPane === 'owner')) {
+        return;
+      }
     }
     if (this._isMobileLayout()) {
       this.isDrawerOpen = true;

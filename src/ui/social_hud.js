@@ -217,7 +217,7 @@ export class SocialHUD {
    * @returns {boolean}
    */
   canWalkInPark() {
-    return this.dogSlot !== null && !this.isHomeLocked;
+    return this.dogSlot !== null && !this.isHomeLocked && !this.isOwnerSetupPending;
   }
 
   // Determine whether the Home modal is currently visible, accounting for
@@ -2487,6 +2487,10 @@ export class SocialHUD {
         if (this.isHomeLocked) {
           e.preventDefault();
           this.showToast('Please add a dog to your slot before heading out!');
+          return;
+        }
+        if (this.isOwnerSetupPending) {
+          e.preventDefault();
           return;
         }
         this.collapse();

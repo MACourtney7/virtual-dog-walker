@@ -1340,6 +1340,11 @@ body {
   color: #fff;
 }
 
+.drawer-icon-btn:focus,
+.drawer-icon-btn:focus-visible {
+  outline: none;
+}
+
 .drawer-icon-btn.active,
 .drawer-tab-btn.active {
   background: rgba(56, 189, 248, 0.28);

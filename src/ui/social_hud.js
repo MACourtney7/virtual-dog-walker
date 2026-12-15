@@ -490,7 +490,10 @@ export class SocialHUD {
       const btn = document.getElementById(id);
       if (btn && !btn.dataset.bound) {
         btn.dataset.bound = '1';
-        btn.addEventListener('click', () => this.openToPane(/** @type {any} */ (pane)));
+        btn.addEventListener('click', () => {
+          if (typeof btn.blur === 'function') btn.blur();
+          this.openToPane(/** @type {any} */ (pane));
+        });
       }
     }
     // Settings is temporarily disabled: make the button unclickable.
@@ -503,7 +506,10 @@ export class SocialHUD {
     const chatBtn = document.getElementById('drawer-chat-btn');
     if (chatBtn && !chatBtn.dataset.bound) {
       chatBtn.dataset.bound = '1';
-      chatBtn.addEventListener('click', () => this.openToChat());
+      chatBtn.addEventListener('click', () => {
+        if (typeof chatBtn.blur === 'function') chatBtn.blur();
+        this.openToChat();
+      });
     }
 
     this._syncEdgeTabButtonsForSetup();
@@ -1595,6 +1601,17 @@ export class SocialHUD {
    */
   collapse() {
     if (this.isHomeLocked || this.isOwnerSetupPending) return;
+    if (typeof document !== 'undefined') {
+      const activeEl = /** @type {HTMLElement | null} */ (document.activeElement);
+      if (
+        activeEl &&
+        typeof activeEl.blur === 'function' &&
+        typeof activeEl.closest === 'function' &&
+        (activeEl.closest('#drawer-edge-tab') || activeEl.closest('#unified-drawer'))
+      ) {
+        activeEl.blur();
+      }
+    }
     this.isDrawerOpen = false;
     this.isChatOpen = false;
     this.activeLeftPane = /** @type {any} */ (null);

@@ -613,11 +613,11 @@ export class SocialHUD {
               </div>
             </div>
 
-            <button id="btn-save-cust" class="btn-primary-cust">Play</button>
           </div>
           </div>
           <button type="button" class="dog-carousel-arrow" id="btn-owner-next" aria-label="Next">&#8250;</button>
         </div>
+        <button id="btn-save-cust" class="btn-primary-cust" style="display: none;">Play</button>
       </div>
 
       <div class="customizer-tab-pane" id="cust-tab-dog"></div>
@@ -702,6 +702,12 @@ export class SocialHUD {
     const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next'));
     if (prevBtn) prevBtn.disabled = stepIndex === 0;
     if (nextBtn) nextBtn.disabled = stepIndex === steps.length - 1;
+
+    // Show the Play/Save CTA only on Step 2 during initial Owner setup.
+    const saveCustBtn = /** @type {HTMLElement | null} */ (document.getElementById('btn-save-cust'));
+    if (saveCustBtn) {
+      saveCustBtn.style.display = (this.isOwnerSetupPending && stepIndex === 1) ? '' : 'none';
+    }
   }
 
   /**
@@ -1002,10 +1008,12 @@ export class SocialHUD {
     }
 
     // Owner setup CTA label: 'Play' during the chained initial setup,
-    // 'Save' once in-game.
-    const saveCustBtn = document.getElementById('btn-save-cust');
+    // 'Save' once in-game. Visibility is gated on Step 2 during initial setup.
+    const saveCustBtn = /** @type {HTMLElement | null} */ (document.getElementById('btn-save-cust'));
     if (saveCustBtn) {
       saveCustBtn.textContent = this.isOwnerSetupPending ? 'Play' : 'Save';
+      const step = this._ownerStepIndex || 0;
+      saveCustBtn.style.display = (this.isOwnerSetupPending && step === 1) ? '' : 'none';
     }
   }
 
@@ -1516,11 +1524,11 @@ export class SocialHUD {
                 <input type="range" min="1" max="5" step="1" value="4" class="cust-range" id="cust-personality-obedience" />
               </div>
             </div>
-            <button id="btn-adopt-dog" class="btn-primary-cust">Add Dog</button>
           </div>
           </div>
           <button type="button" class="dog-carousel-arrow" id="btn-dog-next" aria-label="Next">&#8250;</button>
         </div>
+        <button id="btn-adopt-dog" class="btn-primary-cust" style="display: none;">Add Dog</button>
       `;
 
       // Wire the carousel: step through Appearance (name/breed/collar) -> Personality.
@@ -1528,6 +1536,7 @@ export class SocialHUD {
       let dogStepIndex = 0;
       const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-prev'));
       const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-next'));
+      const addBtnEl = /** @type {HTMLElement | null} */ (document.getElementById('btn-adopt-dog'));
       const activateDogStep = (/** @type {number} */ index) => {
         dogStepIndex = Math.min(dogSteps.length - 1, Math.max(0, index));
         const targetId = dogSteps[dogStepIndex];
@@ -1536,6 +1545,8 @@ export class SocialHUD {
         if (target) target.classList.add('active');
         if (prevBtn) prevBtn.disabled = dogStepIndex === 0;
         if (nextBtn) nextBtn.disabled = dogStepIndex === dogSteps.length - 1;
+        // Show the Add Dog CTA only on Step 2 (Personality).
+        if (addBtnEl) addBtnEl.style.display = dogStepIndex === 1 ? '' : 'none';
       };
       if (prevBtn) {
         prevBtn.addEventListener('click', () => activateDogStep(dogStepIndex - 1));

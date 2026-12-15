@@ -1597,8 +1597,10 @@ export class SocialHUD {
     if (this.isHomeLocked || this.isOwnerSetupPending) return;
     this.isDrawerOpen = false;
     this.isChatOpen = false;
+    this.activeLeftPane = /** @type {any} */ (null);
     const drawer = document.getElementById('unified-drawer');
     if (drawer) drawer.classList.remove('open');
+    this._syncDrawerPaneVisibility();
     this.unmountKennel();
     this.stopStageAnimation();
   }
@@ -3034,13 +3036,26 @@ export class SocialHUD {
         this.broadcastProfile();
 
         // Completing Owner setup clears the pending flag and the centered
-        // setup visuals, then collapses the drawer.
+        // setup visuals, vanishing immediately without sliding off-screen.
+        const wasOwnerSetup = Boolean(this.isOwnerSetupPending);
         this.isOwnerSetupPending = false;
-        this._applySetupCenteredClasses();
 
         if (!this.isHomeLocked) {
           this.stopStageAnimation();
-          this.collapse();
+          const drawer = document.getElementById('unified-drawer');
+          if (wasOwnerSetup && drawer) {
+            const prevTransition = drawer.style.transition;
+            drawer.style.transition = 'none';
+            this._applySetupCenteredClasses();
+            this.collapse();
+            void drawer.offsetWidth;
+            drawer.style.transition = prevTransition;
+          } else {
+            this._applySetupCenteredClasses();
+            this.collapse();
+          }
+        } else {
+          this._applySetupCenteredClasses();
         }
       });
     }

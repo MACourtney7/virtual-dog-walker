@@ -147,6 +147,26 @@ export class SocialHUD {
     /** @type {boolean} */
     this._stageControlsBound = false;
 
+    // Dog setup stage preview (initial Dog Setup only) animation & zoom/rotate state.
+    /** @type {number | null} */
+    this.dogStageAnimId = null;
+    /** @type {number} */
+    this.dogStageZoom = 3.2;
+    /** @type {number} */
+    this.dogStageRotation = 0;
+    /** @type {boolean} */
+    this._dogStageDragActive = false;
+    /** @type {number} */
+    this._dogStageDragLastX = 0;
+    /** @type {boolean} */
+    this._dogStageControlsBound = false;
+    /** @type {boolean} */
+    this._dogSetupStageActive = false;
+    /** @type {number} */
+    this._dogStageCssW = 360;
+    /** @type {number} */
+    this._dogStageCssH = 288;
+
     /** @type {HTMLElement | null} */
     this.container = document.getElementById('game-container');
     /** @type {HTMLElement | null} */
@@ -498,6 +518,12 @@ export class SocialHUD {
     pane.innerHTML = `
       <div class="home-field-preview" id="home-field-canvas-host">
         <canvas id="home-field-canvas"></canvas>
+        <div class="stage-controls" id="dog-stage-controls" style="display: none;">
+          <button class="stage-ctrl-btn" id="dog-stage-zoom-out" aria-label="Zoom out">−</button>
+          <button class="stage-ctrl-btn" id="dog-stage-zoom-in" aria-label="Zoom in">+</button>
+          <button class="stage-ctrl-btn" id="dog-stage-rotate-left" aria-label="Rotate left">⟲</button>
+          <button class="stage-ctrl-btn" id="dog-stage-rotate-right" aria-label="Rotate right">⟳</button>
+        </div>
       </div>
       <div id="home-action-bar-host">
         <div id="home-action-bar" class="home-action-bar"></div>
@@ -758,6 +784,237 @@ export class SocialHUD {
   }
 
   /**
+   * Wire the Dog Setup stage preview zoom/rotate buttons, wheel, and drag.
+   * Only active while the initial Dog Setup stage is showing.
+   * @returns {void}
+   */
+  _bindDogStageControls() {
+    if (this._dogStageControlsBound) return;
+    this._dogStageControlsBound = true;
+
+    const zoomIn = document.getElementById('dog-stage-zoom-in');
+    const zoomOut = document.getElementById('dog-stage-zoom-out');
+    const rotateLeft = document.getElementById('dog-stage-rotate-left');
+    const rotateRight = document.getElementById('dog-stage-rotate-right');
+
+    if (zoomIn) zoomIn.addEventListener('click', () => this.adjustDogStageZoom(0.2));
+    if (zoomOut) zoomOut.addEventListener('click', () => this.adjustDogStageZoom(-0.2));
+    if (rotateLeft) rotateLeft.addEventListener('click', () => this.adjustDogStageRotation(-Math.PI / 12));
+    if (rotateRight) rotateRight.addEventListener('click', () => this.adjustDogStageRotation(Math.PI / 12));
+
+    const host = document.getElementById('home-field-canvas-host');
+    if (host) {
+      host.addEventListener('wheel', (e) => {
+        if (!this._dogSetupStageActive) return;
+        e.preventDefault();
+        this.adjustDogStageZoom(e.deltaY < 0 ? 0.15 : -0.15);
+      }, { passive: false });
+
+      host.addEventListener('pointerdown', (e) => {
+        if (!this._dogSetupStageActive) return;
+        if (/** @type {HTMLElement} */ (e.target).closest('.stage-controls')) return;
+        this._dogStageDragActive = true;
+        this._dogStageDragLastX = e.clientX;
+        if (typeof host.setPointerCapture === 'function') {
+          try { host.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        }
+      });
+      host.addEventListener('pointermove', (e) => {
+        if (!this._dogStageDragActive || !this._dogSetupStageActive) return;
+        const dx = e.clientX - this._dogStageDragLastX;
+        this._dogStageDragLastX = e.clientX;
+        this.adjustDogStageRotation(dx * 0.015);
+      });
+      const endDrag = () => { this._dogStageDragActive = false; };
+      host.addEventListener('pointerup', endDrag);
+      host.addEventListener('pointercancel', endDrag);
+      host.addEventListener('pointerleave', endDrag);
+    }
+  }
+
+  /**
+   * Adjust the Dog Setup stage preview zoom (clamped 1.5..5.0).
+   * @param {number} delta
+   * @returns {void}
+   */
+  adjustDogStageZoom(delta) {
+    const next = Math.min(5.0, Math.max(1.5, this.dogStageZoom + delta));
+    this.dogStageZoom = next;
+    this.renderDogSetupStage();
+  }
+
+  /**
+   * Adjust the Dog Setup stage preview rotation (radians).
+   * @param {number} delta
+   * @returns {void}
+   */
+  adjustDogStageRotation(delta) {
+    this.dogStageRotation += delta;
+    this.renderDogSetupStage();
+  }
+
+  /**
+   * Ensure `#home-field-canvas` has a non-zero backing size for the Dog Setup
+   * stage preview.
+   * @returns {void}
+   */
+  _ensureDogStageCanvasSized() {
+    if (typeof document === 'undefined') return;
+    const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('home-field-canvas'));
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.round(rect.width) || 360;
+    const cssH = Math.round(rect.height) || 288;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    this._dogStageCssW = cssW;
+    this._dogStageCssH = cssH;
+  }
+
+  /**
+   * Start the Dog Setup stage preview animation loop.
+   * @returns {void}
+   */
+  startDogStageAnimation() {
+    if (this.dogStageAnimId !== null) return;
+    if (typeof requestAnimationFrame === 'undefined') return;
+    const loop = () => {
+      this.dogStageAnimId = requestAnimationFrame(loop);
+      this.renderDogSetupStage();
+    };
+    this.dogStageAnimId = requestAnimationFrame(loop);
+  }
+
+  /**
+   * Stop the Dog Setup stage preview animation loop.
+   * @returns {void}
+   */
+  stopDogStageAnimation() {
+    if (this.dogStageAnimId !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(this.dogStageAnimId);
+    }
+    this.dogStageAnimId = null;
+  }
+
+  /**
+   * Render the centered, zoomed, rotatable Dog Setup stage preview. Mirrors
+   * the Owner stage preview but draws the live companion dog with the setup
+   * form values, without roaming, leash, needs emotes, or a floating name pill.
+   * @param {CanvasRenderingContext2D | null} [ctxOverride]
+   * @returns {void}
+   */
+  renderDogSetupStage(ctxOverride = null) {
+    /** @type {CanvasRenderingContext2D | null} */
+    let ctx = ctxOverride;
+    if (!ctx) {
+      const canvasEl = /** @type {HTMLCanvasElement | null} */ (document.getElementById('home-field-canvas'));
+      if (!canvasEl) return;
+      ctx = canvasEl.getContext('2d');
+    }
+    if (!ctx) return;
+
+    const canvas = ctx.canvas || document.getElementById('home-field-canvas') || { width: 360, height: 288 };
+    const stageW = this._dogStageCssW || canvas.clientWidth || canvas.width || 360;
+    const stageH = this._dogStageCssH || canvas.clientHeight || canvas.height || 288;
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, stageW, stageH);
+
+    // Exact Kennel grass backdrop (falls back to flat grass when unavailable).
+    const sanctuary = typeof window !== 'undefined' ? vdwWindow.HomeSanctuary : null;
+    if (sanctuary && typeof sanctuary.drawGrassBackdrop === 'function') {
+      try {
+        sanctuary.drawGrassBackdrop(ctx, stageW, stageH);
+      } catch (e) {
+        console.warn('HomeSanctuary.drawGrassBackdrop failed:', e);
+        ctx.fillStyle = '#3b6e28';
+        ctx.fillRect(0, 0, stageW, stageH);
+      }
+    } else {
+      ctx.fillStyle = '#3b6e28';
+      ctx.fillRect(0, 0, stageW, stageH);
+    }
+
+    const preview = this._readEmptySlotPreview();
+
+    if (this.dog && typeof this.dog.draw === 'function') {
+      const centerX = stageW / 2;
+      const centerY = stageH * 0.54;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const wag = Math.sin(now * 0.006) * 0.25;
+
+      const saved = {
+        x: this.dog.x,
+        y: this.dog.y,
+        angle: this.dog.angle,
+        coat: this.dog.coat,
+        collarColor: this.dog.collarColor,
+        name: this.dog.name,
+        state: this.dog.state,
+        gaitMode: this.dog.gaitMode,
+        tailAngle: this.dog.tailAngle,
+        owner: this.dog.owner,
+        emoteBubble: this.dog.emoteBubble,
+        hearts: this.dog.hearts,
+        isBarking: this.dog.isBarking,
+        hasStick: this.dog.hasStick,
+        isPullingLeash: this.dog.isPullingLeash
+      };
+
+      try {
+        this.dog.x = centerX;
+        this.dog.y = centerY;
+        this.dog.angle = this.dogStageRotation;
+        if (this.coatPresets && preview.coatKey && this.coatPresets[preview.coatKey]) {
+          this.dog.coat = this.coatPresets[preview.coatKey];
+        }
+        if (preview.collarColor) this.dog.collarColor = preview.collarColor;
+        this.dog.name = '';
+        this.dog.state = 'IDLE';
+        this.dog.gaitMode = 'STAND';
+        this.dog.tailAngle = wag;
+        this.dog.owner = null;
+        this.dog.emoteBubble = null;
+        this.dog.hearts = [];
+        this.dog.isBarking = false;
+        this.dog.hasStick = false;
+        this.dog.isPullingLeash = false;
+
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(this.dogStageZoom, this.dogStageZoom);
+        ctx.translate(-centerX, -centerY);
+        this.dog.draw(ctx);
+        ctx.restore();
+      } catch (e) {
+        console.warn('Dog setup stage draw failed:', e);
+      } finally {
+        this.dog.x = saved.x;
+        this.dog.y = saved.y;
+        this.dog.angle = saved.angle;
+        this.dog.coat = saved.coat;
+        this.dog.collarColor = saved.collarColor;
+        this.dog.name = saved.name;
+        this.dog.state = saved.state;
+        this.dog.gaitMode = saved.gaitMode;
+        this.dog.tailAngle = saved.tailAngle;
+        this.dog.owner = saved.owner;
+        this.dog.emoteBubble = saved.emoteBubble;
+        this.dog.hearts = saved.hearts;
+        this.dog.isBarking = saved.isBarking;
+        this.dog.hasStick = saved.hasStick;
+        this.dog.isPullingLeash = saved.isPullingLeash;
+      }
+    }
+  }
+
+  /**
    * Settings pane: placeholder only (no new controls).
    * @returns {void}
    */
@@ -871,11 +1128,59 @@ export class SocialHUD {
    * @returns {void}
    */
   mountKennel() {
-    if (this._kennelMounted) return;
     if (typeof window === 'undefined') return;
 
     this._populateKennelPane();
     this.renderDogSlot();
+
+    const useDogSetupStage = Boolean(this.isHomeLocked || this.dogSlot === null);
+    const host = document.getElementById('home-field-canvas-host');
+    const dogControls = document.getElementById('dog-stage-controls');
+    if (host) host.classList.toggle('setup-stage', useDogSetupStage);
+    if (dogControls) /** @type {HTMLElement} */ (dogControls).style.display = useDogSetupStage ? 'flex' : 'none';
+
+    if (useDogSetupStage) {
+      // Initial Dog Setup: centered, zoomed, rotatable stage preview instead of
+      // the roaming HomeSanctuary mini-field.
+      if (this._kennelMounted) {
+        HomeFeeding.unmount();
+        HomeSanctuary.unmount();
+        this._kennelMounted = false;
+      }
+      this._dogSetupStageActive = true;
+
+      // Token guards against a deferred mount firing after an unmount.
+      const token = (this._kennelMountToken || 0) + 1;
+      this._kennelMountToken = token;
+
+      this._bindDogStageControls();
+      this._ensureDogStageCanvasSized();
+      this.renderDogSetupStage();
+      this._syncPreviewDog();
+
+      const doStageMount = () => {
+        if (!this._dogSetupStageActive) return;
+        if (this._kennelMountToken !== token) return; // superseded by unmount
+        this._ensureDogStageCanvasSized();
+        this.renderDogSetupStage();
+        this.startDogStageAnimation();
+      };
+
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(doStageMount);
+      } else {
+        doStageMount();
+      }
+      return;
+    }
+
+    // Regular gameplay Kennel (adopted dog): HomeSanctuary + HomeFeeding.
+    this.stopDogStageAnimation();
+    this._dogSetupStageActive = false;
+    if (host) host.classList.remove('setup-stage');
+    if (dogControls) /** @type {HTMLElement} */ (dogControls).style.display = 'none';
+
+    if (this._kennelMounted) return;
 
     const canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('home-field-canvas'));
     // Token guards against a deferred mount firing after an unmount.
@@ -890,10 +1195,6 @@ export class SocialHUD {
       HomeSanctuary.mount(canvas, this.dogSlot);
       HomeFeeding.mount();
       this._kennelMounted = true;
-      // In setup mode (no adopted dog), sync the live preview from the form.
-      if (this.isHomeLocked || this.dogSlot === null) {
-        this._syncPreviewDog();
-      }
     };
 
     if (typeof requestAnimationFrame === 'function') {
@@ -910,6 +1211,12 @@ export class SocialHUD {
   unmountKennel() {
     // Invalidate any pending deferred mount.
     this._kennelMountToken = (this._kennelMountToken || 0) + 1;
+    this.stopDogStageAnimation();
+    this._dogSetupStageActive = false;
+    const host = document.getElementById('home-field-canvas-host');
+    if (host) host.classList.remove('setup-stage');
+    const dogControls = document.getElementById('dog-stage-controls');
+    if (dogControls) /** @type {HTMLElement} */ (dogControls).style.display = 'none';
     if (!this._kennelMounted) return;
     if (typeof window !== 'undefined') {
       HomeFeeding.unmount();
@@ -1748,21 +2055,10 @@ export class SocialHUD {
    */
   _syncPreviewDog() {
     if (typeof window === 'undefined') return;
-    const sanctuary = vdwWindow.HomeSanctuary;
-    if (!sanctuary || typeof sanctuary.setPreviewDog !== 'function') return;
     const preview = this._readEmptySlotPreview();
-    try {
-      sanctuary.setPreviewDog({
-        name: preview.name,
-        breedKey: preview.coatKey,
-        collarColor: preview.collarColor
-      });
-    } catch (e) {
-      console.warn('HomeSanctuary.setPreviewDog failed:', e);
-    }
 
-    // Also sync the live in-game companion dog so it updates in real time as
-    // the player configures Dog Name, Breed/Coat, and Collar Color.
+    // Sync the live in-game companion dog so it updates in real time as the
+    // player configures Dog Name, Breed/Coat, and Collar Color.
     if (this.dog) {
       this.dog.name = preview.name || 'Ziggy';
       if (this.coatPresets && preview.coatKey && this.coatPresets[preview.coatKey]) {
@@ -1770,6 +2066,27 @@ export class SocialHUD {
       }
       if (preview.collarColor) {
         this.dog.collarColor = preview.collarColor;
+      }
+    }
+
+    // Initial Dog Setup: re-render the centered stage preview directly.
+    if (this._dogSetupStageActive || this.isHomeLocked || this.dogSlot === null) {
+      this.renderDogSetupStage();
+    }
+
+    // Regular gameplay Kennel: forward to the mounted HomeSanctuary preview.
+    if (this._kennelMounted && !this._dogSetupStageActive) {
+      const sanctuary = vdwWindow.HomeSanctuary;
+      if (sanctuary && typeof sanctuary.setPreviewDog === 'function') {
+        try {
+          sanctuary.setPreviewDog({
+            name: preview.name,
+            breedKey: preview.coatKey,
+            collarColor: preview.collarColor
+          });
+        } catch (e) {
+          console.warn('HomeSanctuary.setPreviewDog failed:', e);
+        }
       }
     }
   }

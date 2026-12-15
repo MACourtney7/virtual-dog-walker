@@ -2129,9 +2129,9 @@ body {
   position: fixed;
   left: 0;
   right: 0;
-  top: 0;
-  bottom: 0;
-  margin: 10vh auto auto !important;
+  top: 10vh;
+  bottom: auto;
+  margin: 0 auto !important;
   width: 360px;
   max-width: 360px;
   min-width: 0;
@@ -2142,7 +2142,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   overflow: visible;
   pointer-events: none;
 }
@@ -2166,6 +2166,28 @@ body {
   max-width: 360px;
   margin-left: auto;
   margin-right: auto;
+}
+
+#unified-drawer.home-locked #dog-slot-container,
+#unified-drawer.setup-centered #dog-slot-container,
+#unified-drawer.setup-centered #cust-tab-walker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 360px;
+  max-width: 360px;
+}
+
+#btn-adopt-dog,
+#unified-drawer.setup-centered #btn-save-cust {
+  margin-top: 0 !important;
+  width: 360px;
+  max-width: 360px;
+  box-sizing: border-box;
+}
+
+#drawer-owner-pane .home-stage-preview {
+  margin-bottom: 0;
 }
 
 /* Adopt button lives inside the fixed-width card, so it must fill the card's
@@ -2221,9 +2243,9 @@ body.home-locked #drawer-edge-tab {
   position: fixed;
   left: 0;
   right: 0;
-  top: 0;
-  bottom: 0;
-  margin: 10vh auto auto !important;
+  top: 10vh;
+  bottom: auto;
+  margin: 0 auto !important;
   width: 360px;
   max-width: 360px;
   min-width: 0;
@@ -2234,7 +2256,7 @@ body.home-locked #drawer-edge-tab {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   overflow: visible;
   pointer-events: none;
 }

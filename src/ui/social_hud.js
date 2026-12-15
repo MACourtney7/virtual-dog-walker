@@ -151,7 +151,7 @@ export class SocialHUD {
     /** @type {number | null} */
     this.dogStageAnimId = null;
     /** @type {number} */
-    this.dogStageZoom = 3.2;
+    this.dogStageZoom = 2.8;
     /** @type {number} */
     this.dogStageRotation = 0;
     /** @type {boolean} */

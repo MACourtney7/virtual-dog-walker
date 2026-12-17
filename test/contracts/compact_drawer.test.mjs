@@ -314,7 +314,7 @@ test('static CSS: compact-drawer rules sit after mobile media and before home-lo
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
   const mediaIdx = css.indexOf('@media (max-width: 768px)');
   const compactIdx = css.indexOf('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered)');
-  const homeLockedIdx = css.indexOf('#unified-drawer.home-locked');
+  const homeLockedIdx = css.indexOf('#unified-drawer.home-locked {');
 
   assert.ok(mediaIdx !== -1, 'mobile media query exists');
   assert.ok(compactIdx !== -1, 'compact-drawer rule exists');

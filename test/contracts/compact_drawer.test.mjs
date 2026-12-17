@@ -385,6 +385,39 @@ test('static JS: desktop fine-pointer resize keeps zoom at 1.0 for width >= 480'
   );
 });
 
+test('static CSS: compact-drawer centers 360px panes and falls back to full-width at <=480px', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. Centered 360px desktop-resolution stage inside the compact-drawer section.
+  const centeredIdx = css.indexOf(
+    '#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane,'
+  );
+  assert.ok(centeredIdx !== -1, 'compact-drawer centered kennel/owner rule exists');
+  const centeredBlock = css.slice(centeredIdx, centeredIdx + 400);
+  assert.ok(centeredBlock.includes('width: 360px'), 'centered pane keeps 360px width');
+  assert.ok(centeredBlock.includes('max-width: 360px'), 'centered pane caps at 360px');
+  assert.ok(centeredBlock.includes('margin: auto'), 'centered pane floats vertically + horizontally centered');
+
+  // 2. <=480px fallback switches to true edge-to-edge full width.
+  const fallbackIdx = css.indexOf('@media (max-width: 480px) {', centeredIdx);
+  assert.ok(fallbackIdx !== -1, '<=480px fallback media block exists after the centered rule');
+  const homeLockedIdx = css.indexOf('#unified-drawer.home-locked {');
+  assert.ok(homeLockedIdx !== -1, 'home-locked rule exists');
+  assert.ok(fallbackIdx < homeLockedIdx, '<=480px fallback sits before the home-locked section');
+
+  const fallbackBlock = css.slice(fallbackIdx, homeLockedIdx);
+  assert.ok(
+    fallbackBlock.includes('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane'),
+    'fallback targets the compact-drawer kennel pane'
+  );
+  assert.ok(
+    fallbackBlock.includes('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-owner-pane'),
+    'fallback targets the compact-drawer owner pane'
+  );
+  assert.ok(fallbackBlock.includes('width: 100%'), 'fallback pane fills full width');
+  assert.ok(fallbackBlock.includes('margin: 0'), 'fallback pane drops the auto centering margin');
+});
+
 test('static CSS: compact-drawer rules sit after mobile media and before home-locked', () => {
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
   const mediaIdx = css.indexOf('@media (max-width: 768px)');

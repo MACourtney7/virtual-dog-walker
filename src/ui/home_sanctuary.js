@@ -850,10 +850,13 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
       // Candidate escape positions for each edge of the (margin-expanded)
       // rectangle, along with their distances from the current point.
-      var leftX = rect.x - m;
-      var rightX = rect.x + rect.w + m;
-      var topY = rect.y - m;
-      var bottomY = rect.y + rect.h + m;
+      // Push `pad = m + 1` pixels past the edge so the inclusive boundary
+      // check in isInExclusion() does not remain true on the exact edge.
+      var pad = m + 1;
+      var leftX = rect.x - pad;
+      var rightX = rect.x + rect.w + pad;
+      var topY = rect.y - pad;
+      var bottomY = rect.y + rect.h + pad;
 
       var distLeft = nx - leftX;
       var distRight = rightX - nx;
@@ -1899,14 +1902,23 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
     var dpr = global.devicePixelRatio || 1;
 
-    fieldWidth = Math.max(1, Math.round(cssWidth));
-    fieldHeight = Math.max(1, Math.round(cssHeight));
+    var nextWidth = Math.max(1, Math.round(cssWidth));
+    var nextHeight = Math.max(1, Math.round(cssHeight));
 
     // Backing store in device pixels; drawing coordinates stay in CSS pixels.
     // Only reassign when the size actually changes so an already-sized canvas
     // isn't needlessly wiped (which would flash a blank frame).
-    var targetW = Math.round(fieldWidth * dpr);
-    var targetH = Math.round(fieldHeight * dpr);
+    var targetW = Math.round(nextWidth * dpr);
+    var targetH = Math.round(nextHeight * dpr);
+    var sizeChanged =
+      nextWidth !== fieldWidth ||
+      nextHeight !== fieldHeight ||
+      canvas.width !== targetW ||
+      canvas.height !== targetH;
+
+    fieldWidth = nextWidth;
+    fieldHeight = nextHeight;
+
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
@@ -1920,20 +1932,42 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    buildGrass();
+    if (sizeChanged || grassBlades.length === 0) {
+      buildGrass();
+    }
 
     // Refresh the drawer button bar exclusion zone for the new layout.
     computeExclusionRect();
 
     if (dog) {
-      dog.x = clamp(dog.x, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
-      dog.y = clamp(dog.y, FIELD_PADDING, Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING));
+      var maxX = Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING);
+      var maxY = Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING);
+
+      dog.x = clamp(dog.x, FIELD_PADDING, maxX);
+      dog.y = clamp(dog.y, FIELD_PADDING, maxY);
       if (exclusionRects.length > 0 && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
         var pushed = pushOutOfExclusion(dog.x, dog.y, DOG_RADIUS);
         dog.x = pushed.x;
         dog.y = pushed.y;
       }
-      pickWanderTarget();
+
+      // Preserve the existing wander target across resizes so dragging the
+      // browser window does not snap dog.facing to random directions every
+      // frame. Only re-pick when the target is missing/invalid.
+      if (
+        typeof dog.targetX !== 'number' || !Number.isFinite(dog.targetX) ||
+        typeof dog.targetY !== 'number' || !Number.isFinite(dog.targetY)
+      ) {
+        pickWanderTarget();
+      } else {
+        dog.targetX = clamp(dog.targetX, FIELD_PADDING, maxX);
+        dog.targetY = clamp(dog.targetY, FIELD_PADDING, maxY);
+        if (exclusionRects.length > 0 && isInExclusion(dog.targetX, dog.targetY, DOG_RADIUS)) {
+          var pushedTarget = pushOutOfExclusion(dog.targetX, dog.targetY, DOG_RADIUS);
+          dog.targetX = pushedTarget.x;
+          dog.targetY = pushedTarget.y;
+        }
+      }
     }
   }
 

@@ -378,8 +378,6 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
   // bar (#home-action-bar). The dog must never wander underneath them.
   /** @type {ExclusionRect[]} */
   var exclusionRects = [];
-  /** @type {ExclusionRect | null} */
-  var exclusionRect = null;
 
   /** @type {Particle[]} */
   var particles = [];
@@ -764,7 +762,6 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
   // that is visibly rendered and overlaps the canvas contributes one rect.
   function computeExclusionRect() {
     exclusionRects = [];
-    exclusionRect = null;
     if (!canvas || !global.document) return;
 
     var canvasRect = canvas.getBoundingClientRect();
@@ -796,8 +793,6 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
       exclusionRects.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
     }
-
-    exclusionRect = exclusionRects.length > 0 ? exclusionRects[0] : null;
   }
 
   // Whether a point (with an optional radius margin) falls inside any
@@ -839,6 +834,11 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     var nx = x;
     var ny = y;
 
+    var minX = FIELD_PADDING;
+    var maxX = Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING);
+    var minY = FIELD_PADDING;
+    var maxY = Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING);
+
     for (var i = 0; i < exclusionRects.length; i++) {
       var rect = exclusionRects[i];
       var inside =
@@ -848,26 +848,57 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
         ny <= rect.y + rect.h + m;
       if (!inside) continue;
 
-      // Distances to each edge of the (margin-expanded) rectangle.
-      var distLeft = nx - (rect.x - m);
-      var distRight = (rect.x + rect.w + m) - nx;
-      var distTop = ny - (rect.y - m);
-      var distBottom = (rect.y + rect.h + m) - ny;
-      var minDist = Math.min(distLeft, distRight, distTop, distBottom);
+      // Candidate escape positions for each edge of the (margin-expanded)
+      // rectangle, along with their distances from the current point.
+      var leftX = rect.x - m;
+      var rightX = rect.x + rect.w + m;
+      var topY = rect.y - m;
+      var bottomY = rect.y + rect.h + m;
 
-      if (minDist === distLeft) {
-        nx = rect.x - m;
-      } else if (minDist === distRight) {
-        nx = rect.x + rect.w + m;
-      } else if (minDist === distTop) {
-        ny = rect.y - m;
+      var distLeft = nx - leftX;
+      var distRight = rightX - nx;
+      var distTop = ny - topY;
+      var distBottom = bottomY - ny;
+
+      // Only consider edges whose escape position lands inside the valid
+      // clamped field bounds. This prevents bottom-docked controls (e.g. the
+      // action bar) from pushing the dog downward into a clamped position
+      // that leaves it underneath the buttons.
+      var leftValid = leftX >= minX;
+      var rightValid = rightX <= maxX;
+      var topValid = topY >= minY;
+      var bottomValid = bottomY <= maxY;
+
+      var bestDist = Infinity;
+      var bestEdge = -1;
+
+      if (leftValid && distLeft < bestDist) { bestDist = distLeft; bestEdge = 0; }
+      if (rightValid && distRight < bestDist) { bestDist = distRight; bestEdge = 1; }
+      if (topValid && distTop < bestDist) { bestDist = distTop; bestEdge = 2; }
+      if (bottomValid && distBottom < bestDist) { bestDist = distBottom; bestEdge = 3; }
+
+      // Fall back to the nearest edge if all four exceed the field bounds.
+      if (bestEdge === -1) {
+        var minDist = Math.min(distLeft, distRight, distTop, distBottom);
+        if (minDist === distLeft) bestEdge = 0;
+        else if (minDist === distRight) bestEdge = 1;
+        else if (minDist === distTop) bestEdge = 2;
+        else bestEdge = 3;
+      }
+
+      if (bestEdge === 0) {
+        nx = leftX;
+      } else if (bestEdge === 1) {
+        nx = rightX;
+      } else if (bestEdge === 2) {
+        ny = topY;
       } else {
-        ny = rect.y + rect.h + m;
+        ny = bottomY;
       }
     }
 
-    nx = clamp(nx, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
-    ny = clamp(ny, FIELD_PADDING, Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING));
+    nx = clamp(nx, minX, maxX);
+    ny = clamp(ny, minY, maxY);
     return { x: nx, y: ny };
   }
 
@@ -2043,7 +2074,6 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     particleFrame = 0;
     drawErrorLogged = false;
     exclusionRects = [];
-    exclusionRect = null;
   }
 
   /**

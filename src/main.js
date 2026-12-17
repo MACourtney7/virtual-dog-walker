@@ -247,7 +247,6 @@ export class DownsGame {
 
     if (this.proximityChat) {
       this.proximityChat.onBurnMessage = (uuid) => this.net && this.net.burnProximityMessage(uuid);
-      this.proximityChat.onBurnSession = () => this.net && this.net.burnProximitySession();
     }
 
     this.hud.proximityChat = this.proximityChat;

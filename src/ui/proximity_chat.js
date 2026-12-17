@@ -239,6 +239,8 @@ export class ProximityChat {
     this.widget = new ZeroChatWidget({
       container: mountTarget,
       mode: 'embedded',
+      enableGlobalBurn: false,
+      placeholder: '',
       /** @type {(text: string) => any} */
       onSendMessage: (text) => this.sendMessage(text),
       /** @type {(uuid: string) => void} */
@@ -251,13 +253,7 @@ export class ProximityChat {
           this.onBurnMessage(uuid);
         }
       },
-      onBurnSession: () => {
-        this.messages = [];
-        this.lastMessage = null;
-        if (typeof this.onBurnSession === 'function') {
-          this.onBurnSession();
-        }
-      },
+      onBurnSession: null,
       onUnreadCountChange: (count) => {
         this.setUnreadBadge(count);
       }

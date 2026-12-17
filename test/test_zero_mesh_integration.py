@@ -743,7 +743,8 @@ class TestZeroMeshIntegration(unittest.TestCase):
         self.assertIn("this.net.onProximityBurnSession", main_code)
         self.assertIn("clearMessages()", main_code)
         self.assertIn("this.proximityChat.onBurnMessage = (uuid) => this.net && this.net.burnProximityMessage(uuid);", main_code)
-        self.assertIn("this.proximityChat.onBurnSession = () => this.net && this.net.burnProximitySession();", main_code)
+        # Brief 02: in-game global burn is disabled — onBurnSession wiring must be removed.
+        self.assertNotIn("this.proximityChat.onBurnSession = () => this.net && this.net.burnProximitySession();", main_code)
 
         # 5. Functional simulation of distributed burn packet flow
         class MockGameMesh:

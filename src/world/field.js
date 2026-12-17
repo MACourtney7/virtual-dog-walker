@@ -270,6 +270,8 @@ function angleDeltaLocal(a, b) {
   return delta;
 }
 
+const FOCUS_SCREEN_X_RATE = 2.2;
+
 export class Camera {
   /**
    * @param {number} [viewportWidth]
@@ -293,6 +295,8 @@ export class Camera {
     this.lerpSpeed = 0.08;
     /** @type {number | null} */
     this.focusScreenX = null;
+    /** @type {number} */
+    this._currentFocusX = this.viewportWidth / 2;
   }
 
   /**
@@ -312,10 +316,16 @@ export class Camera {
    * @returns {void}
    */
   resize(width, height, zoom = null) {
+    const prevHalfW = this.viewportWidth / 2;
     this.viewportWidth = width;
     this.viewportHeight = height;
     if (typeof zoom === 'number' && zoom > 0) {
       this.zoom = zoom;
+    }
+    if (this.focusScreenX === null && Math.abs(this._currentFocusX - prevHalfW) < 1) {
+      this._currentFocusX = width / 2;
+    } else {
+      this._currentFocusX = Math.max(0, Math.min(width, this._currentFocusX));
     }
   }
 
@@ -336,9 +346,14 @@ export class Camera {
 
     const viewWorldW = this.viewportWidth / this.zoom;
     const viewWorldH = this.viewportHeight / this.zoom;
-    const focusX = (typeof this.focusScreenX === 'number' && Number.isFinite(this.focusScreenX))
+    const desiredFocusX = (typeof this.focusScreenX === 'number' && Number.isFinite(this.focusScreenX))
       ? Math.max(0, Math.min(this.viewportWidth, this.focusScreenX))
       : this.viewportWidth / 2;
+    const stepDt = (typeof dt === 'number' && Number.isFinite(dt) && dt > 0) ? Math.min(dt, 0.1) : 0;
+    if (stepDt > 0) {
+      this._currentFocusX += (desiredFocusX - this._currentFocusX) * (1 - Math.exp(-FOCUS_SCREEN_X_RATE * stepDt));
+    }
+    const focusX = this._currentFocusX;
     const targetCenterX = this.target.x - focusX / this.zoom;
     const targetCenterY = this.target.y - viewWorldH / 2;
 

@@ -67,6 +67,53 @@ test('setFocusScreenX(null) restores centering and invalid values fall back to n
   assert.equal(camera.focusScreenX, null);
 });
 
+test('focusScreenX changes glide gradually (ease-in) on open and close', () => {
+  const camera = new Camera(1280, 720, 3200, 2400, 1.0);
+  const target = { x: 1600, y: 1200 };
+  camera.follow(target);
+  settle(camera);
+
+  const centerX = camera.x;
+  camera.setFocusScreenX(291);
+  settle(camera);
+  const focusX = camera.x;
+  const fullShift = Math.abs(focusX - centerX);
+  assert.ok(fullShift > 1, `expected a meaningful shift, got ${fullShift}`);
+
+  // Reset to center and verify gradual ease-in on open
+  camera.setFocusScreenX(null);
+  settle(camera);
+  assert.ok(Math.abs(camera.x - centerX) < 1, `expected recentered, got ${camera.x}`);
+
+  camera.setFocusScreenX(291);
+  for (let i = 0; i < 10; i++) {
+    camera.update(1 / 60);
+  }
+  const openProgress = Math.abs(camera.x - centerX);
+  assert.ok(
+    openProgress < fullShift * 0.25,
+    `expected gradual ease-in on open (<25% of ${fullShift}), got ${openProgress}`
+  );
+
+  // Settle at focus, then verify gradual ease-in on close
+  settle(camera);
+  assert.ok(Math.abs(camera.x - focusX) < 1, `expected settled at focus, got ${camera.x}`);
+
+  camera.setFocusScreenX(null);
+  for (let i = 0; i < 10; i++) {
+    camera.update(1 / 60);
+  }
+  const closeProgress = Math.abs(focusX - camera.x);
+  assert.ok(
+    closeProgress < fullShift * 0.25,
+    `expected gradual ease-in on close (<25% of ${fullShift}), got ${closeProgress}`
+  );
+
+  // Full settle still converges cleanly
+  settle(camera);
+  assert.ok(Math.abs(camera.x - centerX) < 1, `expected converged to center, got ${camera.x}`);
+});
+
 test('world boundary clamping still holds with custom focusScreenX', () => {
   const camera = new Camera(1280, 720, 3200, 2400, 1.0);
   // Target near the left edge of the world

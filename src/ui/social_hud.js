@@ -68,6 +68,18 @@ const vdwWindow = /** @type {any} */ (window);
 export const CANONICAL_TRAITS = ['playfulness', 'shyness', 'barkyness', 'obedience'];
 export const DEFAULT_PERSONALITY = { playfulness: 3, shyness: 2, barkyness: 2, obedience: 4 };
 
+// Dynamic desktop drawer scaling thresholds.
+// Dual-drawer max width: 360px left pane + 12px gap + 486px chat pane.
+const DUAL_DRAWER_MAX_WIDTH = 858;
+// Largest single drawer width (#drawer-chat-pane). Uniform threshold for all
+// drawers so switching tabs never flips between docked and full-screen.
+const LARGEST_SINGLE_DRAWER_WIDTH = 486;
+const HUD_CLEARANCE_GAP_PX = 16;
+// Headroom for a "9999 Online" badge above the measured top-left bar.
+const HUD_ONLINE_HEADROOM_PX = 48;
+// Fallback when window.innerWidth is available without laid-out DOM geometry.
+const HUD_DEFAULT_RIGHT_PX = 200;
+
 /**
  * Clamp an arbitrary value to an integer in 1..=5, falling back to `def`.
  * @param {unknown} value
@@ -195,6 +207,12 @@ export class SocialHUD {
     this._kennelMountToken = 0;
     /** @type {'kennel' | 'owner' | 'settings' | 'chat' | null} */
     this._lastLayout = 'kennel';
+
+    // Dynamic desktop drawer scaling state.
+    /** @type {number} */
+    this._maxHudPanelRight = 0;
+    /** @type {boolean} */
+    this._viewportScalingBound = false;
 
     // Chat glow / unread state (driven by ProximityChat via main.js).
     /** @type {boolean} */
@@ -459,6 +477,7 @@ export class SocialHUD {
     this._bindDrawerControls();
     this._syncDrawerPaneVisibility();
     this._applySetupModeClasses();
+    this._bindViewportScaling();
   }
 
   /**
@@ -1146,9 +1165,15 @@ export class SocialHUD {
       chatPane.style.display = chatActive ? 'flex' : 'none';
     }
 
+    // Toggle `.compact-drawer` for full-screen single-pane mode (never during
+    // initial centered setup, which has its own `.home-locked`/`.setup-centered`
+    // rules).
+    drawer.classList.toggle('compact-drawer', Boolean(isMobile && !this.isHomeLocked && !this.isOwnerSetupPending));
+
     // Toggle `.chat-open` so CSS can adjust the left pane's margin when the
     // Chat pane is visible (`#unified-drawer.chat-open #drawer-left-pane`).
-    drawer.classList.toggle('chat-open', Boolean(this.isDrawerOpen && this.isChatOpen));
+    // Only applies to the desktop dual-drawer layout.
+    drawer.classList.toggle('chat-open', Boolean(!isMobile && this.isDrawerOpen && this.isChatOpen));
 
     // Highlight the active icon button.
     // Chat button: active when the chat pane is visible.
@@ -1394,12 +1419,118 @@ export class SocialHUD {
   }
 
   /**
-   * Whether the viewport is in mobile layout.
+   * Effective right edge of the top-left HUD bar (including online-badge
+   * headroom) used to compute drawer thresholds.
+   * @returns {number}
+   */
+  _getEffectiveHudRight() {
+    if (typeof document !== 'undefined') {
+      const hudPanel = document.querySelector('#hud-overlay .hud-panel');
+      if (hudPanel && typeof hudPanel.getBoundingClientRect === 'function') {
+        const rect = hudPanel.getBoundingClientRect();
+        if (rect && rect.width > 0 && rect.right > 0) {
+          this._maxHudPanelRight = Math.max(this._maxHudPanelRight || 0, rect.right);
+        }
+      }
+    }
+    const baseRight = this._maxHudPanelRight > 0 ? this._maxHudPanelRight : HUD_DEFAULT_RIGHT_PX;
+    return baseRight + HUD_ONLINE_HEADROOM_PX;
+  }
+
+  /**
+   * Whether the viewport matches the full-screen media query.
+   * @returns {boolean}
+   */
+  _isFullScreenMedia() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 768px), (pointer: coarse)').matches
+    );
+  }
+
+  /**
+   * Whether the viewport is in mobile/full-screen layout.
    * @returns {boolean}
    */
   _isMobileLayout() {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
+    if (this._isFullScreenMedia()) return true;
+    if (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth > 0) {
+      return window.innerWidth < this._getEffectiveHudRight() + HUD_CLEARANCE_GAP_PX + LARGEST_SINGLE_DRAWER_WIDTH;
+    }
+    return false;
+  }
+
+  /**
+   * Whether the viewport can only host a single docked drawer (no dual-open).
+   * @returns {boolean}
+   */
+  _isSingleDrawerLayout() {
+    if (this._isMobileLayout()) return true;
+    if (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth > 0) {
+      return window.innerWidth < this._getEffectiveHudRight() + HUD_CLEARANCE_GAP_PX + DUAL_DRAWER_MAX_WIDTH;
+    }
+    return false;
+  }
+
+  /**
+   * Bind live resize listeners for dynamic drawer scaling.
+   * @returns {void}
+   */
+  _bindViewportScaling() {
+    if (this._viewportScalingBound) return;
+    this._viewportScalingBound = true;
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const handler = () => this._handleViewportChange();
+      window.addEventListener('resize', handler);
+      if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+        window.visualViewport.addEventListener('resize', handler);
+      }
+    }
+  }
+
+  /**
+   * Reconcile drawer state when the viewport crosses a scaling threshold.
+   * @returns {void}
+   */
+  _handleViewportChange() {
+    const isFullScreen = this._isMobileLayout();
+    const isSingleOnly = this._isSingleDrawerLayout();
+
+    if (isSingleOnly && this.isDrawerOpen && this.activeLeftPane && this.isChatOpen && this.activeLeftPane !== 'chat') {
+      // Reconcile dual-open down to a single drawer preserving the last layout.
+      if (this._lastLayout === 'chat') {
+        this.activeLeftPane = /** @type {any} */ (null);
+        this.isChatOpen = true;
+        this.activeMobileTab = 'chat';
+        this.unmountKennel();
+        this.stopStageAnimation();
+      } else {
+        this.isChatOpen = false;
+        this.activeMobileTab = /** @type {any} */ (this.activeLeftPane);
+      }
+    } else if (isFullScreen && this.isDrawerOpen) {
+      this.activeMobileTab = /** @type {any} */ (
+        this.activeLeftPane || (this.isChatOpen ? 'chat' : this.activeMobileTab || 'kennel')
+      );
+      if (this.activeMobileTab === 'chat') {
+        this.activeLeftPane = /** @type {any} */ (null);
+        this.isChatOpen = true;
+      } else {
+        this.isChatOpen = false;
+      }
+    }
+
+    this._syncDrawerPaneVisibility();
+
+    if (this.isDrawerOpen && this.activeLeftPane === 'owner') {
+      this._ensureStageCanvasSized();
+      this.renderHomeStage();
+    }
+
+    if (this.isChatViewed()) {
+      this._notifyChatViewed();
+    }
   }
 
   /**
@@ -1437,10 +1568,26 @@ export class SocialHUD {
         return;
       }
     }
-    if (this._isMobileLayout()) {
+    const isFullScreen = this._isMobileLayout();
+    const isSingleOnly = this._isSingleDrawerLayout();
+    if (isFullScreen) {
+      if (this.isDrawerOpen && this.activeMobileTab === pane && !this.isHomeLocked && !this.isOwnerSetupPending) {
+        this.collapse();
+        return;
+      }
       this.isDrawerOpen = true;
       this.activeMobileTab = /** @type {any} */ (pane);
       this.activeLeftPane = /** @type {any} */ (pane);
+      this.isChatOpen = false;
+    } else if (isSingleOnly) {
+      if (this.isDrawerOpen && this.activeLeftPane === pane && !this.isChatOpen && !this.isHomeLocked && !this.isOwnerSetupPending) {
+        this.collapse();
+        return;
+      }
+      this.isDrawerOpen = true;
+      this.activeLeftPane = /** @type {any} */ (pane);
+      this.activeMobileTab = /** @type {any} */ (pane);
+      this.isChatOpen = false;
     } else {
       if (this.isDrawerOpen && this.activeLeftPane === pane) {
         // Same pane: collapse it. Close the drawer only if chat is also closed.
@@ -1529,11 +1676,26 @@ export class SocialHUD {
       return;
     }
 
-    if (this._isMobileLayout()) {
+    const isFullScreen = this._isMobileLayout();
+    const isSingleOnly = this._isSingleDrawerLayout();
+    if (isFullScreen) {
+      if (this.isDrawerOpen && this.activeMobileTab === 'chat') {
+        this.collapse();
+        return;
+      }
       this.isDrawerOpen = true;
       this.activeMobileTab = 'chat';
       this.activeLeftPane = /** @type {any} */ (null);
       this.isChatOpen = true;
+    } else if (isSingleOnly) {
+      if (this.isDrawerOpen && this.isChatOpen && !this.activeLeftPane) {
+        this.collapse();
+        return;
+      }
+      this.isDrawerOpen = true;
+      this.isChatOpen = true;
+      this.activeLeftPane = /** @type {any} */ (null);
+      this.activeMobileTab = 'chat';
     } else {
       if (!this.isDrawerOpen) {
         // Drawer closed: open with chat only.
@@ -3111,6 +3273,7 @@ export class SocialHUD {
     if (el && title) {
       el.textContent = String(title).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim() || String(title);
     }
+    this._handleViewportChange();
   }
 
   /**
@@ -3123,6 +3286,7 @@ export class SocialHUD {
     if (badge && this._isOnlineCommons) {
       badge.textContent = `${this.playerCount} Online`;
     }
+    this._handleViewportChange();
   }
 
   /**
@@ -3160,6 +3324,7 @@ export class SocialHUD {
         badge.style.background = '#64748b';
       }
     }
+    this._handleViewportChange();
   }
 
   /**

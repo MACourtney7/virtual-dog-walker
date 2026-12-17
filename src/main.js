@@ -1072,7 +1072,29 @@ export class DownsGame {
       }
     }
 
-    // 8. Update Camera
+    // 8. Update Camera (frame owner left of drawers only when both drawers are open on desktop)
+    const doubleDrawerOpen = Boolean(
+      this.hud &&
+      this.hud.isDrawerOpen &&
+      this.hud.isChatOpen &&
+      this.hud.activeLeftPane &&
+      this.hud.activeLeftPane !== 'chat' &&
+      !this.hud.isHomeLocked &&
+      !this.hud.isOwnerSetupPending &&
+      typeof this.hud._isMobileLayout === 'function' &&
+      !this.hud._isMobileLayout()
+    );
+    if (doubleDrawerOpen && typeof document !== 'undefined') {
+      const leftPane = document.getElementById('drawer-left-pane');
+      const rect = leftPane ? leftPane.getBoundingClientRect() : null;
+      if (rect && rect.width > 0 && rect.left > 0 && rect.left < this.camera.viewportWidth) {
+        this.camera.setFocusScreenX(Math.max(48, rect.left / 2));
+      } else {
+        this.camera.setFocusScreenX(null);
+      }
+    } else if (typeof this.camera.setFocusScreenX === 'function') {
+      this.camera.setFocusScreenX(null);
+    }
     this.camera.update(dt);
   }
 

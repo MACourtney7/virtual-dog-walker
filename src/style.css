@@ -1197,6 +1197,31 @@ body {
   pointer-events: auto;
 }
 
+/* In-game Owner submenu card: allow clicking through freespace onto the game
+   canvas while keeping interactive controls clickable. */
+#unified-drawer:not(.setup-centered) #drawer-owner-pane > #cust-tab-walker,
+#unified-drawer:not(.setup-centered) .owner-setup-carousel,
+#unified-drawer:not(.setup-centered) #owner-setup-card,
+#unified-drawer:not(.setup-centered) #owner-setup-card .cust-subtab-pane,
+#unified-drawer:not(.setup-centered) #owner-setup-card .cust-form-group,
+#unified-drawer:not(.setup-centered) #owner-setup-card .cust-label,
+#unified-drawer:not(.setup-centered) #owner-setup-card .cust-palette,
+#unified-drawer:not(.setup-centered) #owner-setup-card .cust-btn-group {
+  pointer-events: none;
+}
+
+#unified-drawer:not(.setup-centered) #home-stage-preview,
+#unified-drawer:not(.setup-centered) #home-stage-preview *,
+#unified-drawer:not(.setup-centered) #walker-subtabs,
+#unified-drawer:not(.setup-centered) #walker-subtabs *,
+#unified-drawer:not(.setup-centered) #owner-setup-card input,
+#unified-drawer:not(.setup-centered) #owner-setup-card select,
+#unified-drawer:not(.setup-centered) #owner-setup-card button,
+#unified-drawer:not(.setup-centered) #owner-setup-card .color-swatch,
+#unified-drawer:not(.setup-centered) #btn-save-cust {
+  pointer-events: auto;
+}
+
 /* Chat burn button clickability: message children and chat controls are
    interactive while gaps in the message list remain click-through. */
 #proximity-chat-messages > *,

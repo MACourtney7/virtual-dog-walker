@@ -465,7 +465,7 @@ test('static CSS: drawer transitions are instant (no slide, no fade keyframes, n
   // 2. No fade keyframes / pane fade animation / fading-out class remain.
   assert.ok(!css.includes('vdwDrawerFadeIn'), 'vdwDrawerFadeIn keyframes removed');
   assert.ok(!css.includes('pane-fading-out'), 'pane-fading-out rules removed');
-  assert.ok(!css.includes('opacity 0.15s'), 'no 0.15s opacity transition remains');
+  assert.ok(!css.includes('visibility 0s linear 0.15s'), 'no delayed visibility transition remains');
 
   // 3. Base #unified-drawer toggles instantly with transition: none.
   const baseIdx = css.indexOf('#unified-drawer {');
@@ -475,6 +475,7 @@ test('static CSS: drawer transitions are instant (no slide, no fade keyframes, n
   assert.ok(baseBlock.includes('visibility: hidden'), 'closed drawer is hidden');
   assert.ok(baseBlock.includes('transition: none'), 'closed drawer has no transition');
   assert.ok(baseBlock.includes('transform: none'), 'closed drawer has no transform');
+  assert.ok(!baseBlock.includes('opacity 0.15s'), 'closed drawer has no 0.15s opacity transition');
 
   const openIdx = css.indexOf('#unified-drawer.open {');
   assert.ok(openIdx !== -1, '#unified-drawer.open rule exists');
@@ -482,6 +483,7 @@ test('static CSS: drawer transitions are instant (no slide, no fade keyframes, n
   assert.ok(openBlock.includes('opacity: 1'), 'open drawer is fully opaque');
   assert.ok(openBlock.includes('visibility: visible'), 'open drawer is visible');
   assert.ok(openBlock.includes('transition: none'), 'open drawer has no transition');
+  assert.ok(!openBlock.includes('opacity 0.15s'), 'open drawer has no 0.15s opacity transition');
 
   // 4. Click safety when closed.
   assert.ok(

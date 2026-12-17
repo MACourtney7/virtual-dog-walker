@@ -288,6 +288,15 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
    * @property {number} shake
    */
 
+  /**
+   * Canvas-local exclusion rectangle (CSS pixels) the dog must avoid.
+   * @typedef {Object} ExclusionRect
+   * @property {number} x
+   * @property {number} y
+   * @property {number} w
+   * @property {number} h
+   */
+
   // External globals, untyped sibling modules
   /** @type {any} */
   var CompanionDog = global.CompanionDog;
@@ -364,10 +373,12 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
   /** @type {number} */
   var noiseSeed = 1337;
 
-  // Right-side exclusion rectangle (in canvas CSS pixels) where the floating
-  // drawer button bar (#drawer-edge-tab) overlaps the canvas. The dog must
-  // never wander underneath it.
-  /** @type {{ x: number, y: number, w: number, h: number } | null} */
+  // Exclusion rectangles (in canvas CSS pixels) where floating UI overlaps the
+  // canvas: the drawer button bar (#drawer-edge-tab) and the docked care action
+  // bar (#home-action-bar). The dog must never wander underneath them.
+  /** @type {ExclusionRect[]} */
+  var exclusionRects = [];
+  /** @type {ExclusionRect | null} */
   var exclusionRect = null;
 
   /** @type {Particle[]} */
@@ -748,47 +759,48 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     };
   }
 
-  // Recompute the right-side exclusion rectangle from the drawer edge tab's
-  // bounding box, expressed in canvas CSS-pixel coordinates. Returns null when
-  // the tab is absent or does not overlap the canvas.
+  // Recompute the exclusion rectangles from the drawer edge tab and the docked
+  // care action bar, expressed in canvas CSS-pixel coordinates. Each element
+  // that is visibly rendered and overlaps the canvas contributes one rect.
   function computeExclusionRect() {
-    if (!canvas || !global.document) {
-      exclusionRect = null;
-      return;
-    }
-    var tab = global.document.getElementById('drawer-edge-tab');
-    if (!tab || typeof tab.getBoundingClientRect !== 'function') {
-      exclusionRect = null;
-      return;
-    }
-    var tabRect = tab.getBoundingClientRect();
+    exclusionRects = [];
+    exclusionRect = null;
+    if (!canvas || !global.document) return;
+
     var canvasRect = canvas.getBoundingClientRect();
-    if (!tabRect || !canvasRect || canvasRect.width <= 0 || canvasRect.height <= 0) {
-      exclusionRect = null;
-      return;
+    if (!canvasRect || canvasRect.width <= 0 || canvasRect.height <= 0) return;
+
+    var ids = ['drawer-edge-tab', 'home-action-bar'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = global.document.getElementById(ids[i]);
+      if (!el || typeof el.getBoundingClientRect !== 'function') continue;
+      // Skip elements explicitly hidden via inline style.
+      if (el.style && el.style.display === 'none') continue;
+
+      var r = el.getBoundingClientRect();
+      if (!r || r.width <= 0 || r.height <= 0) continue;
+
+      // Translate the element rect into canvas-local coordinates.
+      var left = r.left - canvasRect.left;
+      var top = r.top - canvasRect.top;
+      var right = r.right - canvasRect.left;
+      var bottom = r.bottom - canvasRect.top;
+
+      // Intersect with the canvas bounds.
+      var x0 = Math.max(0, left);
+      var y0 = Math.max(0, top);
+      var x1 = Math.min(fieldWidth, right);
+      var y1 = Math.min(fieldHeight, bottom);
+
+      if (x1 <= x0 || y1 <= y0) continue;
+
+      exclusionRects.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
     }
 
-    // Translate the tab rect into canvas-local coordinates.
-    var left = tabRect.left - canvasRect.left;
-    var top = tabRect.top - canvasRect.top;
-    var right = tabRect.right - canvasRect.left;
-    var bottom = tabRect.bottom - canvasRect.top;
-
-    // Intersect with the canvas bounds.
-    var x0 = Math.max(0, left);
-    var y0 = Math.max(0, top);
-    var x1 = Math.min(fieldWidth, right);
-    var y1 = Math.min(fieldHeight, bottom);
-
-    if (x1 <= x0 || y1 <= y0) {
-      exclusionRect = null;
-      return;
-    }
-
-    exclusionRect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    exclusionRect = exclusionRects.length > 0 ? exclusionRects[0] : null;
   }
 
-  // Whether a point (with an optional radius margin) falls inside the
+  // Whether a point (with an optional radius margin) falls inside any
   // exclusion rectangle.
   /**
    * @param {number} x
@@ -797,18 +809,24 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
    * @returns {boolean}
    */
   function isInExclusion(x, y, margin) {
-    if (!exclusionRect) return false;
+    if (exclusionRects.length === 0) return false;
     var m = margin || 0;
-    return (
-      x >= exclusionRect.x - m &&
-      x <= exclusionRect.x + exclusionRect.w + m &&
-      y >= exclusionRect.y - m &&
-      y <= exclusionRect.y + exclusionRect.h + m
-    );
+    for (var i = 0; i < exclusionRects.length; i++) {
+      var rect = exclusionRects[i];
+      if (
+        x >= rect.x - m &&
+        x <= rect.x + rect.w + m &&
+        y >= rect.y - m &&
+        y <= rect.y + rect.h + m
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
-  // Push a point out of the exclusion rectangle to the nearest edge (with a
-  // small margin), clamped to the field bounds.
+  // Push a point out of every exclusion rectangle it falls inside, to the
+  // nearest edge (with a small margin), clamped to the field bounds.
   /**
    * @param {number} x
    * @param {number} y
@@ -816,28 +834,36 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
    * @returns {{ x: number, y: number }}
    */
   function pushOutOfExclusion(x, y, margin) {
-    if (!exclusionRect || !isInExclusion(x, y, margin)) {
-      return { x: x, y: y };
-    }
+    if (exclusionRects.length === 0) return { x: x, y: y };
     var m = margin || 0;
-    var rect = exclusionRect;
-    // Distances to each edge of the (margin-expanded) rectangle.
-    var distLeft = x - (rect.x - m);
-    var distRight = (rect.x + rect.w + m) - x;
-    var distTop = y - (rect.y - m);
-    var distBottom = (rect.y + rect.h + m) - y;
-    var minDist = Math.min(distLeft, distRight, distTop, distBottom);
-
     var nx = x;
     var ny = y;
-    if (minDist === distLeft) {
-      nx = rect.x - m;
-    } else if (minDist === distRight) {
-      nx = rect.x + rect.w + m;
-    } else if (minDist === distTop) {
-      ny = rect.y - m;
-    } else {
-      ny = rect.y + rect.h + m;
+
+    for (var i = 0; i < exclusionRects.length; i++) {
+      var rect = exclusionRects[i];
+      var inside =
+        nx >= rect.x - m &&
+        nx <= rect.x + rect.w + m &&
+        ny >= rect.y - m &&
+        ny <= rect.y + rect.h + m;
+      if (!inside) continue;
+
+      // Distances to each edge of the (margin-expanded) rectangle.
+      var distLeft = nx - (rect.x - m);
+      var distRight = (rect.x + rect.w + m) - nx;
+      var distTop = ny - (rect.y - m);
+      var distBottom = (rect.y + rect.h + m) - ny;
+      var minDist = Math.min(distLeft, distRight, distTop, distBottom);
+
+      if (minDist === distLeft) {
+        nx = rect.x - m;
+      } else if (minDist === distRight) {
+        nx = rect.x + rect.w + m;
+      } else if (minDist === distTop) {
+        ny = rect.y - m;
+      } else {
+        ny = rect.y + rect.h + m;
+      }
     }
 
     nx = clamp(nx, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
@@ -855,8 +881,8 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     var tx = rand(minX, maxX);
     var ty = rand(minY, maxY);
 
-    // Steer the target out of the drawer button bar exclusion zone.
-    if (exclusionRect) {
+    // Steer the target out of the exclusion zones (drawer tab + action bar).
+    if (exclusionRects.length > 0) {
       var pushed = pushOutOfExclusion(tx, ty, DOG_RADIUS);
       tx = pushed.x;
       ty = pushed.y;
@@ -903,6 +929,9 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
    */
   function updateDog(dt) {
     if (!dog) return;
+
+    // Keep the exclusion zones in sync with the live UI layout.
+    computeExclusionRect();
 
     var dtSec = dt / 1000;
 
@@ -1003,8 +1032,8 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     dog.x = clamp(dog.x, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
     dog.y = clamp(dog.y, FIELD_PADDING, Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING));
 
-    // Keep the dog out from underneath the drawer button bar.
-    if (exclusionRect && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
+    // Keep the dog out from underneath the drawer button bar / action bar.
+    if (exclusionRects.length > 0 && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
       var pushed = pushOutOfExclusion(dog.x, dog.y, DOG_RADIUS);
       dog.x = pushed.x;
       dog.y = pushed.y;
@@ -1868,7 +1897,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     if (dog) {
       dog.x = clamp(dog.x, FIELD_PADDING, Math.max(FIELD_PADDING, fieldWidth - FIELD_PADDING));
       dog.y = clamp(dog.y, FIELD_PADDING, Math.max(FIELD_PADDING, fieldHeight - FIELD_PADDING));
-      if (exclusionRect && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
+      if (exclusionRects.length > 0 && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
         var pushed = pushOutOfExclusion(dog.x, dog.y, DOG_RADIUS);
         dog.x = pushed.x;
         dog.y = pushed.y;
@@ -2013,6 +2042,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     particles = [];
     particleFrame = 0;
     drawErrorLogged = false;
+    exclusionRects = [];
     exclusionRect = null;
   }
 

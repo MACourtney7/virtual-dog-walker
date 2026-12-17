@@ -578,9 +578,9 @@ export class SocialHUD {
           <button class="stage-ctrl-btn" id="dog-stage-rotate-left" aria-label="Rotate left">⟲</button>
           <button class="stage-ctrl-btn" id="dog-stage-rotate-right" aria-label="Rotate right">⟳</button>
         </div>
-      </div>
-      <div id="home-action-bar-host">
-        <div id="home-action-bar" class="home-action-bar"></div>
+        <div id="home-action-bar-host">
+          <div id="home-action-bar" class="home-action-bar"></div>
+        </div>
       </div>
       <div id="dog-slot-container"></div>
     `;

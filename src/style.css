@@ -2282,17 +2282,25 @@ body {
   max-width: none;
   min-width: 0;
   width: 100%;
+  height: 100%;
+  max-height: 100%;
   flex: 1 1 auto;
   margin-right: 0 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane,
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-owner-pane {
-  width: 100%;
-  min-width: 0;
-  max-width: none;
+  width: 360px;
+  min-width: 360px;
+  max-width: 360px;
+  margin: auto;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 0;
-  margin-right: 0;
 }
 
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) .drawer-chat-pane {
@@ -2303,6 +2311,24 @@ body {
   flex: 1 1 auto;
   border-left: none;
   border-top: none;
+}
+
+/* True edge-to-edge full-width fallback once the centered 360px pane no longer
+   clears the right-hand #drawer-edge-tab (~472px). */
+@media (max-width: 480px) {
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-left-pane,
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) .drawer-left-pane {
+    align-items: stretch;
+  }
+
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane,
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-owner-pane {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding-right: 0;
+  }
 }
 
 /* ==========================================================================

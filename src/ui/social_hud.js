@@ -207,6 +207,10 @@ export class SocialHUD {
     this._kennelMountToken = 0;
     /** @type {'kennel' | 'owner' | 'settings' | 'chat' | null} */
     this._lastLayout = 'kennel';
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    this._leftPaneFadeTimer = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    this._chatPaneFadeTimer = null;
 
     // Dynamic desktop drawer scaling state.
     /** @type {number} */
@@ -1118,6 +1122,52 @@ export class SocialHUD {
   }
 
   /**
+   * Fade a pane out over 0.15s, then hide it. Cancels any pending timer for
+   * the same pane first so rapid toggles never leave a stale timeout behind.
+   * @param {HTMLElement | null} el
+   * @param {'_leftPaneFadeTimer' | '_chatPaneFadeTimer'} timerKey
+   * @returns {void}
+   */
+  _fadeOutAndHide(el, timerKey) {
+    if (this[timerKey]) {
+      clearTimeout(/** @type {ReturnType<typeof setTimeout>} */ (this[timerKey]));
+      this[timerKey] = null;
+    }
+    if (!el || el.style.display === 'none') return;
+    if (typeof setTimeout !== 'function') {
+      el.style.display = 'none';
+      el.classList.remove('pane-fading-out');
+      return;
+    }
+    el.classList.add('pane-fading-out');
+    const timer = setTimeout(() => {
+      el.classList.remove('pane-fading-out');
+      el.style.display = 'none';
+      this[timerKey] = null;
+    }, 150);
+    // Never let a pending fade timer keep Node test processes alive.
+    if (timer && typeof (/** @type {any} */ (timer)).unref === 'function') {
+      /** @type {any} */ (timer).unref();
+    }
+    this[timerKey] = timer;
+  }
+
+  /**
+   * Cancel a pending pane fade-out and clear the fading class so the pane can
+   * be shown immediately.
+   * @param {HTMLElement | null} el
+   * @param {'_leftPaneFadeTimer' | '_chatPaneFadeTimer'} timerKey
+   * @returns {void}
+   */
+  _cancelPaneFade(el, timerKey) {
+    if (this[timerKey]) {
+      clearTimeout(/** @type {ReturnType<typeof setTimeout>} */ (this[timerKey]));
+      this[timerKey] = null;
+    }
+    if (el && el.classList) el.classList.remove('pane-fading-out');
+  }
+
+  /**
    * Show only the active pane based on drawer state.
    * @returns {void}
    */
@@ -1141,17 +1191,6 @@ export class SocialHUD {
       /** @type {HTMLElement} */ (p).style.display = name === activeLeft ? 'flex' : 'none';
     });
 
-    // Left pane container visible only when a left pane is active.
-    if (leftPane) {
-      leftPane.style.display = activeLeft ? 'flex' : 'none';
-    }
-
-    // Synchronously mount the Kennel pane the moment it becomes visible so
-    // `#home-field-canvas` never paints a blank frame.
-    if (this.isDrawerOpen && activeLeft === 'kennel') {
-      this.mountKennel();
-    }
-
     // Chat pane visibility:
     //  - Desktop: visible when the drawer is open AND chat is independently open.
     //  - Mobile: visible only when the chat tab is active.
@@ -1161,8 +1200,42 @@ export class SocialHUD {
     } else {
       chatActive = this.isDrawerOpen && this.isChatOpen;
     }
-    if (chatPane) {
-      chatPane.style.display = chatActive ? 'flex' : 'none';
+
+    if (!this.isDrawerOpen) {
+      // Closing the whole drawer: the drawer itself fades to opacity 0 over
+      // 0.15s, so leave the currently displayed panes visible during the fade.
+      // Instant dismissal (transition: none) hides them immediately.
+      const instant = Boolean(drawer.style && drawer.style.transition === 'none');
+      if (instant) {
+        this._cancelPaneFade(leftPane, '_leftPaneFadeTimer');
+        this._cancelPaneFade(chatPane, '_chatPaneFadeTimer');
+        if (leftPane) leftPane.style.display = 'none';
+        if (chatPane) chatPane.style.display = 'none';
+      }
+    } else {
+      // Drawer open: reveal the active left pane, fade out the rest.
+      if (leftPane) {
+        if (activeLeft) {
+          this._cancelPaneFade(leftPane, '_leftPaneFadeTimer');
+          leftPane.style.display = 'flex';
+        } else {
+          this._fadeOutAndHide(leftPane, '_leftPaneFadeTimer');
+        }
+      }
+      if (chatPane) {
+        if (chatActive) {
+          this._cancelPaneFade(chatPane, '_chatPaneFadeTimer');
+          chatPane.style.display = 'flex';
+        } else {
+          this._fadeOutAndHide(chatPane, '_chatPaneFadeTimer');
+        }
+      }
+    }
+
+    // Synchronously mount the Kennel pane the moment it becomes visible so
+    // `#home-field-canvas` never paints a blank frame.
+    if (this.isDrawerOpen && activeLeft === 'kennel') {
+      this.mountKennel();
     }
 
     // Toggle `.compact-drawer` for full-screen single-pane mode (never during

@@ -1151,14 +1151,25 @@ body {
   border-left: none;
   box-shadow: none;
   z-index: 55;
-  transform: translateX(100%);
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
   pointer-events: none;
 }
 
 #unified-drawer.open {
-  transform: translateX(0);
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.15s ease, visibility 0s linear 0s;
   pointer-events: none;
+}
+
+/* Click safety: a closed drawer and all its descendants are inert. */
+#unified-drawer:not(.open),
+#unified-drawer:not(.open) * {
+  pointer-events: none !important;
 }
 
 /* Ensure all interactive drawer content (and descendants) is clickable
@@ -2104,8 +2115,8 @@ body {
     margin-bottom: 14px;
   }
 
-  /* Unified Drawer: full-screen on mobile, slides in from the right so the
-     edge tab stays visible on-screen while closed (mirrors desktop). */
+  /* Unified Drawer: full-screen on mobile, fades in place so the edge tab
+     stays visible on-screen while closed (mirrors desktop). */
   #unified-drawer {
     top: 0;
     left: 0;
@@ -2114,7 +2125,10 @@ body {
     height: 100vh;
     height: 100dvh;
     border-left: none;
-    transform: translateX(100%);
+    transform: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease, visibility 0s linear 0.15s;
     flex-direction: column;
     background: transparent;
     backdrop-filter: none;
@@ -2124,15 +2138,11 @@ body {
   }
 
   #unified-drawer.open {
-    transform: translateX(0);
-  }
-
-  #unified-drawer.open {
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.15s ease, visibility 0s linear 0s;
     right: 0;
-  }
-
-  #unified-drawer.open {
-    transform: translateX(0);
   }
 
   .drawer-edge-tab,
@@ -2257,7 +2267,10 @@ body {
   height: 100vh;
   height: 100dvh;
   border-left: none;
-  transform: translateX(100%);
+  transform: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
   flex-direction: column;
   background: transparent;
   backdrop-filter: none;
@@ -2267,7 +2280,10 @@ body {
 }
 
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered).open {
-  transform: translateX(0);
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.15s ease, visibility 0s linear 0s;
   right: 0;
 }
 
@@ -2355,6 +2371,36 @@ body {
 }
 
 /* ==========================================================================
+   Fast pane fade-in / fade-out (0.15s) for drawer pane switches
+   ========================================================================== */
+
+@keyframes vdwDrawerFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+#unified-drawer.open #drawer-left-pane .drawer-pane,
+#unified-drawer.open #drawer-chat-pane {
+  animation: vdwDrawerFadeIn 0.15s ease-out;
+}
+
+#unified-drawer.open .pane-fading-out,
+#unified-drawer.open .pane-fading-out * {
+  pointer-events: none !important;
+}
+
+#unified-drawer.open .pane-fading-out {
+  opacity: 0 !important;
+  transition: opacity 0.15s ease;
+  animation: none !important;
+}
+
+/* ==========================================================================
    Home-locked initial dog setup (placed last to win the cascade)
    ========================================================================== */
 
@@ -2370,6 +2416,8 @@ body {
   height: 100vh;
   height: 100dvh;
   transform: none;
+  opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -2456,6 +2504,8 @@ body {
   height: 100vh;
   height: 100dvh;
   transform: none;
+  opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   display: flex;
   align-items: center;

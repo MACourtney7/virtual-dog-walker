@@ -418,45 +418,69 @@ body {
 }
 
 /* Care Action Bar & Feed Button */
-#home-action-bar,
-.home-action-bar {
+#home-action-bar-host {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  z-index: 2;
   display: flex;
   justify-content: center;
+  padding: 0 10px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+#home-action-bar,
+.home-action-bar {
+  display: inline-flex;
+  justify-content: center;
   align-items: center;
-  gap: 10px;
-  padding: 4px 0 2px 0;
-  width: 100%;
+  gap: 8px;
+  padding: 0;
+  width: auto;
+  pointer-events: auto;
 }
 
 .btn-action-feed,
 #btn-action-feed {
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(16, 185, 129, 0.65);
   color: #ecfdf5;
   font-weight: 600;
-  font-size: 0.92rem;
-  padding: 8px 20px;
+  font-size: 0.86rem;
+  padding: 7px 14px;
   border-radius: 10px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px rgba(0, 0, 0, 0.45);
   font-family: inherit;
+  white-space: nowrap;
 }
 
 .btn-action-feed:hover,
 #btn-action-feed:hover {
-  background: rgba(16, 185, 129, 0.26);
-  border-color: rgba(16, 185, 129, 0.65);
+  background: rgba(12, 54, 45, 0.94);
+  border-color: rgba(52, 211, 153, 0.85);
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 .btn-action-feed:active,
 #btn-action-feed:active {
   transform: translateY(0);
+}
+
+.btn-action-feed.is-needed,
+#btn-action-feed.is-needed {
+  background: rgba(12, 54, 45, 0.94);
+  border-color: rgba(52, 211, 153, 0.9);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.45), 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 .btn-action-feed:disabled,

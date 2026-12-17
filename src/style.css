@@ -2033,6 +2033,18 @@ body {
     display: none !important;
   }
 
+  /* Layout-only HUD rules (no size reductions) so desktop resizing across
+     768px never shrinks or jumps the top-left HUD bar. Compact sizing lives
+     in the @media (pointer: coarse), (max-width: 480px) block below. */
+  #hud-overlay {
+    justify-content: flex-start;
+    align-items: flex-start;
+  }
+
+  .hud-panel {
+    flex-wrap: wrap;
+  }
+
   #chat-container {
     bottom: max(96px, env(safe-area-inset-bottom));
     width: 90%;

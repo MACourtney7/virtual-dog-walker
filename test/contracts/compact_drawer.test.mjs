@@ -455,6 +455,85 @@ test('static CSS: compact-drawer rules sit after mobile media and before home-lo
   assert.ok(compactIdx < homeLockedIdx, 'compact-drawer rule comes before the home-locked section');
 });
 
+test('static CSS: drawer uses 0.15s opacity fade, no translateX slide, pane fade keyframes exist', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. No horizontal slide rules remain anywhere in the stylesheet.
+  assert.ok(!css.includes('translateX(100%)'), 'no translateX(100%) slide rules remain');
+  assert.ok(!css.includes('transition: transform 0.32s'), 'old 0.32s transform transition removed');
+
+  // 2. Base #unified-drawer uses opacity + visibility fade at 0.15s.
+  const baseIdx = css.indexOf('#unified-drawer {');
+  assert.ok(baseIdx !== -1, 'base #unified-drawer rule exists');
+  const baseBlock = css.slice(baseIdx, baseIdx + 500);
+  assert.ok(baseBlock.includes('opacity: 0'), 'closed drawer starts at opacity 0');
+  assert.ok(baseBlock.includes('visibility: hidden'), 'closed drawer is hidden');
+  assert.ok(baseBlock.includes('transition: opacity 0.15s ease'), 'closed drawer fades over 0.15s');
+  assert.ok(baseBlock.includes('transform: none'), 'closed drawer has no transform');
+
+  const openIdx = css.indexOf('#unified-drawer.open {');
+  assert.ok(openIdx !== -1, '#unified-drawer.open rule exists');
+  const openBlock = css.slice(openIdx, openIdx + 300);
+  assert.ok(openBlock.includes('opacity: 1'), 'open drawer is fully opaque');
+  assert.ok(openBlock.includes('visibility: visible'), 'open drawer is visible');
+  assert.ok(openBlock.includes('transition: opacity 0.15s ease'), 'open drawer fades over 0.15s');
+
+  // 3. Click safety when closed.
+  assert.ok(
+    css.includes('#unified-drawer:not(.open),\n#unified-drawer:not(.open) * {\n  pointer-events: none !important;'),
+    'closed drawer and descendants are inert'
+  );
+
+  // 4. Home-locked and setup-centered stay visible.
+  const homeLockedIdx = css.indexOf('#unified-drawer.home-locked {');
+  assert.ok(homeLockedIdx !== -1, 'home-locked rule exists');
+  const homeLockedBlock = css.slice(homeLockedIdx, homeLockedIdx + 300);
+  assert.ok(homeLockedBlock.includes('opacity: 1'), 'home-locked drawer is opaque');
+  assert.ok(homeLockedBlock.includes('visibility: visible'), 'home-locked drawer is visible');
+
+  const setupCenteredIdx = css.indexOf('#unified-drawer.setup-centered {');
+  assert.ok(setupCenteredIdx !== -1, 'setup-centered rule exists');
+  const setupCenteredBlock = css.slice(setupCenteredIdx, setupCenteredIdx + 300);
+  assert.ok(setupCenteredBlock.includes('opacity: 1'), 'setup-centered drawer is opaque');
+  assert.ok(setupCenteredBlock.includes('visibility: visible'), 'setup-centered drawer is visible');
+
+  // 5. Pane fade-in keyframes and fade-out class exist.
+  assert.ok(css.includes('@keyframes vdwDrawerFadeIn'), 'vdwDrawerFadeIn keyframes exist');
+  assert.ok(css.includes('animation: vdwDrawerFadeIn 0.15s ease-out'), 'panes fade in over 0.15s');
+  assert.ok(css.includes('.pane-fading-out'), 'pane-fading-out class exists');
+  assert.ok(css.includes('opacity: 0 !important'), 'fading-out pane drops to opacity 0');
+});
+
+test('behavioral: closing chat while kennel stays open fades chat out, reopening cancels the fade', () => {
+  mockWindow.innerWidth = 1400;
+  hudPanelRect = { left: 16, top: 16, right: 200, bottom: 60, width: 184, height: 44 };
+  const hud = makeHUD();
+  resetDrawerState(hud);
+
+  const chatPane = ensureElement('drawer-chat-pane');
+  const leftPane = ensureElement('drawer-left-pane');
+
+  // Open kennel + chat together on wide desktop.
+  hud.openToPane('kennel');
+  hud.openToChat();
+  assert.equal(hud.isChatOpen, true, 'chat opens alongside kennel');
+  assert.equal(chatPane.style.display, 'flex', 'chat pane is displayed');
+  assert.equal(chatPane.classList.contains('pane-fading-out'), false, 'chat pane is not fading');
+
+  // Close chat while kennel remains open: chat pane starts fading out.
+  hud.openToChat();
+  assert.equal(hud.isChatOpen, false, 'chat closes while kennel stays open');
+  assert.equal(hud.isDrawerOpen, true, 'drawer stays open for kennel');
+  assert.equal(chatPane.classList.contains('pane-fading-out'), true, 'chat pane enters pane-fading-out');
+  assert.equal(leftPane.style.display, 'flex', 'kennel left pane stays visible');
+
+  // Re-open chat before the fade completes: fade is cancelled immediately.
+  hud.openToChat();
+  assert.equal(hud.isChatOpen, true, 'chat re-opens');
+  assert.equal(chatPane.classList.contains('pane-fading-out'), false, 'pane-fading-out cancelled on reopen');
+  assert.equal(chatPane.style.display, 'flex', 'chat pane is displayed again');
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

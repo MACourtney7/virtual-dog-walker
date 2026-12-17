@@ -1532,7 +1532,8 @@ body {
 
 .drawer-chat-pane #proximity-chat-input-container,
 .drawer-chat-pane .zero-chat-input-container,
-.drawer-chat-pane .chat-input-container {
+.drawer-chat-pane .chat-input-container,
+.drawer-chat-pane .zero-chat-input-bar {
   flex: 0 0 auto;
   margin-top: auto;
 }
@@ -2032,35 +2033,16 @@ body {
     display: none !important;
   }
 
+  /* Layout-only HUD rules (no size reductions) so desktop resizing across
+     768px never shrinks or jumps the top-left HUD bar. Compact sizing lives
+     in the @media (pointer: coarse), (max-width: 480px) block below. */
   #hud-overlay {
-    top: max(10px, env(safe-area-inset-top));
-    left: max(10px, env(safe-area-inset-left));
-    right: max(10px, env(safe-area-inset-right));
     justify-content: flex-start;
     align-items: flex-start;
-    gap: 8px;
   }
 
   .hud-panel {
-    padding: 6px 10px;
     flex-wrap: wrap;
-    gap: 8px;
-    max-width: calc(100vw - 20px);
-  }
-
-  .hud-pill {
-    font-size: 0.8rem;
-    gap: 5px;
-  }
-
-  .hud-pill-badge {
-    font-size: 0.7rem;
-    padding: 2px 6px;
-  }
-
-  .btn-share {
-    padding: 5px 10px;
-    font-size: 0.78rem;
   }
 
   #chat-container {
@@ -2103,7 +2085,7 @@ body {
     transform: translateY(-12px) scale(0.98);
   }
 
-  #proximity-chat-messages {
+  #proximity-chat-panel #proximity-chat-messages {
     max-height: calc(var(--vdw-viewport-height, 100vh) - 140px);
     padding: 8px 10px;
   }
@@ -2200,6 +2182,7 @@ body {
     max-width: none;
     min-width: 0;
     width: 100%;
+    height: 100%;
     flex: 1 1 auto;
     border-left: none;
     border-top: none;
@@ -2218,6 +2201,45 @@ body {
   #unified-drawer.home-locked .drawer-pane[data-pane="kennel"] {
     width: min(360px, calc(100vw - 24px));
     max-width: min(360px, calc(100vw - 24px));
+  }
+}
+
+/* ==========================================================================
+   Compact HUD sizing for touch devices and very narrow viewports.
+   Scoped away from @media (max-width: 768px) so desktop window resizing
+   across 768px never shrinks or jumps the top-left HUD bar.
+   ========================================================================== */
+
+@media (pointer: coarse), (max-width: 480px) {
+  #hud-overlay {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .hud-panel {
+    padding: 6px 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: calc(100vw - 20px);
+  }
+
+  .hud-pill {
+    font-size: 0.8rem;
+    gap: 5px;
+  }
+
+  .hud-pill-badge {
+    font-size: 0.7rem;
+    padding: 2px 6px;
+  }
+
+  .btn-share {
+    padding: 5px 10px;
+    font-size: 0.78rem;
   }
 }
 
@@ -2277,6 +2299,7 @@ body {
   max-width: none;
   min-width: 0;
   width: 100%;
+  height: 100%;
   flex: 1 1 auto;
   border-left: none;
   border-top: none;

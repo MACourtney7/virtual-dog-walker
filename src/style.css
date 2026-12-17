@@ -1508,34 +1508,22 @@ body {
   pointer-events: auto;
 }
 
-/* Subtle glossy metallic frosted sheen for in-game drawer chat bubbles */
+/* Flat dark frosted glass for in-game drawer chat bubbles */
 #drawer-chat-pane .zero-chat-widget .message-incoming {
-  background: linear-gradient(
-    165deg,
-    rgba(14, 116, 144, 0.72) 0%,
-    rgba(15, 36, 58, 0.84) 55%,
-    rgba(15, 23, 42, 0.88) 100%
-  );
+  background: rgba(14, 45, 72, 0.86);
   border: 1px solid rgba(56, 189, 248, 0.45);
   border-left: 3px solid var(--peer-color, #38bdf8);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
 #drawer-chat-pane .zero-chat-widget .message-outgoing {
-  background: linear-gradient(
-    165deg,
-    rgba(6, 95, 70, 0.72) 0%,
-    rgba(14, 48, 44, 0.84) 55%,
-    rgba(15, 23, 42, 0.88) 100%
-  );
+  background: rgba(12, 54, 45, 0.86);
   border: 1px solid rgba(52, 211, 153, 0.45);
   border-left: 3px solid #10b981;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 4px 14px rgba(0, 0, 0, 0.35);
 }
 

@@ -439,12 +439,22 @@ export class DownsGame {
       }
 
       let zoom = 1.0;
+      const isCoarsePointer = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(pointer: coarse)').matches;
       if (this._hasPinchZoomed && typeof this.camera.zoom === 'number') {
         zoom = this.camera.zoom;
-      } else if (width < 600) {
-        zoom = Math.max(0.75, Math.min(0.85, 0.75 + (width / 600) * 0.10));
-      } else if (width < 900) {
-        zoom = 0.88;
+      } else if (isCoarsePointer || width < 480) {
+        // Responsive small-viewport zoom only for touch devices or very narrow
+        // viewports. Fine-pointer desktop resizing keeps zoom at 1.0 so the
+        // world never snaps in/out across the 600px / 900px breakpoints.
+        if (width < 600) {
+          zoom = Math.max(0.75, Math.min(0.85, 0.75 + (width / 600) * 0.10));
+        } else if (width < 900) {
+          zoom = 0.88;
+        } else {
+          zoom = 1.0;
+        }
       } else {
         zoom = 1.0;
       }

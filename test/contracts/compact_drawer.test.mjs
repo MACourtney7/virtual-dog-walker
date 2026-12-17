@@ -388,7 +388,25 @@ test('static JS: desktop fine-pointer resize keeps zoom at 1.0 for width >= 480'
 test('static CSS: compact-drawer centers 360px panes and falls back to full-width at <=480px', () => {
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
 
-  // 1. Centered 360px desktop-resolution stage inside the compact-drawer section.
+  // 1. Unified centered 360px selector block anchors all centered menus
+  //    (compact-drawer, home-locked, setup-centered) at top: max(68px, 10vh).
+  const unifiedIdx = css.indexOf(
+    '#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-left-pane,'
+  );
+  assert.ok(unifiedIdx !== -1, 'unified centered left-pane selector block exists');
+  const unifiedBlock = css.slice(unifiedIdx, unifiedIdx + 900);
+  assert.ok(
+    unifiedBlock.includes('#unified-drawer.home-locked #drawer-left-pane'),
+    'unified block includes home-locked left pane'
+  );
+  assert.ok(
+    unifiedBlock.includes('#unified-drawer.setup-centered #drawer-left-pane'),
+    'unified block includes setup-centered left pane'
+  );
+  assert.ok(unifiedBlock.includes('top: max(68px, 10vh)'), 'unified block anchors at top: max(68px, 10vh)');
+  assert.ok(unifiedBlock.includes('margin: 0 auto !important'), 'unified block centers horizontally');
+
+  // 2. Centered 360px desktop-resolution stage inside the compact-drawer section.
   const centeredIdx = css.indexOf(
     '#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane,'
   );
@@ -396,9 +414,9 @@ test('static CSS: compact-drawer centers 360px panes and falls back to full-widt
   const centeredBlock = css.slice(centeredIdx, centeredIdx + 400);
   assert.ok(centeredBlock.includes('width: 360px'), 'centered pane keeps 360px width');
   assert.ok(centeredBlock.includes('max-width: 360px'), 'centered pane caps at 360px');
-  assert.ok(centeredBlock.includes('margin: auto'), 'centered pane floats vertically + horizontally centered');
+  assert.ok(centeredBlock.includes('margin: 0 auto'), 'centered pane centers horizontally only (no vertical bounce)');
 
-  // 2. <=480px fallback switches to true edge-to-edge full width.
+  // 3. <=480px fallback switches to true edge-to-edge full width.
   const fallbackIdx = css.indexOf('@media (max-width: 480px) {', centeredIdx);
   assert.ok(fallbackIdx !== -1, '<=480px fallback media block exists after the centered rule');
   const homeLockedIdx = css.indexOf('#unified-drawer.home-locked {');
@@ -406,6 +424,12 @@ test('static CSS: compact-drawer centers 360px panes and falls back to full-widt
   assert.ok(fallbackIdx < homeLockedIdx, '<=480px fallback sits before the home-locked section');
 
   const fallbackBlock = css.slice(fallbackIdx, homeLockedIdx);
+  assert.ok(
+    fallbackBlock.includes('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-left-pane'),
+    'fallback targets the compact-drawer left pane'
+  );
+  assert.ok(fallbackBlock.includes('position: static'), 'fallback resets left pane to static positioning');
+  assert.ok(fallbackBlock.includes('padding: 68px 0 16px'), 'fallback clears the top-left HUD panel');
   assert.ok(
     fallbackBlock.includes('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane'),
     'fallback targets the compact-drawer kennel pane'

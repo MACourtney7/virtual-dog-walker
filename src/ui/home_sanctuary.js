@@ -762,7 +762,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
   // that is visibly rendered and overlaps the canvas contributes one rect.
   function computeExclusionRect() {
     exclusionRects = [];
-    if (!canvas || !global.document) return;
+    if (!canvas || typeof canvas.getBoundingClientRect !== 'function' || !global.document) return;
 
     var canvasRect = canvas.getBoundingClientRect();
     if (!canvasRect || canvasRect.width <= 0 || canvasRect.height <= 0) return;

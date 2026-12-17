@@ -310,6 +310,64 @@ test('click-active-to-close in single-docked (960px) and full-screen (740px)', (
   }
 });
 
+test('static CSS: HUD sizing scoped away from 768px, chat max-height scoped to panel, input bar flush', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. HUD compact overrides live in a coarse-pointer / <=480px block, not 768px.
+  const hudMediaIdx = css.indexOf('@media (pointer: coarse), (max-width: 480px)');
+  assert.ok(hudMediaIdx !== -1, 'coarse-pointer / <=480px HUD media block exists');
+  const hudBlock = css.slice(hudMediaIdx, hudMediaIdx + 900);
+  assert.ok(hudBlock.includes('.hud-panel'), 'HUD media block contains .hud-panel');
+  assert.ok(hudBlock.includes('.hud-pill'), 'HUD media block contains .hud-pill');
+  assert.ok(hudBlock.includes('.btn-share'), 'HUD media block contains .btn-share');
+
+  // The 768px media block must not contain the .hud-panel size override.
+  const media768Idx = css.indexOf('@media (max-width: 768px),');
+  assert.ok(media768Idx !== -1, '768px media block exists');
+  const media768Block = css.slice(media768Idx, media768Idx + 1200);
+  assert.ok(!media768Block.includes('.hud-panel'), '768px media block must not shrink .hud-panel');
+
+  // 2. The -140px max-height is scoped to the standalone panel, not the drawer chat.
+  assert.ok(
+    css.includes('#proximity-chat-panel #proximity-chat-messages'),
+    'max-height -140px scoped to #proximity-chat-panel #proximity-chat-messages'
+  );
+  assert.ok(
+    !css.includes('\n  #proximity-chat-messages {\n    max-height: calc(var(--vdw-viewport-height, 100vh) - 140px);'),
+    'unscoped #proximity-chat-messages max-height rule removed'
+  );
+
+  // 3. Embedded chat input bar is flush at the bottom.
+  const inputBarIdx = css.indexOf('.drawer-chat-pane .zero-chat-input-bar');
+  assert.ok(inputBarIdx !== -1, '.drawer-chat-pane .zero-chat-input-bar rule exists');
+  const inputBarBlock = css.slice(inputBarIdx, inputBarIdx + 200);
+  assert.ok(inputBarBlock.includes('margin-top: auto'), 'embedded chat input bar uses margin-top: auto');
+});
+
+test('static JS: desktop fine-pointer resize keeps zoom at 1.0 for width >= 480', () => {
+  const mainPath = path.resolve(__dirname, '../../src/main.js');
+  const mainJs = fs.readFileSync(mainPath, 'utf8');
+
+  // Coarse-pointer detection gates the responsive small-viewport zoom.
+  assert.ok(
+    mainJs.includes("matchMedia('(pointer: coarse)')"),
+    'main.js detects coarse pointer via matchMedia'
+  );
+  assert.ok(
+    mainJs.includes('isCoarsePointer || width < 480'),
+    'responsive zoom is gated on coarse pointer or width < 480'
+  );
+  // The 600/900 breakpoints must not apply unconditionally on desktop.
+  assert.ok(
+    !/else if \(width < 600\)/.test(mainJs),
+    'width < 600 zoom branch is not unconditional'
+  );
+  assert.ok(
+    !/else if \(width < 900\)/.test(mainJs),
+    'width < 900 zoom branch is not unconditional'
+  );
+});
+
 test('static CSS: compact-drawer rules sit after mobile media and before home-locked', () => {
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
   const mediaIdx = css.indexOf('@media (max-width: 768px)');

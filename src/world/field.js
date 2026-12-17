@@ -291,6 +291,18 @@ export class Camera {
     /** @type {DynamicEntity|null} */
     this.target = null;
     this.lerpSpeed = 0.08;
+    /** @type {number | null} */
+    this.focusScreenX = null;
+  }
+
+  /**
+   * Set the horizontal screen pixel coordinate at which `this.target` is
+   * framed (`null` restores horizontal center `viewportWidth / 2`).
+   * @param {number | null} screenX
+   * @returns {void}
+   */
+  setFocusScreenX(screenX) {
+    this.focusScreenX = (typeof screenX === 'number' && Number.isFinite(screenX)) ? screenX : null;
   }
 
   /**
@@ -324,7 +336,10 @@ export class Camera {
 
     const viewWorldW = this.viewportWidth / this.zoom;
     const viewWorldH = this.viewportHeight / this.zoom;
-    const targetCenterX = this.target.x - viewWorldW / 2;
+    const focusX = (typeof this.focusScreenX === 'number' && Number.isFinite(this.focusScreenX))
+      ? Math.max(0, Math.min(this.viewportWidth, this.focusScreenX))
+      : this.viewportWidth / 2;
+    const targetCenterX = this.target.x - focusX / this.zoom;
     const targetCenterY = this.target.y - viewWorldH / 2;
 
     this.x += (targetCenterX - this.x) * (1 - Math.exp(-this.lerpSpeed * 60 * dt));

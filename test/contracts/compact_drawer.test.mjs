@@ -314,18 +314,25 @@ test('static CSS: HUD sizing scoped away from 768px, chat max-height scoped to p
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
 
   // 1. HUD compact overrides live in a coarse-pointer / <=480px block, not 768px.
-  const hudMediaIdx = css.indexOf('@media (pointer: coarse), (max-width: 480px)');
+  // Match the actual media rule block (with opening brace) so we skip the CSS
+  // comment that also mentions this media query.
+  const hudMediaIdx = css.indexOf('@media (pointer: coarse), (max-width: 480px) {');
   assert.ok(hudMediaIdx !== -1, 'coarse-pointer / <=480px HUD media block exists');
   const hudBlock = css.slice(hudMediaIdx, hudMediaIdx + 900);
   assert.ok(hudBlock.includes('.hud-panel'), 'HUD media block contains .hud-panel');
   assert.ok(hudBlock.includes('.hud-pill'), 'HUD media block contains .hud-pill');
   assert.ok(hudBlock.includes('.btn-share'), 'HUD media block contains .btn-share');
 
-  // The 768px media block must not contain the .hud-panel size override.
+  // The 768px media block intentionally retains layout-only rules
+  // (#hud-overlay justify-content, .hud-panel flex-wrap) for
+  // test_social_hud_layout.py, but must NOT contain size-reduction overrides.
   const media768Idx = css.indexOf('@media (max-width: 768px),');
   assert.ok(media768Idx !== -1, '768px media block exists');
-  const media768Block = css.slice(media768Idx, media768Idx + 1200);
-  assert.ok(!media768Block.includes('.hud-panel'), '768px media block must not shrink .hud-panel');
+  assert.ok(media768Idx < hudMediaIdx, '768px media block precedes the coarse-pointer block');
+  const media768Block = css.slice(media768Idx, hudMediaIdx);
+  assert.ok(!media768Block.includes('padding: 6px 10px'), '768px media block must not shrink .hud-panel padding');
+  assert.ok(!media768Block.includes('.hud-pill'), '768px media block must not contain .hud-pill overrides');
+  assert.ok(!media768Block.includes('.hud-pill-badge'), '768px media block must not contain .hud-pill-badge overrides');
 
   // 2. The -140px max-height is scoped to the standalone panel, not the drawer chat.
   assert.ok(
@@ -357,14 +364,24 @@ test('static JS: desktop fine-pointer resize keeps zoom at 1.0 for width >= 480'
     mainJs.includes('isCoarsePointer || width < 480'),
     'responsive zoom is gated on coarse pointer or width < 480'
   );
-  // The 600/900 breakpoints must not apply unconditionally on desktop.
+
+  // The 600/900 zoom breakpoints must be nested inside the
+  // `if (isCoarsePointer || width < 480)` block, and the fine-pointer
+  // desktop `else` branch must set zoom = 1.0.
+  const coarseGateIdx = mainJs.indexOf('if (isCoarsePointer || width < 480)');
+  assert.ok(coarseGateIdx !== -1, 'coarse-pointer gate block exists');
+  const coarseGateBlock = mainJs.slice(coarseGateIdx, coarseGateIdx + 600);
   assert.ok(
-    !/else if \(width < 600\)/.test(mainJs),
-    'width < 600 zoom branch is not unconditional'
+    coarseGateBlock.includes('width < 600'),
+    'width < 600 zoom branch is nested inside the coarse-pointer gate'
   );
   assert.ok(
-    !/else if \(width < 900\)/.test(mainJs),
-    'width < 900 zoom branch is not unconditional'
+    coarseGateBlock.includes('width < 900'),
+    'width < 900 zoom branch is nested inside the coarse-pointer gate'
+  );
+  assert.ok(
+    /else\s*\{\s*zoom\s*=\s*1\.0;/.test(coarseGateBlock),
+    'fine-pointer desktop else branch sets zoom = 1.0'
   );
 });
 

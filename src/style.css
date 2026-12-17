@@ -1493,6 +1493,20 @@ body {
   margin-top: auto;
 }
 
+/* Hide the global burn button in the in-game drawer chat header */
+.drawer-chat-pane .btn-header-burn {
+  display: none !important;
+}
+
+/* Reduce message bubble transparency for the in-game drawer chat */
+#drawer-chat-pane .zero-chat-widget .message-incoming {
+  background: rgba(14, 165, 233, 0.32);
+}
+
+#drawer-chat-pane .zero-chat-widget .message-outgoing {
+  background: rgba(16, 185, 129, 0.34);
+}
+
 /* Dynamic chat bubble avoidance: indent bubbles that vertically overlap the edge tab */
 .under-edge-tab {
   margin-right: 52px;

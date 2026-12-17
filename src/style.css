@@ -1154,7 +1154,7 @@ body {
   transform: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
+  transition: none;
   pointer-events: none;
 }
 
@@ -1162,7 +1162,7 @@ body {
   transform: none;
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.15s ease, visibility 0s linear 0s;
+  transition: none;
   pointer-events: none;
 }
 
@@ -2128,7 +2128,7 @@ body {
     transform: none;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 0.15s ease, visibility 0s linear 0.15s;
+    transition: none;
     flex-direction: column;
     background: transparent;
     backdrop-filter: none;
@@ -2141,7 +2141,7 @@ body {
     transform: none;
     opacity: 1;
     visibility: visible;
-    transition: opacity 0.15s ease, visibility 0s linear 0s;
+    transition: none;
     right: 0;
   }
 
@@ -2270,7 +2270,7 @@ body {
   transform: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.15s ease, visibility 0s linear 0.15s;
+  transition: none;
   flex-direction: column;
   background: transparent;
   backdrop-filter: none;
@@ -2283,7 +2283,7 @@ body {
   transform: none;
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.15s ease, visibility 0s linear 0s;
+  transition: none;
   right: 0;
 }
 
@@ -2368,36 +2368,6 @@ body {
     margin: 0;
     padding-right: 0;
   }
-}
-
-/* ==========================================================================
-   Fast pane fade-in / fade-out (0.15s) for drawer pane switches
-   ========================================================================== */
-
-@keyframes vdwDrawerFadeIn {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-#unified-drawer.open #drawer-left-pane .drawer-pane,
-#unified-drawer.open #drawer-chat-pane {
-  animation: vdwDrawerFadeIn 0.15s ease-out;
-}
-
-#unified-drawer.open .pane-fading-out,
-#unified-drawer.open .pane-fading-out * {
-  pointer-events: none !important;
-}
-
-#unified-drawer.open .pane-fading-out {
-  opacity: 0 !important;
-  transition: opacity 0.15s ease;
-  animation: none !important;
 }
 
 /* ==========================================================================

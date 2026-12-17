@@ -1160,8 +1160,8 @@ body {
 .customizer-section *,
 .customizer-actions,
 .customizer-actions *,
-.zero-chat-header,
-.zero-chat-header *,
+.zero-chat-header .peer-pill,
+.zero-chat-header .peer-pill *,
 .zero-chat-bubble,
 .zero-chat-bubble *,
 .zero-chat-message,
@@ -1498,13 +1498,80 @@ body {
   display: none !important;
 }
 
-/* Reduce message bubble transparency for the in-game drawer chat */
+/* Click-through top bar: only the users pill stays interactive. */
+#drawer-chat-pane .zero-chat-header {
+  pointer-events: none;
+}
+
+#drawer-chat-pane .zero-chat-header .peer-pill,
+#drawer-chat-pane .zero-chat-header .peer-pill * {
+  pointer-events: auto;
+}
+
+/* Glossy metallic frosted sheen for in-game drawer chat bubbles */
 #drawer-chat-pane .zero-chat-widget .message-incoming {
-  background: rgba(14, 165, 233, 0.32);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(14, 165, 233, 0.42) 32%,
+    rgba(15, 23, 42, 0.86) 100%
+  );
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-left: 3px solid var(--peer-color, #38bdf8);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
 #drawer-chat-pane .zero-chat-widget .message-outgoing {
-  background: rgba(16, 185, 129, 0.34);
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(16, 185, 129, 0.42) 32%,
+    rgba(15, 23, 42, 0.86) 100%
+  );
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  border-left: 3px solid #10b981;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+/* High-contrast bottom input bar matching #drawer-edge-tab */
+#drawer-chat-pane .zero-chat-widget .zero-chat-input-bar {
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.35);
+}
+
+#drawer-chat-pane .zero-chat-widget .zero-chat-input {
+  background: rgba(30, 41, 59, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.48);
+  color: #f8fafc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+#drawer-chat-pane .zero-chat-widget .zero-chat-input:focus {
+  border-color: rgba(56, 189, 248, 0.85);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.3);
+}
+
+#drawer-chat-pane .zero-chat-widget .btn-send-emerald {
+  background: rgba(16, 185, 129, 0.3);
+  border: 1px solid rgba(52, 211, 153, 0.8);
+  color: #ecfdf5;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.45), inset 0 0 6px rgba(16, 185, 129, 0.25);
+}
+
+#drawer-chat-pane .zero-chat-widget .btn-send-emerald:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.45);
+  border-color: #6ee7b7;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.65), inset 0 0 8px rgba(16, 185, 129, 0.35);
 }
 
 /* Dynamic chat bubble avoidance: indent bubbles that vertically overlap the edge tab */

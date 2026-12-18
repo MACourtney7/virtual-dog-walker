@@ -490,6 +490,14 @@ test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar',
   const bottomBlock = css.slice(bottomIdx, bottomIdx + 500);
   assert.ok(bottomBlock.includes('flex-direction: column'), 'bottom bar stacks status row above input');
   assert.ok(bottomBlock.includes('margin-top: auto'), 'bottom bar pins to the bottom');
+  assert.ok(
+    bottomBlock.includes('background: rgba(15, 23, 42, 0.72)'),
+    'bottom bar background matches .zero-chat-header'
+  );
+  assert.ok(
+    bottomBlock.includes('border-top: 1px solid rgba(255, 255, 255, 0.14)'),
+    'bottom bar border-top matches .zero-chat-header'
+  );
 
   const statusIdx = css.indexOf('#drawer-chat-pane .drawer-chat-status-row {');
   assert.ok(statusIdx !== -1, '#drawer-chat-pane .drawer-chat-status-row rule exists');

@@ -96,7 +96,9 @@ const mockWindow = {
     }
   },
   dispatchEvent: () => true,
-  visualViewport: null
+  visualViewport: null,
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: () => {}
 };
 
 const mockDocument = {

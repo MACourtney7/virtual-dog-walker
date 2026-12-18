@@ -1377,9 +1377,11 @@ body.vdw-setup-active #touch-controls-overlay {
   font-family: inherit;
 }
 
-.drawer-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+@media (hover: hover) {
+  .drawer-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
 }
 
 .drawer-icon-btn:focus,
@@ -1434,9 +1436,11 @@ body.vdw-setup-active #touch-controls-overlay {
   font-family: inherit;
 }
 
-#drawer-chat-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+@media (hover: hover) {
+  #drawer-chat-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
 }
 
 #drawer-chat-btn.active {

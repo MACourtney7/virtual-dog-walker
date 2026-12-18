@@ -462,9 +462,26 @@ test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar',
   const headerIdx = css.indexOf('#drawer-chat-pane .zero-chat-header {');
   assert.ok(headerIdx !== -1, '#drawer-chat-pane .zero-chat-header rule exists');
   const headerBlock = css.slice(headerIdx, headerIdx + 400);
-  assert.ok(headerBlock.includes('height: 70px'), 'chat header is a 70px bar');
-  assert.ok(headerBlock.includes('min-height: 70px'), 'chat header min-height is 70px');
+  assert.ok(headerBlock.includes('height: 62px'), 'chat header is a 62px bar');
+  assert.ok(headerBlock.includes('min-height: 62px'), 'chat header min-height is 62px');
   assert.ok(headerBlock.includes('overflow: hidden'), 'chat header clips overflow');
+
+  // 1b. #hud-overlay layers above #unified-drawer (60 > 55), while locked
+  //     onboarding overlays stay above #hud-overlay (70).
+  const hudOverlayIdx = css.indexOf('#hud-overlay {');
+  assert.ok(hudOverlayIdx !== -1, '#hud-overlay rule exists');
+  const hudOverlayBlock = css.slice(hudOverlayIdx, hudOverlayIdx + 300);
+  assert.ok(hudOverlayBlock.includes('z-index: 60'), '#hud-overlay uses z-index: 60');
+
+  const drawerBaseIdx = css.indexOf('#unified-drawer {');
+  assert.ok(drawerBaseIdx !== -1, '#unified-drawer rule exists');
+  const drawerBaseBlock = css.slice(drawerBaseIdx, drawerBaseIdx + 500);
+  assert.ok(drawerBaseBlock.includes('z-index: 55'), '#unified-drawer uses z-index: 55');
+
+  const homeLockedZIdx = css.indexOf('#unified-drawer.home-locked {');
+  assert.ok(homeLockedZIdx !== -1, '#unified-drawer.home-locked rule exists');
+  const homeLockedZBlock = css.slice(homeLockedZIdx, homeLockedZIdx + 400);
+  assert.ok(homeLockedZBlock.includes('z-index: 70'), 'home-locked drawer uses z-index: 70');
 
   // 2. Relocated bottom bar + status row styles.
   const bottomIdx = css.indexOf('#drawer-chat-pane .drawer-chat-bottom {');

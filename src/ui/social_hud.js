@@ -1749,7 +1749,7 @@ export class SocialHUD {
     if (this.isChatViewed()) {
       this._notifyChatViewed();
       const input = /** @type {HTMLInputElement | null} */ (document.getElementById('proximity-chat-input'));
-      if (input) input.focus();
+      if (input && !this._isMobileLayout()) input.focus();
     }
   }
 

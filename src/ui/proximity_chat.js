@@ -179,6 +179,8 @@ export class ProximityChat {
     this._boundViewportHandler = null;
     /** @type {((e: FocusEvent) => void) | null} */
     this._boundInputFocus = null;
+    /** @type {((e: FocusEvent) => void) | null} */
+    this._boundInputBlur = null;
 
     /** @type {boolean} */
     this._isClearing = false;
@@ -497,6 +499,10 @@ export class ProximityChat {
         document.documentElement.style.setProperty('--vdw-viewport-height', `${vh}px`);
         document.documentElement.style.setProperty('--vdw-viewport-top', `${vt}px`);
       }
+      if (this.input && typeof document !== 'undefined' && document.activeElement === this.input) {
+        const msgEl = document.getElementById('proximity-chat-messages');
+        if (msgEl) msgEl.scrollTop = msgEl.scrollHeight;
+      }
       if (this.panel && this.panel.classList.contains('active')) {
         this.panel.style.maxHeight = `${Math.min(vh - 24, 520)}px`;
       }
@@ -512,12 +518,18 @@ export class ProximityChat {
           if (typeof this.updateViewport === 'function') {
             this.updateViewport();
           }
-          if (this.input && typeof this.input.scrollIntoView === 'function') {
-            this.input.scrollIntoView({ block: 'nearest' });
-          }
         }, 150);
       };
       this.input.addEventListener('focus', this._boundInputFocus);
+
+      this._boundInputBlur = (/** @type {FocusEvent} */ _e) => {
+        setTimeout(() => {
+          if (typeof this.updateViewport === 'function') {
+            this.updateViewport();
+          }
+        }, 150);
+      };
+      this.input.addEventListener('blur', this._boundInputBlur);
     }
 
     this.updateViewport();
@@ -1334,6 +1346,11 @@ export class ProximityChat {
       this.input.removeEventListener('focus', /** @type {EventListener} */ (this._boundInputFocus));
     }
     this._boundInputFocus = null;
+
+    if (this.input && this._boundInputBlur) {
+      this.input.removeEventListener('blur', /** @type {EventListener} */ (this._boundInputBlur));
+    }
+    this._boundInputBlur = null;
 
     if (this.messagesContainer && this._boundScrollAvoidance) {
       this.messagesContainer.removeEventListener('scroll', this._boundScrollAvoidance);

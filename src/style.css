@@ -166,6 +166,13 @@ body {
   touch-action: none;
 }
 
+/* Hide touch controls while initial Dog/Owner setup is active. */
+body.vdw-setup-active #touch-controls-overlay,
+#game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 #touch-joystick-zone {
   position: absolute;
   bottom: max(24px, env(safe-area-inset-bottom));
@@ -910,67 +917,6 @@ body {
   margin-right: auto;
 }
 
-/* Dog Setup Carousel: 360px card with arrows floating outside the card. */
-.dog-setup-carousel {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 360px;
-  max-width: 360px;
-  margin-left: auto;
-  margin-right: auto;
-  overflow: visible;
-}
-
-#btn-dog-prev {
-  position: absolute;
-  left: -42px;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-#btn-dog-next {
-  position: absolute;
-  right: -42px;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.dog-carousel-arrow {
-  flex: 0 0 auto;
-  width: 32px;
-  height: 48px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #e2e8f0;
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.dog-carousel-arrow:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.28);
-  border-color: rgba(56, 189, 248, 0.7);
-  color: #e0f2fe;
-}
-
-.dog-carousel-arrow:active:not(:disabled) {
-  transform: scale(0.92);
-}
-
-.dog-carousel-arrow:disabled {
-  opacity: 0.35;
-  pointer-events: none;
-}
-
 /* Pin the active tab pane's action button (Next / Add Dog) to the bottom of
    the fixed-height card. */
 #dog-slot-empty .customizer-tab-pane.active {
@@ -987,35 +933,50 @@ body {
   margin-bottom: 0;
 }
 
-/* Owner Setup Carousel & Card (mirrors the Dog Setup carousel/card) */
-.owner-setup-carousel {
-  position: relative;
+/* Unified setup action row: Next fills 100% alone; Back (~25%) + Add Dog/Play
+   (~75%) split cleanly when both are visible. */
+.setup-action-row {
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  gap: 10px;
   width: 360px;
-  max-width: 360px;
+  max-width: 100%;
   margin-left: auto;
   margin-right: auto;
-  overflow: visible;
+  box-sizing: border-box;
 }
 
-#btn-owner-prev {
-  position: absolute;
-  left: -42px;
-  top: 50%;
-  transform: translateY(-50%);
+.setup-action-row .btn-primary-cust,
+.setup-action-row .btn-secondary-cust {
+  margin-top: 0 !important;
+  box-sizing: border-box;
 }
 
-#btn-owner-next {
-  position: absolute;
-  right: -42px;
-  top: 50%;
-  transform: translateY(-50%);
+.setup-action-row .btn-primary-cust {
+  flex: 3 1 0%;
+  width: auto;
 }
 
-/* In-game right-docked owner pane: keep the Next arrow clear of the edge tab. */
-#unified-drawer:not(.setup-centered):not(.chat-open) #drawer-owner-pane #btn-owner-next {
-  right: -18px;
+.btn-secondary-cust {
+  flex: 1 1 0%;
+  min-width: 72px;
+  padding: 11px 10px;
+  background: rgba(30, 41, 59, 0.88);
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.btn-secondary-cust:hover {
+  background: rgba(51, 65, 85, 0.92);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
 }
 
 .owner-slot-card {
@@ -1212,7 +1173,6 @@ body {
 /* In-game Owner submenu card: allow clicking through freespace onto the game
    canvas while keeping interactive controls clickable. */
 #unified-drawer:not(.setup-centered) #drawer-owner-pane > #cust-tab-walker,
-#unified-drawer:not(.setup-centered) .owner-setup-carousel,
 #unified-drawer:not(.setup-centered) #owner-setup-card,
 #unified-drawer:not(.setup-centered) #owner-setup-card .cust-subtab-pane,
 #unified-drawer:not(.setup-centered) #owner-setup-card .cust-form-group,
@@ -2037,13 +1997,6 @@ body {
   margin-top: 8px;
 }
 
-#dog-slot-empty #btn-adopt-dog,
-#unified-drawer.setup-centered #btn-save-cust {
-  width: 360px;
-  max-width: 360px;
-  margin: 0 auto;
-  box-sizing: border-box;
-}
 
 .cust-trait-header {
   display: flex;
@@ -2542,8 +2495,6 @@ body {
 #btn-adopt-dog,
 #unified-drawer.setup-centered #btn-save-cust {
   margin-top: 0 !important;
-  width: 360px;
-  max-width: 360px;
   box-sizing: border-box;
 }
 
@@ -2630,6 +2581,37 @@ body {
 
 /* In-game: hide the Save button (live edits auto-persist). Keep it visible
    as "Play" during the initial centered Owner setup. */
+#unified-drawer:not(.setup-centered) .owner-setup-action-row,
 #unified-drawer:not(.setup-centered) #btn-save-cust {
   display: none !important;
+}
+
+/* ==========================================================================
+   Mobile initial-setup responsive sizing (<= 480px)
+   Appended after #unified-drawer.setup-centered so it wins the cascade.
+   ========================================================================== */
+
+@media (max-width: 480px) {
+  #unified-drawer.home-locked #drawer-left-pane,
+  #unified-drawer.home-locked .drawer-left-pane,
+  #unified-drawer.setup-centered #drawer-left-pane,
+  #unified-drawer.setup-centered .drawer-left-pane,
+  #unified-drawer.home-locked #drawer-kennel-pane,
+  #unified-drawer.home-locked .drawer-pane[data-pane="kennel"],
+  #unified-drawer.setup-centered #drawer-kennel-pane,
+  #unified-drawer.setup-centered .drawer-pane[data-pane="kennel"],
+  #unified-drawer.setup-centered #drawer-owner-pane,
+  #unified-drawer.setup-centered .drawer-pane[data-pane="owner"],
+  #unified-drawer.home-locked #home-field-canvas,
+  #unified-drawer.home-locked #dog-slot-container,
+  #unified-drawer.setup-centered #home-field-canvas,
+  #unified-drawer.setup-centered #dog-slot-container,
+  #unified-drawer.setup-centered #home-stage-preview,
+  #unified-drawer.setup-centered #cust-tab-walker,
+  .dog-slot-card,
+  .owner-slot-card,
+  .setup-action-row {
+    width: min(360px, calc(100vw - 24px));
+    max-width: min(360px, calc(100vw - 24px));
+  }
 }

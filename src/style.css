@@ -2511,11 +2511,13 @@ body.vdw-setup-active #touch-controls-overlay {
 }
 
 #unified-drawer.home-locked #dog-slot-container,
-#unified-drawer.setup-centered #dog-slot-container {
-  min-height: 288px;
+#unified-drawer.setup-centered #dog-slot-container,
+#unified-drawer.setup-centered #cust-tab-walker {
+  min-height: 352px;
 }
 
-.dog-setup-action-row {
+.dog-setup-action-row,
+.owner-setup-action-row {
   margin-top: auto !important;
 }
 

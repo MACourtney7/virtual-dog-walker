@@ -68,7 +68,7 @@ body {
   justify-content: flex-start;
   align-items: flex-start;
   pointer-events: none;
-  z-index: 20;
+  z-index: 60;
 }
 
 .hud-panel {
@@ -1557,8 +1557,8 @@ body {
 /* Top bar: 16px top margin + ~38px .hud-panel + 16px bottom margin = 70px,
    so it cleanly contains the top-left HUD bar in full-screen chat. */
 #drawer-chat-pane .zero-chat-header {
-  height: 70px;
-  min-height: 70px;
+  height: 62px;
+  min-height: 62px;
   padding: 0;
   overflow: hidden;
   background: rgba(15, 23, 42, 0.72);
@@ -2437,6 +2437,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 70;
 }
 
 #unified-drawer.home-locked .drawer-body {
@@ -2525,6 +2526,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 70;
 }
 
 #unified-drawer.setup-centered .drawer-body {

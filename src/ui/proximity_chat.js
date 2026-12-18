@@ -7,6 +7,11 @@ export const PROXIMITY_JOIN_RADIUS = 160;
 export const RETENTION_DURATION_MS = 5 * 60 * 1000; // 300,000 ms (5 minutes)
 export const PLAYER_PALETTE = ['#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#c084fc', '#2dd4bf', '#f97316', '#60a5fa'];
 
+const BURN_FLAME_SVG =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path>' +
+  '</svg>';
+
 /**
  * @typedef {Object} ChatParticipant
  * @property {string} id
@@ -269,6 +274,8 @@ export class ProximityChat {
     this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
     this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
 
+    this._upgradeMessageBurnButtons();
+
     // Relocate the nearby counter (statusEl) into a bottom bar above the input
     // form so the top header can stay a thin bar. Guarded for mocked DOMs.
     const statusEl = this.pillsContainer;
@@ -301,6 +308,22 @@ export class ProximityChat {
 
     this.initViewportHandling();
     this.initBubbleAvoidance();
+  }
+
+  /**
+   * Replaces the burn button's inner markup with the standalone zero_chat
+   * flame SVG when it does not already contain an SVG.
+   * @returns {void}
+   */
+  _upgradeMessageBurnButtons() {
+    if (!this.messagesContainer || typeof this.messagesContainer.querySelectorAll !== 'function') return;
+    const buttons = this.messagesContainer.querySelectorAll('.btn-message-burn');
+    buttons.forEach((btn) => {
+      const el = /** @type {HTMLElement} */ (btn);
+      if (typeof el.querySelector !== 'function' || !el.querySelector('svg')) {
+        el.innerHTML = BURN_FLAME_SVG;
+      }
+    });
   }
 
   /**
@@ -337,6 +360,7 @@ export class ProximityChat {
    * @returns {void}
    */
   _updateBubbleAvoidance() {
+    this._upgradeMessageBurnButtons();
     this.applyBubbleAvoidance();
   }
 
@@ -485,6 +509,7 @@ export class ProximityChat {
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
       const result = /** @type {any} */ (this.widget.appendMessage(msg));
+      this._upgradeMessageBurnButtons();
       this.scheduleBubbleAvoidance();
       return result;
     }
@@ -533,6 +558,7 @@ export class ProximityChat {
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
       const result = /** @type {any} */ (this.widget.appendMessage(msgObj));
+      this._upgradeMessageBurnButtons();
       this.scheduleBubbleAvoidance();
       return result;
     }

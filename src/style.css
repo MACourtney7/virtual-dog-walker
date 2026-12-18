@@ -1571,6 +1571,62 @@ body {
   pointer-events: auto;
 }
 
+/* Hide the local player's own name on outgoing bubbles */
+#drawer-chat-pane .zero-chat-widget .message-outgoing .message-sender {
+  display: none;
+}
+
+/* Remove padlock and "N nearby" counter so only user chips remain */
+#drawer-chat-pane .zero-chat-widget .peer-lock-icon,
+#drawer-chat-pane .zero-chat-widget .peer-count {
+  display: none;
+}
+
+#drawer-chat-pane .zero-chat-widget .peer-strip {
+  margin-left: 0;
+}
+
+#drawer-chat-pane .drawer-chat-status-row:has(.peer-pill:not(.active)),
+#drawer-chat-pane .zero-chat-widget .peer-pill:not(.active) {
+  display: none;
+}
+
+/* Match zero_chat/zero_client/style.css .btn-message-burn styling */
+#drawer-chat-pane .zero-chat-widget .btn-message-burn {
+  position: relative;
+  top: -2px;
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.45);
+  opacity: 1;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+#drawer-chat-pane .zero-chat-widget .btn-message-burn:hover {
+  color: #fca5a5;
+  background: transparent;
+  box-shadow: none;
+  transform: scale(1.1);
+}
+
+#drawer-chat-pane .zero-chat-widget .btn-message-burn:active {
+  color: #f87171;
+  background: transparent;
+  box-shadow: none;
+  transform: scale(0.95);
+}
+
 /* Flat dark frosted glass for in-game drawer chat bubbles */
 #drawer-chat-pane .zero-chat-widget .message-incoming {
   background: rgba(14, 45, 72, 0.86);

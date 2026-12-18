@@ -2237,6 +2237,12 @@ body.vdw-setup-active #touch-controls-overlay {
     pointer-events: none !important;
   }
 
+  /* Hide touch action buttons while the Kennel or Owner menu is open on mobile. */
+  body.vdw-menu-pane-open #touch-controls-overlay {
+    display: none !important;
+    pointer-events: none !important;
+  }
+
   /* Keep the chat widget and message list flex-bounded so compressing chat
      above the keyboard scrolls smoothly from the bottom upwards. */
   #drawer-chat-pane .zero-chat-widget {
@@ -2502,29 +2508,43 @@ body.vdw-setup-active #touch-controls-overlay {
   border-top: none;
 }
 
-/* True edge-to-edge full-width fallback once the centered 360px pane no longer
-   clears the right-hand #drawer-edge-tab (~472px). */
+/* Mobile in-game Kennel & Owner menus share the exact same centered positioning
+   and width as the initial setup menus. */
 @media (max-width: 480px) {
   #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-left-pane,
   #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) .drawer-left-pane {
-    position: static;
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    max-height: 100%;
-    padding: 68px 0 16px;
-    align-items: stretch;
-    margin: 0 !important;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: max(68px, 10vh);
+    bottom: auto;
+    width: min(360px, calc(100vw - 24px));
+    max-width: min(360px, calc(100vw - 24px));
+    min-width: 0;
+    height: auto;
+    max-height: calc(100dvh - max(68px, 10vh) - 16px);
+    padding: 0;
+    align-items: center;
+    margin: 0 auto !important;
+  }
+
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane,
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-owner-pane,
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #home-field-canvas,
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #dog-slot-container,
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #home-stage-preview,
+  #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #cust-tab-walker {
+    width: min(360px, calc(100vw - 24px));
+    min-width: 0;
+    max-width: min(360px, calc(100vw - 24px));
+    margin: 0 auto;
+    padding-right: 0;
   }
 
   #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane,
   #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-owner-pane {
-    width: 100%;
-    min-width: 0;
-    max-width: none;
-    max-height: 100%;
-    margin: 0;
-    padding-right: 0;
+    max-height: calc(100dvh - max(68px, 10vh) - 16px);
+    gap: 12px;
   }
 }
 

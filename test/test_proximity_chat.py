@@ -17,7 +17,7 @@ import unittest
 
 
 RETENTION_DURATION_MS = 300000  # 5 minutes
-PLAYER_PALETTE = ['#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#c084fc', '#2dd4bf', '#f97316', '#60a5fa']
+PLAYER_PALETTE = ['#38bdf8', '#f472b6', '#fbbf24', '#fb7185', '#c084fc', '#818cf8', '#f97316', '#60a5fa']
 
 
 class SpatialClusteringSimulator:
@@ -959,8 +959,8 @@ class TestProximityChat(unittest.TestCase):
         """
         sim = SpatialClusteringSimulator(radius=200)
         expected_palette = [
-            '#38bdf8', '#4ade80', '#fbbf24', '#fb7185',
-            '#c084fc', '#2dd4bf', '#f97316', '#60a5fa'
+            '#38bdf8', '#f472b6', '#fbbf24', '#fb7185',
+            '#c084fc', '#818cf8', '#f97316', '#60a5fa'
         ]
 
         # First sender: local player

@@ -302,12 +302,47 @@ export class ProximityChat {
       }
     }
 
+    this._ensureSelfMemberChip();
+
     // No floating #chat-toggle-btn: the unified drawer owns visibility.
     this.toggleBtn = null;
     this.unreadBadgeEl = null;
 
     this.initViewportHandling();
     this.initBubbleAvoidance();
+  }
+
+  /**
+   * Ensures the local player ("YOU") is always rendered first inside #peer-strip
+   * so the bottom bar stays permanently double-height even with 0 remote peers.
+   * @returns {void}
+   */
+  _ensureSelfMemberChip() {
+    if (typeof document === 'undefined' || !this.widget) return;
+    const peerStrip = this.widget.peerStripEl || (this.pillsContainer && this.pillsContainer.querySelector ? this.pillsContainer.querySelector('#peer-strip') : null);
+    if (!peerStrip) return;
+    if (typeof peerStrip.querySelector === 'function' && peerStrip.querySelector('[data-peer-id="local"]')) {
+      return;
+    }
+    const chip = document.createElement('span');
+    chip.className = 'peer-chip peer-chip-self';
+    chip.setAttribute('data-peer-id', 'local');
+
+    const dot = document.createElement('span');
+    dot.className = 'peer-chip-dot self-dot';
+    dot.style.backgroundColor = '#10b981';
+
+    const label = document.createElement('span');
+    label.className = 'peer-chip-label';
+    label.textContent = 'YOU';
+
+    chip.appendChild(dot);
+    chip.appendChild(label);
+    if (peerStrip.firstChild && typeof peerStrip.insertBefore === 'function') {
+      peerStrip.insertBefore(chip, peerStrip.firstChild);
+    } else if (typeof peerStrip.appendChild === 'function') {
+      peerStrip.appendChild(chip);
+    }
   }
 
   /**
@@ -508,7 +543,7 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      const result = /** @type {any} */ (this.widget.appendMessage(msg));
+      const result = /** @type {any} */ (this.widget.appendMessage({ ...msg, name: 'YOU', senderName: 'YOU' }));
       this._upgradeMessageBurnButtons();
       this.scheduleBubbleAvoidance();
       return result;
@@ -557,7 +592,8 @@ export class ProximityChat {
     }
 
     if (this.widget && typeof this.widget.appendMessage === 'function') {
-      const result = /** @type {any} */ (this.widget.appendMessage(msgObj));
+      const displayMsg = msgObj.isSelf ? { ...msgObj, name: 'YOU', senderName: 'YOU' } : msgObj;
+      const result = /** @type {any} */ (this.widget.appendMessage(displayMsg));
       this._upgradeMessageBurnButtons();
       this.scheduleBubbleAvoidance();
       return result;
@@ -898,6 +934,7 @@ export class ProximityChat {
       } else {
         this.widget.setPeers(activePeers, activePeers.length);
       }
+      this._ensureSelfMemberChip();
     }
     if (!this.pillsContainer || typeof document === 'undefined') return;
     if (this.pillsContainer.id === 'proximity-pills-list') {
@@ -1050,6 +1087,7 @@ export class ProximityChat {
         this._emitState();
         if (this.widget && typeof this.widget.setPeers === 'function') {
           this.widget.setPeers([], 0);
+          this._ensureSelfMemberChip();
         }
       }
       return;
@@ -1209,6 +1247,7 @@ export class ProximityChat {
         this._emitState();
         if (this.widget && typeof this.widget.setPeers === 'function') {
           this.widget.setPeers([], 0);
+          this._ensureSelfMemberChip();
         }
       }
     }

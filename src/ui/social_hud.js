@@ -1167,6 +1167,14 @@ export class SocialHUD {
     // rules).
     drawer.classList.toggle('compact-drawer', Boolean(isMobile && !this.isHomeLocked && !this.isOwnerSetupPending));
 
+    // Hide mobile bottom-right touch action buttons while Kennel or Owner is open
+    // (matches initial setup behavior, while keeping touch controls visible on
+    // keyboard-closed Chat).
+    const menuPaneOpen = Boolean(this.isDrawerOpen && (activeLeft === 'kennel' || activeLeft === 'owner'));
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.toggle('vdw-menu-pane-open', menuPaneOpen);
+    }
+
     // Toggle `.chat-open` so CSS can adjust the left pane's margin when the
     // Chat pane is visible (`#unified-drawer.chat-open #drawer-left-pane`).
     // Only applies to the desktop dual-drawer layout.

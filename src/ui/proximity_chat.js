@@ -271,25 +271,27 @@ export class ProximityChat {
 
     // Relocate the nearby counter (statusEl) into a bottom bar above the input
     // form so the top header can stay a thin bar. Guarded for mocked DOMs.
-    if (this.widget && this.widget.element && this.form && this.statusEl) {
+    const statusEl = this.pillsContainer;
+    const formEl = this.inputContainer;
+    if (this.widget && this.widget.element && formEl && statusEl) {
       const bottomBar = document.createElement('div');
       bottomBar.id = 'proximity-chat-bottom';
       bottomBar.className = 'drawer-chat-bottom';
       const statusRow = document.createElement('div');
       statusRow.className = 'drawer-chat-status-row';
       if (typeof statusRow.appendChild === 'function') {
-        statusRow.appendChild(this.statusEl);
+        statusRow.appendChild(statusEl);
       }
       if (typeof bottomBar.appendChild === 'function') {
         bottomBar.appendChild(statusRow);
       }
-      if (this.form.parentElement && typeof this.form.parentElement.insertBefore === 'function') {
-        this.form.parentElement.insertBefore(bottomBar, this.form);
+      if (formEl.parentElement && typeof formEl.parentElement.insertBefore === 'function') {
+        formEl.parentElement.insertBefore(bottomBar, formEl);
       } else if (typeof this.widget.element.appendChild === 'function') {
         this.widget.element.appendChild(bottomBar);
       }
       if (typeof bottomBar.appendChild === 'function') {
-        bottomBar.appendChild(this.form);
+        bottomBar.appendChild(formEl);
       }
     }
 

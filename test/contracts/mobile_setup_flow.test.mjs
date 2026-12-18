@@ -62,14 +62,14 @@ test('static contract: setup action row CSS rules exist', () => {
   assert.ok(/height:\s*auto/.test(dogSlotEmptyBlock[0]), '#dog-slot-empty keeps height: auto');
   assert.ok(/flex:\s*0 0 auto/.test(dogSlotEmptyBlock[0]), '#dog-slot-empty keeps flex: 0 0 auto');
 
-  // Dog Setup action row is pinned below the fixed-height slot container.
+  // All 4 initial setup cards share the same lowest button position.
   assert.ok(
-    /#unified-drawer\.home-locked #dog-slot-container,\s*#unified-drawer\.setup-centered #dog-slot-container\s*\{[^}]*min-height:\s*288px/.test(styleSrc),
-    '#dog-slot-container declares min-height: 288px'
+    /#unified-drawer\.home-locked #dog-slot-container,\s*#unified-drawer\.setup-centered #dog-slot-container,\s*#unified-drawer\.setup-centered #cust-tab-walker\s*\{[^}]*min-height:\s*352px/.test(styleSrc),
+    'dog-slot-container and cust-tab-walker declare min-height: 352px'
   );
   assert.ok(
-    /\.dog-setup-action-row\s*\{[^}]*margin-top:\s*auto !important/.test(styleSrc),
-    '.dog-setup-action-row declares margin-top: auto !important'
+    /\.dog-setup-action-row,\s*\.owner-setup-action-row\s*\{[^}]*margin-top:\s*auto !important/.test(styleSrc),
+    '.dog-setup-action-row and .owner-setup-action-row declare margin-top: auto !important'
   );
 });
 

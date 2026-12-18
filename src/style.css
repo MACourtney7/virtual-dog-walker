@@ -854,16 +854,6 @@ body.vdw-setup-active #touch-controls-overlay {
   display: flex;
 }
 
-#unified-drawer:not(.setup-centered) #btn-owner-prev,
-#unified-drawer:not(.setup-centered) #btn-owner-next {
-  display: none !important;
-}
-
-#unified-drawer.setup-centered #btn-owner-prev,
-#unified-drawer.setup-centered #btn-owner-next {
-  display: flex;
-}
-
 #unified-drawer.setup-centered #walker-subtabs {
   display: none;
 }

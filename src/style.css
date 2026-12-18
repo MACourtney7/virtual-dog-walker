@@ -48,7 +48,7 @@ body {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: #2b4920;
+  background: var(--bg-color);
 }
 
 #game-canvas {
@@ -1676,6 +1676,20 @@ body.vdw-setup-active #touch-controls-overlay {
   -webkit-backdrop-filter: none;
 }
 
+/* Make individual user bubbles in the bottom chat bar transparent so only
+   each user's color dot and username remain visible. */
+#drawer-chat-pane .drawer-chat-bottom .peer-chip {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 1px 4px 1px 0;
+}
+
+/* Match the "You" badge text color to the in-game overhead nametag (#fde047). */
+#drawer-chat-pane .drawer-chat-bottom .peer-chip-self .peer-chip-label {
+  color: #fde047;
+}
+
 /* High-contrast bottom input bar matching #drawer-edge-tab */
 #drawer-chat-pane .zero-chat-widget .zero-chat-input-bar {
   background: rgba(15, 23, 42, 0.72);
@@ -2219,14 +2233,21 @@ body.vdw-setup-active #touch-controls-overlay {
     top: calc(var(--vdw-viewport-top, 0px) + 10px);
   }
 
-  /* Anchor the canvas itself (not #game-container, which stays full-bleed so
-     iOS bars do not turn green) to the live visual viewport so the owner/dog
-     remain visible and playable through chat when the iOS keyboard opens. */
+  /* Keep the canvas full-bleed (100% / 100dvh) when the keyboard is closed so
+     iOS Safari's slightly shorter visualViewport.height never leaves a dead gap
+     at the bottom edge. Anchor to visualViewport only while the chat keyboard
+     is open so the owner/dog remain visible and playable above it. */
   #game-canvas {
     position: fixed;
-    top: var(--vdw-viewport-top, 0px);
+    top: 0;
     left: 0;
     width: 100vw;
+    height: 100%;
+    height: 100dvh;
+  }
+
+  body.vdw-chat-keyboard-open #game-canvas {
+    top: var(--vdw-viewport-top, 0px);
     height: var(--vdw-viewport-height, 100dvh);
   }
 

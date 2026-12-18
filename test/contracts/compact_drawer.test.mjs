@@ -617,6 +617,38 @@ test('static CSS: bottom chat bar gaps are click-through, only interactive contr
     !css.includes('.zero-chat-input-bar,\n.zero-chat-input-bar * {'),
     'global .zero-chat-input-bar blanket clickable rule removed'
   );
+
+  // 5. Individual bottom-bar user bubbles are transparent (dot + name only).
+  const peerChipIdx = css.indexOf('#drawer-chat-pane .drawer-chat-bottom .peer-chip {');
+  assert.ok(peerChipIdx !== -1, '#drawer-chat-pane .drawer-chat-bottom .peer-chip rule exists');
+  const peerChipBlock = css.slice(peerChipIdx, peerChipIdx + 200);
+  assert.ok(peerChipBlock.includes('background: transparent'), 'bottom-bar peer-chip is transparent');
+  assert.ok(peerChipBlock.includes('border: none'), 'bottom-bar peer-chip has no border');
+
+  // 6. The "You" badge label matches the in-game overhead nametag gold.
+  const selfLabelIdx = css.indexOf('#drawer-chat-pane .drawer-chat-bottom .peer-chip-self .peer-chip-label {');
+  assert.ok(selfLabelIdx !== -1, 'bottom-bar self peer-chip-label rule exists');
+  const selfLabelBlock = css.slice(selfLabelIdx, selfLabelIdx + 120);
+  assert.ok(selfLabelBlock.includes('color: #fde047'), 'self peer-chip-label uses #fde047');
+});
+
+test('static CSS: canvas anchors to visualViewport only while chat keyboard is open', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  const mediaIdx = css.indexOf('@media (max-width: 768px),');
+  assert.ok(mediaIdx !== -1, '768px media block exists');
+  const keyboardIdx = css.indexOf('body.vdw-chat-keyboard-open #game-canvas', mediaIdx);
+  assert.ok(keyboardIdx !== -1, 'body.vdw-chat-keyboard-open #game-canvas exists inside the 768px media block');
+
+  const keyboardBlock = css.slice(keyboardIdx, keyboardIdx + 200);
+  assert.ok(
+    keyboardBlock.includes('top: var(--vdw-viewport-top, 0px)'),
+    'keyboard-open canvas anchors to visualViewport top'
+  );
+  assert.ok(
+    keyboardBlock.includes('height: var(--vdw-viewport-height, 100dvh)'),
+    'keyboard-open canvas anchors to visualViewport height'
+  );
 });
 
 test('static CSS: drawer transitions are instant (no slide, no fade keyframes, no pane-fading-out)', () => {

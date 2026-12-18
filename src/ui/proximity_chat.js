@@ -5,7 +5,7 @@ import { ZeroChatWidget } from './zero_chat_widget.js';
 export const PROXIMITY_RADIUS = 200;
 export const PROXIMITY_JOIN_RADIUS = 160;
 export const RETENTION_DURATION_MS = 5 * 60 * 1000; // 300,000 ms (5 minutes)
-export const PLAYER_PALETTE = ['#38bdf8', '#4ade80', '#fbbf24', '#fb7185', '#c084fc', '#2dd4bf', '#f97316', '#60a5fa'];
+export const PLAYER_PALETTE = ['#38bdf8', '#f472b6', '#fbbf24', '#fb7185', '#c084fc', '#818cf8', '#f97316', '#60a5fa'];
 
 const BURN_FLAME_SVG =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -127,6 +127,8 @@ export class ProximityChat {
     this.departureTimers = new Map(); // peerId -> departureTimestamp (ms)
     /** @type {Map<string, string>} */
     this.playerColors = new Map(); // senderId -> colorHex
+    /** @type {number} */
+    this._remoteColorIndex = 0;
     /** @type {Set<string> | null} */
     this.activeCluster = null; // null when solo, or Set of active peer IDs
     /** @type {ChatParticipant[]} */
@@ -346,6 +348,29 @@ export class ProximityChat {
   }
 
   /**
+   * Assigns a non-green palette color to a remote peer and syncs it to
+   * `this.widget.peerColorMap`. Green (#10b981) is reserved exclusively for YOU.
+   * @param {string} peerId
+   * @returns {string}
+   */
+  _assignPeerColor(peerId) {
+    if (this.playerColors.has(peerId)) {
+      const existing = /** @type {string} */ (this.playerColors.get(peerId));
+      if (this.widget && this.widget.peerColorMap) {
+        this.widget.peerColorMap.set(peerId, existing);
+      }
+      return existing;
+    }
+    const color = PLAYER_PALETTE[this._remoteColorIndex % PLAYER_PALETTE.length];
+    this._remoteColorIndex += 1;
+    this.playerColors.set(peerId, color);
+    if (this.widget && this.widget.peerColorMap) {
+      this.widget.peerColorMap.set(peerId, color);
+    }
+    return color;
+  }
+
+  /**
    * Replaces the burn button's inner markup with the standalone zero_chat
    * flame SVG when it does not already contain an SVG.
    * @returns {void}
@@ -512,11 +537,11 @@ export class ProximityChat {
     const sId = localP.id;
     const sName = localP.name;
 
-    if (!this.playerColors.has(sId)) {
-      const color = PLAYER_PALETTE[this.playerColors.size % PLAYER_PALETTE.length];
-      this.playerColors.set(sId, color);
+    this.playerColors.set(sId, '#10b981');
+    if (this.widget && this.widget.peerColorMap) {
+      this.widget.peerColorMap.set(sId, '#10b981');
     }
-    const assignedColor = this.playerColors.get(sId);
+    const assignedColor = '#10b981';
     const messageUuid = 'msg-' + Math.random().toString(36).substring(2, 10);
 
     /** @type {ChatMessage} */
@@ -570,11 +595,15 @@ export class ProximityChat {
     msgObj.isSelf = Boolean(msgObj.isSelf || msgObj.isLocal);
     msgObj.isLocal = msgObj.isSelf;
 
-    if (!this.playerColors.has(msgObj.senderId)) {
-      const color = PLAYER_PALETTE[this.playerColors.size % PLAYER_PALETTE.length];
-      this.playerColors.set(msgObj.senderId, color);
+    if (msgObj.isSelf) {
+      this.playerColors.set(msgObj.senderId, '#10b981');
+      if (this.widget && this.widget.peerColorMap) {
+        this.widget.peerColorMap.set(msgObj.senderId, '#10b981');
+      }
+      msgObj.color = '#10b981';
+    } else {
+      msgObj.color = this._assignPeerColor(msgObj.senderId);
     }
-    msgObj.color = this.playerColors.get(msgObj.senderId);
     msgObj.toString = function () { return this.text; };
 
     this.messages.push(msgObj);
@@ -922,11 +951,21 @@ export class ProximityChat {
       if (this.participants && Array.isArray(this.participants)) {
         for (const p of this.participants) {
           if (!p.isLocal) {
+            const color = this._assignPeerColor(p.id);
             peerMeta[p.id] = {
               name: p.name,
-              color: this.playerColors.get(p.id) || undefined
+              color
             };
           }
+        }
+      }
+      for (const peerId of activePeers) {
+        if (!peerMeta[peerId]) {
+          const color = this._assignPeerColor(peerId);
+          peerMeta[peerId] = {
+            name: peerId,
+            color
+          };
         }
       }
       if (peerMeta && Object.keys(peerMeta).length > 0) {

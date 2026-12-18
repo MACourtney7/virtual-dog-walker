@@ -2202,15 +2202,30 @@ body.vdw-setup-active #touch-controls-overlay {
     margin-bottom: 14px;
   }
 
-  /* Unified Drawer: full-screen on mobile, fades in place so the edge tab
-     stays visible on-screen while closed (mirrors desktop). */
-  #unified-drawer {
-    top: 0;
+  /* Anchor the game container to the live visual viewport so the canvas,
+     camera framing, and touch controls compress above the iOS keyboard. */
+  #game-container {
+    position: fixed;
+    top: var(--vdw-viewport-top, 0px);
     left: 0;
     right: 0;
     width: 100vw;
-    height: 100vh;
-    height: 100dvh;
+    height: var(--vdw-viewport-height, 100dvh);
+  }
+
+  /* Keep the top-left HUD bar anchored to the live visual viewport. */
+  #hud-overlay {
+    top: calc(var(--vdw-viewport-top, 0px) + 10px);
+  }
+
+  /* Unified Drawer: full-screen on mobile, fades in place so the edge tab
+     stays visible on-screen while closed (mirrors desktop). */
+  #unified-drawer {
+    top: var(--vdw-viewport-top, 0px);
+    left: 0;
+    right: 0;
+    width: 100vw;
+    height: var(--vdw-viewport-height, 100dvh);
     border-left: none;
     transform: none;
     opacity: 0;
@@ -2309,7 +2324,7 @@ body.vdw-setup-active #touch-controls-overlay {
 
 @media (pointer: coarse), (max-width: 480px) {
   #hud-overlay {
-    top: max(10px, env(safe-area-inset-top));
+    top: max(10px, env(safe-area-inset-top), calc(var(--vdw-viewport-top, 0px) + 10px));
     left: max(10px, env(safe-area-inset-left));
     right: max(10px, env(safe-area-inset-right));
     justify-content: flex-start;

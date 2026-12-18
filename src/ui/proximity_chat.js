@@ -499,7 +499,11 @@ export class ProximityChat {
         document.documentElement.style.setProperty('--vdw-viewport-height', `${vh}px`);
         document.documentElement.style.setProperty('--vdw-viewport-top', `${vt}px`);
       }
-      if (this.input && typeof document !== 'undefined' && document.activeElement === this.input) {
+      const isInputFocused = Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
+      if (typeof document !== 'undefined' && document.body && document.body.classList) {
+        document.body.classList.toggle('vdw-chat-keyboard-open', isInputFocused);
+      }
+      if (isInputFocused) {
         const msgEl = document.getElementById('proximity-chat-messages');
         if (msgEl) msgEl.scrollTop = msgEl.scrollHeight;
       }
@@ -514,15 +518,25 @@ export class ProximityChat {
 
     if (this.input) {
       this._boundInputFocus = (/** @type {FocusEvent} */ _e) => {
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+          document.body.classList.add('vdw-chat-keyboard-open');
+        }
+        const msgEl = typeof document !== 'undefined' ? document.getElementById('proximity-chat-messages') : null;
+        if (msgEl) msgEl.scrollTop = msgEl.scrollHeight;
         setTimeout(() => {
           if (typeof this.updateViewport === 'function') {
             this.updateViewport();
           }
+          const msgElAfter = typeof document !== 'undefined' ? document.getElementById('proximity-chat-messages') : null;
+          if (msgElAfter) msgElAfter.scrollTop = msgElAfter.scrollHeight;
         }, 150);
       };
       this.input.addEventListener('focus', this._boundInputFocus);
 
       this._boundInputBlur = (/** @type {FocusEvent} */ _e) => {
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+          document.body.classList.remove('vdw-chat-keyboard-open');
+        }
         setTimeout(() => {
           if (typeof this.updateViewport === 'function') {
             this.updateViewport();
@@ -1373,6 +1387,10 @@ export class ProximityChat {
     }
     this._boundViewportHandler = null;
     this.updateViewport = null;
+
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.remove('vdw-chat-keyboard-open');
+    }
 
     this._boundOnToggleClick = null;
     this.toggleBtn = null;

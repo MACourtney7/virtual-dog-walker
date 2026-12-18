@@ -1554,10 +1554,11 @@ body {
   display: none !important;
 }
 
-/* Thin top bar: sits cleanly above #hud-overlay (top: 16px desktop / 10px <=480px). */
+/* Top bar: 16px top margin + ~38px .hud-panel + 16px bottom margin = 70px,
+   so it cleanly contains the top-left HUD bar in full-screen chat. */
 #drawer-chat-pane .zero-chat-header {
-  height: 8px;
-  min-height: 8px;
+  height: 70px;
+  min-height: 70px;
   padding: 0;
   overflow: hidden;
   background: rgba(15, 23, 42, 0.72);

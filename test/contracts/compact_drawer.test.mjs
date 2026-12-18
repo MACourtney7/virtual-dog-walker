@@ -462,8 +462,8 @@ test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar',
   const headerIdx = css.indexOf('#drawer-chat-pane .zero-chat-header {');
   assert.ok(headerIdx !== -1, '#drawer-chat-pane .zero-chat-header rule exists');
   const headerBlock = css.slice(headerIdx, headerIdx + 400);
-  assert.ok(headerBlock.includes('height: 8px'), 'chat header is a thin 8px bar');
-  assert.ok(headerBlock.includes('min-height: 8px'), 'chat header min-height is 8px');
+  assert.ok(headerBlock.includes('height: 70px'), 'chat header is a 70px bar');
+  assert.ok(headerBlock.includes('min-height: 70px'), 'chat header min-height is 70px');
   assert.ok(headerBlock.includes('overflow: hidden'), 'chat header clips overflow');
 
   // 2. Relocated bottom bar + status row styles.

@@ -1532,13 +1532,6 @@ body.vdw-setup-active #touch-controls-overlay {
   overflow-y: auto;
 }
 
-/* Anchor sparse messages to the bottom above the input bar so the latest
-   message stays visible when the mobile keyboard compresses the chat pane,
-   without clipping older messages once the list scrolls. */
-#drawer-chat-pane .zero-chat-messages > :first-child {
-  margin-top: auto;
-}
-
 .drawer-chat-pane #proximity-chat-input-container,
 .drawer-chat-pane .zero-chat-input-container,
 .drawer-chat-pane .chat-input-container,
@@ -2322,6 +2315,7 @@ body.vdw-setup-active #touch-controls-overlay {
   .drawer-body {
     flex-direction: column;
     flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
   }
 
@@ -2330,6 +2324,7 @@ body.vdw-setup-active #touch-controls-overlay {
     min-width: 0;
     width: 100%;
     flex: 1 1 auto;
+    min-height: 0;
   }
 
   .drawer-chat-pane {
@@ -2338,6 +2333,7 @@ body.vdw-setup-active #touch-controls-overlay {
     width: 100%;
     height: 100%;
     flex: 1 1 auto;
+    min-height: 0;
     border-left: none;
     border-top: none;
   }
@@ -2422,12 +2418,11 @@ body.vdw-setup-active #touch-controls-overlay {
    ========================================================================== */
 
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) {
-  top: 0;
+  top: var(--vdw-viewport-top, 0px);
   left: 0;
   right: 0;
   width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  height: var(--vdw-viewport-height, 100dvh);
   border-left: none;
   transform: none;
   opacity: 0;
@@ -2452,7 +2447,8 @@ body.vdw-setup-active #touch-controls-overlay {
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) .drawer-body {
   flex-direction: column;
   flex: 1 1 auto;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-left-pane,

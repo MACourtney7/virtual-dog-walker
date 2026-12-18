@@ -269,6 +269,30 @@ export class ProximityChat {
     this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
     this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
 
+    // Relocate the nearby counter (statusEl) into a bottom bar above the input
+    // form so the top header can stay a thin bar. Guarded for mocked DOMs.
+    if (this.widget && this.widget.element && this.form && this.statusEl) {
+      const bottomBar = document.createElement('div');
+      bottomBar.id = 'proximity-chat-bottom';
+      bottomBar.className = 'drawer-chat-bottom';
+      const statusRow = document.createElement('div');
+      statusRow.className = 'drawer-chat-status-row';
+      if (typeof statusRow.appendChild === 'function') {
+        statusRow.appendChild(this.statusEl);
+      }
+      if (typeof bottomBar.appendChild === 'function') {
+        bottomBar.appendChild(statusRow);
+      }
+      if (this.form.parentElement && typeof this.form.parentElement.insertBefore === 'function') {
+        this.form.parentElement.insertBefore(bottomBar, this.form);
+      } else if (typeof this.widget.element.appendChild === 'function') {
+        this.widget.element.appendChild(bottomBar);
+      }
+      if (typeof bottomBar.appendChild === 'function') {
+        bottomBar.appendChild(this.form);
+      }
+    }
+
     // No floating #chat-toggle-btn: the unified drawer owns visibility.
     this.toggleBtn = null;
     this.unreadBadgeEl = null;

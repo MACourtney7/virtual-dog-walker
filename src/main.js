@@ -426,8 +426,16 @@ export class DownsGame {
 
   initCanvas() {
     const resize = () => {
+      const isKeyboardOpen = typeof document !== 'undefined'
+        && Boolean(document.body && document.body.classList && document.body.classList.contains('vdw-chat-keyboard-open'));
       const width = window.visualViewport ? window.visualViewport.width : (typeof window !== 'undefined' ? window.innerWidth : 1280);
-      const height = window.visualViewport ? window.visualViewport.height : (typeof window !== 'undefined' ? window.innerHeight : 720);
+      const innerH = typeof window !== 'undefined' ? window.innerHeight : 720;
+      const vvH = window.visualViewport ? window.visualViewport.height : innerH;
+      // Only shrink the canvas backing buffer to visualViewport.height when the
+      // mobile chat keyboard is open. On iOS Safari with the floating URL pill,
+      // visualViewport.height can stop a few pixels short of 100dvh and expose
+      // the container background beneath the canvas.
+      const height = isKeyboardOpen ? vvH : Math.max(innerH, vvH);
       const dpr = Math.min(typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1, 3.0);
       this.dpr = dpr;
 
@@ -435,7 +443,10 @@ export class DownsGame {
         this.canvas.width = Math.round(width * dpr);
         this.canvas.height = Math.round(height * dpr);
         this.canvas.style.width = `${width}px`;
-        this.canvas.style.height = `${height}px`;
+        // Let CSS control the display height so full-bleed (100dvh) and
+        // keyboard-open (--vdw-viewport-height) switch immediately without
+        // inline styles overriding the stylesheet.
+        this.canvas.style.height = '';
       }
 
       let zoom = 1.0;

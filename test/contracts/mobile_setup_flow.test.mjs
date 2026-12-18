@@ -28,6 +28,8 @@ test('static contract: touch overlay gating uses separate selectors', () => {
   const hasSelectorIdx = styleSrc.indexOf('#game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay');
   assert.ok(supportsIdx !== -1, '@supports selector(:has(*)) block missing');
   assert.ok(hasSelectorIdx > supportsIdx, ':has() selector must appear after @supports selector(:has(*))');
+  const bodyRuleIdx = styleSrc.indexOf('body.vdw-setup-active #touch-controls-overlay');
+  assert.ok(bodyRuleIdx !== -1 && bodyRuleIdx < supportsIdx, 'body.vdw-setup-active rule must live outside/before @supports');
 });
 
 test('static contract: setup action row CSS rules exist', () => {
@@ -47,9 +49,18 @@ test('static contract: mobile <=480px sizing block follows setup-centered', () =
 });
 
 test('static contract: in-game walker subtabs and drawer-edge-tab preserved', () => {
-  assert.ok(styleSrc.includes('#unified-drawer:not(.setup-centered) #walker-subtabs'));
-  assert.ok(styleSrc.includes('#unified-drawer.setup-centered #walker-subtabs'));
-  assert.ok(styleSrc.includes('#drawer-edge-tab'));
+  assert.ok(
+    /#unified-drawer:not\(\.setup-centered\)\s+#walker-subtabs\s*\{[^}]*display:\s*flex\s*;/.test(styleSrc),
+    'in-game #walker-subtabs must declare display: flex'
+  );
+  assert.ok(
+    /#unified-drawer\.setup-centered\s+#walker-subtabs\s*\{[^}]*display:\s*none\s*;/.test(styleSrc),
+    'initial setup must hide #walker-subtabs with display: none'
+  );
+  const edgeTabMatch = styleSrc.match(/#drawer-edge-tab\s*\{[^}]+\}/);
+  assert.ok(edgeTabMatch, '#drawer-edge-tab rule must be preserved');
+  assert.ok(edgeTabMatch[0].includes('position: fixed'), '#drawer-edge-tab keeps right-edge fixed layout');
+  assert.ok(!/display:\s*none/.test(edgeTabMatch[0]), '#drawer-edge-tab must not be hidden');
 });
 
 test('static contract: social_hud renders unified setup action rows', () => {
@@ -303,9 +314,14 @@ test('unit: SocialHUD setup wizard + touch gating', async () => {
     assert.equal(body.classList.contains('vdw-setup-active'), true);
     assert.equal(getEl('btn-owner-next-step').style.display, '');
 
-    hud.isOwnerSetupPending = false;
-    hud._applySetupModeClasses();
+    // Advance to Owner Step 2 and click Play (#btn-save-cust) via the real click handler bound by bindEvents().
+    nextBtn.click();
+    assert.equal(saveBtn.style.display, '');
+    getEl('cust-name').value = 'Walker';
+    saveBtn.click();
+    assert.equal(hud.isOwnerSetupPending, false);
     assert.equal(body.classList.contains('vdw-setup-active'), false);
+    assert.equal(saveBtn.style.display, 'none');
   } finally {
     globalThis.window = prevWindow;
     globalThis.document = prevDocument;

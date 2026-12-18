@@ -64,8 +64,8 @@ test('static contract: setup action row CSS rules exist', () => {
 
   // All 4 initial setup cards share the same lowest button position.
   assert.ok(
-    /#unified-drawer\.home-locked #dog-slot-container,\s*#unified-drawer\.setup-centered #dog-slot-container,\s*#unified-drawer\.setup-centered #cust-tab-walker\s*\{[^}]*min-height:\s*352px/.test(styleSrc),
-    'dog-slot-container and cust-tab-walker declare min-height: 352px'
+    /#unified-drawer\.home-locked #dog-slot-container,\s*#unified-drawer\.setup-centered #dog-slot-container,\s*#unified-drawer\.setup-centered #cust-tab-walker\s*\{[^}]*min-height:\s*356px/.test(styleSrc),
+    'dog-slot-container and cust-tab-walker declare min-height: 356px'
   );
   assert.ok(
     /\.dog-setup-action-row,\s*\.owner-setup-action-row\s*\{[^}]*margin-top:\s*auto !important/.test(styleSrc),

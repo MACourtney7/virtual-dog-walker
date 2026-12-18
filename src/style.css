@@ -2219,6 +2219,40 @@ body.vdw-setup-active #touch-controls-overlay {
     top: calc(var(--vdw-viewport-top, 0px) + 10px);
   }
 
+  /* Anchor the canvas itself (not #game-container, which stays full-bleed so
+     iOS bars do not turn green) to the live visual viewport so the owner/dog
+     remain visible and playable through chat when the iOS keyboard opens. */
+  #game-canvas {
+    position: fixed;
+    top: var(--vdw-viewport-top, 0px);
+    left: 0;
+    width: 100vw;
+    height: var(--vdw-viewport-height, 100dvh);
+  }
+
+  /* Hide the edge tab and touch controls only while the chat keyboard is up. */
+  body.vdw-chat-keyboard-open #drawer-edge-tab,
+  body.vdw-chat-keyboard-open #touch-controls-overlay {
+    display: none !important;
+    pointer-events: none !important;
+  }
+
+  /* Keep the chat widget and message list flex-bounded so compressing chat
+     above the keyboard scrolls smoothly from the bottom upwards. */
+  #drawer-chat-pane .zero-chat-widget {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  #drawer-chat-pane .zero-chat-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
   /* Unified Drawer: full-screen on mobile, fades in place so the edge tab
      stays visible on-screen while closed (mirrors desktop). */
   #unified-drawer {

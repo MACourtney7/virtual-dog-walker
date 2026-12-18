@@ -43,10 +43,24 @@ test('static contract: setup action row CSS rules exist', () => {
   assert.ok(primaryBlock, '.setup-action-row .btn-primary-cust rule must exist');
   assert.ok(primaryBlock[0].includes('rgba(37, 99, 235, 0.38)'), 'primary button uses frosted blue glass background');
   assert.ok(primaryBlock[0].includes('backdrop-filter: blur(8px)'), 'primary button declares backdrop-filter: blur(8px)');
+  assert.ok(primaryBlock[0].includes('border: 1px solid rgba(96, 165, 250, 0.55)'), 'primary button declares frosted blue border');
+  assert.ok(primaryBlock[0].includes('-webkit-backdrop-filter: blur(8px)'), 'primary button declares -webkit-backdrop-filter: blur(8px)');
+  assert.ok(primaryBlock[0].includes('box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25)'), 'primary button declares box-shadow');
+
+  const primaryHoverBlock = styleSrc.match(/\.setup-action-row \.btn-primary-cust:hover\s*\{[^}]+\}/);
+  assert.ok(primaryHoverBlock, '.setup-action-row .btn-primary-cust:hover rule must exist');
+  assert.ok(primaryHoverBlock[0].includes('rgba(59, 130, 246, 0.5)'), 'primary hover uses rgba(59, 130, 246, 0.5)');
+  assert.ok(primaryHoverBlock[0].includes('rgba(147, 197, 253, 0.75)'), 'primary hover uses rgba(147, 197, 253, 0.75)');
 
   const secondaryBlock = styleSrc.match(/(?:^|\n)\.btn-secondary-cust\s*\{[^}]+\}/);
   assert.ok(secondaryBlock, '.btn-secondary-cust rule must exist');
   assert.ok(secondaryBlock[0].includes('backdrop-filter: blur(8px)'), 'secondary button declares backdrop-filter: blur(8px)');
+  assert.ok(secondaryBlock[0].includes('-webkit-backdrop-filter: blur(8px)'), 'secondary button declares -webkit-backdrop-filter: blur(8px)');
+
+  const dogSlotEmptyBlock = styleSrc.match(/(?:^|\n)#dog-slot-empty\s*\{[^}]+\}/);
+  assert.ok(dogSlotEmptyBlock, '#dog-slot-empty rule must exist');
+  assert.ok(/height:\s*auto/.test(dogSlotEmptyBlock[0]), '#dog-slot-empty keeps height: auto');
+  assert.ok(/flex:\s*0 0 auto/.test(dogSlotEmptyBlock[0]), '#dog-slot-empty keeps flex: 0 0 auto');
 
   // Dog Setup action row is pinned below the fixed-height slot container.
   assert.ok(
@@ -92,6 +106,17 @@ test('static contract: social_hud renders unified setup action rows', () => {
   for (const id of ['btn-owner-back-step', 'btn-owner-next-step', 'btn-save-cust']) {
     assert.ok(socialHudSrc.includes(id), `missing ${id}`);
   }
+
+  // Rendered action rows: primary buttons carry class="btn-primary-cust".
+  const dogRowMatch = socialHudSrc.match(/dog-setup-action-row[\s\S]*?<\/div>/);
+  assert.ok(dogRowMatch, 'dog-setup-action-row block must exist');
+  assert.ok(/id="btn-dog-next-step"[^>]*class="btn-primary-cust"/.test(dogRowMatch[0]), '#btn-dog-next-step uses btn-primary-cust');
+  assert.ok(/id="btn-adopt-dog"[^>]*class="btn-primary-cust"/.test(dogRowMatch[0]), '#btn-adopt-dog uses btn-primary-cust');
+
+  const ownerRowMatch = socialHudSrc.match(/owner-setup-action-row[\s\S]*?<\/div>/);
+  assert.ok(ownerRowMatch, 'owner-setup-action-row block must exist');
+  assert.ok(/id="btn-owner-next-step"[^>]*class="btn-primary-cust"/.test(ownerRowMatch[0]), '#btn-owner-next-step uses btn-primary-cust');
+  assert.ok(/id="btn-save-cust"[^>]*class="btn-primary-cust"/.test(ownerRowMatch[0]), '#btn-save-cust uses btn-primary-cust');
 });
 
 // ---- Minimal DOM stub for unit behavior tests ----

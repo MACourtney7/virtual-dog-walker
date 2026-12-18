@@ -1196,8 +1196,9 @@ body {
 .zero-chat-bubble *,
 .zero-chat-message,
 .zero-chat-message *,
-.zero-chat-input-bar,
-.zero-chat-input-bar * {
+.zero-chat-input,
+.btn-send-emerald,
+.btn-send-emerald * {
   pointer-events: auto;
 }
 
@@ -1653,19 +1654,25 @@ body {
   -webkit-backdrop-filter: none;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: none;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 #drawer-chat-pane .drawer-chat-status-row {
   display: flex;
   align-items: center;
   padding: 8px 14px 2px;
+  pointer-events: none;
 }
 
-#drawer-chat-pane .drawer-chat-bottom,
-#drawer-chat-pane .drawer-chat-bottom *,
-#drawer-chat-pane .peer-pill,
-#drawer-chat-pane .peer-pill * {
+#drawer-chat-pane .drawer-chat-bottom .zero-chat-input-bar {
+  pointer-events: none;
+}
+
+#drawer-chat-pane .drawer-chat-bottom .peer-pill,
+#drawer-chat-pane .drawer-chat-bottom .peer-pill *,
+#drawer-chat-pane .drawer-chat-bottom .zero-chat-input,
+#drawer-chat-pane .drawer-chat-bottom .btn-send-emerald,
+#drawer-chat-pane .drawer-chat-bottom .btn-send-emerald * {
   pointer-events: auto;
 }
 

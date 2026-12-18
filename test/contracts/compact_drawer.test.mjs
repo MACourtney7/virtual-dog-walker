@@ -688,6 +688,52 @@ test('behavioral: closing chat while kennel stays open hides chat pane instantly
   assert.equal(chatPane.style.display, 'flex', 'chat pane is displayed again');
 });
 
+test('behavioral: PLAYER_PALETTE excludes green and remote peers never get green', async () => {
+  const { ProximityChat, PLAYER_PALETTE } = await import('../../src/ui/proximity_chat.js');
+
+  // 1. Palette must exclude green shades (reserved for YOU).
+  assert.ok(!PLAYER_PALETTE.includes('#10b981'), 'PLAYER_PALETTE must not include #10b981');
+  assert.ok(!PLAYER_PALETTE.includes('#4ade80'), 'PLAYER_PALETTE must not include #4ade80');
+  assert.ok(!PLAYER_PALETTE.includes('#2dd4bf'), 'PLAYER_PALETTE must not include #2dd4bf');
+
+  // 2. Instantiate ProximityChat with a stubbed widget.
+  const chat = new ProximityChat({ container: createElement('proximity-chat-pane') });
+  chat.widget = {
+    peerColorMap: new Map(),
+    appendMessage: () => null,
+    setPeers: () => {}
+  };
+
+  // 3. updateParticipantsBadge assigns a non-green palette color to remote peers.
+  chat.participants = [
+    { id: 'local', name: 'Walker', isLocal: true },
+    { id: 'peer-1', name: 'Rachel', isLocal: false }
+  ];
+  chat.activeCluster = new Set(['peer-1']);
+  chat.updateParticipantsBadge();
+
+  const peer1Color = chat.playerColors.get('peer-1');
+  assert.ok(peer1Color, 'peer-1 must be assigned a color');
+  assert.notEqual(peer1Color, '#10b981', 'peer-1 must not get reserved green');
+  assert.notEqual(peer1Color, '#4ade80', 'peer-1 must not get green shade');
+  assert.ok(PLAYER_PALETTE.includes(peer1Color), 'peer-1 color must come from PLAYER_PALETTE');
+  assert.equal(chat.widget.peerColorMap.get('peer-1'), peer1Color, 'peer-1 color synced to widget.peerColorMap');
+
+  // 4. receiveMessage assigns a non-green palette color to remote peers.
+  chat.receiveMessage({ senderId: 'peer-2', name: 'Bob', text: 'hi', isSelf: false });
+  const peer2Color = chat.playerColors.get('peer-2');
+  assert.ok(peer2Color, 'peer-2 must be assigned a color');
+  assert.notEqual(peer2Color, '#10b981', 'peer-2 must not get reserved green');
+  assert.notEqual(peer2Color, '#4ade80', 'peer-2 must not get green shade');
+  assert.ok(PLAYER_PALETTE.includes(peer2Color), 'peer-2 color must come from PLAYER_PALETTE');
+  assert.equal(chat.widget.peerColorMap.get('peer-2'), peer2Color, 'peer-2 color synced to widget.peerColorMap');
+
+  // 5. sendMessage reserves #10b981 for the local player.
+  chat.sendMessage('hello');
+  assert.equal(chat.playerColors.get('local'), '#10b981', 'local player must be assigned reserved green');
+  assert.equal(chat.widget.peerColorMap.get('local'), '#10b981', 'local green synced to widget.peerColorMap');
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

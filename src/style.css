@@ -2212,19 +2212,10 @@ body.vdw-setup-active #touch-controls-overlay {
     margin-bottom: 14px;
   }
 
-  /* Anchor the game container to the live visual viewport so the canvas,
-     camera framing, and touch controls compress above the iOS keyboard. */
-  #game-container {
-    position: fixed;
-    top: var(--vdw-viewport-top, 0px);
-    left: 0;
-    right: 0;
-    width: 100vw;
-    height: var(--vdw-viewport-height, 100dvh);
-  }
-
-  /* Keep the top-left HUD bar anchored to the live visual viewport. */
+  /* Keep the top-left HUD bar anchored to the live visual viewport.
+     position: fixed applies offsetTop exactly once (no double shift). */
   #hud-overlay {
+    position: fixed;
     top: calc(var(--vdw-viewport-top, 0px) + 10px);
   }
 

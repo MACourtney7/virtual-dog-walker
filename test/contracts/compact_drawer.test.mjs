@@ -563,8 +563,9 @@ test('static CSS/JS: outgoing bubble shows YOU, permanent YOU member chip, zero_
   assert.ok(chatJs.includes('M8.5 14.5'), 'flame SVG path matches zero_chat');
   assert.ok(chatJs.includes('this._upgradeMessageBurnButtons()'), '_upgradeMessageBurnButtons is called');
 
-  // 5. JS labels self bubbles as YOU and keeps a permanent YOU member chip.
+  // 5. JS labels self bubbles as YOU and keeps a permanent You member chip.
   assert.ok(chatJs.includes("name: 'YOU', senderName: 'YOU'"), 'self bubbles are labeled YOU');
+  assert.ok(chatJs.includes("label.textContent = 'You'"), 'self member chip label is You');
   assert.ok(chatJs.includes('_ensureSelfMemberChip()'), '_ensureSelfMemberChip is defined and invoked');
 });
 

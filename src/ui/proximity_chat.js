@@ -336,7 +336,7 @@ export class ProximityChat {
 
     const label = document.createElement('span');
     label.className = 'peer-chip-label';
-    label.textContent = 'YOU';
+    label.textContent = 'You';
 
     chip.appendChild(dot);
     chip.appendChild(label);

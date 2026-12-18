@@ -37,6 +37,26 @@ test('static contract: setup action row CSS rules exist', () => {
   assert.ok(/\.btn-secondary-cust\s*\{[^}]*flex:\s*1 1 0%/.test(styleSrc));
   assert.ok(/\.setup-action-row \.btn-primary-cust\s*\{[^}]*flex:\s*3 1 0%/.test(styleSrc));
   assert.ok(styleSrc.includes('#unified-drawer:not(.setup-centered) .owner-setup-action-row'));
+
+  // Frosted blue glass primary button matches the secondary (Back) treatment.
+  const primaryBlock = styleSrc.match(/\.setup-action-row \.btn-primary-cust\s*\{[^}]+\}/);
+  assert.ok(primaryBlock, '.setup-action-row .btn-primary-cust rule must exist');
+  assert.ok(primaryBlock[0].includes('rgba(37, 99, 235, 0.38)'), 'primary button uses frosted blue glass background');
+  assert.ok(primaryBlock[0].includes('backdrop-filter: blur(8px)'), 'primary button declares backdrop-filter: blur(8px)');
+
+  const secondaryBlock = styleSrc.match(/\.btn-secondary-cust\s*\{[^}]+\}/);
+  assert.ok(secondaryBlock, '.btn-secondary-cust rule must exist');
+  assert.ok(secondaryBlock[0].includes('backdrop-filter: blur(8px)'), 'secondary button declares backdrop-filter: blur(8px)');
+
+  // Dog Setup action row is pinned below the fixed-height slot container.
+  assert.ok(
+    /#unified-drawer\.home-locked #dog-slot-container,\s*#unified-drawer\.setup-centered #dog-slot-container\s*\{[^}]*min-height:\s*288px/.test(styleSrc),
+    '#dog-slot-container declares min-height: 288px'
+  );
+  assert.ok(
+    /\.dog-setup-action-row\s*\{[^}]*margin-top:\s*auto !important/.test(styleSrc),
+    '.dog-setup-action-row declares margin-top: auto !important'
+  );
 });
 
 test('static contract: mobile <=480px sizing block follows setup-centered', () => {

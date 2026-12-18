@@ -44,7 +44,7 @@ test('static contract: setup action row CSS rules exist', () => {
   assert.ok(primaryBlock[0].includes('rgba(37, 99, 235, 0.38)'), 'primary button uses frosted blue glass background');
   assert.ok(primaryBlock[0].includes('backdrop-filter: blur(8px)'), 'primary button declares backdrop-filter: blur(8px)');
 
-  const secondaryBlock = styleSrc.match(/\.btn-secondary-cust\s*\{[^}]+\}/);
+  const secondaryBlock = styleSrc.match(/(?:^|\n)\.btn-secondary-cust\s*\{[^}]+\}/);
   assert.ok(secondaryBlock, '.btn-secondary-cust rule must exist');
   assert.ok(secondaryBlock[0].includes('backdrop-filter: blur(8px)'), 'secondary button declares backdrop-filter: blur(8px)');
 

@@ -566,6 +566,48 @@ test('static CSS/JS: outgoing bubble shows YOU, permanent YOU member chip, zero_
   assert.ok(chatJs.includes('_ensureSelfMemberChip()'), '_ensureSelfMemberChip is defined and invoked');
 });
 
+test('static CSS: bottom chat bar gaps are click-through, only interactive controls are clickable', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. The bottom bar container, status row, and input bar are click-through.
+  const bottomIdx = css.indexOf('#drawer-chat-pane .drawer-chat-bottom {');
+  assert.ok(bottomIdx !== -1, '#drawer-chat-pane .drawer-chat-bottom rule exists');
+  const bottomBlock = css.slice(bottomIdx, bottomIdx + 500);
+  assert.ok(bottomBlock.includes('pointer-events: none'), 'bottom bar container is click-through');
+
+  const statusIdx = css.indexOf('#drawer-chat-pane .drawer-chat-status-row {');
+  assert.ok(statusIdx !== -1, '#drawer-chat-pane .drawer-chat-status-row rule exists');
+  const statusBlock = css.slice(statusIdx, statusIdx + 300);
+  assert.ok(statusBlock.includes('pointer-events: none'), 'status row is click-through');
+
+  const inputBarIdx = css.indexOf('#drawer-chat-pane .drawer-chat-bottom .zero-chat-input-bar {');
+  assert.ok(inputBarIdx !== -1, 'bottom input bar rule exists');
+  const inputBarBlock = css.slice(inputBarIdx, inputBarIdx + 200);
+  assert.ok(inputBarBlock.includes('pointer-events: none'), 'bottom input bar is click-through');
+
+  // 2. Only interactive controls remain clickable.
+  const interactiveIdx = css.indexOf(
+    '#drawer-chat-pane .drawer-chat-bottom .peer-pill,'
+  );
+  assert.ok(interactiveIdx !== -1, 'interactive controls selector block exists');
+  const interactiveBlock = css.slice(interactiveIdx, interactiveIdx + 500);
+  assert.ok(interactiveBlock.includes('.peer-pill'), 'peer-pill stays clickable');
+  assert.ok(interactiveBlock.includes('.zero-chat-input'), 'zero-chat-input stays clickable');
+  assert.ok(interactiveBlock.includes('.btn-send-emerald'), 'btn-send-emerald stays clickable');
+  assert.ok(interactiveBlock.includes('pointer-events: auto'), 'interactive controls use pointer-events: auto');
+
+  // 3. The blanket clickable rule for the bottom bar is gone.
+  assert.ok(
+    !css.includes('#drawer-chat-pane .drawer-chat-bottom,\n#drawer-chat-pane .drawer-chat-bottom *,')
+  , 'blanket bottom-bar clickable rule removed');
+
+  // 4. The global interactive list no longer blanket-enables the input bar.
+  assert.ok(
+    !css.includes('.zero-chat-input-bar,\n.zero-chat-input-bar * {'),
+    'global .zero-chat-input-bar blanket clickable rule removed'
+  );
+});
+
 test('static CSS: drawer transitions are instant (no slide, no fade keyframes, no pane-fading-out)', () => {
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
 

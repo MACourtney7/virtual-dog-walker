@@ -455,6 +455,42 @@ test('static CSS: compact-drawer rules sit after mobile media and before home-lo
   assert.ok(compactIdx < homeLockedIdx, 'compact-drawer rule comes before the home-locked section');
 });
 
+test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. Thin top bar on the drawer chat header.
+  const headerIdx = css.indexOf('#drawer-chat-pane .zero-chat-header {');
+  assert.ok(headerIdx !== -1, '#drawer-chat-pane .zero-chat-header rule exists');
+  const headerBlock = css.slice(headerIdx, headerIdx + 400);
+  assert.ok(headerBlock.includes('height: 8px'), 'chat header is a thin 8px bar');
+  assert.ok(headerBlock.includes('min-height: 8px'), 'chat header min-height is 8px');
+  assert.ok(headerBlock.includes('overflow: hidden'), 'chat header clips overflow');
+
+  // 2. Relocated bottom bar + status row styles.
+  const bottomIdx = css.indexOf('#drawer-chat-pane .drawer-chat-bottom {');
+  assert.ok(bottomIdx !== -1, '#drawer-chat-pane .drawer-chat-bottom rule exists');
+  const bottomBlock = css.slice(bottomIdx, bottomIdx + 500);
+  assert.ok(bottomBlock.includes('flex-direction: column'), 'bottom bar stacks status row above input');
+  assert.ok(bottomBlock.includes('margin-top: auto'), 'bottom bar pins to the bottom');
+
+  const statusIdx = css.indexOf('#drawer-chat-pane .drawer-chat-status-row {');
+  assert.ok(statusIdx !== -1, '#drawer-chat-pane .drawer-chat-status-row rule exists');
+
+  // 3. Input bar blends seamlessly inside the bottom bar.
+  assert.ok(
+    css.includes('#drawer-chat-pane .drawer-chat-bottom .zero-chat-input-bar'),
+    'input bar has a seamless override inside .drawer-chat-bottom'
+  );
+
+  // 4. JS relocates statusEl into #proximity-chat-bottom / .drawer-chat-status-row.
+  const chatJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
+  assert.ok(chatJs.includes("bottomBar.id = 'proximity-chat-bottom'"), 'creates #proximity-chat-bottom');
+  assert.ok(chatJs.includes("bottomBar.className = 'drawer-chat-bottom'"), 'uses .drawer-chat-bottom class');
+  assert.ok(chatJs.includes("statusRow.className = 'drawer-chat-status-row'"), 'uses .drawer-chat-status-row class');
+  assert.ok(chatJs.includes('statusRow.appendChild(this.statusEl)'), 'appends statusEl into status row');
+  assert.ok(chatJs.includes('bottomBar.appendChild(this.form)'), 'appends form into bottom bar');
+});
+
 test('static CSS: drawer transitions are instant (no slide, no fade keyframes, no pane-fading-out)', () => {
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
 

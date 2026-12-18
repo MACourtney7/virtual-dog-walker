@@ -167,10 +167,16 @@ body {
 }
 
 /* Hide touch controls while initial Dog/Owner setup is active. */
-body.vdw-setup-active #touch-controls-overlay,
-#game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay {
+body.vdw-setup-active #touch-controls-overlay {
   display: none !important;
   pointer-events: none !important;
+}
+
+@supports selector(:has(*)) {
+  #game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay {
+    display: none !important;
+    pointer-events: none !important;
+  }
 }
 
 #touch-joystick-zone {

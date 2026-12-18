@@ -487,8 +487,8 @@ test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar',
   assert.ok(chatJs.includes("bottomBar.id = 'proximity-chat-bottom'"), 'creates #proximity-chat-bottom');
   assert.ok(chatJs.includes("bottomBar.className = 'drawer-chat-bottom'"), 'uses .drawer-chat-bottom class');
   assert.ok(chatJs.includes("statusRow.className = 'drawer-chat-status-row'"), 'uses .drawer-chat-status-row class');
-  assert.ok(chatJs.includes('statusRow.appendChild(this.statusEl)'), 'appends statusEl into status row');
-  assert.ok(chatJs.includes('bottomBar.appendChild(this.form)'), 'appends form into bottom bar');
+  assert.ok(chatJs.includes('statusRow.appendChild(statusEl)'), 'appends statusEl into status row');
+  assert.ok(chatJs.includes('bottomBar.appendChild(formEl)'), 'appends form into bottom bar');
 });
 
 test('static CSS: drawer transitions are instant (no slide, no fade keyframes, no pane-fading-out)', () => {

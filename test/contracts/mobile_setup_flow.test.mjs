@@ -22,6 +22,11 @@ test('static contract: touch overlay gating uses separate selectors', () => {
   assert.ok(styleSrc.includes('#game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay'));
   // Must not be comma-joined into a single selector list.
   assert.ok(!/body\.vdw-setup-active #touch-controls-overlay\s*,\s*#game-container:has/.test(styleSrc));
+  // The :has() selector must be wrapped in @supports selector(:has(*)).
+  const supportsIdx = styleSrc.indexOf('@supports selector(:has(*))');
+  const hasSelectorIdx = styleSrc.indexOf('#game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay');
+  assert.ok(supportsIdx !== -1, '@supports selector(:has(*)) block missing');
+  assert.ok(hasSelectorIdx > supportsIdx, ':has() selector must appear after @supports selector(:has(*))');
 });
 
 test('static contract: setup action row CSS rules exist', () => {
@@ -32,12 +37,18 @@ test('static contract: setup action row CSS rules exist', () => {
 });
 
 test('static contract: mobile <=480px sizing block follows setup-centered', () => {
-  const setupCenteredIdx = styleSrc.indexOf('#unified-drawer.setup-centered');
-  const mediaIdx = styleSrc.indexOf('@media (max-width: 480px)');
+  const setupCenteredIdx = styleSrc.lastIndexOf('#unified-drawer.setup-centered {');
+  const mediaIdx = styleSrc.lastIndexOf('@media (max-width: 480px)');
   assert.ok(setupCenteredIdx !== -1, 'setup-centered rule missing');
   assert.ok(mediaIdx !== -1, '480px media query missing');
   assert.ok(mediaIdx > setupCenteredIdx, '480px media block must come after setup-centered');
-  assert.ok(styleSrc.includes('min(360px, calc(100vw - 24px))'));
+  assert.ok(styleSrc.slice(mediaIdx).includes('min(360px, calc(100vw - 24px))'));
+});
+
+test('static contract: in-game walker subtabs and drawer-edge-tab preserved', () => {
+  assert.ok(styleSrc.includes('#unified-drawer:not(.setup-centered) #walker-subtabs'));
+  assert.ok(styleSrc.includes('#unified-drawer.setup-centered #walker-subtabs'));
+  assert.ok(styleSrc.includes('#drawer-edge-tab'));
 });
 
 test('static contract: social_hud renders unified setup action rows', () => {
@@ -70,7 +81,7 @@ function makeClassList() {
   };
 }
 
-function makeEl(id) {
+function makeEl(id, attrs = {}) {
   const listeners = {};
   return {
     id,
@@ -82,8 +93,8 @@ function makeEl(id) {
     disabled: false,
     addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
     click: () => { (listeners.click || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} })); },
-    getAttribute: () => null,
-    setAttribute: () => {},
+    getAttribute: (k) => attrs[k] ?? null,
+    setAttribute: (k, v) => { attrs[k] = String(v); },
     querySelector: () => null,
     querySelectorAll: () => [],
     appendChild: () => {},
@@ -106,11 +117,19 @@ test('unit: SocialHUD setup wizard + touch gating', async () => {
   };
 
   const body = makeEl('body');
+  const tabBtn0 = makeEl('owner-subtab-0', { 'data-owner-step': '0' });
+  const tabBtn1 = makeEl('owner-subtab-1', { 'data-owner-step': '1' });
+  getEl('dog-slot-container').querySelectorAll = (sel) =>
+    sel === '.customizer-tab-pane' ? [getEl('dog-tab-appearance'), getEl('dog-tab-personality')] : [];
   const documentStub = {
     body,
     getElementById: (id) => getEl(id),
     querySelector: () => null,
-    querySelectorAll: () => [],
+    querySelectorAll: (sel) => {
+      if (sel === '#cust-tab-walker .cust-subtab-pane') return [getEl('cust-subtab-skin'), getEl('cust-subtab-clothes')];
+      if (sel === '#walker-subtabs .cust-subtab-btn') return [tabBtn0, tabBtn1];
+      return [];
+    },
     createElement: (tag) => makeEl(tag),
     addEventListener: () => {},
     activeElement: null
@@ -194,6 +213,89 @@ test('unit: SocialHUD setup wizard + touch gating', async () => {
     assert.equal(backBtn.style.display, 'none');
     assert.equal(nextBtn.style.display, 'none');
     assert.equal(saveBtn.style.display, 'none');
+
+    // ---- Dog Setup Wizard transitions ----
+    hud.dogSlot = null;
+    hud.renderDogSlot();
+    const dogAppearance = getEl('dog-tab-appearance');
+    const dogPersonality = getEl('dog-tab-personality');
+    const dogNext = getEl('btn-dog-next-step');
+    const dogBack = getEl('btn-dog-back-step');
+    const dogAdopt = getEl('btn-adopt-dog');
+
+    // Step 0 initial.
+    assert.equal(dogAppearance.classList.contains('active'), true);
+    assert.equal(dogPersonality.classList.contains('active'), false);
+    assert.equal(dogNext.style.display, '');
+    assert.equal(dogBack.style.display, 'none');
+    assert.equal(dogAdopt.style.display, 'none');
+
+    // Advance to Step 1.
+    dogNext.click();
+    assert.equal(dogPersonality.classList.contains('active'), true);
+    assert.equal(dogAppearance.classList.contains('active'), false);
+    assert.equal(dogBack.style.display, '');
+    assert.equal(dogAdopt.style.display, '');
+    assert.equal(dogNext.style.display, 'none');
+
+    // Back to Step 0.
+    dogBack.click();
+    assert.equal(dogAppearance.classList.contains('active'), true);
+    assert.equal(dogNext.style.display, '');
+    assert.equal(dogBack.style.display, 'none');
+    assert.equal(dogAdopt.style.display, 'none');
+
+    // ---- Owner Setup Wizard + In-Game Subtabs ----
+    hud._bindWalkerSubtabs();
+    const skinPane = getEl('cust-subtab-skin');
+    const clothesPane = getEl('cust-subtab-clothes');
+
+    hud.isOwnerSetupPending = true;
+    hud._activateOwnerStep(0);
+    assert.equal(nextBtn.style.display, '');
+    assert.equal(backBtn.style.display, 'none');
+    assert.equal(saveBtn.style.display, 'none');
+    assert.equal(skinPane.classList.contains('active'), true);
+
+    nextBtn.click();
+    assert.equal(clothesPane.classList.contains('active'), true);
+    assert.equal(backBtn.style.display, '');
+    assert.equal(saveBtn.style.display, '');
+    assert.equal(nextBtn.style.display, 'none');
+
+    backBtn.click();
+    assert.equal(skinPane.classList.contains('active'), true);
+    assert.equal(nextBtn.style.display, '');
+    assert.equal(backBtn.style.display, 'none');
+    assert.equal(saveBtn.style.display, 'none');
+
+    // In-game: subtab clicks toggle panes but keep action buttons hidden.
+    hud.isOwnerSetupPending = false;
+    tabBtn1.click();
+    assert.equal(clothesPane.classList.contains('active'), true);
+    assert.equal(skinPane.classList.contains('active'), false);
+    tabBtn0.click();
+    assert.equal(skinPane.classList.contains('active'), true);
+    assert.equal(clothesPane.classList.contains('active'), false);
+    assert.equal(backBtn.style.display, 'none');
+    assert.equal(nextBtn.style.display, 'none');
+    assert.equal(saveBtn.style.display, 'none');
+
+    // ---- Real Entry/Exit Transitions for vdw-setup-active ----
+    hud.setHomeLocked(true);
+    assert.equal(body.classList.contains('vdw-setup-active'), true);
+
+    getEl('cust-dog-name').value = 'Ziggy';
+    getEl('cust-dog-coat').value = 'CHOCOLATE_TAN';
+    hud.adoptDogFromForm();
+    assert.equal(hud.isHomeLocked, false);
+    assert.equal(hud.isOwnerSetupPending, true);
+    assert.equal(body.classList.contains('vdw-setup-active'), true);
+    assert.equal(getEl('btn-owner-next-step').style.display, '');
+
+    hud.isOwnerSetupPending = false;
+    hud._applySetupModeClasses();
+    assert.equal(body.classList.contains('vdw-setup-active'), false);
   } finally {
     globalThis.window = prevWindow;
     globalThis.document = prevDocument;

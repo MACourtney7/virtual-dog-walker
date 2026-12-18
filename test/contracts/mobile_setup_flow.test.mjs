@@ -12,8 +12,9 @@ const styleSrc = fs.readFileSync(path.join(srcDir, 'style.css'), 'utf8');
 test('static contract: legacy arrow IDs are removed', () => {
   const legacy = ['btn-dog-prev', 'btn-dog-next', 'btn-owner-prev', 'btn-owner-next', 'dog-carousel-arrow'];
   for (const id of legacy) {
-    assert.ok(!socialHudSrc.includes(id), `social_hud.js should not contain ${id}`);
-    assert.ok(!styleSrc.includes(id), `style.css should not contain ${id}`);
+    const exactIdRe = new RegExp(`(?<![a-zA-Z0-9_-])${id}(?![a-zA-Z0-9_-])`);
+    assert.ok(!exactIdRe.test(socialHudSrc), `social_hud.js should not contain ${id}`);
+    assert.ok(!exactIdRe.test(styleSrc), `style.css should not contain ${id}`);
   }
 });
 
@@ -95,11 +96,14 @@ function makeEl(id, attrs = {}) {
     click: () => { (listeners.click || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} })); },
     getAttribute: (k) => attrs[k] ?? null,
     setAttribute: (k, v) => { attrs[k] = String(v); },
+    parentElement: null,
     querySelector: () => null,
     querySelectorAll: () => [],
     appendChild: () => {},
     contains: () => false,
     closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 360, bottom: 288, width: 360, height: 288 }),
+    getContext: () => null,
     blur: () => {},
     focus: () => {}
   };

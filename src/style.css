@@ -1532,6 +1532,13 @@ body.vdw-setup-active #touch-controls-overlay {
   overflow-y: auto;
 }
 
+/* Anchor sparse messages to the bottom above the input bar so the latest
+   message stays visible when the mobile keyboard compresses the chat pane,
+   without clipping older messages once the list scrolls. */
+#drawer-chat-pane .zero-chat-messages > :first-child {
+  margin-top: auto;
+}
+
 .drawer-chat-pane #proximity-chat-input-container,
 .drawer-chat-pane .zero-chat-input-container,
 .drawer-chat-pane .chat-input-container,
@@ -2387,6 +2394,24 @@ body.vdw-setup-active #touch-controls-overlay {
   .btn-share {
     padding: 5px 10px;
     font-size: 0.78rem;
+  }
+
+  /* Wrap the iOS notch/status bar AND #hud-overlay cleanly when the keyboard
+     is closed. */
+  #drawer-chat-pane .zero-chat-header {
+    height: calc(58px + env(safe-area-inset-top, 0px));
+    min-height: calc(58px + env(safe-area-inset-top, 0px));
+  }
+
+  /* When the iOS keyboard is visible inside visualViewport, lock the chat top
+     bar back to 58px and pin #hud-overlay cleanly inside it. */
+  body.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header {
+    height: 58px;
+    min-height: 58px;
+  }
+
+  body.vdw-chat-keyboard-open #hud-overlay {
+    top: calc(var(--vdw-viewport-top, 0px) + 10px) !important;
   }
 }
 

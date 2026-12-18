@@ -509,6 +509,45 @@ test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar',
   assert.ok(chatJs.includes('bottomBar.appendChild(formEl)'), 'appends form into bottom bar');
 });
 
+test('static CSS/JS: outgoing bubble name hidden, user-only nearby container, zero_chat SVG burn button', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. Hide the local player's own name on outgoing bubbles.
+  const outgoingSenderIdx = css.indexOf('#drawer-chat-pane .zero-chat-widget .message-outgoing .message-sender');
+  assert.ok(outgoingSenderIdx !== -1, 'outgoing message-sender rule exists');
+  const outgoingSenderBlock = css.slice(outgoingSenderIdx, outgoingSenderIdx + 120);
+  assert.ok(outgoingSenderBlock.includes('display: none'), 'outgoing message-sender is hidden');
+
+  // 2. Remove padlock and "N nearby" counter so only user chips remain.
+  assert.ok(
+    css.includes('#drawer-chat-pane .zero-chat-widget .peer-lock-icon'),
+    'peer-lock-icon rule exists'
+  );
+  assert.ok(
+    css.includes('#drawer-chat-pane .zero-chat-widget .peer-count'),
+    'peer-count rule exists'
+  );
+  assert.ok(
+    css.includes('#drawer-chat-pane .zero-chat-widget .peer-pill:not(.active)'),
+    'inactive peer-pill rule exists'
+  );
+
+  // 3. Burn button matches zero_chat styling.
+  const burnIdx = css.indexOf('#drawer-chat-pane .zero-chat-widget .btn-message-burn {');
+  assert.ok(burnIdx !== -1, 'drawer chat burn button rule exists');
+  const burnBlock = css.slice(burnIdx, burnIdx + 500);
+  assert.ok(
+    burnBlock.includes('color: rgba(255, 255, 255, 0.45)'),
+    'burn button uses zero_chat muted color'
+  );
+
+  // 4. JS defines the zero_chat flame SVG and upgrades burn buttons.
+  const chatJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
+  assert.ok(chatJs.includes('BURN_FLAME_SVG'), 'BURN_FLAME_SVG constant is defined');
+  assert.ok(chatJs.includes('M8.5 14.5'), 'flame SVG path matches zero_chat');
+  assert.ok(chatJs.includes('this._upgradeMessageBurnButtons()'), '_upgradeMessageBurnButtons is called');
+});
+
 test('static CSS: drawer transitions are instant (no slide, no fade keyframes, no pane-fading-out)', () => {
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
 

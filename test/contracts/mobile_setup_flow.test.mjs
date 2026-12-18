@@ -92,7 +92,12 @@ function makeEl(id, attrs = {}) {
     textContent: '',
     value: '',
     disabled: false,
+    children: [],
     addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+    removeEventListener: (ev, fn) => {
+      if (!listeners[ev]) return;
+      listeners[ev] = listeners[ev].filter((f) => f !== fn);
+    },
     click: () => { (listeners.click || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} })); },
     getAttribute: (k) => attrs[k] ?? null,
     setAttribute: (k, v) => { attrs[k] = String(v); },
@@ -100,6 +105,7 @@ function makeEl(id, attrs = {}) {
     querySelector: () => null,
     querySelectorAll: () => [],
     appendChild: () => {},
+    removeChild: () => {},
     contains: () => false,
     closest: () => null,
     getBoundingClientRect: () => ({ left: 0, top: 0, right: 360, bottom: 288, width: 360, height: 288 }),

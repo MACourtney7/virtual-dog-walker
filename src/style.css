@@ -944,8 +944,16 @@ body.vdw-setup-active #touch-controls-overlay {
 
 .setup-action-row .btn-primary-cust,
 .setup-action-row .btn-secondary-cust {
-  margin-top: 0 !important;
+  margin: 0 !important;
   box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
 }
 
 .setup-action-row .btn-primary-cust {

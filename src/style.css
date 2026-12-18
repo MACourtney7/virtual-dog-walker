@@ -61,7 +61,7 @@ body {
 /* Glassmorphic Top Bar / Room HUD */
 #hud-overlay {
   position: absolute;
-  top: 16px;
+  top: 10px;
   left: 16px;
   right: 16px;
   display: flex;
@@ -1554,11 +1554,11 @@ body {
   display: none !important;
 }
 
-/* Top bar: 16px top margin + ~38px .hud-panel + 16px bottom margin = 70px,
+/* Top bar: 10px top margin + ~38px .hud-panel + 10px bottom margin = 58px,
    so it cleanly contains the top-left HUD bar in full-screen chat. */
 #drawer-chat-pane .zero-chat-header {
-  height: 62px;
-  min-height: 62px;
+  height: 58px;
+  min-height: 58px;
   padding: 0;
   overflow: hidden;
   background: rgba(15, 23, 42, 0.72);

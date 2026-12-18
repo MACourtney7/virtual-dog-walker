@@ -544,6 +544,10 @@ export class SocialHUD {
     const inDogSetup = Boolean(this.isHomeLocked);
     const inOwnerSetup = Boolean(!inDogSetup && this.isOwnerSetupPending);
 
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle('vdw-setup-active', Boolean(inDogSetup || inOwnerSetup));
+    }
+
     const chatBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('drawer-chat-btn'));
     const kennelBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('drawer-kennel-btn'));
     const ownerBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('drawer-owner-btn'));
@@ -633,8 +637,6 @@ export class SocialHUD {
       </div>
 
       <div class="customizer-tab-pane active" id="cust-tab-walker">
-        <div class="dog-setup-carousel owner-setup-carousel">
-          <button type="button" class="dog-carousel-arrow" id="btn-owner-prev" aria-label="Previous" disabled>&#8249;</button>
           <div class="dog-slot-card owner-slot-card" id="owner-setup-card">
             <div class="cust-subtabs" id="walker-subtabs">
               <button type="button" class="cust-subtab-btn active" data-owner-step="0">Owner</button>
@@ -714,9 +716,11 @@ export class SocialHUD {
 
           </div>
           </div>
-          <button type="button" class="dog-carousel-arrow" id="btn-owner-next" aria-label="Next">&#8250;</button>
+        <div class="setup-action-row owner-setup-action-row">
+          <button type="button" id="btn-owner-back-step" class="btn-secondary-cust" style="display: none;">Back</button>
+          <button type="button" id="btn-owner-next-step" class="btn-primary-cust" style="display: none;">Next</button>
+          <button type="button" id="btn-save-cust" class="btn-primary-cust" style="display: none;">Play</button>
         </div>
-        <button id="btn-save-cust" class="btn-primary-cust" style="display: none;">Play</button>
       </div>
 
       <div class="customizer-tab-pane" id="cust-tab-dog"></div>
@@ -796,17 +800,13 @@ export class SocialHUD {
       btn.classList.toggle('active', step === stepIndex);
     });
 
-    // Sync the carousel arrows.
-    const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-prev'));
-    const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next'));
-    if (prevBtn) prevBtn.disabled = stepIndex === 0;
-    if (nextBtn) nextBtn.disabled = stepIndex === steps.length - 1;
-
-    // Show the Play/Save CTA only on Step 2 during initial Owner setup.
+    const backBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-back-step'));
+    const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next-step'));
     const saveCustBtn = /** @type {HTMLElement | null} */ (document.getElementById('btn-save-cust'));
-    if (saveCustBtn) {
-      saveCustBtn.style.display = (this.isOwnerSetupPending && stepIndex === 1) ? '' : 'none';
-    }
+    const pending = Boolean(this.isOwnerSetupPending);
+    if (backBtn) backBtn.style.display = (pending && stepIndex === 1) ? '' : 'none';
+    if (nextBtn) nextBtn.style.display = (pending && stepIndex === 0) ? '' : 'none';
+    if (saveCustBtn) saveCustBtn.style.display = (pending && stepIndex === 1) ? '' : 'none';
   }
 
   /**
@@ -815,14 +815,14 @@ export class SocialHUD {
    * @returns {void}
    */
   _bindWalkerSubtabs() {
-    const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-prev'));
-    const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next'));
+    const backBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-back-step'));
+    const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-owner-next-step'));
 
-    if (prevBtn) {
-      prevBtn.addEventListener('click', () => this._activateOwnerStep((this._ownerStepIndex || 0) - 1));
+    if (backBtn) {
+      backBtn.addEventListener('click', () => this._activateOwnerStep(0));
     }
     if (nextBtn) {
-      nextBtn.addEventListener('click', () => this._activateOwnerStep((this._ownerStepIndex || 0) + 1));
+      nextBtn.addEventListener('click', () => this._activateOwnerStep(1));
     }
 
     document.querySelectorAll('#walker-subtabs .cust-subtab-btn').forEach((btn) => {
@@ -1395,9 +1395,8 @@ export class SocialHUD {
     const saveCustBtn = /** @type {HTMLElement | null} */ (document.getElementById('btn-save-cust'));
     if (saveCustBtn) {
       saveCustBtn.textContent = this.isOwnerSetupPending ? 'Play' : 'Save';
-      const step = this._ownerStepIndex || 0;
-      saveCustBtn.style.display = (this.isOwnerSetupPending && step === 1) ? '' : 'none';
     }
+    this._activateOwnerStep(this._ownerStepIndex || 0);
   }
 
   /**
@@ -2011,8 +2010,6 @@ export class SocialHUD {
       // Empty: creation form pre-filled with Ziggy defaults.
       // Layout: Dog Name above 2 tabbed subsections (Breed & Colors / Personality).
       container.innerHTML = `
-        <div class="dog-setup-carousel">
-          <button type="button" class="dog-carousel-arrow" id="btn-dog-prev" aria-label="Previous">&#8249;</button>
           <div class="dog-slot-card" id="dog-slot-empty">
           <div class="customizer-tab-pane active" id="dog-tab-appearance">
             <div class="cust-form-group">
@@ -2079,16 +2076,18 @@ export class SocialHUD {
             </div>
           </div>
           </div>
-          <button type="button" class="dog-carousel-arrow" id="btn-dog-next" aria-label="Next">&#8250;</button>
+        <div class="setup-action-row dog-setup-action-row">
+          <button type="button" id="btn-dog-back-step" class="btn-secondary-cust" style="display: none;">Back</button>
+          <button type="button" id="btn-dog-next-step" class="btn-primary-cust">Next</button>
+          <button id="btn-adopt-dog" class="btn-primary-cust" style="display: none;">Add Dog</button>
         </div>
-        <button id="btn-adopt-dog" class="btn-primary-cust" style="display: none;">Add Dog</button>
       `;
 
-      // Wire the carousel: step through Appearance (name/breed/collar) -> Personality.
+      // Wire the 2-step setup wizard: Appearance (Next) -> Personality (Back + Add Dog).
       const dogSteps = ['dog-tab-appearance', 'dog-tab-personality'];
       let dogStepIndex = 0;
-      const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-prev'));
-      const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('btn-dog-next'));
+      const backBtnEl = /** @type {HTMLElement | null} */ (document.getElementById('btn-dog-back-step'));
+      const nextBtnEl = /** @type {HTMLElement | null} */ (document.getElementById('btn-dog-next-step'));
       const addBtnEl = /** @type {HTMLElement | null} */ (document.getElementById('btn-adopt-dog'));
       const activateDogStep = (/** @type {number} */ index) => {
         dogStepIndex = Math.min(dogSteps.length - 1, Math.max(0, index));
@@ -2096,16 +2095,15 @@ export class SocialHUD {
         container.querySelectorAll('.customizer-tab-pane').forEach((p) => p.classList.remove('active'));
         const target = document.getElementById(targetId);
         if (target) target.classList.add('active');
-        if (prevBtn) prevBtn.disabled = dogStepIndex === 0;
-        if (nextBtn) nextBtn.disabled = dogStepIndex === dogSteps.length - 1;
-        // Show the Add Dog CTA only on Step 2 (Personality).
+        if (backBtnEl) backBtnEl.style.display = dogStepIndex === 1 ? '' : 'none';
+        if (nextBtnEl) nextBtnEl.style.display = dogStepIndex === 0 ? '' : 'none';
         if (addBtnEl) addBtnEl.style.display = dogStepIndex === 1 ? '' : 'none';
       };
-      if (prevBtn) {
-        prevBtn.addEventListener('click', () => activateDogStep(dogStepIndex - 1));
+      if (nextBtnEl) {
+        nextBtnEl.addEventListener('click', () => activateDogStep(1));
       }
-      if (nextBtn) {
-        nextBtn.addEventListener('click', () => activateDogStep(dogStepIndex + 1));
+      if (backBtnEl) {
+        backBtnEl.addEventListener('click', () => activateDogStep(0));
       }
       activateDogStep(0);
 
@@ -2261,6 +2259,7 @@ export class SocialHUD {
     if (wasSetupLocked) {
       this.isOwnerSetupPending = true;
       this._applySetupCenteredClasses();
+      this._activateOwnerStep(0);
       this.openToPane('owner');
     }
   }
@@ -3215,6 +3214,7 @@ export class SocialHUD {
         // setup visuals, vanishing immediately without sliding off-screen.
         const wasOwnerSetup = Boolean(this.isOwnerSetupPending);
         this.isOwnerSetupPending = false;
+        this._activateOwnerStep(0);
 
         if (!this.isHomeLocked) {
           this.stopStageAnimation();

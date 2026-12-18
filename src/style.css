@@ -167,10 +167,16 @@ body {
 }
 
 /* Hide touch controls while initial Dog/Owner setup is active. */
-body.vdw-setup-active #touch-controls-overlay,
-#game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay {
+body.vdw-setup-active #touch-controls-overlay {
   display: none !important;
   pointer-events: none !important;
+}
+
+@supports selector(:has(*)) {
+  #game-container:has(#unified-drawer.home-locked, #unified-drawer.setup-centered) #touch-controls-overlay {
+    display: none !important;
+    pointer-events: none !important;
+  }
 }
 
 #touch-joystick-zone {
@@ -848,16 +854,6 @@ body.vdw-setup-active #touch-controls-overlay,
   display: flex;
 }
 
-#unified-drawer:not(.setup-centered) #btn-owner-prev,
-#unified-drawer:not(.setup-centered) #btn-owner-next {
-  display: none !important;
-}
-
-#unified-drawer.setup-centered #btn-owner-prev,
-#unified-drawer.setup-centered #btn-owner-next {
-  display: flex;
-}
-
 #unified-drawer.setup-centered #walker-subtabs {
   display: none;
 }
@@ -955,6 +951,18 @@ body.vdw-setup-active #touch-controls-overlay,
 .setup-action-row .btn-primary-cust {
   flex: 3 1 0%;
   width: auto;
+  background: rgba(37, 99, 235, 0.38);
+  border: 1px solid rgba(96, 165, 250, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f8fafc;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.setup-action-row .btn-primary-cust:hover {
+  background: rgba(59, 130, 246, 0.5);
+  border-color: rgba(147, 197, 253, 0.75);
+  color: #fff;
 }
 
 .btn-secondary-cust {
@@ -962,6 +970,8 @@ body.vdw-setup-active #touch-controls-overlay,
   min-width: 72px;
   padding: 11px 10px;
   background: rgba(30, 41, 59, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: #cbd5e1;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
@@ -2490,6 +2500,15 @@ body.vdw-setup-active #touch-controls-overlay,
   gap: 12px;
   width: 360px;
   max-width: 360px;
+}
+
+#unified-drawer.home-locked #dog-slot-container,
+#unified-drawer.setup-centered #dog-slot-container {
+  min-height: 288px;
+}
+
+.dog-setup-action-row {
+  margin-top: auto !important;
 }
 
 #btn-adopt-dog,

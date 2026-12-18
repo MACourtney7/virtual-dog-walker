@@ -418,7 +418,7 @@ test('static CSS: compact-drawer centers 360px panes and falls back to full-widt
   assert.ok(centeredBlock.includes('max-width: 360px'), 'centered pane caps at 360px');
   assert.ok(centeredBlock.includes('margin: 0 auto'), 'centered pane centers horizontally only (no vertical bounce)');
 
-  // 3. <=480px fallback switches to true edge-to-edge full width.
+  // 3. <=480px mobile in-game menus match the centered initial-setup sizing.
   const fallbackIdx = css.indexOf('@media (max-width: 480px) {', centeredIdx);
   assert.ok(fallbackIdx !== -1, '<=480px fallback media block exists after the centered rule');
   const homeLockedIdx = css.indexOf('#unified-drawer.home-locked {');
@@ -430,8 +430,13 @@ test('static CSS: compact-drawer centers 360px panes and falls back to full-widt
     fallbackBlock.includes('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-left-pane'),
     'fallback targets the compact-drawer left pane'
   );
-  assert.ok(fallbackBlock.includes('position: static'), 'fallback resets left pane to static positioning');
-  assert.ok(fallbackBlock.includes('padding: 68px 0 16px'), 'fallback clears the top-left HUD panel');
+  assert.ok(fallbackBlock.includes('position: fixed'), 'fallback keeps left pane fixed positioning');
+  assert.ok(fallbackBlock.includes('top: max(68px, 10vh)'), 'fallback anchors at top: max(68px, 10vh)');
+  assert.ok(
+    fallbackBlock.includes('width: min(360px, calc(100vw - 24px))'),
+    'fallback pane uses min(360px, calc(100vw - 24px)) width'
+  );
+  assert.ok(fallbackBlock.includes('margin: 0 auto !important'), 'fallback pane centers horizontally');
   assert.ok(
     fallbackBlock.includes('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-kennel-pane'),
     'fallback targets the compact-drawer kennel pane'
@@ -440,8 +445,11 @@ test('static CSS: compact-drawer centers 360px panes and falls back to full-widt
     fallbackBlock.includes('#unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) #drawer-owner-pane'),
     'fallback targets the compact-drawer owner pane'
   );
-  assert.ok(fallbackBlock.includes('width: 100%'), 'fallback pane fills full width');
-  assert.ok(fallbackBlock.includes('margin: 0'), 'fallback pane drops the auto centering margin');
+  assert.ok(
+    fallbackBlock.includes('max-width: min(360px, calc(100vw - 24px))'),
+    'fallback pane caps at min(360px, calc(100vw - 24px))'
+  );
+  assert.ok(fallbackBlock.includes('margin: 0 auto'), 'fallback pane centers horizontally');
 });
 
 test('static CSS: compact-drawer rules sit after mobile media and before home-locked', () => {

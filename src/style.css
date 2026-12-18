@@ -718,6 +718,10 @@ body.vdw-setup-active #touch-controls-overlay {
   display: flex;
   justify-content: center;
   align-items: center;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  max-height: 52vh;
+  box-sizing: border-box;
   margin-bottom: 12px;
   border-radius: 12px;
   overflow: hidden;
@@ -2517,7 +2521,7 @@ body.vdw-setup-active #touch-controls-overlay {
 #unified-drawer.home-locked #dog-slot-container,
 #unified-drawer.setup-centered #dog-slot-container,
 #unified-drawer.setup-centered #cust-tab-walker {
-  min-height: 352px;
+  min-height: 356px;
 }
 
 .dog-setup-action-row,

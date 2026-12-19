@@ -777,6 +777,42 @@ test('behavioral: PLAYER_PALETTE excludes green and remote peers never get green
   assert.equal(chat.widget.peerColorMap.get('local'), '#10b981', 'local green synced to widget.peerColorMap');
 });
 
+test('static CSS/JS: chat message list always owns scroll and locks overscroll', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. #proximity-chat-messages always owns scroll/wheel/touch-pan gestures.
+  const messagesIdx = css.indexOf('#proximity-chat-messages {');
+  assert.ok(messagesIdx !== -1, '#proximity-chat-messages rule exists');
+  const messagesBlock = css.slice(messagesIdx, messagesIdx + 400);
+  assert.ok(messagesBlock.includes('pointer-events: auto'), 'message list is interactive');
+  assert.ok(messagesBlock.includes('touch-action: pan-y'), 'message list owns vertical pan');
+  assert.ok(messagesBlock.includes('overscroll-behavior: contain'), 'message list locks overscroll');
+
+  // 2. Descendants stay click-through so taps on bubble padding reach the list.
+  const descendantsIdx = css.indexOf('#proximity-chat-messages * {');
+  assert.ok(descendantsIdx !== -1, '#proximity-chat-messages * rule exists');
+  const descendantsBlock = css.slice(descendantsIdx, descendantsIdx + 200);
+  assert.ok(descendantsBlock.includes('pointer-events: none'), 'message descendants are click-through');
+
+  // 3. body locks overscroll.
+  const bodyIdx = css.indexOf('body {');
+  assert.ok(bodyIdx !== -1, 'body rule exists');
+  const bodyBlock = css.slice(bodyIdx, bodyIdx + 300);
+  assert.ok(bodyBlock.includes('overscroll-behavior: none'), 'body locks overscroll');
+
+  // 4. JS viewport handler tracks height, ignores scroll bounces, and re-runs
+  //    bubble avoidance on both viewport updates and input blur.
+  const chatJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
+  assert.ok(chatJs.includes('this.updateViewport = (event) => {'), 'updateViewport handler is defined');
+  assert.ok(chatJs.includes('_lastViewportHeight'), 'viewport height is tracked');
+  assert.ok(chatJs.includes('isScrollEvent'), 'scroll-only bounces are detected');
+  assert.ok(chatJs.includes('this.scheduleBubbleAvoidance()'), 'bubble avoidance is scheduled');
+  const blurIdx = chatJs.indexOf('this._boundInputBlur =');
+  assert.ok(blurIdx !== -1, '_boundInputBlur handler is defined');
+  const blurBlock = chatJs.slice(blurIdx, blurIdx + 900);
+  assert.ok(blurBlock.includes('this.scheduleBubbleAvoidance()'), 'input blur re-runs bubble avoidance');
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

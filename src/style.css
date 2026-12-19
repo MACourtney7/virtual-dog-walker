@@ -34,6 +34,7 @@ body {
   color: var(--text-main);
   font-family: 'Outfit', sans-serif;
   overflow: hidden;
+  overscroll-behavior: none;
   width: 100vw;
   height: 100vh;
   height: 100dvh;
@@ -1220,10 +1221,9 @@ body.vdw-setup-active #touch-controls-overlay {
   pointer-events: auto;
 }
 
-/* Chat burn button clickability: message children and chat controls are
-   interactive while gaps in the message list remain click-through. */
-#proximity-chat-messages > *,
-#proximity-chat-messages > * *,
+/* Chat burn button clickability: chat controls are interactive while
+   message bubble wrappers stay click-through so taps on bubble padding
+   reach #proximity-chat-messages and forward cleanly to #game-canvas. */
 #drawer-chat-pane button,
 #drawer-chat-pane input {
   pointer-events: auto;
@@ -1237,9 +1237,18 @@ body.vdw-setup-active #touch-controls-overlay {
   cursor: text;
 }
 
-/* Message bubbles are click-through to the game canvas underneath.
-   Only the message text is selectable (I-beam) and only buttons are clickable. */
-#proximity-chat-messages,
+/* Chat message list always owns scroll/wheel/touch-pan gestures while open
+   (desktop and mobile, whether overflowing or not). Non-drag taps/clicks
+   and right-clicks on empty space are forwarded to #game-canvas in JS. */
+#proximity-chat-messages {
+  pointer-events: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 #proximity-chat-messages * {
   pointer-events: none;
   user-select: none;

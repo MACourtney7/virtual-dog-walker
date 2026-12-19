@@ -40,9 +40,9 @@ test('static contract: double-tap-to-zoom is disabled via touch-action: manipula
     'body must declare touch-action: manipulation'
   );
 
-  const manipulationIdx = styleSrc.indexOf('touch-action: manipulation;');
-  assert.ok(manipulationIdx !== -1, 'touch-action: manipulation rule exists');
-  const manipulationBlock = styleSrc.slice(manipulationIdx, manipulationIdx + 400);
+  const manipulationIdx = styleSrc.indexOf('#game-container,\n#unified-drawer,');
+  assert.ok(manipulationIdx !== -1, 'shared touch-action: manipulation selector block exists');
+  const manipulationBlock = styleSrc.slice(manipulationIdx, manipulationIdx + 300);
   assert.ok(
     manipulationBlock.includes('#unified-drawer.home-locked'),
     'touch-action: manipulation covers #unified-drawer.home-locked'

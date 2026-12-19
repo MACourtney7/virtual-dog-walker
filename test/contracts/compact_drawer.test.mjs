@@ -803,9 +803,10 @@ test('static CSS/JS: chat message list always owns scroll and locks overscroll',
   // 4. JS viewport handler tracks height, ignores scroll bounces, and re-runs
   //    bubble avoidance on both viewport updates and input blur.
   const chatJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
-  assert.ok(chatJs.includes('this.updateViewport = (event) => {'), 'updateViewport handler is defined');
+  assert.ok(chatJs.includes('this.updateViewport = (_event) => {'), 'updateViewport handler is defined');
   assert.ok(chatJs.includes('_lastViewportHeight'), 'viewport height is tracked');
-  assert.ok(chatJs.includes('isScrollEvent'), 'scroll-only bounces are detected');
+  assert.ok(chatJs.includes('window.scrollTo(0, 0)'), 'spurious layout-viewport scroll is cancelled');
+  assert.ok(!chatJs.includes('if (\n        isScrollEvent'), 'stuck offsetTop early-return guard is not reintroduced');
   assert.ok(chatJs.includes('this.scheduleBubbleAvoidance()'), 'bubble avoidance is scheduled');
   const blurIdx = chatJs.indexOf('this._boundInputBlur = (');
   assert.ok(blurIdx !== -1, '_boundInputBlur handler is defined');

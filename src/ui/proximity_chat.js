@@ -461,7 +461,7 @@ export class ProximityChat {
       const pending = this._pendingCanvasTap;
       this._pendingCanvasTap = null;
       if (!pending || pending.id !== e.pointerId) return;
-      if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 8) return;
+      if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 14) return;
       if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
         const sel = window.getSelection();
         if (sel && String(sel.toString()).length > 0) return;
@@ -572,25 +572,16 @@ export class ProximityChat {
     if (typeof window === 'undefined' || !window.visualViewport) return;
 
     /** @type {((event?: Event) => void) | null} */
-    this.updateViewport = (event) => {
+    this.updateViewport = (_event) => {
       if (typeof window === 'undefined' || !window.visualViewport) return;
-      const vh = window.visualViewport.height;
-      const vt = window.visualViewport.offsetTop;
       const isInputFocused = Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
-
-      // On iOS Safari, double-tapping while the chat input is focused triggers
-      // transient visualViewport scroll bounces where offsetTop shifts even
-      // though the viewport height did not change. Ignore those scroll-only
-      // bounces so the input bar stays anchored.
-      const isScrollEvent = Boolean(event && event.type === 'scroll');
-      if (
-        isScrollEvent
-        && isInputFocused
-        && typeof this._lastViewportHeight === 'number'
-        && Math.abs(vh - this._lastViewportHeight) < 2
-      ) {
-        return;
+      // Cancel spurious layout-viewport scrolling while the mobile chat input
+      // is focused so iOS Safari never pins the app halfway down the screen.
+      if (isInputFocused && window.scrollY > 0 && typeof window.scrollTo === 'function') {
+        window.scrollTo(0, 0);
       }
+      const vh = window.visualViewport.height;
+      const vt = Math.max(0, window.visualViewport.offsetTop);
       this._lastViewportHeight = vh;
 
       if (typeof document !== 'undefined' && document.documentElement) {

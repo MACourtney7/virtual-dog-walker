@@ -194,6 +194,8 @@ export class ProximityChat {
     this._lastKeyboardViewportKey = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     this._blurAvoidanceTimer = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    this._focusSettleTimer = null;
     /** @type {(() => void) | null} */
     this._boundScrollAvoidance = null;
     /** @type {((e: PointerEvent) => void) | null} */
@@ -585,6 +587,12 @@ export class ProximityChat {
         this.scheduleBubbleAvoidance();
         return;
       }
+      // While the keyboard is rising with a cached height already applied on
+      // frame 0, ignore mid-animation visualViewport scroll/resize events so
+      // they cannot overwrite the cached height or bounce --vdw-viewport-top.
+      if (isInputFocused && this._focusSettleTimer !== null) {
+        return;
+      }
       // Cancel spurious layout-viewport scrolling while the mobile chat input
       // is focused so iOS Safari never pins the app halfway down the screen.
       if (isInputFocused && window.scrollY > 0 && typeof window.scrollTo === 'function') {
@@ -641,6 +649,10 @@ export class ProximityChat {
           clearTimeout(this._blurAvoidanceTimer);
           this._blurAvoidanceTimer = null;
         }
+        if (this._focusSettleTimer !== null) {
+          clearTimeout(this._focusSettleTimer);
+          this._focusSettleTimer = null;
+        }
         const vpKey = `${typeof window.innerWidth === 'number' ? window.innerWidth : 0}x${typeof window.innerHeight === 'number' ? window.innerHeight : 0}`;
         if (
           typeof this._lastKeyboardHeight === 'number'
@@ -659,13 +671,14 @@ export class ProximityChat {
         this.scheduleBubbleAvoidance();
         const msgEl = typeof document !== 'undefined' ? document.getElementById('proximity-chat-messages') : null;
         if (msgEl) msgEl.scrollTop = msgEl.scrollHeight;
-        setTimeout(() => {
+        this._focusSettleTimer = setTimeout(() => {
+          this._focusSettleTimer = null;
           if (typeof this.updateViewport === 'function') {
             this.updateViewport();
           }
           const msgElAfter = typeof document !== 'undefined' ? document.getElementById('proximity-chat-messages') : null;
           if (msgElAfter) msgElAfter.scrollTop = msgElAfter.scrollHeight;
-        }, 150);
+        }, 350);
       };
       this.input.addEventListener('focus', /** @type {EventListener} */ (this._boundInputFocus));
 
@@ -685,6 +698,10 @@ export class ProximityChat {
           window.dispatchEvent(new Event('resize'));
         }
         this.scheduleBubbleAvoidance();
+        if (this._focusSettleTimer !== null) {
+          clearTimeout(this._focusSettleTimer);
+          this._focusSettleTimer = null;
+        }
         if (this._blurAvoidanceTimer !== null) {
           clearTimeout(this._blurAvoidanceTimer);
         }
@@ -1547,6 +1564,11 @@ export class ProximityChat {
     if (this._blurAvoidanceTimer !== null) {
       clearTimeout(this._blurAvoidanceTimer);
       this._blurAvoidanceTimer = null;
+    }
+
+    if (this._focusSettleTimer !== null) {
+      clearTimeout(this._focusSettleTimer);
+      this._focusSettleTimer = null;
     }
 
     if (this._messagesObserver) {

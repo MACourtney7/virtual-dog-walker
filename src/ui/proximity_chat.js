@@ -184,10 +184,24 @@ export class ProximityChat {
 
     /** @type {boolean} */
     this._isClearing = false;
-    /** @type {(() => void) | null} */
+    /** @type {((event?: Event) => void) | null} */
     this.updateViewport = null;
+    /** @type {number | null} */
+    this._lastViewportHeight = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    this._blurAvoidanceTimer = null;
     /** @type {(() => void) | null} */
     this._boundScrollAvoidance = null;
+    /** @type {((e: PointerEvent) => void) | null} */
+    this._boundMessagesPointerDown = null;
+    /** @type {((e: PointerEvent) => void) | null} */
+    this._boundMessagesPointerUp = null;
+    /** @type {((e: PointerEvent) => void) | null} */
+    this._boundMessagesPointerCancel = null;
+    /** @type {((e: MouseEvent) => void) | null} */
+    this._boundMessagesContextMenu = null;
+    /** @type {{ x: number, y: number, id: number, pointerType: string } | null} */
+    this._pendingCanvasTap = null;
     /** @type {number | null} */
     this._avoidanceRaf = null;
     /** @type {MutationObserver | null} */
@@ -403,6 +417,73 @@ export class ProximityChat {
     };
     this.messagesContainer.addEventListener('scroll', this._boundScrollAvoidance, { passive: true });
 
+    // #proximity-chat-messages owns scroll/wheel/touch-pan gestures at all times.
+    // Forward non-drag taps/clicks and right-clicks on empty space to #game-canvas
+    // so walking, double-tap stop, and right-click ball throw keep working.
+    const dispatchToCanvas = (/** @type {number} */ clientX, /** @type {number} */ clientY, /** @type {number} */ button, /** @type {string} */ pointerType) => {
+      const canvas = document.getElementById('game-canvas');
+      if (!canvas || typeof canvas.dispatchEvent !== 'function') return;
+      if (typeof PointerEvent === 'function') {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          clientX,
+          clientY,
+          button,
+          pointerType
+        }));
+      }
+    };
+
+    this._boundMessagesPointerDown = (/** @type {PointerEvent} */ e) => {
+      if (e.target !== this.messagesContainer) {
+        this._pendingCanvasTap = null;
+        return;
+      }
+      if (e.button === 2) {
+        dispatchToCanvas(e.clientX, e.clientY, 2, e.pointerType || 'mouse');
+        this._pendingCanvasTap = null;
+        return;
+      }
+      if (e.button !== undefined && e.button !== 0) {
+        this._pendingCanvasTap = null;
+        return;
+      }
+      this._pendingCanvasTap = {
+        x: e.clientX,
+        y: e.clientY,
+        id: e.pointerId,
+        pointerType: e.pointerType || 'mouse'
+      };
+    };
+
+    this._boundMessagesPointerUp = (/** @type {PointerEvent} */ e) => {
+      const pending = this._pendingCanvasTap;
+      this._pendingCanvasTap = null;
+      if (!pending || pending.id !== e.pointerId) return;
+      if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 8) return;
+      if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
+        const sel = window.getSelection();
+        if (sel && String(sel.toString()).length > 0) return;
+      }
+      dispatchToCanvas(pending.x, pending.y, 0, pending.pointerType);
+    };
+
+    this._boundMessagesPointerCancel = () => {
+      this._pendingCanvasTap = null;
+    };
+
+    this._boundMessagesContextMenu = (/** @type {MouseEvent} */ e) => {
+      if (e.target === this.messagesContainer) {
+        e.preventDefault();
+      }
+    };
+
+    this.messagesContainer.addEventListener('pointerdown', this._boundMessagesPointerDown);
+    this.messagesContainer.addEventListener('pointerup', this._boundMessagesPointerUp);
+    this.messagesContainer.addEventListener('pointercancel', this._boundMessagesPointerCancel);
+    this.messagesContainer.addEventListener('contextmenu', this._boundMessagesContextMenu);
+
     // Re-run bubble avoidance whenever messages are added or removed (e.g.
     // burned), so remaining bubbles never slide underneath #drawer-edge-tab.
     if (typeof MutationObserver !== 'undefined') {
@@ -490,16 +571,32 @@ export class ProximityChat {
   initViewportHandling() {
     if (typeof window === 'undefined' || !window.visualViewport) return;
 
-    /** @type {(() => void) | null} */
-    this.updateViewport = () => {
+    /** @type {((event?: Event) => void) | null} */
+    this.updateViewport = (event) => {
       if (typeof window === 'undefined' || !window.visualViewport) return;
       const vh = window.visualViewport.height;
       const vt = window.visualViewport.offsetTop;
+      const isInputFocused = Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
+
+      // On iOS Safari, double-tapping while the chat input is focused triggers
+      // transient visualViewport scroll bounces where offsetTop shifts even
+      // though the viewport height did not change. Ignore those scroll-only
+      // bounces so the input bar stays anchored.
+      const isScrollEvent = Boolean(event && event.type === 'scroll');
+      if (
+        isScrollEvent
+        && isInputFocused
+        && typeof this._lastViewportHeight === 'number'
+        && Math.abs(vh - this._lastViewportHeight) < 2
+      ) {
+        return;
+      }
+      this._lastViewportHeight = vh;
+
       if (typeof document !== 'undefined' && document.documentElement) {
         document.documentElement.style.setProperty('--vdw-viewport-height', `${vh}px`);
         document.documentElement.style.setProperty('--vdw-viewport-top', `${vt}px`);
       }
-      const isInputFocused = Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
       if (typeof document !== 'undefined' && document.body && document.body.classList) {
         document.body.classList.toggle('vdw-chat-keyboard-open', isInputFocused);
       }
@@ -510,6 +607,7 @@ export class ProximityChat {
       if (this.panel && this.panel.classList.contains('active')) {
         this.panel.style.maxHeight = `${Math.min(vh - 24, 520)}px`;
       }
+      this.scheduleBubbleAvoidance();
     };
 
     this._boundViewportHandler = this.updateViewport;
@@ -521,6 +619,7 @@ export class ProximityChat {
         if (typeof document !== 'undefined' && document.body && document.body.classList) {
           document.body.classList.add('vdw-chat-keyboard-open');
         }
+        this.scheduleBubbleAvoidance();
         const msgEl = typeof document !== 'undefined' ? document.getElementById('proximity-chat-messages') : null;
         if (msgEl) msgEl.scrollTop = msgEl.scrollHeight;
         setTimeout(() => {
@@ -537,11 +636,22 @@ export class ProximityChat {
         if (typeof document !== 'undefined' && document.body && document.body.classList) {
           document.body.classList.remove('vdw-chat-keyboard-open');
         }
+        this.scheduleBubbleAvoidance();
+        if (this._blurAvoidanceTimer !== null) {
+          clearTimeout(this._blurAvoidanceTimer);
+        }
         setTimeout(() => {
           if (typeof this.updateViewport === 'function') {
             this.updateViewport();
           }
+          this.scheduleBubbleAvoidance();
         }, 150);
+        // Re-check once iOS keyboard close animation finishes settling so
+        // bubbles sent while the keyboard was open shift left of #drawer-edge-tab.
+        this._blurAvoidanceTimer = setTimeout(() => {
+          this._blurAvoidanceTimer = null;
+          this.scheduleBubbleAvoidance();
+        }, 320);
       };
       this.input.addEventListener('blur', this._boundInputBlur);
     }
@@ -1370,6 +1480,32 @@ export class ProximityChat {
       this.messagesContainer.removeEventListener('scroll', this._boundScrollAvoidance);
     }
     this._boundScrollAvoidance = null;
+
+    if (this.messagesContainer && this._boundMessagesPointerDown) {
+      this.messagesContainer.removeEventListener('pointerdown', this._boundMessagesPointerDown);
+    }
+    this._boundMessagesPointerDown = null;
+
+    if (this.messagesContainer && this._boundMessagesPointerUp) {
+      this.messagesContainer.removeEventListener('pointerup', this._boundMessagesPointerUp);
+    }
+    this._boundMessagesPointerUp = null;
+
+    if (this.messagesContainer && this._boundMessagesPointerCancel) {
+      this.messagesContainer.removeEventListener('pointercancel', this._boundMessagesPointerCancel);
+    }
+    this._boundMessagesPointerCancel = null;
+
+    if (this.messagesContainer && this._boundMessagesContextMenu) {
+      this.messagesContainer.removeEventListener('contextmenu', this._boundMessagesContextMenu);
+    }
+    this._boundMessagesContextMenu = null;
+    this._pendingCanvasTap = null;
+
+    if (this._blurAvoidanceTimer !== null) {
+      clearTimeout(this._blurAvoidanceTimer);
+      this._blurAvoidanceTimer = null;
+    }
 
     if (this._messagesObserver) {
       this._messagesObserver.disconnect();

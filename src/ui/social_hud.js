@@ -595,12 +595,6 @@ export class SocialHUD {
     pane.innerHTML = `
       <div class="home-field-preview" id="home-field-canvas-host">
         <canvas id="home-field-canvas"></canvas>
-        <div class="stage-controls" id="dog-stage-controls" style="display: none;">
-          <button class="stage-ctrl-btn" id="dog-stage-zoom-out" aria-label="Zoom out">−</button>
-          <button class="stage-ctrl-btn" id="dog-stage-zoom-in" aria-label="Zoom in">+</button>
-          <button class="stage-ctrl-btn" id="dog-stage-rotate-left" aria-label="Rotate left">⟲</button>
-          <button class="stage-ctrl-btn" id="dog-stage-rotate-right" aria-label="Rotate right">⟳</button>
-        </div>
         <div id="home-action-bar-host">
           <div id="home-action-bar" class="home-action-bar"></div>
         </div>
@@ -623,12 +617,6 @@ export class SocialHUD {
     pane.innerHTML = `
       <div class="home-stage-preview" id="home-stage-preview">
         <canvas id="home-stage-canvas" width="340" height="140"></canvas>
-        <div class="stage-controls" id="stage-controls">
-          <button class="stage-ctrl-btn" id="stage-zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
-          <button class="stage-ctrl-btn" id="stage-zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
-          <button class="stage-ctrl-btn" id="stage-rotate-left" aria-label="Rotate left" title="Rotate left">⟲</button>
-          <button class="stage-ctrl-btn" id="stage-rotate-right" aria-label="Rotate right" title="Rotate right">⟳</button>
-        </div>
       </div>
 
       <div class="customizer-tabs">
@@ -738,26 +726,9 @@ export class SocialHUD {
     if (this._stageControlsBound) return;
     this._stageControlsBound = true;
 
-    const zoomIn = document.getElementById('stage-zoom-in');
-    const zoomOut = document.getElementById('stage-zoom-out');
-    const rotateLeft = document.getElementById('stage-rotate-left');
-    const rotateRight = document.getElementById('stage-rotate-right');
-
-    if (zoomIn) zoomIn.addEventListener('click', () => this.adjustStageZoom(0.15));
-    if (zoomOut) zoomOut.addEventListener('click', () => this.adjustStageZoom(-0.15));
-    if (rotateLeft) rotateLeft.addEventListener('click', () => this.adjustStageRotation(-Math.PI / 12));
-    if (rotateRight) rotateRight.addEventListener('click', () => this.adjustStageRotation(Math.PI / 12));
-
     const preview = document.getElementById('home-stage-preview');
     if (preview) {
-      preview.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        this.adjustStageZoom(e.deltaY < 0 ? 0.1 : -0.1);
-      }, { passive: false });
-
       preview.addEventListener('pointerdown', (e) => {
-        // Ignore drags that start on the control buttons.
-        if (/** @type {HTMLElement} */ (e.target).closest('.stage-controls')) return;
         this._stageDragActive = true;
         this._stageDragLastX = e.clientX;
         if (typeof preview.setPointerCapture === 'function') {
@@ -836,17 +807,6 @@ export class SocialHUD {
   }
 
   /**
-   * Adjust the owner stage preview zoom (clamped 0.5..2.5).
-   * @param {number} delta
-   * @returns {void}
-   */
-  adjustStageZoom(delta) {
-    const next = Math.min(4.5, Math.max(1.5, this.stageZoom + delta));
-    this.stageZoom = next;
-    this.renderHomeStage();
-  }
-
-  /**
    * Adjust the owner stage preview rotation (radians).
    * @param {number} delta
    * @returns {void}
@@ -865,27 +825,10 @@ export class SocialHUD {
     if (this._dogStageControlsBound) return;
     this._dogStageControlsBound = true;
 
-    const zoomIn = document.getElementById('dog-stage-zoom-in');
-    const zoomOut = document.getElementById('dog-stage-zoom-out');
-    const rotateLeft = document.getElementById('dog-stage-rotate-left');
-    const rotateRight = document.getElementById('dog-stage-rotate-right');
-
-    if (zoomIn) zoomIn.addEventListener('click', () => this.adjustDogStageZoom(0.2));
-    if (zoomOut) zoomOut.addEventListener('click', () => this.adjustDogStageZoom(-0.2));
-    if (rotateLeft) rotateLeft.addEventListener('click', () => this.adjustDogStageRotation(-Math.PI / 12));
-    if (rotateRight) rotateRight.addEventListener('click', () => this.adjustDogStageRotation(Math.PI / 12));
-
     const host = document.getElementById('home-field-canvas-host');
     if (host) {
-      host.addEventListener('wheel', (e) => {
-        if (!this._dogSetupStageActive) return;
-        e.preventDefault();
-        this.adjustDogStageZoom(e.deltaY < 0 ? 0.15 : -0.15);
-      }, { passive: false });
-
       host.addEventListener('pointerdown', (e) => {
         if (!this._dogSetupStageActive) return;
-        if (/** @type {HTMLElement} */ (e.target).closest('.stage-controls')) return;
         this._dogStageDragActive = true;
         this._dogStageDragLastX = e.clientX;
         if (typeof host.setPointerCapture === 'function') {
@@ -903,17 +846,6 @@ export class SocialHUD {
       host.addEventListener('pointercancel', endDrag);
       host.addEventListener('pointerleave', endDrag);
     }
-  }
-
-  /**
-   * Adjust the Dog Setup stage preview zoom (clamped 1.0..5.0).
-   * @param {number} delta
-   * @returns {void}
-   */
-  adjustDogStageZoom(delta) {
-    const next = Math.min(5.0, Math.max(1.0, this.dogStageZoom + delta));
-    this.dogStageZoom = next;
-    this.renderDogSetupStage();
   }
 
   /**
@@ -1219,9 +1151,7 @@ export class SocialHUD {
 
     const useDogSetupStage = Boolean(this.isHomeLocked || this.dogSlot === null);
     const host = document.getElementById('home-field-canvas-host');
-    const dogControls = document.getElementById('dog-stage-controls');
     if (host) host.classList.toggle('setup-stage', useDogSetupStage);
-    if (dogControls) /** @type {HTMLElement} */ (dogControls).style.display = useDogSetupStage ? 'flex' : 'none';
 
     if (useDogSetupStage) {
       // Initial Dog Setup: centered, zoomed, rotatable stage preview instead of
@@ -1262,7 +1192,6 @@ export class SocialHUD {
     this.stopDogStageAnimation();
     this._dogSetupStageActive = false;
     if (host) host.classList.remove('setup-stage');
-    if (dogControls) /** @type {HTMLElement} */ (dogControls).style.display = 'none';
 
     if (this._kennelMounted) return;
 
@@ -1299,8 +1228,6 @@ export class SocialHUD {
     this._dogSetupStageActive = false;
     const host = document.getElementById('home-field-canvas-host');
     if (host) host.classList.remove('setup-stage');
-    const dogControls = document.getElementById('dog-stage-controls');
-    if (dogControls) /** @type {HTMLElement} */ (dogControls).style.display = 'none';
     if (!this._kennelMounted) return;
     if (typeof window !== 'undefined') {
       HomeFeeding.unmount();

@@ -963,9 +963,6 @@ export class DownsGame {
       if (sound && typeof sound.setTimeOfDay === 'function') {
         sound.setTimeOfDay(tod);
       }
-      if (this.hud && typeof this.hud.syncThemeColor === 'function') {
-        this.hud.syncThemeColor(tod);
-      }
     }
 
     // 2. Gather all other dogs for social play-bow reactions

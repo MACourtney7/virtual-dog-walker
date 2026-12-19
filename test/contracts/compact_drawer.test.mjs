@@ -814,6 +814,56 @@ test('static CSS/JS: chat message list always owns scroll and locks overscroll',
   assert.ok(blurBlock.includes('this.scheduleBubbleAvoidance()'), 'input blur re-runs bubble avoidance');
 });
 
+test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps thin top bar', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. Thin 16px frosted top bar while the mobile keyboard is open.
+  const headerIdx = css.indexOf('body.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header {');
+  assert.ok(headerIdx !== -1, 'keyboard-open chat header rule exists');
+  const headerBlock = css.slice(headerIdx, headerIdx + 200);
+  assert.ok(headerBlock.includes('height: 16px'), 'keyboard-open chat header is 16px tall');
+  assert.ok(headerBlock.includes('min-height: 16px'), 'keyboard-open chat header min-height is 16px');
+
+  // 2. Top-left HUD bar is hidden while the keyboard is open.
+  const hudIdx = css.indexOf('body.vdw-chat-keyboard-open #hud-overlay {');
+  assert.ok(hudIdx !== -1, 'keyboard-open #hud-overlay rule exists');
+  const hudBlock = css.slice(hudIdx, hudIdx + 200);
+  assert.ok(hudBlock.includes('display: none !important'), 'keyboard-open hides #hud-overlay');
+
+  // 3. Bottom user-names row is hidden while the keyboard is open.
+  const statusIdx = css.indexOf('body.vdw-chat-keyboard-open #drawer-chat-pane .drawer-chat-status-row {');
+  assert.ok(statusIdx !== -1, 'keyboard-open status row rule exists');
+  const statusBlock = css.slice(statusIdx, statusIdx + 200);
+  assert.ok(statusBlock.includes('display: none !important'), 'keyboard-open hides the status row');
+
+  // 4. Drawer anchors to visualViewport only while the keyboard is open.
+  const drawerIdx = css.indexOf('body.vdw-chat-keyboard-open #unified-drawer,');
+  assert.ok(drawerIdx !== -1, 'keyboard-open #unified-drawer rule exists');
+  const drawerBlock = css.slice(drawerIdx, drawerIdx + 400);
+  assert.ok(
+    drawerBlock.includes('top: var(--vdw-viewport-top, 0px)'),
+    'keyboard-open drawer anchors to visualViewport top'
+  );
+  assert.ok(
+    drawerBlock.includes('height: var(--vdw-viewport-height, 100dvh)'),
+    'keyboard-open drawer anchors to visualViewport height'
+  );
+
+  // 5. JS clears the viewport CSS vars on input blur.
+  const chatJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
+  assert.ok(
+    chatJs.includes("removeProperty('--vdw-viewport-height')"),
+    'proximity_chat.js clears --vdw-viewport-height on blur'
+  );
+
+  // 6. Widget input is a single-row textarea with enterkeyhint="send".
+  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  assert.ok(
+    widgetJs.includes('<textarea rows="1" enterkeyhint="send"'),
+    'zero_chat_widget.js renders a single-row textarea with enterkeyhint="send"'
+  );
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

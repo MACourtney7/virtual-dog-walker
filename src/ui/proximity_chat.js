@@ -160,7 +160,7 @@ export class ProximityChat {
     this.messagesContainer = null;
     /** @type {HTMLElement | null} */
     this.inputContainer = null;
-    /** @type {HTMLInputElement | null} */
+    /** @type {HTMLInputElement | HTMLTextAreaElement | null} */
     this.input = null;
     /** @type {HTMLButtonElement | null} */
     this.sendBtn = null;
@@ -289,7 +289,7 @@ export class ProximityChat {
     this.pillsContainer = /** @type {HTMLElement | null} */ (this.widget.statusEl || (this.panel ? this.panel.querySelector('#proximity-chat-status') : null));
     this.messagesContainer = /** @type {HTMLElement | null} */ (this.widget.messagesContainer || (this.panel ? this.panel.querySelector('#proximity-chat-messages') : null));
     this.inputContainer = /** @type {HTMLElement | null} */ (this.widget.form || (this.panel ? this.panel.querySelector('#proximity-chat-form') : null));
-    this.input = /** @type {HTMLInputElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
+    this.input = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (this.widget.input || (this.panel ? this.panel.querySelector('#proximity-chat-input') : null));
     this.sendBtn = /** @type {HTMLButtonElement | null} */ (this.widget.sendBtn || (this.panel ? this.panel.querySelector('#proximity-chat-send') : null));
 
     this._upgradeMessageBurnButtons();
@@ -575,6 +575,12 @@ export class ProximityChat {
     this.updateViewport = (_event) => {
       if (typeof window === 'undefined' || !window.visualViewport) return;
       const isInputFocused = Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
+      // While the keyboard is still dismissing (blur settle window), leave
+      // --vdw-viewport-* cleared so the drawer stays full-height with no stall.
+      if (!isInputFocused && this._blurAvoidanceTimer !== null) {
+        this.scheduleBubbleAvoidance();
+        return;
+      }
       // Cancel spurious layout-viewport scrolling while the mobile chat input
       // is focused so iOS Safari never pins the app halfway down the screen.
       if (isInputFocused && window.scrollY > 0 && typeof window.scrollTo === 'function') {
@@ -627,18 +633,19 @@ export class ProximityChat {
         if (typeof document !== 'undefined' && document.body && document.body.classList) {
           document.body.classList.remove('vdw-chat-keyboard-open');
         }
+        // Immediately drop --vdw-viewport-* so #unified-drawer returns to full
+        // 100dvh right behind the sliding keyboard (no halfway stall or snap).
+        this._lastViewportHeight = null;
+        if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style) {
+          document.documentElement.style.removeProperty('--vdw-viewport-height');
+          document.documentElement.style.removeProperty('--vdw-viewport-top');
+        }
         this.scheduleBubbleAvoidance();
         if (this._blurAvoidanceTimer !== null) {
           clearTimeout(this._blurAvoidanceTimer);
         }
-        setTimeout(() => {
-          if (typeof this.updateViewport === 'function') {
-            this.updateViewport();
-          }
-          this.scheduleBubbleAvoidance();
-        }, 150);
-        // Re-check once iOS keyboard close animation finishes settling so
-        // bubbles sent while the keyboard was open shift left of #drawer-edge-tab.
+        // Re-check bubble avoidance after the iOS keyboard close animation settles
+        // so bubbles sent while the keyboard was open shift left of #drawer-edge-tab.
         this._blurAvoidanceTimer = setTimeout(() => {
           this._blurAvoidanceTimer = null;
           this.scheduleBubbleAvoidance();

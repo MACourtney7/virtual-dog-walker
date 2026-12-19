@@ -1337,7 +1337,7 @@ body.vdw-setup-active #touch-controls-overlay {
   align-items: center;
   gap: 6px;
   padding: 8px 4px;
-  background: rgba(15, 23, 42, 0.92);
+  background: var(--hud-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1347,6 +1347,11 @@ body.vdw-setup-active #touch-controls-overlay {
   pointer-events: auto;
   transition: box-shadow 0.25s ease, border-color 0.25s ease;
   box-sizing: border-box;
+}
+
+/* In full-screen chat view, keep the slate blue drawer-bar color. */
+body.vdw-chat-fullscreen-open #drawer-edge-tab {
+  background: rgba(15, 23, 42, 0.92);
 }
 
 
@@ -1713,17 +1718,26 @@ body.vdw-setup-active #touch-controls-overlay {
 }
 
 #drawer-chat-pane .zero-chat-widget .btn-send-emerald {
-  background: rgba(16, 185, 129, 0.3);
-  border: 1px solid rgba(52, 211, 153, 0.8);
-  color: #ecfdf5;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.45), inset 0 0 6px rgba(16, 185, 129, 0.25);
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #10b981;
+  box-shadow: none;
 }
 
-#drawer-chat-pane .zero-chat-widget .btn-send-emerald:hover:not(:disabled) {
-  background: rgba(16, 185, 129, 0.45);
-  border-color: #6ee7b7;
+#drawer-chat-pane .zero-chat-widget .btn-send-emerald.has-text {
+  background: rgba(16, 185, 129, 0.38);
+  border-color: rgba(52, 211, 153, 0.9);
   color: #ffffff;
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.65), inset 0 0 8px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.55), inset 0 0 6px rgba(16, 185, 129, 0.28);
+}
+
+@media (hover: hover) {
+  #drawer-chat-pane .zero-chat-widget .btn-send-emerald:hover:not(:disabled) {
+    background: rgba(16, 185, 129, 0.45);
+    border-color: #6ee7b7;
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.65), inset 0 0 8px rgba(16, 185, 129, 0.35);
+  }
 }
 
 /* Dynamic chat bubble avoidance: indent bubbles that vertically overlap the edge tab */
@@ -2415,6 +2429,18 @@ body.vdw-setup-active #touch-controls-overlay {
   #drawer-chat-pane .zero-chat-header {
     height: calc(58px + env(safe-area-inset-top, 0px));
     min-height: calc(58px + env(safe-area-inset-top, 0px));
+  }
+
+  /* Full-screen chat view matches the compressed 16px top strip and hides the
+     top-left #hud-overlay whether the keyboard is open or closed. */
+  body.vdw-chat-fullscreen-open #drawer-chat-pane .zero-chat-header {
+    height: calc(16px + env(safe-area-inset-top, 0px));
+    min-height: calc(16px + env(safe-area-inset-top, 0px));
+  }
+
+  body.vdw-chat-fullscreen-open #hud-overlay {
+    display: none !important;
+    pointer-events: none !important;
   }
 
   /* Maximize screen real estate while the mobile keyboard is open: hide the

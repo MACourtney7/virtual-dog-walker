@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Press+Start+2P&display=swap');
 
 :root {
-  --bg-color: #0b1117;
+  --bg-color: #121a24;
   --hud-bg: rgba(18, 26, 36, 0.82);
   --hud-border: rgba(255, 255, 255, 0.14);
   --accent-gold: #f3c948;
@@ -1349,8 +1349,9 @@ body.vdw-setup-active #touch-controls-overlay {
   box-sizing: border-box;
 }
 
-/* In full-screen chat view, keep the slate blue drawer-bar color. */
-body.vdw-chat-fullscreen-open #drawer-edge-tab {
+/* Whenever chat is open (desktop overlay OR mobile full-screen), use the
+   matching chat slate color on the drawer buttons bar. */
+body.vdw-chat-open #drawer-edge-tab {
   background: rgba(15, 23, 42, 0.92);
 }
 
@@ -2255,13 +2256,6 @@ body.vdw-chat-fullscreen-open #drawer-edge-tab {
     height: var(--vdw-viewport-height, 100dvh);
   }
 
-  /* Hide the edge tab and touch controls only while the chat keyboard is up. */
-  body.vdw-chat-keyboard-open #drawer-edge-tab,
-  body.vdw-chat-keyboard-open #touch-controls-overlay {
-    display: none !important;
-    pointer-events: none !important;
-  }
-
   /* Hide touch action buttons while the Kennel or Owner menu is open on mobile. */
   body.vdw-menu-pane-open #touch-controls-overlay {
     display: none !important;
@@ -2443,9 +2437,19 @@ body.vdw-chat-fullscreen-open #drawer-edge-tab {
     pointer-events: none !important;
   }
 
-  /* Maximize screen real estate while the mobile keyboard is open: hide the
-     top-left HUD bar and bottom user-names row, and keep a thin 16px frosted
-     top bar to preserve chat framing. */
+}
+
+/* ==========================================================================
+   Keyboard-open chrome hiding (coarse pointers only).
+   ========================================================================== */
+
+@media (pointer: coarse) {
+  body.vdw-chat-keyboard-open #drawer-edge-tab,
+  body.vdw-chat-keyboard-open #touch-controls-overlay {
+    display: none !important;
+    pointer-events: none !important;
+  }
+
   body.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header {
     height: 16px;
     min-height: 16px;

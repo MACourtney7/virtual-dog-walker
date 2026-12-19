@@ -1107,6 +1107,15 @@ export class SocialHUD {
       document.body.classList.toggle('vdw-menu-pane-open', menuPaneOpen);
     }
 
+    // Full-screen in-chat view (mobile): hide top-left #hud-overlay, shrink
+    // the top chat bar to match the compressed strip, and switch browser chrome
+    // + #drawer-edge-tab to the chat slate palette.
+    const chatFullscreenOpen = Boolean(isMobile && chatActive && !this.isHomeLocked && !this.isOwnerSetupPending);
+    if (typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.toggle('vdw-chat-fullscreen-open', chatFullscreenOpen);
+    }
+    this.syncThemeColor(this._lastTimeOfDay || 'day');
+
     // Toggle `.chat-open` so CSS can adjust the left pane's margin when the
     // Chat pane is visible (`#unified-drawer.chat-open #drawer-left-pane`).
     // Only applies to the desktop dual-drawer layout.
@@ -1136,6 +1145,39 @@ export class SocialHUD {
     }
 
     this._applySetupModeClasses();
+  }
+
+  /**
+   * Updates `<meta name="theme-color">` infrequently per view / time-of-day.
+   * Full-screen chat uses the chat drawer-bar slate (#0f172a); regular
+   * in-game views use a flat park tint matching the current time of day.
+   * @param {string} [timeOfDay]
+   * @returns {void}
+   */
+  syncThemeColor(timeOfDay) {
+    if (typeof timeOfDay === 'string' && timeOfDay) {
+      this._lastTimeOfDay = timeOfDay;
+    }
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+    const isChatFullscreen = Boolean(
+      document.body && document.body.classList && document.body.classList.contains('vdw-chat-fullscreen-open')
+    );
+    const tod = this._lastTimeOfDay || 'day';
+    /** @type {Record<string, string>} */
+    const TOD_COLORS = {
+      day: '#2d5420',
+      golden_hour: '#4b451f',
+      dawn: '#354242',
+      dusk: '#1f2836',
+      night: '#101824'
+    };
+    const nextColor = isChatFullscreen ? '#0f172a' : (TOD_COLORS[tod] || TOD_COLORS.day);
+    if (this._lastAppliedThemeColor === nextColor) return;
+    this._lastAppliedThemeColor = nextColor;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && typeof meta.setAttribute === 'function') {
+      meta.setAttribute('content', nextColor);
+    }
   }
 
   /**

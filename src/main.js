@@ -959,8 +959,12 @@ export class DownsGame {
     // 0. Update Environment System & Audio Diurnal Sync
     if (this.environment) {
       this.environment.update(dt, this.weatherClient ? this.weatherClient.getWeather() : null);
+      const tod = this.environment.getTimeOfDay();
       if (sound && typeof sound.setTimeOfDay === 'function') {
-        sound.setTimeOfDay(this.environment.getTimeOfDay());
+        sound.setTimeOfDay(tod);
+      }
+      if (this.hud && typeof this.hud.syncThemeColor === 'function') {
+        this.hud.syncThemeColor(tod);
       }
     }
 

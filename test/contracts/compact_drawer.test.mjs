@@ -918,6 +918,63 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
   assert.ok(burnBtnBlock.includes('triggerBurn()'), 'burnBtn touchend calls triggerBurn()');
 });
 
+test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input-driven send button', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. Edge tab defaults to the HUD panel color; full-screen chat keeps slate blue.
+  const edgeTabIdx = css.indexOf('.drawer-edge-tab,\n#drawer-edge-tab {');
+  assert.ok(edgeTabIdx !== -1, 'edge tab rule exists');
+  const edgeTabBlock = css.slice(edgeTabIdx, edgeTabIdx + 500);
+  assert.ok(edgeTabBlock.includes('background: var(--hud-bg)'), 'edge tab defaults to var(--hud-bg)');
+
+  const fullscreenEdgeIdx = css.indexOf('body.vdw-chat-fullscreen-open #drawer-edge-tab {');
+  assert.ok(fullscreenEdgeIdx !== -1, 'full-screen chat edge tab override exists');
+  const fullscreenEdgeBlock = css.slice(fullscreenEdgeIdx, fullscreenEdgeIdx + 200);
+  assert.ok(
+    fullscreenEdgeBlock.includes('background: rgba(15, 23, 42, 0.92)'),
+    'full-screen chat edge tab uses slate blue'
+  );
+
+  // 2. Full-screen chat hides #hud-overlay and compresses the top bar.
+  const fullscreenHudIdx = css.indexOf('body.vdw-chat-fullscreen-open #hud-overlay {');
+  assert.ok(fullscreenHudIdx !== -1, 'full-screen chat #hud-overlay rule exists');
+  const fullscreenHudBlock = css.slice(fullscreenHudIdx, fullscreenHudIdx + 200);
+  assert.ok(fullscreenHudBlock.includes('display: none !important'), 'full-screen chat hides #hud-overlay');
+
+  const fullscreenHeaderIdx = css.indexOf('body.vdw-chat-fullscreen-open #drawer-chat-pane .zero-chat-header {');
+  assert.ok(fullscreenHeaderIdx !== -1, 'full-screen chat header rule exists');
+  const fullscreenHeaderBlock = css.slice(fullscreenHeaderIdx, fullscreenHeaderIdx + 300);
+  assert.ok(
+    fullscreenHeaderBlock.includes('calc(16px + env(safe-area-inset-top, 0px))'),
+    'full-screen chat header uses compressed 16px strip plus safe-area inset'
+  );
+
+  // 3. Send button: idle subtle, .has-text bright, hover guarded by hover media.
+  const sendIdx = css.indexOf('#drawer-chat-pane .zero-chat-widget .btn-send-emerald {');
+  assert.ok(sendIdx !== -1, 'send button rule exists');
+  const sendBlock = css.slice(sendIdx, sendIdx + 300);
+  assert.ok(sendBlock.includes('background: rgba(16, 185, 129, 0.15)'), 'idle send button is subtle emerald');
+  assert.ok(sendBlock.includes('box-shadow: none'), 'idle send button has no glow');
+
+  const hasTextIdx = css.indexOf('#drawer-chat-pane .zero-chat-widget .btn-send-emerald.has-text {');
+  assert.ok(hasTextIdx !== -1, '.has-text send button rule exists');
+  const hasTextBlock = css.slice(hasTextIdx, hasTextIdx + 300);
+  assert.ok(hasTextBlock.includes('background: rgba(16, 185, 129, 0.38)'), '.has-text send button is bright emerald');
+
+  const hoverMediaIdx = css.indexOf('@media (hover: hover) {\n  #drawer-chat-pane .zero-chat-widget .btn-send-emerald:hover:not(:disabled) {');
+  assert.ok(hoverMediaIdx !== -1, 'send button hover is guarded by @media (hover: hover)');
+
+  // 4. JS: social_hud.js defines syncThemeColor and toggles vdw-chat-fullscreen-open.
+  const hudJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/social_hud.js'), 'utf8');
+  assert.ok(hudJs.includes('syncThemeColor('), 'social_hud.js defines syncThemeColor');
+  assert.ok(hudJs.includes('vdw-chat-fullscreen-open'), 'social_hud.js toggles vdw-chat-fullscreen-open');
+
+  // 5. JS: zero_chat_widget.js toggles has-text via syncSendState.
+  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  assert.ok(widgetJs.includes('syncSendState'), 'zero_chat_widget.js defines syncSendState');
+  assert.ok(widgetJs.includes("classList.toggle('has-text'"), 'zero_chat_widget.js toggles has-text');
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

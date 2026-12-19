@@ -876,6 +876,26 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
     blurHandlerBlock.includes("new Event('resize')"),
     '_boundInputBlur dispatches new Event(\'resize\')'
   );
+
+  // 8. Send button guards against blurring the input before submitting.
+  const widgetJsSend = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  assert.ok(
+    widgetJsSend.includes('const submitForm = () => {'),
+    'zero_chat_widget.js extracts submitForm()'
+  );
+  const sendBtnIdx = widgetJsSend.indexOf('this.sendBtn.addEventListener(\'mousedown\'');
+  assert.ok(sendBtnIdx !== -1, 'sendBtn mousedown listener is wired');
+  const sendBtnBlock = widgetJsSend.slice(sendBtnIdx, sendBtnIdx + 500);
+  assert.ok(sendBtnBlock.includes('e.preventDefault()'), 'sendBtn mousedown calls preventDefault()');
+  assert.ok(
+    sendBtnBlock.includes("this.sendBtn.addEventListener('touchend'"),
+    'sendBtn touchend listener is wired'
+  );
+  assert.ok(
+    sendBtnBlock.includes('{ passive: false }'),
+    'sendBtn touchend listener uses { passive: false }'
+  );
+  assert.ok(sendBtnBlock.includes('submitForm()'), 'sendBtn touchend calls submitForm()');
 });
 
 // Restore globals after tests.

@@ -2292,11 +2292,12 @@ body.vdw-setup-active #touch-controls-overlay {
   /* Unified Drawer: full-screen on mobile, fades in place so the edge tab
      stays visible on-screen while closed (mirrors desktop). */
   #unified-drawer {
-    top: var(--vdw-viewport-top, 0px);
+    top: 0;
     left: 0;
     right: 0;
     width: 100vw;
-    height: var(--vdw-viewport-height, 100dvh);
+    height: 100%;
+    height: 100dvh;
     border-left: none;
     transform: none;
     opacity: 0;
@@ -2435,15 +2436,21 @@ body.vdw-setup-active #touch-controls-overlay {
     min-height: calc(58px + env(safe-area-inset-top, 0px));
   }
 
-  /* When the iOS keyboard is visible inside visualViewport, lock the chat top
-     bar back to 58px and pin #hud-overlay cleanly inside it. */
+  /* Maximize screen real estate while the mobile keyboard is open: hide the
+     top-left HUD bar and bottom user-names row, and keep a thin 16px frosted
+     top bar to preserve chat framing. */
   body.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header {
-    height: 58px;
-    min-height: 58px;
+    height: 16px;
+    min-height: 16px;
   }
 
   body.vdw-chat-keyboard-open #hud-overlay {
-    top: calc(var(--vdw-viewport-top, 0px) + 10px) !important;
+    display: none !important;
+    pointer-events: none !important;
+  }
+
+  body.vdw-chat-keyboard-open #drawer-chat-pane .drawer-chat-status-row {
+    display: none !important;
   }
 }
 
@@ -2454,11 +2461,12 @@ body.vdw-setup-active #touch-controls-overlay {
    ========================================================================== */
 
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) {
-  top: var(--vdw-viewport-top, 0px);
+  top: 0;
   left: 0;
   right: 0;
   width: 100vw;
-  height: var(--vdw-viewport-height, 100dvh);
+  height: 100%;
+  height: 100dvh;
   border-left: none;
   transform: none;
   opacity: 0;
@@ -2478,6 +2486,12 @@ body.vdw-setup-active #touch-controls-overlay {
   visibility: visible;
   transition: none;
   right: 0;
+}
+
+body.vdw-chat-keyboard-open #unified-drawer,
+body.vdw-chat-keyboard-open #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) {
+  top: var(--vdw-viewport-top, 0px);
+  height: var(--vdw-viewport-height, 100dvh);
 }
 
 #unified-drawer.compact-drawer:not(.home-locked):not(.setup-centered) .drawer-body {

@@ -203,7 +203,7 @@ export class ZeroChatWidget {
     this.messagesContainer = null;
     /** @type {Element|null} */
     this.form = null;
-    /** @type {HTMLInputElement|null} */
+    /** @type {HTMLTextAreaElement|null} */
     this.input = null;
     /** @type {Element|null} */
     this.sendBtn = null;
@@ -232,7 +232,7 @@ export class ZeroChatWidget {
       </div>
       <div class="zero-chat-messages" id="proximity-chat-messages"></div>
       <form class="zero-chat-input-bar" id="proximity-chat-form">
-        <input type="text" class="zero-chat-input" id="proximity-chat-input" placeholder="${_escapeHTML(this.placeholder)}" maxlength="200" autocomplete="off" />
+        <textarea rows="1" enterkeyhint="send" class="zero-chat-input" id="proximity-chat-input" placeholder="${_escapeHTML(this.placeholder)}" maxlength="200" autocomplete="off"></textarea>
         <button type="submit" class="btn-send-emerald btn-icon" id="proximity-chat-send" aria-label="Send">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="22" y1="2" x2="11" y2="13"></line>
@@ -250,7 +250,7 @@ export class ZeroChatWidget {
     this.burnHeaderBtn = widgetEl.querySelector('.btn-header-burn');
     this.messagesContainer = widgetEl.querySelector('#proximity-chat-messages');
     this.form = widgetEl.querySelector('#proximity-chat-form');
-    this.input = /** @type {HTMLInputElement|null} */ (widgetEl.querySelector('#proximity-chat-input'));
+    this.input = /** @type {HTMLTextAreaElement|null} */ (widgetEl.querySelector('#proximity-chat-input'));
     this.sendBtn = widgetEl.querySelector('#proximity-chat-send');
 
     if (this.burnHeaderBtn) {
@@ -268,6 +268,27 @@ export class ZeroChatWidget {
       });
     }
 
+    const MAX_INPUT_HEIGHT = 82;
+    const resizeInput = () => {
+      if (!this.input) return;
+      this.input.style.height = 'auto';
+      const nextHeight = Math.min(this.input.scrollHeight, MAX_INPUT_HEIGHT);
+      this.input.style.height = `${nextHeight}px`;
+      this.input.style.overflowY = this.input.scrollHeight > MAX_INPUT_HEIGHT ? 'auto' : 'hidden';
+    };
+
+    if (this.input) {
+      this.input.addEventListener('input', resizeInput);
+      this.input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          if (this.form) {
+            this.form.requestSubmit ? this.form.requestSubmit() : this.form.dispatchEvent(new Event('submit', { cancelable: true }));
+          }
+        }
+      });
+    }
+
     if (this.form) {
       this.form.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -278,6 +299,7 @@ export class ZeroChatWidget {
           }
           if (this.input) {
             this.input.value = '';
+            resizeInput();
             this.input.focus();
           }
         }

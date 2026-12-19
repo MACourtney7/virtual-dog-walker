@@ -807,7 +807,7 @@ test('static CSS/JS: chat message list always owns scroll and locks overscroll',
   assert.ok(chatJs.includes('_lastViewportHeight'), 'viewport height is tracked');
   assert.ok(chatJs.includes('isScrollEvent'), 'scroll-only bounces are detected');
   assert.ok(chatJs.includes('this.scheduleBubbleAvoidance()'), 'bubble avoidance is scheduled');
-  const blurIdx = chatJs.indexOf('this._boundInputBlur =');
+  const blurIdx = chatJs.indexOf('this._boundInputBlur = (');
   assert.ok(blurIdx !== -1, '_boundInputBlur handler is defined');
   const blurBlock = chatJs.slice(blurIdx, blurIdx + 900);
   assert.ok(blurBlock.includes('this.scheduleBubbleAvoidance()'), 'input blur re-runs bubble avoidance');

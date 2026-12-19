@@ -627,7 +627,7 @@ export class ProximityChat {
           if (msgElAfter) msgElAfter.scrollTop = msgElAfter.scrollHeight;
         }, 150);
       };
-      this.input.addEventListener('focus', this._boundInputFocus);
+      this.input.addEventListener('focus', /** @type {EventListener} */ (this._boundInputFocus));
 
       this._boundInputBlur = (/** @type {FocusEvent} */ _e) => {
         if (typeof document !== 'undefined' && document.body && document.body.classList) {
@@ -651,7 +651,7 @@ export class ProximityChat {
           this.scheduleBubbleAvoidance();
         }, 320);
       };
-      this.input.addEventListener('blur', this._boundInputBlur);
+      this.input.addEventListener('blur', /** @type {EventListener} */ (this._boundInputBlur));
     }
 
     this.updateViewport();

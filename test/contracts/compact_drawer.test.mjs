@@ -856,11 +856,25 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
     'proximity_chat.js clears --vdw-viewport-height on blur'
   );
 
-  // 6. Widget input is a single-row textarea with enterkeyhint="send".
+  // 6. Widget input is a single-row textarea without enterkeyhint="send".
   const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
   assert.ok(
-    widgetJs.includes('<textarea rows="1" enterkeyhint="send"'),
-    'zero_chat_widget.js renders a single-row textarea with enterkeyhint="send"'
+    widgetJs.includes('<textarea rows="1" class="zero-chat-input"'),
+    'zero_chat_widget.js renders a single-row textarea with class="zero-chat-input"'
+  );
+  assert.ok(
+    !widgetJs.includes('enterkeyhint="send"'),
+    'zero_chat_widget.js does not set enterkeyhint="send"'
+  );
+
+  // 7. Input blur dispatches a resize event so the canvas/drawer re-layout.
+  const chatJsBlur = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
+  const blurHandlerIdx = chatJsBlur.indexOf('this._boundInputBlur = (');
+  assert.ok(blurHandlerIdx !== -1, '_boundInputBlur handler is defined');
+  const blurHandlerBlock = chatJsBlur.slice(blurHandlerIdx, blurHandlerIdx + 1200);
+  assert.ok(
+    blurHandlerBlock.includes("new Event('resize')"),
+    '_boundInputBlur dispatches new Event(\'resize\')'
   );
 });
 

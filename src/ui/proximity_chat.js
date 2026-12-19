@@ -633,12 +633,16 @@ export class ProximityChat {
         if (typeof document !== 'undefined' && document.body && document.body.classList) {
           document.body.classList.remove('vdw-chat-keyboard-open');
         }
-        // Immediately drop --vdw-viewport-* so #unified-drawer returns to full
-        // 100dvh right behind the sliding keyboard (no halfway stall or snap).
+        // Immediately drop --vdw-viewport-* and resync the canvas backing
+        // buffer so neither the drawer nor the canvas stretches or stalls
+        // while the iOS keyboard slides away.
         this._lastViewportHeight = null;
         if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style) {
           document.documentElement.style.removeProperty('--vdw-viewport-height');
           document.documentElement.style.removeProperty('--vdw-viewport-top');
+        }
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+          window.dispatchEvent(new Event('resize'));
         }
         this.scheduleBubbleAvoidance();
         if (this._blurAvoidanceTimer !== null) {

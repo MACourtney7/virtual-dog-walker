@@ -927,12 +927,12 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   const edgeTabBlock = css.slice(edgeTabIdx, edgeTabIdx + 500);
   assert.ok(edgeTabBlock.includes('background: var(--hud-bg)'), 'edge tab defaults to var(--hud-bg)');
 
-  const fullscreenEdgeIdx = css.indexOf('body.vdw-chat-fullscreen-open #drawer-edge-tab {');
-  assert.ok(fullscreenEdgeIdx !== -1, 'full-screen chat edge tab override exists');
-  const fullscreenEdgeBlock = css.slice(fullscreenEdgeIdx, fullscreenEdgeIdx + 200);
+  const chatOpenEdgeIdx = css.indexOf('body.vdw-chat-open #drawer-edge-tab {');
+  assert.ok(chatOpenEdgeIdx !== -1, 'chat-open edge tab override exists');
+  const chatOpenEdgeBlock = css.slice(chatOpenEdgeIdx, chatOpenEdgeIdx + 200);
   assert.ok(
-    fullscreenEdgeBlock.includes('background: rgba(15, 23, 42, 0.92)'),
-    'full-screen chat edge tab uses slate blue'
+    chatOpenEdgeBlock.includes('background: rgba(15, 23, 42, 0.92)'),
+    'chat-open edge tab uses slate blue'
   );
 
   // 2. Full-screen chat hides #hud-overlay and compresses the top bar.
@@ -964,10 +964,19 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   const hoverMediaIdx = css.indexOf('@media (hover: hover) {\n  #drawer-chat-pane .zero-chat-widget .btn-send-emerald:hover:not(:disabled) {');
   assert.ok(hoverMediaIdx !== -1, 'send button hover is guarded by @media (hover: hover)');
 
-  // 4. JS: social_hud.js defines syncThemeColor and toggles vdw-chat-fullscreen-open.
+  // 4. JS: social_hud.js no longer defines syncThemeColor and toggles vdw-chat-open.
   const hudJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/social_hud.js'), 'utf8');
-  assert.ok(hudJs.includes('syncThemeColor('), 'social_hud.js defines syncThemeColor');
-  assert.ok(hudJs.includes('vdw-chat-fullscreen-open'), 'social_hud.js toggles vdw-chat-fullscreen-open');
+  assert.ok(!hudJs.includes('syncThemeColor('), 'social_hud.js does not define syncThemeColor');
+  assert.ok(hudJs.includes("'vdw-chat-open'"), 'social_hud.js toggles vdw-chat-open');
+
+  // 4b. Keyboard-open chrome hiding is scoped to @media (pointer: coarse).
+  const coarseIdx = css.indexOf('@media (pointer: coarse) {');
+  assert.ok(coarseIdx !== -1, '@media (pointer: coarse) block exists');
+  const coarseBlock = css.slice(coarseIdx, coarseIdx + 900);
+  assert.ok(
+    coarseBlock.includes('body.vdw-chat-keyboard-open #drawer-edge-tab'),
+    '@media (pointer: coarse) wraps keyboard-open edge tab hiding'
+  );
 
   // 5. JS: zero_chat_widget.js toggles has-text via syncSendState.
   const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');

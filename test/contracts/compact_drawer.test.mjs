@@ -898,6 +898,21 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
     chatJs.includes('this._lastKeyboardViewportKey === vpKey'),
     '_boundInputFocus checks the cached viewport key before applying'
   );
+
+  // 9. Focus settle timer holds the cached keyboard height through the
+  //    keyboard-rise animation window.
+  assert.ok(
+    chatJs.includes('this._focusSettleTimer = null'),
+    'proximity_chat.js initializes _focusSettleTimer'
+  );
+  assert.ok(
+    chatJs.includes('this._focusSettleTimer = setTimeout('),
+    'proximity_chat.js starts _focusSettleTimer on input focus'
+  );
+  assert.ok(
+    chatJs.includes('if (isInputFocused && this._focusSettleTimer !== null)'),
+    'updateViewport ignores mid-animation events while _focusSettleTimer is active'
+  );
 });
 
 // Restore globals after tests.

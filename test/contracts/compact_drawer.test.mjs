@@ -896,6 +896,26 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
     'sendBtn touchend listener uses { passive: false }'
   );
   assert.ok(sendBtnBlock.includes('submitForm()'), 'sendBtn touchend calls submitForm()');
+
+  // 9. Message burn button guards against blurring the input before burning.
+  const widgetJsBurn = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  assert.ok(
+    widgetJsBurn.includes('const triggerBurn = () => {'),
+    'zero_chat_widget.js extracts triggerBurn()'
+  );
+  const burnBtnIdx = widgetJsBurn.indexOf("burnBtn.addEventListener('mousedown'");
+  assert.ok(burnBtnIdx !== -1, 'burnBtn mousedown listener is wired');
+  const burnBtnBlock = widgetJsBurn.slice(burnBtnIdx, burnBtnIdx + 600);
+  assert.ok(burnBtnBlock.includes('e.preventDefault()'), 'burnBtn mousedown calls preventDefault()');
+  assert.ok(
+    burnBtnBlock.includes("burnBtn.addEventListener('touchend'"),
+    'burnBtn touchend listener is wired'
+  );
+  assert.ok(
+    burnBtnBlock.includes('{ passive: false }'),
+    'burnBtn touchend listener uses { passive: false }'
+  );
+  assert.ok(burnBtnBlock.includes('triggerBurn()'), 'burnBtn touchend calls triggerBurn()');
 });
 
 // Restore globals after tests.

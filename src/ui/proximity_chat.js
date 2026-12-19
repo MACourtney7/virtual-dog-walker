@@ -188,6 +188,10 @@ export class ProximityChat {
     this.updateViewport = null;
     /** @type {number | null} */
     this._lastViewportHeight = null;
+    /** @type {number | null} */
+    this._lastKeyboardHeight = null;
+    /** @type {string | null} */
+    this._lastKeyboardViewportKey = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     this._blurAvoidanceTimer = null;
     /** @type {(() => void) | null} */
@@ -586,13 +590,30 @@ export class ProximityChat {
       if (isInputFocused && window.scrollY > 0 && typeof window.scrollTo === 'function') {
         window.scrollTo(0, 0);
       }
+      const prevVh = this._lastViewportHeight;
       const vh = window.visualViewport.height;
       const vt = Math.max(0, window.visualViewport.offsetTop);
       this._lastViewportHeight = vh;
 
+      const winW = typeof window.innerWidth === 'number' ? window.innerWidth : 0;
+      const winH = typeof window.innerHeight === 'number' ? window.innerHeight : 0;
+      const vpKey = `${winW}x${winH}`;
+      if (isInputFocused && winH > 0 && vh < winH - 100) {
+        this._lastKeyboardHeight = vh;
+        this._lastKeyboardViewportKey = vpKey;
+      }
+
       if (typeof document !== 'undefined' && document.documentElement) {
         document.documentElement.style.setProperty('--vdw-viewport-height', `${vh}px`);
         document.documentElement.style.setProperty('--vdw-viewport-top', `${vt}px`);
+      }
+      if (
+        isInputFocused
+        && (prevVh === null || Math.abs(vh - prevVh) > 2)
+        && typeof window.dispatchEvent === 'function'
+        && typeof Event === 'function'
+      ) {
+        window.dispatchEvent(new Event('resize'));
       }
       if (typeof document !== 'undefined' && document.body && document.body.classList) {
         document.body.classList.toggle('vdw-chat-keyboard-open', isInputFocused);
@@ -615,6 +636,25 @@ export class ProximityChat {
       this._boundInputFocus = (/** @type {FocusEvent} */ _e) => {
         if (typeof document !== 'undefined' && document.body && document.body.classList) {
           document.body.classList.add('vdw-chat-keyboard-open');
+        }
+        if (this._blurAvoidanceTimer !== null) {
+          clearTimeout(this._blurAvoidanceTimer);
+          this._blurAvoidanceTimer = null;
+        }
+        const vpKey = `${typeof window.innerWidth === 'number' ? window.innerWidth : 0}x${typeof window.innerHeight === 'number' ? window.innerHeight : 0}`;
+        if (
+          typeof this._lastKeyboardHeight === 'number'
+          && this._lastKeyboardViewportKey === vpKey
+          && typeof document !== 'undefined'
+          && document.documentElement
+          && document.documentElement.style
+        ) {
+          this._lastViewportHeight = this._lastKeyboardHeight;
+          document.documentElement.style.setProperty('--vdw-viewport-height', `${this._lastKeyboardHeight}px`);
+          document.documentElement.style.setProperty('--vdw-viewport-top', '0px');
+          if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof Event === 'function') {
+            window.dispatchEvent(new Event('resize'));
+          }
         }
         this.scheduleBubbleAvoidance();
         const msgEl = typeof document !== 'undefined' ? document.getElementById('proximity-chat-messages') : null;

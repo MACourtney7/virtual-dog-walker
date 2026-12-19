@@ -32,6 +32,35 @@ test('static contract: touch overlay gating uses separate selectors', () => {
   assert.ok(bodyRuleIdx !== -1 && bodyRuleIdx < supportsIdx, 'body.vdw-setup-active rule must live outside/before @supports');
 });
 
+test('static contract: double-tap-to-zoom is disabled via touch-action: manipulation', () => {
+  const bodyBlock = styleSrc.match(/(?:^|\n)body\s*\{[^}]+\}/);
+  assert.ok(bodyBlock, 'body rule must exist');
+  assert.ok(
+    /touch-action:\s*manipulation\s*;/.test(bodyBlock[0]),
+    'body must declare touch-action: manipulation'
+  );
+
+  const manipulationIdx = styleSrc.indexOf('touch-action: manipulation;');
+  assert.ok(manipulationIdx !== -1, 'touch-action: manipulation rule exists');
+  const manipulationBlock = styleSrc.slice(manipulationIdx, manipulationIdx + 400);
+  assert.ok(
+    manipulationBlock.includes('#unified-drawer.home-locked'),
+    'touch-action: manipulation covers #unified-drawer.home-locked'
+  );
+  assert.ok(
+    manipulationBlock.includes('#unified-drawer.setup-centered'),
+    'touch-action: manipulation covers #unified-drawer.setup-centered'
+  );
+  assert.ok(
+    manipulationBlock.includes('.dog-slot-card'),
+    'touch-action: manipulation covers .dog-slot-card'
+  );
+  assert.ok(
+    manipulationBlock.includes('.owner-slot-card'),
+    'touch-action: manipulation covers .owner-slot-card'
+  );
+});
+
 test('static contract: setup action row CSS rules exist', () => {
   assert.ok(styleSrc.includes('.setup-action-row'));
   assert.ok(/\.btn-secondary-cust\s*\{[^}]*flex:\s*1 1 0%/.test(styleSrc));

@@ -525,6 +525,39 @@ export class DownsGame {
 
   bindInputs() {
     this.inputController = new GameInputController(this, { sound });
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !this._doubleTapZoomGuardBound) {
+      this._doubleTapZoomGuardBound = true;
+      let lastTouchEndMs = 0;
+      let lastTouchEndX = 0;
+      let lastTouchEndY = 0;
+      document.addEventListener('touchend', (/** @type {TouchEvent} */ e) => {
+        // Ignore multi-touch pinches (2+ fingers).
+        if (e.touches && e.touches.length > 0) return;
+        const target = e.target instanceof Element ? e.target : null;
+        if (!target) return;
+        // Never interfere with native text inputs, dropdowns, or range sliders.
+        if (target.closest('input, textarea, select, option')) return;
+        const t = e.changedTouches && e.changedTouches[0];
+        if (!t) return;
+        const now = Date.now();
+        const dt = now - lastTouchEndMs;
+        const dist = Math.hypot(t.clientX - lastTouchEndX, t.clientY - lastTouchEndY);
+        lastTouchEndMs = now;
+        lastTouchEndX = t.clientX;
+        lastTouchEndY = t.clientY;
+        if (dt > 0 && dt <= 350 && dist <= 40 && e.cancelable) {
+          e.preventDefault();
+          // Re-dispatch click on enabled controls because preventDefault() on
+          // touchend cancels Safari's synthesized click (never on disabled
+          // buttons).
+          const clickable = target.closest('button:not(:disabled), a[href], .color-swatch, [role="button"]');
+          if (clickable && typeof /** @type {HTMLElement} */ (clickable).click === 'function') {
+            /** @type {HTMLElement} */ (clickable).click();
+          }
+        }
+      }, { passive: false });
+    }
   }
 
   /**

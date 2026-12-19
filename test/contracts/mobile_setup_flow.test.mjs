@@ -85,6 +85,16 @@ test('static contract: double-tap-to-zoom is disabled via touch-action: manipula
   );
 });
 
+test('static contract: global touchend double-tap-to-zoom guard in main.js', () => {
+  const mainSrc = fs.readFileSync(path.join(srcDir, 'main.js'), 'utf8');
+  assert.ok(mainSrc.includes("addEventListener('touchend'"), 'main.js must register a touchend listener');
+  assert.ok(mainSrc.includes('{ passive: false }'), 'touchend listener must be passive: false');
+  assert.ok(mainSrc.includes('dt <= 350'), 'guard must check double-tap window dt <= 350');
+  assert.ok(mainSrc.includes('input, textarea, select, option'), 'guard must skip native form controls');
+  assert.ok(mainSrc.includes('e.preventDefault()'), 'guard must call e.preventDefault()');
+  assert.ok(mainSrc.includes('button:not(:disabled)'), 'guard must re-click enabled buttons only');
+});
+
 test('static contract: dead stage zoom controls removed from social_hud.js', () => {
   for (const token of ['dog-stage-zoom-in', 'stage-zoom-in', 'dog-stage-controls', 'id="stage-controls"']) {
     assert.ok(!socialHudSrc.includes(token), `social_hud.js should not contain ${token}`);

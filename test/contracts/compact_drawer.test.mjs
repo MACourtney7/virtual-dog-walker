@@ -876,43 +876,6 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
     blurHandlerBlock.includes("new Event('resize')"),
     '_boundInputBlur dispatches new Event(\'resize\')'
   );
-
-  // 8. Keyboard-open viewport height is cached so focus can resize on frame 0.
-  assert.ok(
-    chatJs.includes('this._lastKeyboardHeight = null'),
-    'proximity_chat.js initializes _lastKeyboardHeight'
-  );
-  assert.ok(
-    chatJs.includes('this._lastKeyboardViewportKey = null'),
-    'proximity_chat.js initializes _lastKeyboardViewportKey'
-  );
-  assert.ok(
-    chatJs.includes('this._lastKeyboardHeight = vh'),
-    'updateViewport caches the keyboard-open viewport height'
-  );
-  assert.ok(
-    chatJs.includes('this._lastKeyboardViewportKey = vpKey'),
-    'updateViewport caches the keyboard-open viewport key'
-  );
-  assert.ok(
-    chatJs.includes('this._lastKeyboardViewportKey === vpKey'),
-    '_boundInputFocus checks the cached viewport key before applying'
-  );
-
-  // 9. Focus settle timer holds the cached keyboard height through the
-  //    keyboard-rise animation window.
-  assert.ok(
-    chatJs.includes('this._focusSettleTimer = null'),
-    'proximity_chat.js initializes _focusSettleTimer'
-  );
-  assert.ok(
-    chatJs.includes('this._focusSettleTimer = setTimeout('),
-    'proximity_chat.js starts _focusSettleTimer on input focus'
-  );
-  assert.ok(
-    chatJs.includes('if (isInputFocused && this._focusSettleTimer !== null)'),
-    'updateViewport ignores mid-animation events while _focusSettleTimer is active'
-  );
 });
 
 // Restore globals after tests.

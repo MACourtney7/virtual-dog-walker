@@ -40,6 +40,30 @@ test('static contract: double-tap-to-zoom is disabled via touch-action: manipula
     'body must declare touch-action: manipulation'
   );
 
+  // Universal reset must declare touch-action: manipulation so non-inherited
+  // touch-action reaches every child element on iOS Safari.
+  const universalBlock = styleSrc.match(/(?:^|\n)\*\s*\{[^}]+\}/);
+  assert.ok(universalBlock, 'universal * rule must exist');
+  assert.ok(
+    /touch-action:\s*manipulation\s*;/.test(universalBlock[0]),
+    '* reset must declare touch-action: manipulation'
+  );
+
+  // Preview containers and their canvases must disable double-tap zoom.
+  const homeFieldPreviewBlock = styleSrc.match(/(?:^|\n)\.home-field-preview\s*\{[^}]+\}/);
+  assert.ok(homeFieldPreviewBlock, '.home-field-preview rule must exist');
+  assert.ok(
+    /touch-action:\s*none\s*;/.test(homeFieldPreviewBlock[0]),
+    '.home-field-preview must declare touch-action: none'
+  );
+
+  const homeStageCanvasBlock = styleSrc.match(/(?:^|\n)#home-stage-canvas\s*\{[^}]+\}/);
+  assert.ok(homeStageCanvasBlock, '#home-stage-canvas rule must exist');
+  assert.ok(
+    /touch-action:\s*none\s*;/.test(homeStageCanvasBlock[0]),
+    '#home-stage-canvas must declare touch-action: none'
+  );
+
   const manipulationIdx = styleSrc.indexOf('#game-container,\n#unified-drawer,');
   assert.ok(manipulationIdx !== -1, 'shared touch-action: manipulation selector block exists');
   const manipulationBlock = styleSrc.slice(manipulationIdx, manipulationIdx + 300);
@@ -59,6 +83,24 @@ test('static contract: double-tap-to-zoom is disabled via touch-action: manipula
     manipulationBlock.includes('.owner-slot-card'),
     'touch-action: manipulation covers .owner-slot-card'
   );
+});
+
+test('static contract: dead stage zoom controls removed from social_hud.js', () => {
+  for (const token of ['dog-stage-zoom-in', 'stage-zoom-in', 'dog-stage-controls', 'id="stage-controls"']) {
+    assert.ok(!socialHudSrc.includes(token), `social_hud.js should not contain ${token}`);
+  }
+  // No wheel zoom listeners attached to the preview hosts.
+  assert.ok(
+    !/home-stage-preview[\s\S]{0,200}addEventListener\(\s*'wheel'/.test(socialHudSrc),
+    'home-stage-preview must not attach a wheel zoom listener'
+  );
+  assert.ok(
+    !/home-field-canvas-host[\s\S]{0,200}addEventListener\(\s*'wheel'/.test(socialHudSrc),
+    'home-field-canvas-host must not attach a wheel zoom listener'
+  );
+  // Drag-to-rotate handlers remain.
+  assert.ok(socialHudSrc.includes('adjustStageRotation'), 'adjustStageRotation must remain');
+  assert.ok(socialHudSrc.includes('adjustDogStageRotation'), 'adjustDogStageRotation must remain');
 });
 
 test('static contract: setup action row CSS rules exist', () => {

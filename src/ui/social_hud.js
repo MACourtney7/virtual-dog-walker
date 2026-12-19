@@ -136,6 +136,11 @@ export class SocialHUD {
     /** @type {boolean} */
     this.isOwnerSetupPending = false;
 
+    /** @type {string | null} */
+    this._lastTimeOfDay = null;
+    /** @type {string | null} */
+    this._lastAppliedThemeColor = null;
+
     // Home modal view state machine: 'sanctuary' | 'settings'
     /** @type {HomeView} */
     this.currentHomeView = 'sanctuary';

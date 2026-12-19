@@ -435,7 +435,12 @@ export class DownsGame {
       // mobile chat keyboard is open. On iOS Safari with the floating URL pill,
       // visualViewport.height can stop a few pixels short of 100dvh and expose
       // the container background beneath the canvas.
-      const height = isKeyboardOpen ? vvH : Math.max(innerH, vvH);
+      const cssVh = typeof document !== 'undefined' && document.documentElement && document.documentElement.style
+        ? parseFloat(document.documentElement.style.getPropertyValue('--vdw-viewport-height'))
+        : NaN;
+      const height = isKeyboardOpen
+        ? (Number.isFinite(cssVh) && cssVh > 0 ? Math.min(vvH, cssVh) : vvH)
+        : Math.max(innerH, vvH);
       const dpr = Math.min(typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1, 3.0);
       this.dpr = dpr;
 

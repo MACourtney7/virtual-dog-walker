@@ -321,6 +321,9 @@ export class ZeroChatWidget {
     if (this.form) {
       this.form.addEventListener('submit', (e) => {
         e.preventDefault();
+        const wasFocused = Boolean(
+          this.input && typeof document !== 'undefined' && document.activeElement === this.input
+        );
         const text = this.input ? this.input.value.trim() : '';
         if (text) {
           if (typeof this.onSendMessage === 'function') {
@@ -330,7 +333,9 @@ export class ZeroChatWidget {
             this.input.value = '';
             resizeInput();
             syncSendState();
-            this.input.focus();
+            if (wasFocused) {
+              this.input.focus();
+            }
           }
         }
       });

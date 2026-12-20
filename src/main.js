@@ -519,6 +519,32 @@ export class DownsGame {
       };
       this.canvas.addEventListener('touchend', endPinch, { passive: true });
       this.canvas.addEventListener('touchcancel', endPinch, { passive: true });
+
+      const isSetupActive = () => typeof document !== 'undefined'
+        && Boolean(document.body && document.body.classList && document.body.classList.contains('vdw-setup-active'));
+
+      this.canvas.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
+        if (isSetupActive()) return;
+        if (!e || typeof e.deltaY !== 'number' || e.deltaY === 0) return;
+        e.preventDefault();
+        const nextZoom = computeWheelZoom(this.camera.zoom, e.deltaY, e.deltaMode || 0, Boolean(e.ctrlKey));
+        this.camera.zoom = nextZoom;
+        this._hasPinchZoomed = true;
+      }, { passive: false });
+
+      let gestureStartZoom = 1.0;
+      this.canvas.addEventListener('gesturestart', (/** @type {any} */ e) => {
+        if (isSetupActive()) return;
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        gestureStartZoom = (typeof this.camera.zoom === 'number' && this.camera.zoom > 0) ? this.camera.zoom : 1.0;
+      }, { passive: false });
+      this.canvas.addEventListener('gesturechange', (/** @type {any} */ e) => {
+        if (isSetupActive()) return;
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const scale = (e && typeof e.scale === 'number' && e.scale > 0) ? e.scale : 1.0;
+        this.camera.zoom = Math.max(0.5, Math.min(2.0, gestureStartZoom * scale));
+        this._hasPinchZoomed = true;
+      }, { passive: false });
     }
   }
 
@@ -1305,6 +1331,21 @@ export class DownsGame {
 
 function timestampNow() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+/**
+ * Pure helper computing the next camera zoom from a wheel event.
+ * @param {number} currentZoom
+ * @param {number} deltaY
+ * @param {number} deltaMode
+ * @param {boolean} ctrlKey
+ * @returns {number}
+ */
+export function computeWheelZoom(currentZoom, deltaY, deltaMode, ctrlKey) {
+  const normalizedDelta = deltaMode === 1 ? deltaY * 16 : (deltaMode === 2 ? deltaY * 100 : deltaY);
+  const sensitivity = ctrlKey ? 0.01 : 0.0015;
+  const base = (typeof currentZoom === 'number' && currentZoom > 0) ? currentZoom : 1.0;
+  return Math.max(0.5, Math.min(2.0, base * Math.exp(-normalizedDelta * sensitivity)));
 }
 
 if (typeof window !== 'undefined') {

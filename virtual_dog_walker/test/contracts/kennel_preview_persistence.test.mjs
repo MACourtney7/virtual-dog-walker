@@ -117,3 +117,57 @@ test('appearance is still applied from active slot on remount', () => {
   assert.doesNotMatch(snapshotBody, /\bcoat\s*:/, 'snapshot must not store coat');
   assert.doesNotMatch(snapshotBody, /\bcollar\s*:/, 'snapshot must not store collar');
 });
+
+test('mount clamps restored state even on degenerate fields', () => {
+  const mountIdx = source.indexOf('function mount(');
+  const mountBody = source.slice(mountIdx, mountIdx + 4000);
+
+  // The clamp block must not be gated behind a usable-field-size guard, so
+  // clampFieldCoord's degenerate-dimension fallback stays reachable.
+  const clampBlockMatch = mountBody.match(
+    /if\s*\(\s*dog\s*&&\s*dog\.id\s*&&\s*savedDogStates\[String\(dog\.id\)\]\s*\)\s*\{[\s\S]*?clampFieldCoord\(dog\.x,\s*fieldWidth\)[\s\S]*?\}/
+  );
+  assert.ok(
+    clampBlockMatch,
+    'mount should clamp restored state without an outer field-size guard'
+  );
+  assert.doesNotMatch(
+    clampBlockMatch[0],
+    /fieldWidth\s*>\s*FIELD_PADDING\s*\*\s*2/,
+    'restore clamp must not be guarded by fieldWidth > FIELD_PADDING * 2'
+  );
+  assert.doesNotMatch(
+    clampBlockMatch[0],
+    /fieldHeight\s*>\s*FIELD_PADDING\s*\*\s*2/,
+    'restore clamp must not be guarded by fieldHeight > FIELD_PADDING * 2'
+  );
+});
+
+test('unmount guards snapshot write on usable field size', () => {
+  const unmountIdx = source.indexOf('function unmount()');
+  assert.ok(unmountIdx !== -1, 'unmount() should exist');
+
+  const unmountBody = source.slice(unmountIdx, unmountIdx + 2000);
+  assert.match(
+    unmountBody,
+    /if\s*\(\s*dog\s*&&\s*dog\.id\s*&&\s*fieldWidth\s*>\s*FIELD_PADDING\s*\*\s*2\s*&&\s*fieldHeight\s*>\s*FIELD_PADDING\s*\*\s*2\s*\)\s*\{/,
+    'unmount should only snapshot when the field has usable dimensions'
+  );
+});
+
+test('resizeCanvas clamps dog.targetX and dog.targetY', () => {
+  const resizeIdx = source.indexOf('function resizeCanvas()');
+  assert.ok(resizeIdx !== -1, 'resizeCanvas() should exist');
+
+  const resizeBody = source.slice(resizeIdx, resizeIdx + 3000);
+  assert.match(
+    resizeBody,
+    /dog\.targetX\s*=\s*clamp\(\s*dog\.targetX\s*,\s*FIELD_PADDING\s*,\s*maxX\s*\)/,
+    'resizeCanvas should clamp dog.targetX into bounds'
+  );
+  assert.match(
+    resizeBody,
+    /dog\.targetY\s*=\s*clamp\(\s*dog\.targetY\s*,\s*FIELD_PADDING\s*,\s*maxY\s*\)/,
+    'resizeCanvas should clamp dog.targetY into bounds'
+  );
+});

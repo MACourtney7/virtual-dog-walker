@@ -22,6 +22,7 @@ import { weatherClient } from './systems/weather.js';
 import { environmentSystem } from './world/environment.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 import { GameInputController } from './input/game_input.js';
+import { computeWheelZoom } from './engine/sim_helpers.js';
 
 /**
  * @typedef {import('./world/field.js').Field} FieldType
@@ -1333,20 +1334,7 @@ function timestampNow() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
 
-/**
- * Pure helper computing the next camera zoom from a wheel event.
- * @param {number} currentZoom
- * @param {number} deltaY
- * @param {number} deltaMode
- * @param {boolean} ctrlKey
- * @returns {number}
- */
-export function computeWheelZoom(currentZoom, deltaY, deltaMode, ctrlKey) {
-  const normalizedDelta = deltaMode === 1 ? deltaY * 16 : (deltaMode === 2 ? deltaY * 100 : deltaY);
-  const sensitivity = ctrlKey ? 0.01 : 0.0015;
-  const base = (typeof currentZoom === 'number' && currentZoom > 0) ? currentZoom : 1.0;
-  return Math.max(0.5, Math.min(2.0, base * Math.exp(-normalizedDelta * sensitivity)));
-}
+export { computeWheelZoom };
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {

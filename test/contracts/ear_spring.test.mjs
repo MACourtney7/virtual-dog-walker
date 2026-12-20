@@ -59,3 +59,26 @@ test('left and right ears step independently to distinct targets', () => {
   assert.ok(rightEar.angle < 0, `rightEar should move toward -1, got ${rightEar.angle}`);
   assert.ok(Math.abs(leftEar.angle + rightEar.angle) < 1e-12, 'ears should be symmetric');
 });
+
+test('clamps dt > 0.1 and Infinity to 0.1s', () => {
+  const springK = 180;
+  const springDamp = 14;
+
+  const step = (dt) => {
+    const leftEar = { angle: 0.5, vel: 0 };
+    const rightEar = { angle: 0.5, vel: 0 };
+    stepEarSpringsToTargets(leftEar, rightEar, 0, 0, springK, springDamp, dt);
+    return { leftEar, rightEar };
+  };
+
+  const baseline = step(0.1);
+  const large = step(5);
+  const infinite = step(Infinity);
+
+  for (const [label, result] of [['dt = 5', large], ['dt = Infinity', infinite]]) {
+    assert.equal(result.leftEar.angle, baseline.leftEar.angle, `${label} leftEar.angle should match dt = 0.1`);
+    assert.equal(result.leftEar.vel, baseline.leftEar.vel, `${label} leftEar.vel should match dt = 0.1`);
+    assert.equal(result.rightEar.angle, baseline.rightEar.angle, `${label} rightEar.angle should match dt = 0.1`);
+    assert.equal(result.rightEar.vel, baseline.rightEar.vel, `${label} rightEar.vel should match dt = 0.1`);
+  }
+});

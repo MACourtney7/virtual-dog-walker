@@ -1017,6 +1017,14 @@ test('static CSS: 2x2 bottom-right touch action grid and full-screen chat lift',
     liftBlock.includes('bottom: calc(96px + env(safe-area-inset-bottom, 0px))'),
     'full-screen chat lifts the touch pad above the chat bottom bar'
   );
+
+  // 4. #touch-controls-overlay layers above #unified-drawer (58 > 55) so the
+  //    action buttons stay clickable in full-screen chat.
+  const overlayIdx = css.indexOf('#touch-controls-overlay {');
+  assert.ok(overlayIdx !== -1, '#touch-controls-overlay rule exists');
+  const overlayBlock = css.slice(overlayIdx, overlayIdx + 200);
+  assert.ok(overlayBlock.includes('z-index: 58'), '#touch-controls-overlay uses z-index: 58');
+  assert.ok(overlayBlock.includes('pointer-events: none'), '#touch-controls-overlay stays click-through');
 });
 
 // Restore globals after tests.

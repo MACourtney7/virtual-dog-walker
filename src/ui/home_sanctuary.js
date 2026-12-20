@@ -1959,6 +1959,8 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
       dog.x = clamp(dog.x, FIELD_PADDING, maxX);
       dog.y = clamp(dog.y, FIELD_PADDING, maxY);
+      dog.targetX = clamp(dog.targetX, FIELD_PADDING, maxX);
+      dog.targetY = clamp(dog.targetY, FIELD_PADDING, maxY);
       if (exclusionRects.length > 0 && isInExclusion(dog.x, dog.y, DOG_RADIUS)) {
         var pushed = pushOutOfExclusion(dog.x, dog.y, DOG_RADIUS);
         dog.x = pushed.x;
@@ -2084,9 +2086,9 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     resizeCanvas();
 
     // Clamp a restored position/target into the usable field bounds now that
-    // the field dimensions are known.
-    if (dog && dog.id && savedDogStates[String(dog.id)] &&
-        fieldWidth > FIELD_PADDING * 2 && fieldHeight > FIELD_PADDING * 2) {
+    // the field dimensions are known. clampFieldCoord() itself handles
+    // degenerate (0x0 / one-zero-dimension) fields by falling back to center.
+    if (dog && dog.id && savedDogStates[String(dog.id)]) {
       dog.x = clampFieldCoord(dog.x, fieldWidth);
       dog.y = clampFieldCoord(dog.y, fieldHeight);
       dog.targetX = clampFieldCoord(dog.targetX, fieldWidth);
@@ -2141,8 +2143,10 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     }
 
     // Snapshot the live dog motion state so reopening the Kennel resumes
-    // where the dog left off instead of respawning dead center.
-    if (dog && dog.id) {
+    // where the dog left off instead of respawning dead center. Skip the
+    // write on degenerate (0x0 / one-zero-dimension) fields so a previously
+    // valid snapshot is not overwritten with unusable coordinates.
+    if (dog && dog.id && fieldWidth > FIELD_PADDING * 2 && fieldHeight > FIELD_PADDING * 2) {
       savedDogStates[String(dog.id)] = {
         x: dog.x,
         y: dog.y,

@@ -1035,6 +1035,40 @@ test('static CSS: 2x2 bottom-right touch action grid and full-screen chat lift',
   assert.ok(messagesBlock.includes('scroll-padding-bottom: 124px'), 'full-screen chat messages reserve 124px scroll padding');
 });
 
+test('Android Gboard beforeinput submit preserves Shift+Enter and omits enterkeyhint', () => {
+  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+
+  // 1. Shift state is tracked across keydown/keyup/blur.
+  assert.ok(widgetJs.includes('let lastKeyShift = false;'), 'lastKeyShift is declared');
+  assert.ok(widgetJs.includes('lastKeyShift = Boolean(e.shiftKey);'), 'keydown records shiftKey');
+  assert.ok(widgetJs.includes("this.input.addEventListener('keyup', () => {"), 'keyup listener is wired');
+  assert.ok(widgetJs.includes("this.input.addEventListener('blur', () => {"), 'blur listener is wired');
+
+  // 2. beforeinput handles Gboard's insertLineBreak / insertParagraph.
+  const beforeInputIdx = widgetJs.indexOf("this.input.addEventListener('beforeinput'");
+  assert.ok(beforeInputIdx !== -1, 'beforeinput listener is wired');
+  const beforeInputBlock = widgetJs.slice(beforeInputIdx, beforeInputIdx + 400);
+  assert.ok(beforeInputBlock.includes("'insertLineBreak'"), 'beforeinput checks insertLineBreak');
+  assert.ok(beforeInputBlock.includes("'insertParagraph'"), 'beforeinput checks insertParagraph');
+  assert.ok(beforeInputBlock.includes('!lastKeyShift'), 'beforeinput respects Shift+Enter');
+  assert.ok(beforeInputBlock.includes('e.preventDefault()'), 'beforeinput prevents default newline');
+  assert.ok(beforeInputBlock.includes('submitForm()'), 'beforeinput submits the form');
+
+  // 3. keyup and blur clear lastKeyShift.
+  const keyupIdx = widgetJs.indexOf("this.input.addEventListener('keyup'");
+  assert.ok(keyupIdx !== -1, 'keyup listener exists');
+  const keyupBlock = widgetJs.slice(keyupIdx, keyupIdx + 120);
+  assert.ok(keyupBlock.includes('lastKeyShift = false;'), 'keyup clears lastKeyShift');
+
+  const blurIdx = widgetJs.indexOf("this.input.addEventListener('blur'");
+  assert.ok(blurIdx !== -1, 'blur listener exists');
+  const blurBlock = widgetJs.slice(blurIdx, blurIdx + 120);
+  assert.ok(blurBlock.includes('lastKeyShift = false;'), 'blur clears lastKeyShift');
+
+  // 4. enterkeyhint="send" is not set on the textarea.
+  assert.ok(!widgetJs.includes('enterkeyhint="send"'), 'enterkeyhint="send" is not present');
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

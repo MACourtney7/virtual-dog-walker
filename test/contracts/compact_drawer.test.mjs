@@ -1025,6 +1025,139 @@ test('static CSS: 2x2 bottom-right touch action grid and full-screen chat lift',
   const overlayBlock = css.slice(overlayIdx, overlayIdx + 200);
   assert.ok(overlayBlock.includes('z-index: 58'), '#touch-controls-overlay uses z-index: 58');
   assert.ok(overlayBlock.includes('pointer-events: none'), '#touch-controls-overlay stays click-through');
+
+  // 5. Full-screen chat message list reserves bottom clearance above the
+  //    lifted 2x2 touch action pad so bubbles never sit behind the buttons.
+  const messagesIdx = css.indexOf('body.vdw-chat-fullscreen-open #drawer-chat-pane .zero-chat-messages {');
+  assert.ok(messagesIdx !== -1, 'full-screen chat message list rule exists');
+  const messagesBlock = css.slice(messagesIdx, messagesIdx + 300);
+  assert.ok(messagesBlock.includes('padding-bottom: 124px'), 'full-screen chat messages reserve 124px bottom padding');
+  assert.ok(messagesBlock.includes('scroll-padding-bottom: 124px'), 'full-screen chat messages reserve 124px scroll padding');
+});
+
+test('Android Gboard beforeinput submit preserves Shift+Enter and omits enterkeyhint', () => {
+  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+
+  // 1. Shift state is tracked across keydown/keyup/blur.
+  assert.ok(widgetJs.includes('let lastKeyShift = false;'), 'lastKeyShift is declared');
+  assert.ok(widgetJs.includes('lastKeyShift = Boolean(e.shiftKey);'), 'keydown records shiftKey');
+  assert.ok(widgetJs.includes("this.input.addEventListener('keyup', () => {"), 'keyup listener is wired');
+  assert.ok(widgetJs.includes("this.input.addEventListener('blur', () => {"), 'blur listener is wired');
+
+  // 2. beforeinput handles Gboard's insertLineBreak / insertParagraph.
+  const beforeInputIdx = widgetJs.indexOf("this.input.addEventListener('beforeinput'");
+  assert.ok(beforeInputIdx !== -1, 'beforeinput listener is wired');
+  const beforeInputBlock = widgetJs.slice(beforeInputIdx, beforeInputIdx + 500);
+  assert.ok(beforeInputBlock.includes('const ie ='), 'beforeinput casts event to InputEvent');
+  assert.ok(beforeInputBlock.includes("'insertLineBreak'"), 'beforeinput checks insertLineBreak');
+  assert.ok(beforeInputBlock.includes("'insertParagraph'"), 'beforeinput checks insertParagraph');
+  assert.ok(beforeInputBlock.includes('isNewline && !lastKeyShift'), 'beforeinput respects Shift+Enter');
+  assert.ok(beforeInputBlock.includes('ie.cancelable !== false'), 'beforeinput guards preventDefault on cancelable');
+  assert.ok(beforeInputBlock.includes('ie.preventDefault()'), 'beforeinput prevents default newline');
+  assert.ok(beforeInputBlock.includes('submitForm()'), 'beforeinput submits the form');
+
+  // 3. keyup and blur clear lastKeyShift.
+  const keyupIdx = widgetJs.indexOf("this.input.addEventListener('keyup'");
+  assert.ok(keyupIdx !== -1, 'keyup listener exists');
+  const keyupBlock = widgetJs.slice(keyupIdx, keyupIdx + 120);
+  assert.ok(keyupBlock.includes('lastKeyShift = false;'), 'keyup clears lastKeyShift');
+
+  const blurIdx = widgetJs.indexOf("this.input.addEventListener('blur'");
+  assert.ok(blurIdx !== -1, 'blur listener exists');
+  const blurBlock = widgetJs.slice(blurIdx, blurIdx + 120);
+  assert.ok(blurBlock.includes('lastKeyShift = false;'), 'blur clears lastKeyShift');
+
+  // 4. enterkeyhint="send" is not set on the textarea.
+  assert.ok(!widgetJs.includes('enterkeyhint="send"'), 'enterkeyhint="send" is not present');
+
+  // 5. input listener handles IME newline fallback: singleNewlineAdded, strips \n, checks submittedFromEnter.
+  const inputIdx = widgetJs.indexOf("this.input.addEventListener('input'");
+  assert.ok(inputIdx !== -1, 'input listener is wired');
+  const inputBlock = widgetJs.slice(inputIdx, inputIdx + 1600);
+  assert.ok(inputBlock.includes('singleNewlineAdded'), 'input listener computes singleNewlineAdded');
+  assert.ok(inputBlock.includes("inputType !== 'insertFromPaste'"), 'singleNewlineAdded ignores paste');
+  assert.ok(inputBlock.includes('submittedFromEnter'), 'input listener checks submittedFromEnter');
+  assert.ok(inputBlock.includes("curVal.replace(/\\n$/, '')"), 'input listener strips trailing newline');
+  assert.ok(inputBlock.includes('lastValue'), 'input listener tracks lastValue');
+});
+
+test('Android mobile UA keyboard chrome hiding and first-tap dismiss', () => {
+  const chatJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. proximity_chat.js detects mobile UA and adds body.vdw-mobile-ua.
+  assert.ok(chatJs.includes('this._isAndroid = false;'), '_isAndroid is initialized in the constructor');
+  assert.ok(chatJs.includes('this._isMobileUA = false;'), '_isMobileUA is initialized in the constructor');
+  assert.ok(chatJs.includes('/Android/i.test(ua)'), '_isAndroid is derived from the UA');
+  assert.ok(chatJs.includes('/Android|iPhone|iPad|iPod/i.test(ua)'), '_isMobileUA matches Android/iOS UAs');
+  assert.ok(chatJs.includes("document.body.classList.add('vdw-mobile-ua')"), 'body.vdw-mobile-ua is added for mobile UAs');
+
+  // 2. _boundMessagesPointerUp blurs the input and returns before dispatchToCanvas
+  //    when this._isAndroid && keyboardOpen.
+  const pointerUpIdx = chatJs.indexOf('this._boundMessagesPointerUp = (');
+  assert.ok(pointerUpIdx !== -1, '_boundMessagesPointerUp handler is defined');
+  const pointerUpBlock = chatJs.slice(pointerUpIdx, pointerUpIdx + 1400);
+  assert.ok(pointerUpBlock.includes('const keyboardOpen ='), 'keyboardOpen is computed in pointerup');
+  assert.ok(pointerUpBlock.includes("classList.contains('vdw-chat-keyboard-open')"), 'keyboardOpen checks body class');
+  assert.ok(pointerUpBlock.includes('document.activeElement === this.input'), 'keyboardOpen checks input focus');
+  assert.ok(pointerUpBlock.includes('if (this._isAndroid && keyboardOpen)'), 'Android keyboard-open guard exists');
+  assert.ok(pointerUpBlock.includes('this.input.blur()'), 'Android first tap blurs the input');
+  const androidGuardIdx = pointerUpBlock.indexOf('if (this._isAndroid && keyboardOpen)');
+  const dispatchIdx = pointerUpBlock.indexOf('dispatchToCanvas(pending.x, pending.y, 0, pending.pointerType)');
+  assert.ok(androidGuardIdx !== -1 && dispatchIdx !== -1, 'both guard and dispatch exist');
+  assert.ok(androidGuardIdx < dispatchIdx, 'Android guard returns before dispatchToCanvas');
+  assert.ok(
+    pointerUpBlock.slice(androidGuardIdx, dispatchIdx).includes('return;'),
+    'Android guard returns (consumes the tap) before dispatchToCanvas'
+  );
+
+  // 3. style.css hides chrome for body.vdw-mobile-ua.vdw-chat-keyboard-open.
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-edge-tab'),
+    'mobile-UA keyboard-open hides #drawer-edge-tab'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #touch-controls-overlay'),
+    'mobile-UA keyboard-open hides #touch-controls-overlay'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header'),
+    'mobile-UA keyboard-open hides the chat header'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #hud-overlay'),
+    'mobile-UA keyboard-open hides #hud-overlay'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-chat-pane .drawer-chat-status-row'),
+    'mobile-UA keyboard-open hides the status row'
+  );
+
+  // 4. The existing @media (pointer: coarse) block is preserved verbatim.
+  assert.ok(
+    css.includes('@media (pointer: coarse) {\n  body.vdw-chat-keyboard-open #drawer-edge-tab,'),
+    '@media (pointer: coarse) keyboard-open block is preserved'
+  );
+});
+
+test('static CSS: FEED/GROOM/REST hover is guarded behind @media (hover: hover)', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  const hoverIdx = css.indexOf('.btn-action-feed:hover,');
+  assert.ok(hoverIdx !== -1, '.btn-action-feed:hover rule exists');
+
+  // The hover rule must be nested inside an @media (hover: hover) block.
+  const mediaIdx = css.lastIndexOf('@media (hover: hover) {', hoverIdx);
+  assert.ok(mediaIdx !== -1, '@media (hover: hover) block precedes the hover rule');
+  const between = css.slice(mediaIdx, hoverIdx);
+  assert.ok(
+    between.includes('@media (hover: hover) {') && !between.includes('}'),
+    '.btn-action-feed:hover is wrapped inside @media (hover: hover)'
+  );
+
+  // :active and :disabled remain unguarded.
+  assert.ok(css.includes('.btn-action-feed:active,'), '.btn-action-feed:active rule remains');
+  assert.ok(css.includes('.btn-action-feed:disabled,'), '.btn-action-feed:disabled rule remains');
 });
 
 // Restore globals after tests.

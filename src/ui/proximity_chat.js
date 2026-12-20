@@ -200,7 +200,7 @@ export class ProximityChat {
     this._boundMessagesPointerCancel = null;
     /** @type {((e: MouseEvent) => void) | null} */
     this._boundMessagesContextMenu = null;
-    /** @type {{ x: number, y: number, id: number, pointerType: string } | null} */
+    /** @type {{ x: number, y: number, id: number, pointerType: string, keyboardOpen?: boolean } | null} */
     this._pendingCanvasTap = null;
     /** @type {number | null} */
     this._avoidanceRaf = null;
@@ -213,6 +213,11 @@ export class ProximityChat {
     this._stateListeners = new Set();
     /** @type {(() => boolean) | null} */
     this._chatViewedFn = null;
+
+    /** @type {boolean} */
+    this._isAndroid = false;
+    /** @type {boolean} */
+    this._isMobileUA = false;
 
     this.initHUD();
   }
@@ -449,11 +454,16 @@ export class ProximityChat {
         this._pendingCanvasTap = null;
         return;
       }
+      const keyboardOpen =
+        (typeof document !== 'undefined' && document.body && document.body.classList &&
+          document.body.classList.contains('vdw-chat-keyboard-open')) ||
+        Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
       this._pendingCanvasTap = {
         x: e.clientX,
         y: e.clientY,
         id: e.pointerId,
-        pointerType: e.pointerType || 'mouse'
+        pointerType: e.pointerType || 'mouse',
+        keyboardOpen
       };
     };
 
@@ -465,6 +475,20 @@ export class ProximityChat {
       if (typeof window !== 'undefined' && typeof window.getSelection === 'function') {
         const sel = window.getSelection();
         if (sel && String(sel.toString()).length > 0) return;
+      }
+      // Android Gboard has no iOS-style checkmark to dismiss the keyboard.
+      // On Android, the first tap on empty chat space while the keyboard is
+      // open blurs the input (closing the keyboard) and consumes the tap so it
+      // never walks the player in #game-canvas. iOS keeps passing taps through.
+      const keyboardOpen = Boolean(pending.keyboardOpen) ||
+        (typeof document !== 'undefined' && document.body && document.body.classList &&
+          document.body.classList.contains('vdw-chat-keyboard-open')) ||
+        Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
+      if (this._isAndroid && keyboardOpen) {
+        if (this.input && typeof this.input.blur === 'function') {
+          this.input.blur();
+        }
+        return;
       }
       dispatchToCanvas(pending.x, pending.y, 0, pending.pointerType);
     };
@@ -569,6 +593,17 @@ export class ProximityChat {
    * @returns {void}
    */
   initViewportHandling() {
+    // Detect mobile UA so keyboard-open chrome hiding applies on Android/iOS
+    // even when the device reports (pointer: coarse): false (e.g. the Android
+    // emulator reports pointer: fine at 412px). Desktop narrow windows are
+    // unaffected because their UA does not match.
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    this._isAndroid = /Android/i.test(ua);
+    this._isMobileUA = /Android|iPhone|iPad|iPod/i.test(ua);
+    if (this._isMobileUA && typeof document !== 'undefined' && document.body && document.body.classList) {
+      document.body.classList.add('vdw-mobile-ua');
+    }
+
     if (typeof window === 'undefined' || !window.visualViewport) return;
 
     /** @type {((event?: Event) => void) | null} */

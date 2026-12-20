@@ -241,12 +241,26 @@ body.vdw-setup-active #touch-controls-overlay {
   position: absolute;
   bottom: max(24px, env(safe-area-inset-bottom));
   right: max(20px, env(safe-area-inset-right));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(2, 48px);
+  grid-template-rows: repeat(2, 48px);
+  grid-template-areas:
+    "throw whistle"
+    "wander leash";
   gap: 10px;
   pointer-events: auto;
   touch-action: none;
+}
+
+#btn-touch-throw { grid-area: throw; }
+#btn-touch-whistle { grid-area: whistle; }
+#btn-touch-wander { grid-area: wander; }
+#btn-touch-leash { grid-area: leash; }
+
+/* In full-screen chat (keyboard closed), lift the 2x2 pad above the chat
+   bottom bar so it never overlaps the text input or Send button. */
+body.vdw-chat-fullscreen-open #touch-action-pad {
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
 .touch-action-btn {

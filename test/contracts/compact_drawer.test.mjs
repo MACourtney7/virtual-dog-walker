@@ -990,6 +990,35 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   assert.ok(widgetJs.includes('wasFocused'), 'zero_chat_widget.js checks wasFocused before refocusing input');
 });
 
+test('static CSS: 2x2 bottom-right touch action grid and full-screen chat lift', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. #touch-action-pad is a 2x2 grid with named areas.
+  const padIdx = css.indexOf('#touch-action-pad {');
+  assert.ok(padIdx !== -1, '#touch-action-pad rule exists');
+  const padBlock = css.slice(padIdx, padIdx + 400);
+  assert.ok(padBlock.includes('display: grid'), '#touch-action-pad uses display: grid');
+  assert.ok(padBlock.includes('grid-template-columns: repeat(2, 48px)'), 'grid has 2 columns of 48px');
+  assert.ok(padBlock.includes('grid-template-rows: repeat(2, 48px)'), 'grid has 2 rows of 48px');
+  assert.ok(padBlock.includes('"throw whistle"'), 'grid-template-areas row 1 is "throw whistle"');
+  assert.ok(padBlock.includes('"wander leash"'), 'grid-template-areas row 2 is "wander leash"');
+
+  // 2. Each button maps to its named grid area.
+  assert.ok(css.includes('#btn-touch-throw { grid-area: throw; }'), 'throw button maps to throw area');
+  assert.ok(css.includes('#btn-touch-whistle { grid-area: whistle; }'), 'whistle button maps to whistle area');
+  assert.ok(css.includes('#btn-touch-wander { grid-area: wander; }'), 'wander button maps to wander area');
+  assert.ok(css.includes('#btn-touch-leash { grid-area: leash; }'), 'leash button maps to leash area');
+
+  // 3. Full-screen chat lifts the pad above the chat bottom bar.
+  const liftIdx = css.indexOf('body.vdw-chat-fullscreen-open #touch-action-pad {');
+  assert.ok(liftIdx !== -1, 'full-screen chat touch pad lift rule exists');
+  const liftBlock = css.slice(liftIdx, liftIdx + 200);
+  assert.ok(
+    liftBlock.includes('bottom: calc(96px + env(safe-area-inset-bottom, 0px))'),
+    'full-screen chat lifts the touch pad above the chat bottom bar'
+  );
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

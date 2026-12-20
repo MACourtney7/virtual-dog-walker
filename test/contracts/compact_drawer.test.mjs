@@ -1069,6 +1069,65 @@ test('Android Gboard beforeinput submit preserves Shift+Enter and omits enterkey
   assert.ok(!widgetJs.includes('enterkeyhint="send"'), 'enterkeyhint="send" is not present');
 });
 
+test('Android mobile UA keyboard chrome hiding and first-tap dismiss', () => {
+  const chatJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/proximity_chat.js'), 'utf8');
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. proximity_chat.js detects mobile UA and adds body.vdw-mobile-ua.
+  assert.ok(chatJs.includes('this._isAndroid = false;'), '_isAndroid is initialized in the constructor');
+  assert.ok(chatJs.includes('this._isMobileUA = false;'), '_isMobileUA is initialized in the constructor');
+  assert.ok(chatJs.includes('/Android/i.test(ua)'), '_isAndroid is derived from the UA');
+  assert.ok(chatJs.includes('/Android|iPhone|iPad|iPod/i.test(ua)'), '_isMobileUA matches Android/iOS UAs');
+  assert.ok(chatJs.includes("document.body.classList.add('vdw-mobile-ua')"), 'body.vdw-mobile-ua is added for mobile UAs');
+
+  // 2. _boundMessagesPointerUp blurs the input and returns before dispatchToCanvas
+  //    when this._isAndroid && keyboardOpen.
+  const pointerUpIdx = chatJs.indexOf('this._boundMessagesPointerUp = (');
+  assert.ok(pointerUpIdx !== -1, '_boundMessagesPointerUp handler is defined');
+  const pointerUpBlock = chatJs.slice(pointerUpIdx, pointerUpIdx + 1400);
+  assert.ok(pointerUpBlock.includes('const keyboardOpen ='), 'keyboardOpen is computed in pointerup');
+  assert.ok(pointerUpBlock.includes("classList.contains('vdw-chat-keyboard-open')"), 'keyboardOpen checks body class');
+  assert.ok(pointerUpBlock.includes('document.activeElement === this.input'), 'keyboardOpen checks input focus');
+  assert.ok(pointerUpBlock.includes('if (this._isAndroid && keyboardOpen)'), 'Android keyboard-open guard exists');
+  assert.ok(pointerUpBlock.includes('this.input.blur()'), 'Android first tap blurs the input');
+  const androidGuardIdx = pointerUpBlock.indexOf('if (this._isAndroid && keyboardOpen)');
+  const dispatchIdx = pointerUpBlock.indexOf('dispatchToCanvas(pending.x, pending.y, 0, pending.pointerType)');
+  assert.ok(androidGuardIdx !== -1 && dispatchIdx !== -1, 'both guard and dispatch exist');
+  assert.ok(androidGuardIdx < dispatchIdx, 'Android guard returns before dispatchToCanvas');
+  assert.ok(
+    pointerUpBlock.slice(androidGuardIdx, dispatchIdx).includes('return;'),
+    'Android guard returns (consumes the tap) before dispatchToCanvas'
+  );
+
+  // 3. style.css hides chrome for body.vdw-mobile-ua.vdw-chat-keyboard-open.
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-edge-tab'),
+    'mobile-UA keyboard-open hides #drawer-edge-tab'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #touch-controls-overlay'),
+    'mobile-UA keyboard-open hides #touch-controls-overlay'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header'),
+    'mobile-UA keyboard-open hides the chat header'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #hud-overlay'),
+    'mobile-UA keyboard-open hides #hud-overlay'
+  );
+  assert.ok(
+    css.includes('body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-chat-pane .drawer-chat-status-row'),
+    'mobile-UA keyboard-open hides the status row'
+  );
+
+  // 4. The existing @media (pointer: coarse) block is preserved verbatim.
+  assert.ok(
+    css.includes('@media (pointer: coarse) {\n  body.vdw-chat-keyboard-open #drawer-edge-tab,'),
+    '@media (pointer: coarse) keyboard-open block is preserved'
+  );
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

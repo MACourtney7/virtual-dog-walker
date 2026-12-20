@@ -2425,11 +2425,17 @@ body.vdw-chat-open #drawer-edge-tab {
     min-height: calc(58px + env(safe-area-inset-top, 0px));
   }
 
-  /* Full-screen chat view matches the compressed 16px top strip and hides the
+  /* Full-screen chat view removes the top bar entirely and hides the
      top-left #hud-overlay whether the keyboard is open or closed. */
   body.vdw-chat-fullscreen-open #drawer-chat-pane .zero-chat-header {
-    height: calc(16px + env(safe-area-inset-top, 0px));
-    min-height: calc(16px + env(safe-area-inset-top, 0px));
+    display: none !important;
+    height: 0;
+    min-height: 0;
+    border-bottom: none;
+  }
+
+  body.vdw-chat-fullscreen-open #drawer-chat-pane .zero-chat-messages {
+    padding-top: max(12px, env(safe-area-inset-top, 0px));
   }
 
   body.vdw-chat-fullscreen-open #hud-overlay {
@@ -2451,8 +2457,14 @@ body.vdw-chat-open #drawer-edge-tab {
   }
 
   body.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header {
-    height: 16px;
-    min-height: 16px;
+    display: none !important;
+    height: 0;
+    min-height: 0;
+    border-bottom: none;
+  }
+
+  body.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-messages {
+    padding-top: 12px;
   }
 
   body.vdw-chat-keyboard-open #hud-overlay {

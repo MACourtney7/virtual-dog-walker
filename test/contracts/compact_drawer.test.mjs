@@ -1047,11 +1047,13 @@ test('Android Gboard beforeinput submit preserves Shift+Enter and omits enterkey
   // 2. beforeinput handles Gboard's insertLineBreak / insertParagraph.
   const beforeInputIdx = widgetJs.indexOf("this.input.addEventListener('beforeinput'");
   assert.ok(beforeInputIdx !== -1, 'beforeinput listener is wired');
-  const beforeInputBlock = widgetJs.slice(beforeInputIdx, beforeInputIdx + 400);
+  const beforeInputBlock = widgetJs.slice(beforeInputIdx, beforeInputIdx + 500);
+  assert.ok(beforeInputBlock.includes('const ie ='), 'beforeinput casts event to InputEvent');
   assert.ok(beforeInputBlock.includes("'insertLineBreak'"), 'beforeinput checks insertLineBreak');
   assert.ok(beforeInputBlock.includes("'insertParagraph'"), 'beforeinput checks insertParagraph');
-  assert.ok(beforeInputBlock.includes('!lastKeyShift'), 'beforeinput respects Shift+Enter');
-  assert.ok(beforeInputBlock.includes('e.preventDefault()'), 'beforeinput prevents default newline');
+  assert.ok(beforeInputBlock.includes('isNewline && !lastKeyShift'), 'beforeinput respects Shift+Enter');
+  assert.ok(beforeInputBlock.includes('ie.cancelable !== false'), 'beforeinput guards preventDefault on cancelable');
+  assert.ok(beforeInputBlock.includes('ie.preventDefault()'), 'beforeinput prevents default newline');
   assert.ok(beforeInputBlock.includes('submitForm()'), 'beforeinput submits the form');
 
   // 3. keyup and blur clear lastKeyShift.
@@ -1067,6 +1069,16 @@ test('Android Gboard beforeinput submit preserves Shift+Enter and omits enterkey
 
   // 4. enterkeyhint="send" is not set on the textarea.
   assert.ok(!widgetJs.includes('enterkeyhint="send"'), 'enterkeyhint="send" is not present');
+
+  // 5. input listener handles IME newline fallback: singleNewlineAdded, strips \n, checks submittedFromEnter.
+  const inputIdx = widgetJs.indexOf("this.input.addEventListener('input'");
+  assert.ok(inputIdx !== -1, 'input listener is wired');
+  const inputBlock = widgetJs.slice(inputIdx, inputIdx + 1600);
+  assert.ok(inputBlock.includes('singleNewlineAdded'), 'input listener computes singleNewlineAdded');
+  assert.ok(inputBlock.includes("inputType !== 'insertFromPaste'"), 'singleNewlineAdded ignores paste');
+  assert.ok(inputBlock.includes('submittedFromEnter'), 'input listener checks submittedFromEnter');
+  assert.ok(inputBlock.includes("curVal.replace(/\\n$/, '')"), 'input listener strips trailing newline');
+  assert.ok(inputBlock.includes('lastValue'), 'input listener tracks lastValue');
 });
 
 test('Android mobile UA keyboard chrome hiding and first-tap dismiss', () => {

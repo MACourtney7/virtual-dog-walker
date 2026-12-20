@@ -92,6 +92,8 @@ export function resolveFieldCollision(entity, radius, field) {
   }
 }
 
+const MAX_EAR_STEP = 1 / 60;
+
 /**
  * @param {EarSpring} leftEar
  * @param {EarSpring} rightEar
@@ -102,13 +104,22 @@ export function resolveFieldCollision(entity, radius, field) {
  * @param {number} dt
  */
 export function stepEarSpringsToTargets(leftEar, rightEar, targetLeft, targetRight, springK, springDamp, dt) {
-  const leftForce = -springK * (leftEar.angle - targetLeft) - springDamp * leftEar.vel;
-  leftEar.vel += leftForce * dt;
-  leftEar.angle += leftEar.vel * dt;
+  if (!(dt > 0)) return;
 
-  const rightForce = -springK * (rightEar.angle - targetRight) - springDamp * rightEar.vel;
-  rightEar.vel += rightForce * dt;
-  rightEar.angle += rightEar.vel * dt;
+  let remaining = Math.min(dt, 0.1);
+  while (remaining > 0) {
+    const h = Math.min(remaining, MAX_EAR_STEP);
+
+    const leftForce = -springK * (leftEar.angle - targetLeft) - springDamp * leftEar.vel;
+    leftEar.vel += leftForce * h;
+    leftEar.angle += leftEar.vel * h;
+
+    const rightForce = -springK * (rightEar.angle - targetRight) - springDamp * rightEar.vel;
+    rightEar.vel += rightForce * h;
+    rightEar.angle += rightEar.vel * h;
+
+    remaining -= h;
+  }
 }
 
 /**

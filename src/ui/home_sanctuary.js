@@ -359,6 +359,8 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
   /** @type {SanctuaryDog | null} */
   var dog = null;
+  /** @type {Record<string, { x: number, y: number, facing: number, state: string, targetX: number, targetY: number, bob: number, stateTimer: number, pose: string }>} */
+  var savedDogStates = Object.create(null);
   /** @type {ProfileSlot | null} */
   var activeDogSlot = null;
   /** @type {'auto'|'camera'} */
@@ -719,6 +721,18 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
   // ---------------------------------------------------------------------------
   // Dog model
   // ---------------------------------------------------------------------------
+
+  /**
+   * Clamp a coordinate into the usable field bounds, falling back to the
+   * field center when the field is too small to hold any padding.
+   * @param {number} val
+   * @param {number} maxVal
+   * @returns {number}
+   */
+  function clampFieldCoord(val, maxVal) {
+    if (!(maxVal > FIELD_PADDING * 2)) return maxVal / 2;
+    return Math.max(FIELD_PADDING, Math.min(maxVal - FIELD_PADDING, val));
+  }
 
   /**
    * @param {DogAppearance} appearance
@@ -2043,13 +2057,41 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
         dog.name = activeDogSlot.name || 'Ziggy';
         dog.id = activeDogSlot.id || 'dog-1';
       }
-      pose = 'auto';
-      forcedState = null;
-      enterState('wander');
+
+      // Restore the previously saved motion state for this dog id, if any.
+      // Appearance (name / coat / collar) is always re-applied from the active
+      // slot above, so stale saved appearance never leaks through.
+      var saved = dog.id ? savedDogStates[String(dog.id)] : null;
+      if (saved) {
+        dog.x = saved.x;
+        dog.y = saved.y;
+        dog.facing = saved.facing;
+        dog.state = /** @type {DogState} */ (saved.state);
+        dog.targetX = saved.targetX;
+        dog.targetY = saved.targetY;
+        dog.bob = saved.bob;
+        stateTimer = saved.stateTimer || 0;
+        pose = /** @type {'auto'|'camera'} */ (saved.pose || 'auto');
+        forcedState = null;
+      } else {
+        pose = 'auto';
+        forcedState = null;
+        enterState('wander');
+      }
     }
 
     // Resize after the visible container is available.
     resizeCanvas();
+
+    // Clamp a restored position/target into the usable field bounds now that
+    // the field dimensions are known.
+    if (dog && dog.id && savedDogStates[String(dog.id)] &&
+        fieldWidth > FIELD_PADDING * 2 && fieldHeight > FIELD_PADDING * 2) {
+      dog.x = clampFieldCoord(dog.x, fieldWidth);
+      dog.y = clampFieldCoord(dog.y, fieldHeight);
+      dog.targetX = clampFieldCoord(dog.targetX, fieldWidth);
+      dog.targetY = clampFieldCoord(dog.targetY, fieldHeight);
+    }
 
     // Paint one frame synchronously so the canvas never shows a blank/unpainted
     // frame when switching from Owner to Kennel (before the rAF loop ticks).
@@ -2096,6 +2138,22 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
 
     if (ctx) {
       ctx.clearRect(0, 0, fieldWidth, fieldHeight);
+    }
+
+    // Snapshot the live dog motion state so reopening the Kennel resumes
+    // where the dog left off instead of respawning dead center.
+    if (dog && dog.id) {
+      savedDogStates[String(dog.id)] = {
+        x: dog.x,
+        y: dog.y,
+        facing: dog.facing,
+        state: dog.state,
+        targetX: dog.targetX,
+        targetY: dog.targetY,
+        bob: dog.bob,
+        stateTimer: stateTimer,
+        pose: pose
+      };
     }
 
     canvas = null;

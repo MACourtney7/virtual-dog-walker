@@ -512,12 +512,14 @@ body.vdw-chat-fullscreen-open #touch-action-pad {
   white-space: nowrap;
 }
 
-.btn-action-feed:hover,
-#btn-action-feed:hover {
-  background: rgba(16, 78, 62, 0.95);
-  border-color: rgba(110, 231, 183, 0.9);
-  transform: translateY(-1px);
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45);
+@media (hover: hover) {
+  .btn-action-feed:hover,
+  #btn-action-feed:hover {
+    background: rgba(16, 78, 62, 0.95);
+    border-color: rgba(110, 231, 183, 0.9);
+    transform: translateY(-1px);
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45);
+  }
 }
 
 .btn-action-feed:active,

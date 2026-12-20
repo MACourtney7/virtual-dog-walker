@@ -1140,6 +1140,26 @@ test('Android mobile UA keyboard chrome hiding and first-tap dismiss', () => {
   );
 });
 
+test('static CSS: FEED/GROOM/REST hover is guarded behind @media (hover: hover)', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  const hoverIdx = css.indexOf('.btn-action-feed:hover,');
+  assert.ok(hoverIdx !== -1, '.btn-action-feed:hover rule exists');
+
+  // The hover rule must be nested inside an @media (hover: hover) block.
+  const mediaIdx = css.lastIndexOf('@media (hover: hover) {', hoverIdx);
+  assert.ok(mediaIdx !== -1, '@media (hover: hover) block precedes the hover rule');
+  const mediaBlock = css.slice(mediaIdx, hoverIdx);
+  assert.ok(
+    mediaBlock.includes('.btn-action-feed:hover'),
+    '.btn-action-feed:hover is wrapped inside @media (hover: hover)'
+  );
+
+  // :active and :disabled remain unguarded.
+  assert.ok(css.includes('.btn-action-feed:active,'), '.btn-action-feed:active rule remains');
+  assert.ok(css.includes('.btn-action-feed:disabled,'), '.btn-action-feed:disabled rule remains');
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

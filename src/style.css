@@ -2494,6 +2494,40 @@ body.vdw-chat-open #drawer-edge-tab {
 }
 
 /* ==========================================================================
+   Keyboard-open chrome hiding for mobile UAs (Android/iOS).
+   Mirrors the @media (pointer: coarse) block above so devices that report
+   (pointer: coarse): false (e.g. the Android emulator at 412px) still hide
+   chrome while the chat keyboard is open. Desktop narrow windows are
+   unaffected because their UA does not match body.vdw-mobile-ua.
+   ========================================================================== */
+
+body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-edge-tab,
+body.vdw-mobile-ua.vdw-chat-keyboard-open #touch-controls-overlay {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header {
+  display: none !important;
+  height: 0;
+  min-height: 0;
+  border-bottom: none;
+}
+
+body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-messages {
+  padding-top: 12px;
+}
+
+body.vdw-mobile-ua.vdw-chat-keyboard-open #hud-overlay {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-chat-pane .drawer-chat-status-row {
+  display: none !important;
+}
+
+/* ==========================================================================
    Compact (full-screen) drawer mode for narrow desktop viewports.
    Placed after the mobile media block and before the home-locked/setup-centered
    sections so initial centered setup always takes precedence.

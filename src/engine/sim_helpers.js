@@ -237,3 +237,18 @@ export function sampleNpcPath(flat, speed, distance) {
     hasAngle
   };
 }
+
+/**
+ * Pure helper computing the next camera zoom from a wheel event.
+ * @param {number} currentZoom
+ * @param {number} deltaY
+ * @param {number} deltaMode
+ * @param {boolean} ctrlKey
+ * @returns {number}
+ */
+export function computeWheelZoom(currentZoom, deltaY, deltaMode, ctrlKey) {
+  const normalizedDelta = deltaMode === 1 ? deltaY * 16 : (deltaMode === 2 ? deltaY * 100 : deltaY);
+  const sensitivity = ctrlKey ? 0.01 : 0.0015;
+  const base = (typeof currentZoom === 'number' && currentZoom > 0) ? currentZoom : 1.0;
+  return Math.max(0.5, Math.min(2.0, base * Math.exp(-normalizedDelta * sensitivity)));
+}

@@ -162,14 +162,14 @@ export class ZeroChatWidget {
     } = options;
 
     this.mode = mode;
+    this.enableGlobalBurn = enableGlobalBurn !== false;
+    this.placeholder = typeof placeholder === 'string' ? placeholder : '';
     this.onSendMessage = onSendMessage;
     this.onBurnMessage = onBurnMessage;
     this.onBurnSession = onBurnSession;
     this.onUnreadCountChange = onUnreadCountChange;
     this.agingMs = typeof agingMs === 'number' ? agingMs : 70000;
     this.dissolveMs = typeof dissolveMs === 'number' ? dissolveMs : 90000;
-    this.enableGlobalBurn = enableGlobalBurn !== false;
-    this.placeholder = typeof placeholder === 'string' ? placeholder : '';
 
     /** @type {Map<string, string>} */
     this.peerColorMap = new Map();
@@ -270,11 +270,12 @@ export class ZeroChatWidget {
 
     const MAX_INPUT_HEIGHT = 82;
     const resizeInput = () => {
-      if (!this.input) return;
+      if (!this.input || !this.input.style) return;
       this.input.style.height = 'auto';
-      const nextHeight = Math.min(this.input.scrollHeight, MAX_INPUT_HEIGHT);
-      this.input.style.height = `${nextHeight}px`;
-      this.input.style.overflowY = this.input.scrollHeight > MAX_INPUT_HEIGHT ? 'auto' : 'hidden';
+      const rawH = typeof this.input.scrollHeight === 'number' ? this.input.scrollHeight : 42;
+      const nextH = Math.max(42, Math.min(rawH, MAX_INPUT_HEIGHT));
+      this.input.style.height = `${nextH}px`;
+      this.input.style.overflowY = rawH > MAX_INPUT_HEIGHT ? 'auto' : 'hidden';
     };
 
     const syncSendState = () => {
@@ -292,7 +293,7 @@ export class ZeroChatWidget {
       }
     };
 
-    if (this.input) {
+    if (this.input && typeof this.input.addEventListener === 'function') {
       this.input.addEventListener('input', () => {
         resizeInput();
         syncSendState();

@@ -501,8 +501,12 @@ test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar',
   assert.ok(bottomBlock.includes('flex-direction: column'), 'bottom bar stacks status row above input');
   assert.ok(bottomBlock.includes('margin-top: auto'), 'bottom bar pins to the bottom');
   assert.ok(
-    bottomBlock.includes('background: rgba(18, 26, 36, 0.72)'),
+    bottomBlock.includes('background: var(--hud-bg)'),
     'bottom bar background matches .zero-chat-header'
+  );
+  assert.ok(
+    bottomBlock.includes('backdrop-filter: blur(12px)'),
+    'bottom bar uses frosted blur matching --hud-bg'
   );
   assert.ok(
     bottomBlock.includes('border-top: 1px solid rgba(255, 255, 255, 0.14)'),
@@ -981,6 +985,9 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
   assert.ok(widgetJs.includes('syncSendState'), 'zero_chat_widget.js defines syncSendState');
   assert.ok(widgetJs.includes("classList.toggle('has-text'"), 'zero_chat_widget.js toggles has-text');
+
+  // 6. JS: zero_chat_widget.js checks wasFocused before refocusing the input.
+  assert.ok(widgetJs.includes('wasFocused'), 'zero_chat_widget.js checks wasFocused before refocusing input');
 });
 
 // Restore globals after tests.

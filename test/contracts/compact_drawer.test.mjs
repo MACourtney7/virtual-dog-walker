@@ -1149,9 +1149,9 @@ test('static CSS: FEED/GROOM/REST hover is guarded behind @media (hover: hover)'
   // The hover rule must be nested inside an @media (hover: hover) block.
   const mediaIdx = css.lastIndexOf('@media (hover: hover) {', hoverIdx);
   assert.ok(mediaIdx !== -1, '@media (hover: hover) block precedes the hover rule');
-  const mediaBlock = css.slice(mediaIdx, hoverIdx);
+  const between = css.slice(mediaIdx, hoverIdx);
   assert.ok(
-    mediaBlock.includes('.btn-action-feed:hover'),
+    between.includes('@media (hover: hover) {') && !between.includes('}'),
     '.btn-action-feed:hover is wrapped inside @media (hover: hover)'
   );
 

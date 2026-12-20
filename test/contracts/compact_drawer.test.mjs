@@ -1025,6 +1025,14 @@ test('static CSS: 2x2 bottom-right touch action grid and full-screen chat lift',
   const overlayBlock = css.slice(overlayIdx, overlayIdx + 200);
   assert.ok(overlayBlock.includes('z-index: 58'), '#touch-controls-overlay uses z-index: 58');
   assert.ok(overlayBlock.includes('pointer-events: none'), '#touch-controls-overlay stays click-through');
+
+  // 5. Full-screen chat message list reserves bottom clearance above the
+  //    lifted 2x2 touch action pad so bubbles never sit behind the buttons.
+  const messagesIdx = css.indexOf('body.vdw-chat-fullscreen-open #drawer-chat-pane .zero-chat-messages {');
+  assert.ok(messagesIdx !== -1, 'full-screen chat message list rule exists');
+  const messagesBlock = css.slice(messagesIdx, messagesIdx + 300);
+  assert.ok(messagesBlock.includes('padding-bottom: 124px'), 'full-screen chat messages reserve 124px bottom padding');
+  assert.ok(messagesBlock.includes('scroll-padding-bottom: 124px'), 'full-screen chat messages reserve 124px scroll padding');
 });
 
 // Restore globals after tests.

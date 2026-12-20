@@ -2450,6 +2450,8 @@ body.vdw-chat-open #drawer-edge-tab {
 
   body.vdw-chat-fullscreen-open #drawer-chat-pane .zero-chat-messages {
     padding-top: max(12px, env(safe-area-inset-top, 0px));
+    padding-bottom: 124px;
+    scroll-padding-bottom: 124px;
   }
 
   body.vdw-chat-fullscreen-open #hud-overlay {

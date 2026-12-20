@@ -817,12 +817,11 @@ test('static CSS/JS: chat message list always owns scroll and locks overscroll',
 test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps thin top bar', () => {
   const css = fs.readFileSync(STYLE_PATH, 'utf8');
 
-  // 1. Thin 16px frosted top bar while the mobile keyboard is open.
+  // 1. Top bar is removed entirely while the mobile keyboard is open.
   const headerIdx = css.indexOf('body.vdw-chat-keyboard-open #drawer-chat-pane .zero-chat-header {');
   assert.ok(headerIdx !== -1, 'keyboard-open chat header rule exists');
   const headerBlock = css.slice(headerIdx, headerIdx + 200);
-  assert.ok(headerBlock.includes('height: 16px'), 'keyboard-open chat header is 16px tall');
-  assert.ok(headerBlock.includes('min-height: 16px'), 'keyboard-open chat header min-height is 16px');
+  assert.ok(headerBlock.includes('display: none !important'), 'keyboard-open chat header is hidden');
 
   // 2. Top-left HUD bar is hidden while the keyboard is open.
   const hudIdx = css.indexOf('body.vdw-chat-keyboard-open #hud-overlay {');
@@ -945,8 +944,8 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   assert.ok(fullscreenHeaderIdx !== -1, 'full-screen chat header rule exists');
   const fullscreenHeaderBlock = css.slice(fullscreenHeaderIdx, fullscreenHeaderIdx + 300);
   assert.ok(
-    fullscreenHeaderBlock.includes('calc(16px + env(safe-area-inset-top, 0px))'),
-    'full-screen chat header uses compressed 16px strip plus safe-area inset'
+    fullscreenHeaderBlock.includes('display: none !important'),
+    'full-screen chat header is hidden'
   );
 
   // 3. Send button: idle subtle, .has-text bright, hover guarded by hover media.

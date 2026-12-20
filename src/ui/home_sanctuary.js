@@ -2037,6 +2037,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     var wasMounted = mounted;
     var prevW = fieldWidth;
     var prevH = fieldHeight;
+    var restoredFromSaved = false;
 
     if (wasMounted && dog) {
       // Re-mount: update appearance in place, preserving live state.
@@ -2065,6 +2066,7 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
       // slot above, so stale saved appearance never leaks through.
       var saved = dog.id ? savedDogStates[String(dog.id)] : null;
       if (saved) {
+        restoredFromSaved = true;
         dog.x = saved.x;
         dog.y = saved.y;
         dog.facing = saved.facing;
@@ -2088,11 +2090,17 @@ const global = /** @type {any} */ (typeof window !== 'undefined' ? window : glob
     // Clamp a restored position/target into the usable field bounds now that
     // the field dimensions are known. clampFieldCoord() itself handles
     // degenerate (0x0 / one-zero-dimension) fields by falling back to center.
-    if (dog && dog.id && savedDogStates[String(dog.id)]) {
+    if (dog && restoredFromSaved) {
       dog.x = clampFieldCoord(dog.x, fieldWidth);
       dog.y = clampFieldCoord(dog.y, fieldHeight);
       dog.targetX = clampFieldCoord(dog.targetX, fieldWidth);
       dog.targetY = clampFieldCoord(dog.targetY, fieldHeight);
+    } else if (!wasMounted && dog) {
+      // Fresh initial spawn with no saved state: center the dog inside the
+      // freshly measured field and pick a wander target.
+      dog.x = fieldWidth / 2;
+      dog.y = fieldHeight / 2;
+      pickWanderTarget();
     }
 
     // Paint one frame synchronously so the canvas never shows a blank/unpainted

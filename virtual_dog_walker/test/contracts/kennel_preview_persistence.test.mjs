@@ -155,6 +155,36 @@ test('unmount guards snapshot write on usable field size', () => {
   );
 });
 
+test('fresh mount centers dog after resizeCanvas', () => {
+  const mountIdx = source.indexOf('function mount(');
+  assert.ok(mountIdx !== -1, 'mount() should exist');
+
+  const mountBody = source.slice(mountIdx, mountIdx + 4000);
+
+  const resizeIdx = mountBody.indexOf('resizeCanvas();');
+  assert.ok(resizeIdx !== -1, 'mount should call resizeCanvas()');
+
+  const centerXIdx = mountBody.indexOf('dog.x = fieldWidth / 2;');
+  const centerYIdx = mountBody.indexOf('dog.y = fieldHeight / 2;');
+  const pickIdx = mountBody.indexOf('pickWanderTarget();', centerYIdx);
+
+  assert.ok(centerXIdx !== -1, 'fresh mount should center dog.x');
+  assert.ok(centerYIdx !== -1, 'fresh mount should center dog.y');
+  assert.ok(pickIdx !== -1, 'fresh mount should pick a wander target');
+  assert.ok(
+    centerXIdx > resizeIdx,
+    'centering must occur after resizeCanvas()'
+  );
+  assert.ok(
+    centerYIdx > resizeIdx,
+    'centering must occur after resizeCanvas()'
+  );
+  assert.ok(
+    pickIdx > centerYIdx,
+    'pickWanderTarget() must be called after centering'
+  );
+});
+
 test('resizeCanvas clamps dog.targetX and dog.targetY', () => {
   const resizeIdx = source.indexOf('function resizeCanvas()');
   assert.ok(resizeIdx !== -1, 'resizeCanvas() should exist');

@@ -501,7 +501,7 @@ test('static CSS/JS: thin chat top bar and relocated nearby counter bottom bar',
   assert.ok(bottomBlock.includes('flex-direction: column'), 'bottom bar stacks status row above input');
   assert.ok(bottomBlock.includes('margin-top: auto'), 'bottom bar pins to the bottom');
   assert.ok(
-    bottomBlock.includes('background: rgba(15, 23, 42, 0.72)'),
+    bottomBlock.includes('background: rgba(18, 26, 36, 0.72)'),
     'bottom bar background matches .zero-chat-header'
   );
   assert.ok(
@@ -931,7 +931,7 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   assert.ok(chatOpenEdgeIdx !== -1, 'chat-open edge tab override exists');
   const chatOpenEdgeBlock = css.slice(chatOpenEdgeIdx, chatOpenEdgeIdx + 200);
   assert.ok(
-    chatOpenEdgeBlock.includes('background: rgba(15, 23, 42, 0.92)'),
+    chatOpenEdgeBlock.includes('background: var(--hud-bg)'),
     'chat-open edge tab uses slate blue'
   );
 

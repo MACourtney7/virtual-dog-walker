@@ -1160,6 +1160,31 @@ test('static CSS: FEED/GROOM/REST hover is guarded behind @media (hover: hover)'
   assert.ok(css.includes('.btn-action-feed:disabled,'), '.btn-action-feed:disabled rule remains');
 });
 
+test('static CSS: chat message list hides visual scrollbar cross-browser', () => {
+  const css = fs.readFileSync(STYLE_PATH, 'utf8');
+
+  // 1. Firefox + legacy Edge/IE hide the scrollbar while keeping scroll.
+  const hideIdx = css.indexOf('#drawer-chat-pane .zero-chat-messages,\n#proximity-chat-messages {');
+  assert.ok(hideIdx !== -1, 'cross-browser scrollbar-hiding selector block exists');
+  const hideBlock = css.slice(hideIdx, hideIdx + 200);
+  assert.ok(hideBlock.includes('scrollbar-width: none;'), 'scrollbar-width: none is set');
+  assert.ok(hideBlock.includes('-ms-overflow-style: none;'), '-ms-overflow-style: none is set');
+
+  // 2. WebKit/Blink hide the scrollbar entirely.
+  const webkitIdx = css.indexOf(
+    '#drawer-chat-pane .zero-chat-messages::-webkit-scrollbar,\n#proximity-chat-messages::-webkit-scrollbar {'
+  );
+  assert.ok(webkitIdx !== -1, 'webkit scrollbar-hiding selector block exists');
+  const webkitBlock = css.slice(webkitIdx, webkitIdx + 200);
+  assert.ok(webkitBlock.includes('display: none;'), 'webkit scrollbar uses display: none');
+
+  // 3. Scrolling remains enabled on the drawer chat message list.
+  const messagesIdx = css.indexOf('#drawer-chat-pane .zero-chat-messages {');
+  assert.ok(messagesIdx !== -1, '#drawer-chat-pane .zero-chat-messages rule exists');
+  const messagesBlock = css.slice(messagesIdx, messagesIdx + 300);
+  assert.ok(messagesBlock.includes('overflow-y: auto'), 'overflow-y: auto remains present');
+});
+
 // Restore globals after tests.
 test.after(() => {
   globalThis.window = originalWindow;

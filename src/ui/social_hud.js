@@ -719,7 +719,7 @@ export class SocialHUD {
   }
 
   /**
-   * Wire the owner stage preview zoom/rotate buttons, wheel, and drag.
+   * Wire the owner stage preview drag-to-rotate interaction.
    * @returns {void}
    */
   _bindStageControls() {
@@ -817,7 +817,7 @@ export class SocialHUD {
   }
 
   /**
-   * Wire the Dog Setup stage preview zoom/rotate buttons, wheel, and drag.
+   * Wire the Dog Setup stage preview drag-to-rotate interaction.
    * Only active while the initial Dog Setup stage is showing.
    * @returns {void}
    */

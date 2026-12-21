@@ -454,10 +454,7 @@ export class ProximityChat {
         this._pendingCanvasTap = null;
         return;
       }
-      const keyboardOpen =
-        (typeof document !== 'undefined' && document.body && document.body.classList &&
-          document.body.classList.contains('vdw-chat-keyboard-open')) ||
-        Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
+      const keyboardOpen = this._isKeyboardOpen();
       this._pendingCanvasTap = {
         x: e.clientX,
         y: e.clientY,
@@ -480,10 +477,7 @@ export class ProximityChat {
       // On Android, the first tap on empty chat space while the keyboard is
       // open blurs the input (closing the keyboard) and consumes the tap so it
       // never walks the player in #game-canvas. iOS keeps passing taps through.
-      const keyboardOpen = Boolean(pending.keyboardOpen) ||
-        (typeof document !== 'undefined' && document.body && document.body.classList &&
-          document.body.classList.contains('vdw-chat-keyboard-open')) ||
-        Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input);
+      const keyboardOpen = Boolean(pending.keyboardOpen) || this._isKeyboardOpen();
       if (this._isAndroid && keyboardOpen) {
         if (this.input && typeof this.input.blur === 'function') {
           this.input.blur();
@@ -519,6 +513,18 @@ export class ProximityChat {
 
     // Run once on init in case messages are already present.
     this.scheduleBubbleAvoidance();
+  }
+
+  /**
+   * Returns true when the mobile chat input is focused or keyboard-open class is active.
+   * @returns {boolean}
+   */
+  _isKeyboardOpen() {
+    return (
+      (typeof document !== 'undefined' && document.body && document.body.classList &&
+        document.body.classList.contains('vdw-chat-keyboard-open')) ||
+      Boolean(this.input && typeof document !== 'undefined' && document.activeElement === this.input)
+    );
   }
 
   /**

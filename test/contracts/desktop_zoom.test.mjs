@@ -48,3 +48,16 @@ test('main.js wires passive:false wheel, gesturestart, gesturechange listeners o
   assert.match(mainSrc, /this\._hasPinchZoomed = true/, 'should set _hasPinchZoomed = true');
   assert.match(mainSrc, /\{ passive: false \}/, 'listeners should use passive: false');
 });
+
+test('main.js captures trackpad pinch globally on document', () => {
+  assert.match(mainSrc, /document\.addEventListener\('wheel'/, 'document wheel listener should be registered');
+  assert.match(mainSrc, /document\.addEventListener\('gesturestart'/, 'document gesturestart listener should be registered');
+  assert.match(mainSrc, /document\.addEventListener\('gesturechange'/, 'document gesturechange listener should be registered');
+  assert.match(mainSrc, /_docPinchZoomBound/, 'should guard document pinch listeners with _docPinchZoomBound');
+  assert.match(mainSrc, /if \(!e \|\| !e\.ctrlKey\) return;/, 'document wheel handler should only handle ctrlKey pinch');
+  assert.match(mainSrc, /Number\.isFinite\(e\.deltaY\)/, 'should guard deltaY with Number.isFinite');
+});
+
+test('main.js canvas wheel listener skips ctrlKey so pinch zooms once via document', () => {
+  assert.match(mainSrc, /if \(e\.ctrlKey\) return;/, 'canvas wheel listener should skip ctrlKey pinch events');
+});

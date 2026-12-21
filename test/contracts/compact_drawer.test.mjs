@@ -1094,7 +1094,7 @@ test('Android mobile UA keyboard chrome hiding and first-tap dismiss', () => {
   assert.ok(chatJs.includes("document.body.classList.add('vdw-mobile-ua')"), 'body.vdw-mobile-ua is added for mobile UAs');
 
   // 2. _isKeyboardOpen() helper encapsulates the keyboard-open check.
-  const keyboardOpenHelperIdx = chatJs.indexOf('_isKeyboardOpen()');
+  const keyboardOpenHelperIdx = chatJs.indexOf('_isKeyboardOpen() {');
   assert.ok(keyboardOpenHelperIdx !== -1, '_isKeyboardOpen() helper is defined');
   const keyboardOpenHelperBlock = chatJs.slice(keyboardOpenHelperIdx, keyboardOpenHelperIdx + 400);
   assert.ok(

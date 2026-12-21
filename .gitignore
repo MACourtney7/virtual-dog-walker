@@ -34,3 +34,7 @@ target/
 # Tunnel helper binaries
 server/.bin/
 .bin/
+
+# Synced from sibling zero_chat repo during build_pages.sh / build_wasm.sh
+src/ui/zero_chat_widget.js
+src/ui/zero_chat_widget.css

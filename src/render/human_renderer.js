@@ -560,7 +560,7 @@ function drawGroundHalo(owner, ctx, angle) {
     owner.brakeLightFeedback.active &&
     (now - owner.brakeLightFeedback.startedAt) < owner.brakeLightFeedback.durationMs
   );
-  if (owner.gait !== GAIT_STAND || isBrakeFlashing) {
+  if (owner.isLocal && (owner.gait !== GAIT_STAND || isBrakeFlashing)) {
     const baseX = radius;         // 22
     const baseY = radius * 0.55;  // 12.1
     const outerScale = 3.5;

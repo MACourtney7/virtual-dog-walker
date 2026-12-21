@@ -451,6 +451,48 @@ describe('GameNetBridge', () => {
     assert.equal(pkt2.inOwnerPossession, false);
   });
 
+  it('onBallSync ignores stale in-flight packets while the local dog carries the ball', () => {
+    const net = {
+      peerId: 'host-1',
+      isHost: true,
+      setLocalMeta: () => {},
+      onBallSync: null,
+    };
+    const localDog = { x: 200, y: 300, angle: 0 };
+    const ball = {
+      x: 200, y: 300, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      isThrown: false,
+      isCarried: true,
+      inOwnerPossession: false,
+      carrier: localDog,
+    };
+    const bridge = new GameNetBridge({ net, owner: { x: 0, y: 0 }, dog: localDog, ball });
+    bridge.init();
+
+    // Stale in-flight packet from a remote peer must not clobber the local carry.
+    net.onBallSync({
+      x: 50, y: 60, z: 8,
+      vx: 100, vy: 0, vz: 0,
+      isThrown: true, isCarried: false, inOwnerPossession: false,
+    });
+    assert.equal(ball.isCarried, true);
+    assert.equal(ball.isThrown, false);
+    assert.equal(ball.carrier, localDog);
+    assert.equal(ball.x, 200);
+    assert.equal(ball.y, 300);
+
+    // A return-to-owner packet is still accepted and clears the carrier.
+    net.onBallSync({
+      x: 10, y: 20, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      isThrown: false, isCarried: false, inOwnerPossession: true,
+    });
+    assert.equal(ball.inOwnerPossession, true);
+    assert.equal(ball.isCarried, false);
+    assert.equal(ball.carrier, null);
+  });
+
   it('onBallSync updates ball position/velocity/flags for non-host peers', () => {
     const net = {
       peerId: 'joiner-1',

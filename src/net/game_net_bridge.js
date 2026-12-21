@@ -87,9 +87,9 @@ export class GameNetBridge {
           ? data.inOwnerPossession
           : !(isThrown || isCarried);
 
-        // If the local dog is currently carrying the ball, don't let a stale
-        // remote carry packet clobber the local carrier reference.
-        if (this.ball.isCarried && this.ball.carrier && isCarried && !inOwnerPossession) {
+        // If the local dog is currently carrying the ball, ignore stale in-flight
+        // or remote carry packets until the ball returns to owner possession.
+        if (this.ball.isCarried && this.ball.carrier && !inOwnerPossession) {
           return;
         }
 

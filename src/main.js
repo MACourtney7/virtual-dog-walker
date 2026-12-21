@@ -98,7 +98,7 @@ export class DownsGame {
     this.ball = new TennisBall(startX + 20, startY + 20);
     this.ball.inOwnerPossession = true;
     /** @type {boolean} */
-    this._ballWasInPlay = false;
+    this._ballWasCarriedByMe = false;
 
     this.camera.follow(this.owner);
 
@@ -1118,14 +1118,16 @@ export class DownsGame {
       this.proximityChat.update(dt, this.owner, this.remotePlayers);
     }
 
-    // 6. Broadcast ball state when locally active, plus one final transition packet on return
-    const ballInPlay = this.ball.isThrown
-      || (this.ball.isCarried && Boolean(this.ball.carrier))
-      || Math.hypot(this.ball.vx, this.ball.vy) > 1;
-    if (ballInPlay || (this._ballWasInPlay && this.ball.inOwnerPossession)) {
+    // 6. Broadcast edge-triggered ball state transitions (pickup & return only)
+    // so both clients run smooth local ballistic physics after BALL_THROWN
+    // without 60Hz packets fighting over flight position or clobbering pickup.
+    const ballCarriedByMe = Boolean(this.ball.isCarried && this.ball.carrier);
+    if (ballCarriedByMe && !this._ballWasCarriedByMe) {
+      this.net.broadcast(Protocol.createBallSync(this.ball));
+    } else if (!ballCarriedByMe && this._ballWasCarriedByMe && this.ball.inOwnerPossession) {
       this.net.broadcast(Protocol.createBallSync(this.ball));
     }
-    this._ballWasInPlay = ballInPlay;
+    this._ballWasCarriedByMe = ballCarriedByMe;
 
     // 7. Navigation Arrow & Waste/Bin Proximity Tracking
     if (this.navArrow) {

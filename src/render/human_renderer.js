@@ -524,6 +524,13 @@ function drawGroundHalo(owner, ctx, angle) {
   ctx.ellipse(cx, cy, radius, radius * 0.55, 0, 0, Math.PI * 2);
   ctx.stroke();
 
+  // Local control indicators only (arrow, target dot, brake sector);
+  // remote owners render just the plain base halo ring above.
+  if (!owner.isLocal) {
+    ctx.restore();
+    return;
+  }
+
   // Forward arrowhead on front perimeter
   const frontX = cx + Math.cos(angle) * radius;
   const frontY = cy + Math.sin(angle) * radius * 0.55;
@@ -540,7 +547,7 @@ function drawGroundHalo(owner, ctx, angle) {
   ctx.fill();
 
   // Faint target indicator when turning and misaligned (local input only)
-  if (owner.isLocal && owner.gait !== GAIT_STAND) {
+  if (owner.gait !== GAIT_STAND) {
     const misalign = Math.abs(angleDelta(owner.angle, owner.targetHeading));
     if (misalign > (10 * Math.PI) / 180) {
       const tx = cx + Math.cos(owner.targetHeading) * radius;
@@ -560,7 +567,7 @@ function drawGroundHalo(owner, ctx, angle) {
     owner.brakeLightFeedback.active &&
     (now - owner.brakeLightFeedback.startedAt) < owner.brakeLightFeedback.durationMs
   );
-  if (owner.isLocal && (owner.gait !== GAIT_STAND || isBrakeFlashing)) {
+  if (owner.gait !== GAIT_STAND || isBrakeFlashing) {
     const baseX = radius;         // 22
     const baseY = radius * 0.55;  // 12.1
     const outerScale = 3.5;

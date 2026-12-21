@@ -22,6 +22,7 @@ import { weatherClient } from './systems/weather.js';
 import { environmentSystem } from './world/environment.js';
 import { applyCoastalShallowWaterInteraction } from './systems/coastalWater.js';
 import { GameInputController } from './input/game_input.js';
+import { computeWheelZoom } from './engine/sim_helpers.js';
 
 /**
  * @typedef {import('./world/field.js').Field} FieldType
@@ -334,6 +335,9 @@ export class DownsGame {
     // Loop Timing
     this.lastTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
+    // Guard flag for document-level pinch-zoom listeners (set in initCanvas)
+    this._docPinchZoomBound = false;
+
     this.initCanvas();
     this.bindInputs();
     this.initVersionPoller();
@@ -525,22 +529,42 @@ export class DownsGame {
 
       this.canvas.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
         if (isSetupActive()) return;
-        if (!e || typeof e.deltaY !== 'number' || e.deltaY === 0) return;
+        if (!e || typeof e.deltaY !== 'number' || !Number.isFinite(e.deltaY) || e.deltaY === 0) return;
+        if (e.ctrlKey) return;
         e.preventDefault();
-        const nextZoom = computeWheelZoom(this.camera.zoom, e.deltaY, e.deltaMode || 0, Boolean(e.ctrlKey));
+        const nextZoom = computeWheelZoom(this.camera.zoom, e.deltaY, e.deltaMode || 0, false);
+        this.camera.zoom = nextZoom;
+        this._hasPinchZoomed = true;
+      }, { passive: false });
+    }
+
+    // Trackpad pinch (wheel with ctrlKey) and Safari gesture events are
+    // captured globally on document so pinching over HUD bars, drawers, or
+    // menus never triggers native browser page zoom.
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && !this._docPinchZoomBound) {
+      this._docPinchZoomBound = true;
+      const isSetupActive = () => typeof document !== 'undefined'
+        && Boolean(document.body && document.body.classList && document.body.classList.contains('vdw-setup-active'));
+
+      document.addEventListener('wheel', (/** @type {WheelEvent} */ e) => {
+        if (!e || !e.ctrlKey) return;
+        e.preventDefault();
+        if (isSetupActive()) return;
+        if (typeof e.deltaY !== 'number' || !Number.isFinite(e.deltaY) || e.deltaY === 0) return;
+        const nextZoom = computeWheelZoom(this.camera.zoom, e.deltaY, e.deltaMode || 0, true);
         this.camera.zoom = nextZoom;
         this._hasPinchZoomed = true;
       }, { passive: false });
 
       let gestureStartZoom = 1.0;
-      this.canvas.addEventListener('gesturestart', (/** @type {any} */ e) => {
-        if (isSetupActive()) return;
+      document.addEventListener('gesturestart', (/** @type {any} */ e) => {
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (isSetupActive()) return;
         gestureStartZoom = (typeof this.camera.zoom === 'number' && this.camera.zoom > 0) ? this.camera.zoom : 1.0;
       }, { passive: false });
-      this.canvas.addEventListener('gesturechange', (/** @type {any} */ e) => {
-        if (isSetupActive()) return;
+      document.addEventListener('gesturechange', (/** @type {any} */ e) => {
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (isSetupActive()) return;
         const scale = (e && typeof e.scale === 'number' && e.scale > 0) ? e.scale : 1.0;
         this.camera.zoom = Math.max(0.5, Math.min(2.0, gestureStartZoom * scale));
         this._hasPinchZoomed = true;
@@ -1333,20 +1357,7 @@ function timestampNow() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
 
-/**
- * Pure helper computing the next camera zoom from a wheel event.
- * @param {number} currentZoom
- * @param {number} deltaY
- * @param {number} deltaMode
- * @param {boolean} ctrlKey
- * @returns {number}
- */
-export function computeWheelZoom(currentZoom, deltaY, deltaMode, ctrlKey) {
-  const normalizedDelta = deltaMode === 1 ? deltaY * 16 : (deltaMode === 2 ? deltaY * 100 : deltaY);
-  const sensitivity = ctrlKey ? 0.01 : 0.0015;
-  const base = (typeof currentZoom === 'number' && currentZoom > 0) ? currentZoom : 1.0;
-  return Math.max(0.5, Math.min(2.0, base * Math.exp(-normalizedDelta * sensitivity)));
-}
+export { computeWheelZoom };
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', () => {

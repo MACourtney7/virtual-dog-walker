@@ -539,8 +539,8 @@ function drawGroundHalo(owner, ctx, angle) {
   ctx.closePath();
   ctx.fill();
 
-  // Faint target indicator when turning and misaligned
-  if (owner.gait !== GAIT_STAND) {
+  // Faint target indicator when turning and misaligned (local input only)
+  if (owner.isLocal && owner.gait !== GAIT_STAND) {
     const misalign = Math.abs(angleDelta(owner.angle, owner.targetHeading));
     if (misalign > (10 * Math.PI) / 180) {
       const tx = cx + Math.cos(owner.targetHeading) * radius;

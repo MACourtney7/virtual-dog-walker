@@ -486,6 +486,24 @@ export class ZeroMeshNetworkManager {
     /** @type {ReturnType<typeof setInterval>|null} */
     this._hostHeartbeatInterval = null;
     this._hostHeartbeatMs = 3000;
+
+    // Signaling recovery & watchdogs
+    /** @type {boolean} */
+    this._stagingInvite = false;
+    /** @type {number} */
+    this._stagedInviteAt = 0;
+    /** @type {number} */
+    this._hostInviteMaxAgeMs = 60_000;
+    /** @type {number} */
+    this._joinConnectTimeoutMs = 10_000;
+    /** @type {ReturnType<typeof setTimeout>|null} */
+    this._joinConnectTimeoutTimer = null;
+    /** @type {ReturnType<typeof setTimeout>|null} */
+    this._joinRetryTimer = null;
+    /** @type {ReturnType<typeof setTimeout>|null} */
+    this._hostWsReconnectTimer = null;
+    /** @type {ReturnType<typeof setTimeout>|null} */
+    this._renegotiateTimer = null;
   }
 
   /**
@@ -588,6 +606,60 @@ export class ZeroMeshNetworkManager {
       this._lifecycleAbortController = null;
     }
     this._clearLifecycleTimers();
+    if (this._joinRetryTimer) {
+      try { clearTimeout(this._joinRetryTimer); } catch {}
+      this._joinRetryTimer = null;
+    }
+    this._clearJoinConnectTimer();
+  }
+
+  /**
+   * @returns {void}
+   */
+  _clearJoinConnectTimer() {
+    if (this._joinConnectTimeoutTimer) {
+      try { clearTimeout(this._joinConnectTimeoutTimer); } catch {}
+      this._joinConnectTimeoutTimer = null;
+    }
+  }
+
+  /**
+   * @param {string|null|undefined} hostSecretHex
+   * @returns {void}
+   */
+  _scheduleJoinRetry(hostSecretHex) {
+    if (this._isAborted || this.isHost || this.meshPeerIds.size > 0) return;
+    if (this._joinRetryTimer) {
+      try { clearTimeout(this._joinRetryTimer); } catch {}
+      this._joinRetryTimer = null;
+    }
+    this._joinRetryTimer = setTimeout(() => {
+      this._joinRetryTimer = null;
+      if (!this._isAborted && !this.isHost && this.meshPeerIds.size === 0) {
+        this._pollForInvite(hostSecretHex);
+      }
+    }, 1000 + Math.floor(Math.random() * 600));
+  }
+
+  /**
+   * @param {PeerId} hostPeerId
+   * @param {WebRtcBridge|null} bridge
+   * @param {string|null|undefined} hostSecretHex
+   * @returns {void}
+   */
+  _teardownPendingJoinAndRetry(hostPeerId, bridge, hostSecretHex) {
+    this._clearJoinConnectTimer();
+    if (bridge && typeof bridge.close === 'function') {
+      try { bridge.close(); } catch {}
+    }
+    if (this.activeBridges && this.activeBridges.get(hostPeerId) === bridge) {
+      this.activeBridges.delete(hostPeerId);
+    }
+    try { /** @type {any} */ (this.gameMesh)?.remove_peer?.(hostPeerId); } catch {}
+    if (!this._isAborted && !this.isHost && this.meshPeerIds.size === 0) {
+      this.setStatus(NetStatus.CONNECTING);
+      this._scheduleJoinRetry(hostSecretHex);
+    }
   }
 
   /**
@@ -625,6 +697,11 @@ export class ZeroMeshNetworkManager {
       try { clearTimeout(this._renegotiateTimer); } catch {}
       this._renegotiateTimer = null;
     }
+    if (this._joinRetryTimer) {
+      try { clearTimeout(this._joinRetryTimer); } catch {}
+      this._joinRetryTimer = null;
+    }
+    this._clearJoinConnectTimer();
   }
 
   /**
@@ -656,6 +733,14 @@ export class ZeroMeshNetworkManager {
               this.hostWs = null;
             }
             this._demoteToJoiner();
+          } else if (body && body.status === 'host') {
+            // Refresh a stale or missing staged invite so newcomers can still match.
+            const wsOpen = Boolean(this.hostWs && this.hostWs.readyState === WebSocket.OPEN);
+            const inviteMissing = !this.pendingEngine || this._stagedInviteAt === 0;
+            const inviteStale = this._stagedInviteAt > 0 && (Date.now() - this._stagedInviteAt > this._hostInviteMaxAgeMs);
+            if (wsOpen && !this._stagingInvite && (inviteMissing || inviteStale)) {
+              this._stageNewInvite(this.hostSecret || body.room_secret || '');
+            }
           }
         } catch {}
       }
@@ -1342,6 +1427,11 @@ export class ZeroMeshNetworkManager {
     this._role = 'host';
     this._logPhase('host', { peerId: this.peerId, takeover: true });
     this.setStatus(NetStatus.HOSTING);
+    this._clearJoinConnectTimer();
+    if (this._joinRetryTimer) {
+      try { clearTimeout(this._joinRetryTimer); } catch {}
+      this._joinRetryTimer = null;
+    }
     this._setupHostSocket(this.hostSecret || '');
     this._startHostHeartbeat();
     this.initNpcSpawner();
@@ -1349,10 +1439,10 @@ export class ZeroMeshNetworkManager {
 
   /**
    * @param {InvitePayload} invite
-   * @param {string|null|undefined} _hostSecretHex
+   * @param {string|null|undefined} hostSecretHex
    * @returns {Promise<void>}
    */
-  async _joinWithInvite(invite, _hostSecretHex) {
+  async _joinWithInvite(invite, hostSecretHex) {
     if (!invite) throw new Error('[ZeroMesh] Missing invite');
     const wasmMod = this.wasmMod;
     if (!wasmMod) throw new Error('[ZeroMesh] Wasm module not loaded');
@@ -1372,8 +1462,15 @@ export class ZeroMeshNetworkManager {
       ? (typeof invite.sdp_offer.sdp === 'string' ? invite.sdp_offer.sdp : '')
       : (typeof invite.sdp_offer === 'string' ? invite.sdp_offer : '');
 
+    const hostPeerId = typeof invite.host_peer_id === 'string' ? invite.host_peer_id : 'host';
     const engine = new wasmMod.WasmWebRtcEngine();
-    const bridge = this._attachBrowserWebRtc(engine, false, this.iceServers);
+    /** @type {WebRtcBridge|null} */
+    let bridge = null;
+    bridge = this._attachBrowserWebRtc(engine, false, this.iceServers, () => {
+      if (!this.meshPeerIds.has(hostPeerId) && this.meshPeerIds.size === 0 && !this.isHost && !this._isAborted) {
+        this._teardownPendingJoinAndRetry(hostPeerId, bridge, hostSecretHex);
+      }
+    });
     // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
     const answerSdp = await bridge.acceptOfferAndCreateAnswerSdp(offerSdpStr);
 
@@ -1382,7 +1479,6 @@ export class ZeroMeshNetworkManager {
     if (!this.cryptoSession) {
       throw new Error('[ZeroMesh] Missing crypto session for joiner');
     }
-    const hostPeerId = typeof invite.host_peer_id === 'string' ? invite.host_peer_id : 'host';
     const sealedSdpJson = this.cryptoSession.seal_drop_sdp(
       hostPeerId,
       hostPubX,
@@ -1403,15 +1499,35 @@ export class ZeroMeshNetworkManager {
     };
 
     const dropUrl = `${this.workerOrigin}/drop/${encodeURIComponent(this.roomId)}/${encodeURIComponent(invite.invite_uuid || '')}`;
-    // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
-    await fetch(dropUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + (invite.token || invite.hmac_token)
-      },
-      body: JSON.stringify(dropPayload)
-    });
+    /** @type {Response|null} */
+    let dropResp = null;
+    try {
+      // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
+      dropResp = await fetch(dropUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + (invite.token || invite.hmac_token)
+        },
+        body: JSON.stringify(dropPayload)
+      });
+    } catch (/** @type {any} */ dropErr) {
+      if (this._debug) console.warn('[ZeroMesh] /drop network error:', dropErr);
+      dropResp = null;
+    }
+
+    if (!dropResp || !dropResp.ok) {
+      // Signaling failed: tear down the half-open bridge and retry later.
+      // Do NOT throw, so _connectLiveMesh does not fall back to simulated mesh.
+      if (bridge && typeof bridge.close === 'function') {
+        try { bridge.close(); } catch {}
+      }
+      if (!this._isAborted && !this.isHost && this.meshPeerIds.size === 0) {
+        this.setStatus(NetStatus.CONNECTING);
+        this._scheduleJoinRetry(hostSecretHex);
+      }
+      return;
+    }
 
     if (this.gameMesh) {
       this.gameMesh.register_peer(hostPeerId, hostPubX, engine);
@@ -1423,15 +1539,25 @@ export class ZeroMeshNetworkManager {
     // Joiners must NOT open a host socket; doing so collides with the real
     // host's WebSocket lease and can trigger spurious demotions.
     this.isHost = false;
+
+    // Watchdog: if the peer never completes the handshake, tear down and retry.
+    this._clearJoinConnectTimer();
+    this._joinConnectTimeoutTimer = setTimeout(() => {
+      this._joinConnectTimeoutTimer = null;
+      if (!this.meshPeerIds.has(hostPeerId) && this.meshPeerIds.size === 0 && !this.isHost && !this._isAborted) {
+        this._teardownPendingJoinAndRetry(hostPeerId, bridge, hostSecretHex);
+      }
+    }, this._joinConnectTimeoutMs);
   }
 
   /**
    * @param {WasmWebRtcEngine} wasmEngine
    * @param {boolean} isOfferer
    * @param {Array<RTCIceServer>|null} iceServers
+   * @param {(() => void)|null} [onPreOpenFailure]
    * @returns {WebRtcBridge}
    */
-  _attachBrowserWebRtc(wasmEngine, isOfferer, iceServers) {
+  _attachBrowserWebRtc(wasmEngine, isOfferer, iceServers, onPreOpenFailure) {
     const hasBrowserRtc = typeof window !== 'undefined' && typeof window.RTCPeerConnection === 'function';
 
     if (!hasBrowserRtc) {
@@ -1480,6 +1606,9 @@ export class ZeroMeshNetworkManager {
       } else if (state === 'failed' || state === 'closed') {
         clearIceDisconnectTimer();
         try { wasmEngine.mark_closed(); } catch {}
+        if (typeof onPreOpenFailure === 'function') {
+          try { onPreOpenFailure(); } catch {}
+        }
       }
     };
 
@@ -1660,16 +1789,40 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
+   * Tears down any pending invite bridge/engine and resets staging state.
+   * @returns {void}
+   */
+  _clearPendingInvite() {
+    if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
+      try { this.pendingBridge.close(); } catch {}
+    }
+    this.pendingBridge = null;
+    this.pendingEngine = null;
+    this._stagedInviteAt = 0;
+  }
+
+  /**
    * @param {string|null|undefined} secretHex
    * @returns {Promise<void>}
    */
   async _stageNewInvite(secretHex) {
+    if (this._stagingInvite) return;
     const wasmMod = this.wasmMod;
     const hostSecret = this.hostSecret;
-    if (!wasmMod || !hostSecret) return;
+    if (!wasmMod || !hostSecret) {
+      this._clearPendingInvite();
+      return;
+    }
     const cryptoSession = this.cryptoSession;
-    if (!cryptoSession) return;
+    if (!cryptoSession) {
+      this._clearPendingInvite();
+      return;
+    }
+    this._stagingInvite = true;
     try {
+      // Tear down any previous pending offer before creating a new one.
+      this._clearPendingInvite();
+
       const pendingEngine = new wasmMod.WasmWebRtcEngine();
       this.pendingEngine = pendingEngine;
       const bridge = this._attachBrowserWebRtc(pendingEngine, true, this.iceServers);
@@ -1682,6 +1835,7 @@ export class ZeroMeshNetworkManager {
       const secretBytes = this.hexToBytes(hostSecret);
       if (!secretBytes) {
         console.error('[ZeroMesh] Invalid hostSecret for invite staging:', hostSecret);
+        this._clearPendingInvite();
         return;
       }
       const token = wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
@@ -1697,11 +1851,14 @@ export class ZeroMeshNetworkManager {
         host_signing_key: Array.from(cryptoSession.ed25519_public_key_bytes())
       };
 
+      let staged = false;
       if (this.hostWs && this.hostWs.readyState === WebSocket.OPEN) {
         this.hostWs.send(JSON.stringify({ invite }));
+        this._stagedInviteAt = Date.now();
+        staged = true;
       } else {
         // Fallback POST staging
-        await fetch(`${this.workerOrigin}/stage/${encodeURIComponent(this.roomId)}`, {
+        const stageResp = await fetch(`${this.workerOrigin}/stage/${encodeURIComponent(this.roomId)}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -1709,9 +1866,21 @@ export class ZeroMeshNetworkManager {
           },
           body: JSON.stringify({ invite })
         });
+        if (stageResp && stageResp.ok) {
+          this._stagedInviteAt = Date.now();
+          staged = true;
+        }
+      }
+      if (!staged) {
+        // Staging did not succeed: tear down the half-staged engine so no
+        // orphaned pending offer lingers and the heartbeat can retry.
+        this._clearPendingInvite();
       }
     } catch (e) {
       console.warn('[ZeroMesh] Failed staging new invite:', e);
+      this._clearPendingInvite();
+    } finally {
+      this._stagingInvite = false;
     }
   }
 
@@ -1775,6 +1944,7 @@ export class ZeroMeshNetworkManager {
             }
             this.pendingEngine = null;
             this.pendingBridge = null;
+            this._stagedInviteAt = 0;
 
             // Greet newly connected joiner immediately before awaiting next invite ICE gathering
             const myPeerId = this.peerId || '';
@@ -1792,6 +1962,13 @@ export class ZeroMeshNetworkManager {
           }
         } catch (err) {
           console.warn('[ZeroMesh] Error processing incoming drop on host WS:', err);
+          if (!this._stagingInvite) {
+            this._clearPendingInvite();
+            if (this.isHost && !this._isAborted) {
+              // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
+              await this._stageNewInvite(secretHex);
+            }
+          }
         }
       });
     } catch (e) {
@@ -1824,6 +2001,11 @@ export class ZeroMeshNetworkManager {
 
     mesh.set_on_peer_joined((/** @type {PeerId} */ peerId) => {
       this.meshPeerIds.add(peerId);
+      this._clearJoinConnectTimer();
+      if (this._joinRetryTimer) {
+        try { clearTimeout(this._joinRetryTimer); } catch {}
+        this._joinRetryTimer = null;
+      }
       this._sendNpcSnapshotTo(peerId);
       const myPeerId = this.peerId || '';
       this.broadcast(Protocol.createHello(

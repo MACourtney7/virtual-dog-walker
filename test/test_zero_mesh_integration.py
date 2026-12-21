@@ -834,7 +834,7 @@ class TestZeroMeshIntegration(unittest.TestCase):
         with open(net_path, "r", encoding="utf-8") as f:
             code = f.read()
 
-        self.assertIn("_attachBrowserWebRtc(wasmEngine, isOfferer, iceServers)", code)
+        self.assertIn("_attachBrowserWebRtc(wasmEngine, isOfferer, iceServers, onPreOpenFailure)", code)
         self.assertIn("window.RTCPeerConnection", code)
         self.assertIn("createOfferSdp()", code)
         self.assertIn("acceptOfferAndCreateAnswerSdp(offerSdp)", code)

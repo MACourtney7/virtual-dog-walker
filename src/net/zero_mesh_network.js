@@ -736,8 +736,9 @@ export class ZeroMeshNetworkManager {
           } else if (body && body.status === 'host') {
             // Refresh a stale or missing staged invite so newcomers can still match.
             const wsOpen = Boolean(this.hostWs && this.hostWs.readyState === WebSocket.OPEN);
+            const inviteMissing = !this.pendingEngine || this._stagedInviteAt === 0;
             const inviteStale = this._stagedInviteAt > 0 && (Date.now() - this._stagedInviteAt > this._hostInviteMaxAgeMs);
-            if (wsOpen && !this._stagingInvite && (!this.pendingEngine || inviteStale)) {
+            if (wsOpen && !this._stagingInvite && (inviteMissing || inviteStale)) {
               this._stageNewInvite(this.hostSecret || body.room_secret || '');
             }
           }
@@ -1820,6 +1821,12 @@ export class ZeroMeshNetworkManager {
       const secretBytes = this.hexToBytes(hostSecret);
       if (!secretBytes) {
         console.error('[ZeroMesh] Invalid hostSecret for invite staging:', hostSecret);
+        if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
+          try { this.pendingBridge.close(); } catch {}
+        }
+        this.pendingBridge = null;
+        this.pendingEngine = null;
+        this._stagedInviteAt = 0;
         return;
       }
       const token = wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
@@ -1835,9 +1842,11 @@ export class ZeroMeshNetworkManager {
         host_signing_key: Array.from(cryptoSession.ed25519_public_key_bytes())
       };
 
+      let staged = false;
       if (this.hostWs && this.hostWs.readyState === WebSocket.OPEN) {
         this.hostWs.send(JSON.stringify({ invite }));
         this._stagedInviteAt = Date.now();
+        staged = true;
       } else {
         // Fallback POST staging
         const stageResp = await fetch(`${this.workerOrigin}/stage/${encodeURIComponent(this.roomId)}`, {
@@ -1850,10 +1859,27 @@ export class ZeroMeshNetworkManager {
         });
         if (stageResp && stageResp.ok) {
           this._stagedInviteAt = Date.now();
+          staged = true;
         }
+      }
+      if (!staged) {
+        // Staging did not succeed: tear down the half-staged engine so no
+        // orphaned pending offer lingers and the heartbeat can retry.
+        if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
+          try { this.pendingBridge.close(); } catch {}
+        }
+        this.pendingBridge = null;
+        this.pendingEngine = null;
+        this._stagedInviteAt = 0;
       }
     } catch (e) {
       console.warn('[ZeroMesh] Failed staging new invite:', e);
+      if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
+        try { this.pendingBridge.close(); } catch {}
+      }
+      this.pendingBridge = null;
+      this.pendingEngine = null;
+      this._stagedInviteAt = 0;
     } finally {
       this._stagingInvite = false;
     }

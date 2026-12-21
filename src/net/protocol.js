@@ -50,6 +50,7 @@
  * @property {number} vz
  * @property {boolean} isThrown
  * @property {boolean} isCarried
+ * @property {boolean} [inOwnerPossession]
  */
 
 /**
@@ -141,6 +142,7 @@
  * @property {number} vz
  * @property {boolean} isThrown
  * @property {boolean} isCarried
+ * @property {boolean} [inOwnerPossession]
  * @property {number} timestamp
  */
 
@@ -475,6 +477,7 @@ export class Protocol {
       vz: Math.round(ball.vz),
       isThrown: ball.isThrown,
       isCarried: ball.isCarried,
+      inOwnerPossession: Boolean(ball.inOwnerPossession),
       timestamp: Date.now()
     };
   }

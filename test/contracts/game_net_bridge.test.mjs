@@ -358,6 +358,99 @@ describe('GameNetBridge', () => {
     assert.equal(dog.emoteBubble, null);
   });
 
+  it('onBallSync applies updates on host peers, clears carrier on remote carry, and honors explicit inOwnerPossession', () => {
+    const net = {
+      peerId: 'host-1',
+      isHost: true,
+      setLocalMeta: () => {},
+      onBallSync: null,
+    };
+    const ball = {
+      x: 0, y: 0, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      isThrown: false,
+      isCarried: false,
+      inOwnerPossession: true,
+      carrier: { x: 0, y: 0, angle: 0 },
+    };
+    const bridge = new GameNetBridge({ net, owner: { x: 0, y: 0 }, dog: { x: 0, y: 0 }, ball });
+    bridge.init();
+
+    assert.equal(typeof net.onBallSync, 'function');
+
+    // Remote pickup: isCarried true, inOwnerPossession false -> carrier cleared so ball despawns.
+    net.onBallSync({
+      x: 50, y: 60, z: 8,
+      vx: 0, vy: 0, vz: 0,
+      isThrown: false, isCarried: true, inOwnerPossession: false,
+    });
+    assert.equal(ball.isCarried, true);
+    assert.equal(ball.inOwnerPossession, false);
+    assert.equal(ball.carrier, null);
+
+    // Explicit inOwnerPossession true -> ball returns to owner possession.
+    net.onBallSync({
+      x: 10, y: 20, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      isThrown: false, isCarried: false, inOwnerPossession: true,
+    });
+    assert.equal(ball.inOwnerPossession, true);
+    assert.equal(ball.isCarried, false);
+    assert.equal(ball.carrier, null);
+  });
+
+  it('TennisBall.draw skips drawing when carried without a carrier or in owner possession', async () => {
+    const { TennisBall } = await import('../../src/entities/toy.js');
+    let drawCalls = 0;
+    const ctx = {
+      save() { drawCalls++; },
+      restore() {},
+      beginPath() {},
+      ellipse() {},
+      arc() {},
+      fill() {},
+      stroke() {},
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 0,
+    };
+
+    const ball = new TennisBall(100, 100);
+    ball.inOwnerPossession = true;
+    ball.draw(ctx);
+    assert.equal(drawCalls, 0, 'should not draw when in owner possession');
+
+    ball.inOwnerPossession = false;
+    ball.isCarried = true;
+    ball.carrier = null;
+    ball.draw(ctx);
+    assert.equal(drawCalls, 0, 'should not draw when carried without a carrier');
+
+    ball.isCarried = true;
+    ball.carrier = { x: 100, y: 100, angle: 0 };
+    ball.draw(ctx);
+    assert.equal(drawCalls, 1, 'should draw when carried by a local carrier');
+  });
+
+  it('Protocol.createBallSync includes inOwnerPossession', () => {
+    const pkt = Protocol.createBallSync({
+      x: 1, y: 2, z: 3,
+      vx: 4, vy: 5, vz: 6,
+      isThrown: false,
+      isCarried: false,
+      inOwnerPossession: true,
+    });
+    assert.equal(pkt.inOwnerPossession, true);
+
+    const pkt2 = Protocol.createBallSync({
+      x: 1, y: 2, z: 3,
+      vx: 4, vy: 5, vz: 6,
+      isThrown: true,
+      isCarried: false,
+    });
+    assert.equal(pkt2.inOwnerPossession, false);
+  });
+
   it('onBallSync updates ball position/velocity/flags for non-host peers', () => {
     const net = {
       peerId: 'joiner-1',

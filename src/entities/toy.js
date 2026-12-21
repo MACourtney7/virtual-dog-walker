@@ -140,7 +140,7 @@ export class TennisBall {
    * @param {CanvasRenderingContext2D} ctx
    */
   draw(ctx) {
-    if (this.inOwnerPossession) {
+    if (this.inOwnerPossession || (this.isCarried && !this.carrier)) {
       return;
     }
 

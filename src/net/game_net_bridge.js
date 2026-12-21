@@ -80,16 +80,31 @@ export class GameNetBridge {
 
     /** @param {any} data */
     this.net.onBallSync = (data) => {
-      if (!this.net.isHost && this.ball && data) {
+      if (this.ball && data) {
+        const isThrown = Boolean(data.isThrown);
+        const isCarried = Boolean(data.isCarried);
+        const inOwnerPossession = typeof data.inOwnerPossession === 'boolean'
+          ? data.inOwnerPossession
+          : !(isThrown || isCarried);
+
+        // If the local dog is currently carrying the ball, don't let a stale
+        // remote carry packet clobber the local carrier reference.
+        if (this.ball.isCarried && this.ball.carrier && isCarried && !inOwnerPossession) {
+          return;
+        }
+
         this.ball.x = data.x;
         this.ball.y = data.y;
         this.ball.z = data.z;
         this.ball.vx = data.vx;
         this.ball.vy = data.vy;
         this.ball.vz = data.vz;
-        this.ball.isThrown = Boolean(data.isThrown);
-        this.ball.isCarried = Boolean(data.isCarried);
-        this.ball.inOwnerPossession = !(data.isThrown || data.isCarried);
+        this.ball.isThrown = isThrown;
+        this.ball.isCarried = isCarried;
+        this.ball.inOwnerPossession = inOwnerPossession;
+        if (inOwnerPossession || isCarried) {
+          this.ball.carrier = null;
+        }
       }
     };
 

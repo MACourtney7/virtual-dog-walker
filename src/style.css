@@ -197,19 +197,6 @@ body.vdw-setup-active #touch-controls-overlay {
   }
 }
 
-#touch-joystick-zone {
-  position: absolute;
-  bottom: max(24px, env(safe-area-inset-bottom));
-  left: max(24px, env(safe-area-inset-left));
-  width: 130px;
-  height: 130px;
-  pointer-events: auto;
-  touch-action: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 #joystick-base {
   width: 120px;
   height: 120px;
@@ -2467,10 +2454,7 @@ body.vdw-chat-open #drawer-edge-tab {
 
 }
 
-/* ==========================================================================
-   Keyboard-open chrome hiding (coarse pointers only).
-   ========================================================================== */
-
+/* Keyboard-open chrome hiding (coarse pointers only). */
 @media (pointer: coarse) {
   body.vdw-chat-keyboard-open #drawer-edge-tab,
   body.vdw-chat-keyboard-open #touch-controls-overlay {
@@ -2499,14 +2483,9 @@ body.vdw-chat-open #drawer-edge-tab {
   }
 }
 
-/* ==========================================================================
-   Keyboard-open chrome hiding for mobile UAs (Android/iOS).
-   Mirrors the @media (pointer: coarse) block above so devices that report
-   (pointer: coarse): false (e.g. the Android emulator at 412px) still hide
-   chrome while the chat keyboard is open. Desktop narrow windows are
-   unaffected because their UA does not match body.vdw-mobile-ua.
-   ========================================================================== */
-
+/* Keyboard-open chrome hiding for mobile UAs (Android/iOS), mirroring the
+   @media (pointer: coarse) block above for devices that report
+   (pointer: coarse): false (e.g. the Android emulator at 412px). */
 body.vdw-mobile-ua.vdw-chat-keyboard-open #drawer-edge-tab,
 body.vdw-mobile-ua.vdw-chat-keyboard-open #touch-controls-overlay {
   display: none !important;

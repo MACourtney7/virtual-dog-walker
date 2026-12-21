@@ -1093,14 +1093,26 @@ test('Android mobile UA keyboard chrome hiding and first-tap dismiss', () => {
   assert.ok(chatJs.includes('/Android|iPhone|iPad|iPod/i.test(ua)'), '_isMobileUA matches Android/iOS UAs');
   assert.ok(chatJs.includes("document.body.classList.add('vdw-mobile-ua')"), 'body.vdw-mobile-ua is added for mobile UAs');
 
-  // 2. _boundMessagesPointerUp blurs the input and returns before dispatchToCanvas
-  //    when this._isAndroid && keyboardOpen.
+  // 2. _isKeyboardOpen() helper encapsulates the keyboard-open check.
+  const keyboardOpenHelperIdx = chatJs.indexOf('_isKeyboardOpen()');
+  assert.ok(keyboardOpenHelperIdx !== -1, '_isKeyboardOpen() helper is defined');
+  const keyboardOpenHelperBlock = chatJs.slice(keyboardOpenHelperIdx, keyboardOpenHelperIdx + 400);
+  assert.ok(
+    keyboardOpenHelperBlock.includes("classList.contains('vdw-chat-keyboard-open')"),
+    '_isKeyboardOpen() checks body class'
+  );
+  assert.ok(
+    keyboardOpenHelperBlock.includes('document.activeElement === this.input'),
+    '_isKeyboardOpen() checks input focus'
+  );
+
+  // 2b. _boundMessagesPointerUp blurs the input and returns before dispatchToCanvas
+  //     when this._isAndroid && keyboardOpen.
   const pointerUpIdx = chatJs.indexOf('this._boundMessagesPointerUp = (');
   assert.ok(pointerUpIdx !== -1, '_boundMessagesPointerUp handler is defined');
   const pointerUpBlock = chatJs.slice(pointerUpIdx, pointerUpIdx + 1400);
   assert.ok(pointerUpBlock.includes('const keyboardOpen ='), 'keyboardOpen is computed in pointerup');
-  assert.ok(pointerUpBlock.includes("classList.contains('vdw-chat-keyboard-open')"), 'keyboardOpen checks body class');
-  assert.ok(pointerUpBlock.includes('document.activeElement === this.input'), 'keyboardOpen checks input focus');
+  assert.ok(pointerUpBlock.includes('this._isKeyboardOpen()'), 'keyboardOpen uses _isKeyboardOpen() helper');
   assert.ok(pointerUpBlock.includes('if (this._isAndroid && keyboardOpen)'), 'Android keyboard-open guard exists');
   assert.ok(pointerUpBlock.includes('this.input.blur()'), 'Android first tap blurs the input');
   const androidGuardIdx = pointerUpBlock.indexOf('if (this._isAndroid && keyboardOpen)');

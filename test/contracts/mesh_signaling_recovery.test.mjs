@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ZeroMeshNetworkManager } from '../../src/net/zero_mesh_network.js';
 import { NetStatus } from '../../src/net/network.js';
+import { ZeroMeshNetworkManager } from '../../src/net/zero_mesh_network.js';
 
 function makeFakeWasm({ openDropThrows = false } = {}) {
   class FakeWebRtcEngine {

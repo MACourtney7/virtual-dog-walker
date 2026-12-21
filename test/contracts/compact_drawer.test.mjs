@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STYLE_PATH = path.resolve(__dirname, '../../src/style.css');
+const ZERO_CHAT_WIDGET_JS_PATH = path.resolve(__dirname, '../../../zero_chat/zero_client/widget/zero_chat_widget.js');
 
 function createClassList() {
   const set = new Set();
@@ -860,7 +861,7 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
   );
 
   // 6. Widget input is a single-row textarea without enterkeyhint="send".
-  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJs = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(
     widgetJs.includes('<textarea rows="1" class="zero-chat-input"'),
     'zero_chat_widget.js renders a single-row textarea with class="zero-chat-input"'
@@ -881,7 +882,7 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
   );
 
   // 8. Send button guards against blurring the input before submitting.
-  const widgetJsSend = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJsSend = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(
     widgetJsSend.includes('const submitForm = () => {'),
     'zero_chat_widget.js extracts submitForm()'
@@ -901,7 +902,7 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
   assert.ok(sendBtnBlock.includes('submitForm()'), 'sendBtn touchend calls submitForm()');
 
   // 9. Message burn button guards against blurring the input before burning.
-  const widgetJsBurn = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJsBurn = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(
     widgetJsBurn.includes('const triggerBurn = () => {'),
     'zero_chat_widget.js extracts triggerBurn()'
@@ -982,7 +983,7 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   );
 
   // 5. JS: zero_chat_widget.js toggles has-text via syncSendState.
-  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJs = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(widgetJs.includes('syncSendState'), 'zero_chat_widget.js defines syncSendState');
   assert.ok(widgetJs.includes("classList.toggle('has-text'"), 'zero_chat_widget.js toggles has-text');
 
@@ -1036,7 +1037,7 @@ test('static CSS: 2x2 bottom-right touch action grid and full-screen chat lift',
 });
 
 test('Android Gboard beforeinput submit preserves Shift+Enter and omits enterkeyhint', () => {
-  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJs = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
 
   // 1. Shift state is tracked across keydown/keyup/blur.
   assert.ok(widgetJs.includes('let lastKeyShift = false;'), 'lastKeyShift is declared');
@@ -1092,14 +1093,26 @@ test('Android mobile UA keyboard chrome hiding and first-tap dismiss', () => {
   assert.ok(chatJs.includes('/Android|iPhone|iPad|iPod/i.test(ua)'), '_isMobileUA matches Android/iOS UAs');
   assert.ok(chatJs.includes("document.body.classList.add('vdw-mobile-ua')"), 'body.vdw-mobile-ua is added for mobile UAs');
 
-  // 2. _boundMessagesPointerUp blurs the input and returns before dispatchToCanvas
-  //    when this._isAndroid && keyboardOpen.
+  // 2. _isKeyboardOpen() helper encapsulates the keyboard-open check.
+  const keyboardOpenHelperIdx = chatJs.indexOf('_isKeyboardOpen() {');
+  assert.ok(keyboardOpenHelperIdx !== -1, '_isKeyboardOpen() helper is defined');
+  const keyboardOpenHelperBlock = chatJs.slice(keyboardOpenHelperIdx, keyboardOpenHelperIdx + 400);
+  assert.ok(
+    keyboardOpenHelperBlock.includes("classList.contains('vdw-chat-keyboard-open')"),
+    '_isKeyboardOpen() checks body class'
+  );
+  assert.ok(
+    keyboardOpenHelperBlock.includes('document.activeElement === this.input'),
+    '_isKeyboardOpen() checks input focus'
+  );
+
+  // 2b. _boundMessagesPointerUp blurs the input and returns before dispatchToCanvas
+  //     when this._isAndroid && keyboardOpen.
   const pointerUpIdx = chatJs.indexOf('this._boundMessagesPointerUp = (');
   assert.ok(pointerUpIdx !== -1, '_boundMessagesPointerUp handler is defined');
   const pointerUpBlock = chatJs.slice(pointerUpIdx, pointerUpIdx + 1400);
   assert.ok(pointerUpBlock.includes('const keyboardOpen ='), 'keyboardOpen is computed in pointerup');
-  assert.ok(pointerUpBlock.includes("classList.contains('vdw-chat-keyboard-open')"), 'keyboardOpen checks body class');
-  assert.ok(pointerUpBlock.includes('document.activeElement === this.input'), 'keyboardOpen checks input focus');
+  assert.ok(pointerUpBlock.includes('this._isKeyboardOpen()'), 'keyboardOpen uses _isKeyboardOpen() helper');
   assert.ok(pointerUpBlock.includes('if (this._isAndroid && keyboardOpen)'), 'Android keyboard-open guard exists');
   assert.ok(pointerUpBlock.includes('this.input.blur()'), 'Android first tap blurs the input');
   const androidGuardIdx = pointerUpBlock.indexOf('if (this._isAndroid && keyboardOpen)');
@@ -1183,6 +1196,21 @@ test('static CSS: chat message list hides visual scrollbar cross-browser', () =>
   assert.ok(messagesIdx !== -1, '#drawer-chat-pane .zero-chat-messages rule exists');
   const messagesBlock = css.slice(messagesIdx, messagesIdx + 300);
   assert.ok(messagesBlock.includes('overflow-y: auto'), 'overflow-y: auto remains present');
+
+  // 4. The conversation thread keeps a subtle consistent slate tint and promotes
+  //    its compositing layer up front so iOS Safari does not jump darker when the
+  //    first message bubble is appended.
+  const threadIdx = css.indexOf('/* Conversation Thread */');
+  assert.ok(threadIdx !== -1, '/* Conversation Thread */ block exists');
+  const threadBlock = css.slice(threadIdx, threadIdx + 400);
+  assert.ok(
+    threadBlock.includes('background: rgba(15, 23, 42, 0.22);'),
+    '#proximity-chat-messages uses background: rgba(15, 23, 42, 0.22)'
+  );
+  assert.ok(
+    threadBlock.includes('transform: translateZ(0);'),
+    '#proximity-chat-messages promotes its compositing layer with transform: translateZ(0)'
+  );
 });
 
 // Restore globals after tests.

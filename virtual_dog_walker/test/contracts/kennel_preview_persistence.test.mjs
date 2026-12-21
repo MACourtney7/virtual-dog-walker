@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import vm from 'node:vm';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const sourcePath = resolve(__dirname, '../../src/ui/home_sanctuary.js');
@@ -200,4 +201,146 @@ test('resizeCanvas clamps dog.targetX and dog.targetY', () => {
     /dog\.targetY\s*=\s*clamp\(\s*dog\.targetY\s*,\s*FIELD_PADDING\s*,\s*maxY\s*\)/,
     'resizeCanvas should clamp dog.targetY into bounds'
   );
+});
+
+// ---------------------------------------------------------------------------
+// Behavioral check: load home_sanctuary.js in a minimal vm sandbox and verify
+// fresh-mount centering plus state preservation across unmount()/mount().
+// ---------------------------------------------------------------------------
+
+function createMockContext2D() {
+  const noop = () => {};
+  const ctx = {
+    canvas: null,
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    lineCap: 'butt',
+    globalAlpha: 1,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    scale: noop,
+    setTransform: noop,
+    clearRect: noop,
+    fillRect: noop,
+    strokeRect: noop,
+    beginPath: noop,
+    closePath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    arc: noop,
+    ellipse: noop,
+    rect: noop,
+    roundRect: noop,
+    fill: noop,
+    stroke: noop,
+    fillText: noop,
+    measureText: () => ({ width: 10 }),
+    createRadialGradient: () => ({ addColorStop: noop })
+  };
+  return ctx;
+}
+
+function createMockCanvas(width, height) {
+  const ctx = createMockContext2D();
+  const canvas = {
+    width,
+    height,
+    clientWidth: width,
+    clientHeight: height,
+    style: {},
+    parentElement: { clientWidth: width, clientHeight: height },
+    getContext: () => ctx,
+    getBoundingClientRect: () => ({
+      left: 0,
+      top: 0,
+      right: width,
+      bottom: height,
+      width,
+      height
+    })
+  };
+  ctx.canvas = canvas;
+  return canvas;
+}
+
+function loadSanctuary() {
+  const sandbox = {
+    console,
+    Math,
+    Date,
+    performance: { now: () => Date.now() },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    devicePixelRatio: 1,
+    document: {
+      body: { classList: { contains: () => false } },
+      getElementById: () => null
+    },
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {}
+    }
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: sourcePath });
+  return sandbox;
+}
+
+test('behavioral: fresh mount centers dog and unmount/mount preserves moved state', () => {
+  const sandbox = loadSanctuary();
+  const sanctuary = sandbox.HomeSanctuary;
+  assert.ok(sanctuary, 'HomeSanctuary should be exposed on the sandbox global');
+
+  const canvas = createMockCanvas(400, 300);
+  const slot = { id: 'dog-1', name: 'Ziggy' };
+
+  // 1. Fresh mount centers the dog near the field center.
+  sanctuary.mount(canvas, slot);
+  const freshDog = sanctuary.getDog();
+  assert.ok(freshDog, 'dog should exist after mount');
+  assert.ok(
+    Math.abs(freshDog.x - 200) <= 1,
+    `fresh mount should center dog.x near 200, got ${freshDog.x}`
+  );
+  assert.ok(
+    Math.abs(freshDog.y - 150) <= 1,
+    `fresh mount should center dog.y near 150, got ${freshDog.y}`
+  );
+
+  // 2. Move the dog away from center, then unmount and remount for the same id.
+  freshDog.x = 80;
+  freshDog.y = 90;
+  freshDog.targetX = 80;
+  freshDog.targetY = 90;
+
+  sanctuary.unmount();
+  assert.equal(sanctuary.getDog(), null, 'dog should be cleared after unmount');
+
+  sanctuary.mount(canvas, slot);
+  const restoredDog = sanctuary.getDog();
+  assert.ok(restoredDog, 'dog should exist after remount');
+  assert.equal(restoredDog.id, 'dog-1', 'remount should keep the same dog id');
+  assert.ok(
+    Math.abs(restoredDog.x - 80) <= 1,
+    `remount should restore saved dog.x near 80, got ${restoredDog.x}`
+  );
+  assert.ok(
+    Math.abs(restoredDog.y - 90) <= 1,
+    `remount should restore saved dog.y near 90, got ${restoredDog.y}`
+  );
+
+  sanctuary.unmount();
 });

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STYLE_PATH = path.resolve(__dirname, '../../src/style.css');
+const ZERO_CHAT_WIDGET_JS_PATH = path.resolve(__dirname, '../../../zero_chat/zero_client/widget/zero_chat_widget.js');
 
 function createClassList() {
   const set = new Set();
@@ -860,7 +861,7 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
   );
 
   // 6. Widget input is a single-row textarea without enterkeyhint="send".
-  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJs = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(
     widgetJs.includes('<textarea rows="1" class="zero-chat-input"'),
     'zero_chat_widget.js renders a single-row textarea with class="zero-chat-input"'
@@ -881,7 +882,7 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
   );
 
   // 8. Send button guards against blurring the input before submitting.
-  const widgetJsSend = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJsSend = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(
     widgetJsSend.includes('const submitForm = () => {'),
     'zero_chat_widget.js extracts submitForm()'
@@ -901,7 +902,7 @@ test('static CSS/JS: keyboard-open resets drawer height, hides chrome, and keeps
   assert.ok(sendBtnBlock.includes('submitForm()'), 'sendBtn touchend calls submitForm()');
 
   // 9. Message burn button guards against blurring the input before burning.
-  const widgetJsBurn = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJsBurn = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(
     widgetJsBurn.includes('const triggerBurn = () => {'),
     'zero_chat_widget.js extracts triggerBurn()'
@@ -982,7 +983,7 @@ test('static CSS/JS: per-view bar color schemes, full-screen chat top bar, input
   );
 
   // 5. JS: zero_chat_widget.js toggles has-text via syncSendState.
-  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJs = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
   assert.ok(widgetJs.includes('syncSendState'), 'zero_chat_widget.js defines syncSendState');
   assert.ok(widgetJs.includes("classList.toggle('has-text'"), 'zero_chat_widget.js toggles has-text');
 
@@ -1036,7 +1037,7 @@ test('static CSS: 2x2 bottom-right touch action grid and full-screen chat lift',
 });
 
 test('Android Gboard beforeinput submit preserves Shift+Enter and omits enterkeyhint', () => {
-  const widgetJs = fs.readFileSync(path.resolve(__dirname, '../../src/ui/zero_chat_widget.js'), 'utf8');
+  const widgetJs = fs.readFileSync(ZERO_CHAT_WIDGET_JS_PATH, 'utf8');
 
   // 1. Shift state is tracked across keydown/keyup/blur.
   assert.ok(widgetJs.includes('let lastKeyShift = false;'), 'lastKeyShift is declared');

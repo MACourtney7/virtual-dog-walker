@@ -1789,6 +1789,19 @@ export class ZeroMeshNetworkManager {
   }
 
   /**
+   * Tears down any pending invite bridge/engine and resets staging state.
+   * @returns {void}
+   */
+  _clearPendingInvite() {
+    if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
+      try { this.pendingBridge.close(); } catch {}
+    }
+    this.pendingBridge = null;
+    this.pendingEngine = null;
+    this._stagedInviteAt = 0;
+  }
+
+  /**
    * @param {string|null|undefined} secretHex
    * @returns {Promise<void>}
    */
@@ -1796,18 +1809,19 @@ export class ZeroMeshNetworkManager {
     if (this._stagingInvite) return;
     const wasmMod = this.wasmMod;
     const hostSecret = this.hostSecret;
-    if (!wasmMod || !hostSecret) return;
+    if (!wasmMod || !hostSecret) {
+      this._clearPendingInvite();
+      return;
+    }
     const cryptoSession = this.cryptoSession;
-    if (!cryptoSession) return;
+    if (!cryptoSession) {
+      this._clearPendingInvite();
+      return;
+    }
     this._stagingInvite = true;
     try {
       // Tear down any previous pending offer before creating a new one.
-      if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-        try { this.pendingBridge.close(); } catch {}
-      }
-      this.pendingBridge = null;
-      this.pendingEngine = null;
-      this._stagedInviteAt = 0;
+      this._clearPendingInvite();
 
       const pendingEngine = new wasmMod.WasmWebRtcEngine();
       this.pendingEngine = pendingEngine;
@@ -1821,12 +1835,7 @@ export class ZeroMeshNetworkManager {
       const secretBytes = this.hexToBytes(hostSecret);
       if (!secretBytes) {
         console.error('[ZeroMesh] Invalid hostSecret for invite staging:', hostSecret);
-        if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-          try { this.pendingBridge.close(); } catch {}
-        }
-        this.pendingBridge = null;
-        this.pendingEngine = null;
-        this._stagedInviteAt = 0;
+        this._clearPendingInvite();
         return;
       }
       const token = wasmMod.WasmCryptoSession.compute_hmac_hex(secretBytes, inviteUuid);
@@ -1865,21 +1874,11 @@ export class ZeroMeshNetworkManager {
       if (!staged) {
         // Staging did not succeed: tear down the half-staged engine so no
         // orphaned pending offer lingers and the heartbeat can retry.
-        if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-          try { this.pendingBridge.close(); } catch {}
-        }
-        this.pendingBridge = null;
-        this.pendingEngine = null;
-        this._stagedInviteAt = 0;
+        this._clearPendingInvite();
       }
     } catch (e) {
       console.warn('[ZeroMesh] Failed staging new invite:', e);
-      if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-        try { this.pendingBridge.close(); } catch {}
-      }
-      this.pendingBridge = null;
-      this.pendingEngine = null;
-      this._stagedInviteAt = 0;
+      this._clearPendingInvite();
     } finally {
       this._stagingInvite = false;
     }
@@ -1963,15 +1962,12 @@ export class ZeroMeshNetworkManager {
           }
         } catch (err) {
           console.warn('[ZeroMesh] Error processing incoming drop on host WS:', err);
-          if (this.pendingBridge && typeof this.pendingBridge.close === 'function') {
-            try { this.pendingBridge.close(); } catch {}
-          }
-          this.pendingBridge = null;
-          this.pendingEngine = null;
-          this._stagedInviteAt = 0;
-          if (this.isHost && !this._isAborted) {
-            // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
-            await this._stageNewInvite(secretHex);
+          if (!this._stagingInvite) {
+            this._clearPendingInvite();
+            if (this.isHost && !this._isAborted) {
+              // eslint-disable-next-line no-await-in-loop -- sequential handshake; ordering is protocol-critical
+              await this._stageNewInvite(secretHex);
+            }
           }
         }
       });

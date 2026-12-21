@@ -382,3 +382,109 @@ test('_setupHostSocket message error recovery closes pendingBridge, nulls pendin
   assert.equal(mgr._stagedInviteAt, 0);
   assert.equal(staged, 1);
 });
+
+test('_joinWithInvite real _attachBrowserWebRtc onPreOpenFailure tears down and retries', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const originalWindow = globalThis.window;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (hadWindow) {
+      globalThis.window = originalWindow;
+    } else {
+      delete globalThis.window;
+    }
+  });
+
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ sdp: 'answer-sdp' }) });
+
+  let capturedPc = null;
+  class FakeRTCPeerConnection {
+    constructor() {
+      this.iceConnectionState = 'new';
+      this.iceGatheringState = 'complete';
+      this.localDescription = { sdp: 'ANSWER' };
+      this.ondatachannel = null;
+      this.oniceconnectionstatechange = null;
+      this.closed = false;
+      capturedPc = this;
+    }
+    async createAnswer() { return { type: 'answer', sdp: 'ANSWER' }; }
+    async setRemoteDescription() {}
+    async setLocalDescription() {}
+    close() { this.closed = true; }
+  }
+  globalThis.window = { RTCPeerConnection: FakeRTCPeerConnection };
+
+  const mgr = makeManager();
+  t.after(() => cleanupManager(mgr));
+
+  await mgr._joinWithInvite(makeInvite(), mgr.hostSecret);
+
+  assert.ok(capturedPc, 'expected FakeRTCPeerConnection to be constructed');
+  assert.equal(typeof capturedPc.oniceconnectionstatechange, 'function');
+
+  // Simulate ICE failure before any peer joins.
+  capturedPc.iceConnectionState = 'failed';
+  capturedPc.oniceconnectionstatechange();
+
+  assert.equal(capturedPc.closed, true);
+  assert.ok(mgr.gameMesh.removedPeers.includes('walker-host'));
+  assert.equal(mgr.activeBridges.has('walker-host'), false);
+  assert.equal(mgr.status, NetStatus.CONNECTING);
+  assert.notEqual(mgr._joinRetryTimer, null);
+});
+
+test('_setupHostSocket message error does not clobber in-flight _stageNewInvite', async (t) => {
+  const originalWebSocket = globalThis.WebSocket;
+  t.after(() => { globalThis.WebSocket = originalWebSocket; });
+
+  const OPEN = 1;
+  const listeners = {};
+  class FakeWebSocket {
+    constructor() {
+      this.readyState = OPEN;
+      this.sent = [];
+    }
+    addEventListener(type, cb) {
+      listeners[type] = cb;
+    }
+    send(data) { this.sent.push(data); }
+    close() {}
+  }
+  FakeWebSocket.OPEN = OPEN;
+  globalThis.WebSocket = FakeWebSocket;
+
+  const wasmMod = makeFakeWasm({ openDropThrows: true });
+  const bridge = makeFakeBridge();
+  let staged = 0;
+  const mgr = makeManager({
+    wasmMod,
+    overrides: {
+      isHost: true,
+      _stagingInvite: true,
+      _stageNewInvite: () => { staged += 1; },
+    },
+  });
+  t.after(() => cleanupManager(mgr));
+
+  mgr._setupHostSocket(mgr.hostSecret);
+  mgr.pendingEngine = new wasmMod.WasmWebRtcEngine();
+  mgr.pendingBridge = bridge;
+  mgr._stagedInviteAt = Date.now();
+
+  assert.equal(typeof listeners.message, 'function');
+
+  const dropPayload = {
+    joiner_peer_id: 'walker-joiner',
+    joiner_public_key: Array.from(new Uint8Array(32)),
+    joiner_signing_key: Array.from(new Uint8Array(32)),
+    sealed_sdp_answer: { sealed: true },
+  };
+  await listeners.message({ data: JSON.stringify(dropPayload) });
+
+  assert.equal(bridge.closed, false);
+  assert.equal(mgr.pendingBridge, bridge);
+  assert.notEqual(mgr.pendingEngine, null);
+  assert.equal(staged, 0);
+});

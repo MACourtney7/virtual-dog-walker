@@ -97,6 +97,8 @@ export class DownsGame {
     this.owner.dog = this.dog;
     this.ball = new TennisBall(startX + 20, startY + 20);
     this.ball.inOwnerPossession = true;
+    /** @type {boolean} */
+    this._ballWasInPlay = false;
 
     this.camera.follow(this.owner);
 
@@ -1116,10 +1118,14 @@ export class DownsGame {
       this.proximityChat.update(dt, this.owner, this.remotePlayers);
     }
 
-    // 6. Host broadcasts authoritative ball state when ball is in play
-    if (this.net.isHost && (this.ball.isThrown || this.ball.isCarried || Math.hypot(this.ball.vx, this.ball.vy) > 1)) {
+    // 6. Broadcast ball state when locally active, plus one final transition packet on return
+    const ballInPlay = this.ball.isThrown
+      || (this.ball.isCarried && Boolean(this.ball.carrier))
+      || Math.hypot(this.ball.vx, this.ball.vy) > 1;
+    if (ballInPlay || (this._ballWasInPlay && this.ball.inOwnerPossession)) {
       this.net.broadcast(Protocol.createBallSync(this.ball));
     }
+    this._ballWasInPlay = ballInPlay;
 
     // 7. Navigation Arrow & Waste/Bin Proximity Tracking
     if (this.navArrow) {

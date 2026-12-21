@@ -1196,6 +1196,13 @@ test('static CSS: chat message list hides visual scrollbar cross-browser', () =>
   assert.ok(messagesIdx !== -1, '#drawer-chat-pane .zero-chat-messages rule exists');
   const messagesBlock = css.slice(messagesIdx, messagesIdx + 300);
   assert.ok(messagesBlock.includes('overflow-y: auto'), 'overflow-y: auto remains present');
+
+  // 4. The conversation thread background is transparent so iOS Safari does not
+  //    materialize a dark overlay behind chat when the first bubble is appended.
+  const threadIdx = css.indexOf('#proximity-chat-messages {');
+  assert.ok(threadIdx !== -1, '#proximity-chat-messages rule exists');
+  const threadBlock = css.slice(threadIdx, threadIdx + 400);
+  assert.ok(threadBlock.includes('background: transparent;'), '#proximity-chat-messages uses background: transparent');
 });
 
 // Restore globals after tests.

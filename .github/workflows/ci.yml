@@ -40,6 +40,13 @@ jobs:
         working-directory: virtual_dog_walker
         run: npm ci
 
+      - name: Sync ZeroChatWidget from zero_chat
+        working-directory: virtual_dog_walker
+        run: |
+          mkdir -p src/ui
+          cp ../zero_chat/zero_client/widget/zero_chat_widget.js src/ui/zero_chat_widget.js
+          cp ../zero_chat/zero_client/widget/zero_chat_widget.css src/ui/zero_chat_widget.css
+
       - name: Typecheck (strict)
         working-directory: virtual_dog_walker
         run: npm run typecheck
